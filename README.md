@@ -38,8 +38,8 @@
 
 ## Tech stack
 
-| Layer | Technology | Role |
-| ----- | ---------- | ---- |
+| Layer     | Technology   | Role             |
+| --------- | ------------ | ---------------- |
 | [Layer 1] | [Technology] | [Responsibility] |
 | [Layer 2] | [Technology] | [Responsibility] |
 | [Layer 3] | [Technology] | [Responsibility] |
@@ -61,11 +61,11 @@ Copy `[.env.example](./env.example)` to `.env` in the repository root and set th
 cp .env.example .env
 ```
 
-| Variable | Required | Default | Description |
-| -------- | -------- | ------- | ----------- |
-| `[VAR_NAME_1]` | Yes | `[default-value]` | [Purpose] |
-| `[VAR_NAME_2]` | Yes | `[default-value]` | [Purpose] |
-| `[VAR_NAME_3]` | No | `[default-value]` | [Purpose] |
+| Variable       | Required | Default           | Description |
+| -------------- | -------- | ----------------- | ----------- |
+| `[VAR_NAME_1]` | Yes      | `[default-value]` | [Purpose]   |
+| `[VAR_NAME_2]` | Yes      | `[default-value]` | [Purpose]   |
+| `[VAR_NAME_3]` | No       | `[default-value]` | [Purpose]   |
 
 ### Getting started
 
@@ -111,17 +111,17 @@ Open `[local-url]` in a browser. Verify startup at `[healthcheck-url-or-step]`.
 
 Live deployment: `https://<demo-url>`
 
-| Role | Access method | Email or username | Password |
-| ---- | ------------- | ----------------- | -------- |
-| [Role 1] | [Login or link] | `[account-1]` | `[password-1]` |
-| [Role 2] | [Login or link] | `[account-2]` | `[password-2]` |
+| Role     | Access method   | Email or username | Password       |
+| -------- | --------------- | ----------------- | -------------- |
+| [Role 1] | [Login or link] | `[account-1]`     | `[password-1]` |
+| [Role 2] | [Login or link] | `[account-2]`     | `[password-2]` |
 
 [Data reset schedule, synthetic data notice, etc]
 
 ## Acknowledgements
 
 - Built for Tech League 2026, Software Development track, hosted by GDG on Campus IPB University.
-- Team: 
+- Team:
   - **Farid Firdaus** for frontend,
   - **Muhammad Noval Supriyadi** for backend,
   - **Rahadian Fahri Faizani** for AI engineering,
