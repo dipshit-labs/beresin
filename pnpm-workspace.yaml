@@ -1,0 +1,16 @@
+ignoreWorkspaceRootCheck: true
+shellEmulator: true
+
+trustPolicy: no-downgrade
+trustPolicyExcludePrune: true
+minimumReleaseAge: 1440
+minimumReleaseAgeExcludePrune: true
+
+# packages:
+#   - '.'
+
+skills:
+  dirs: []
+
+allowBuilds:
+  simple-git-hooks: true

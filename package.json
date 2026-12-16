@@ -1,0 +1,59 @@
+{
+  "name": "@dipshit-labs/beresin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "",
+  "keywords": [],
+  "homepage": "https://github.com/dipshit-labs/beresin#readme",
+  "bugs": {
+    "url": "https://github.com/dipshit-labs/beresin/issues"
+  },
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dipshit-labs/beresin.git"
+  },
+  "type": "module",
+  "scripts": {
+    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck",
+    "fmt": "oxfmt --no-error-on-unmatched-pattern",
+    "fmt:check": "oxfmt --check --no-error-on-unmatched-pattern",
+    "lint": "oxlint --type-aware",
+    "lint:fix": "oxlint --type-aware --fix",
+    "prepare": "simple-git-hooks",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@ashtrath/oxc-config": "^0.1.1",
+    "nano-staged": "^1.0.2",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "simple-git-hooks": "^2.14.0",
+    "typescript": "7.0.2"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpx nano-staged"
+  },
+  "nano-staged": {
+    "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}": [
+      "oxlint --fix --deny-warnings --no-error-on-unmatched-pattern",
+      "oxfmt --no-error-on-unmatched-pattern"
+    ],
+    "*.{json,jsonc,css,md,yaml,yml,html}": [
+      "oxfmt --no-error-on-unmatched-pattern"
+    ]
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^12.29.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^24.0.0",
+      "onFail": "download"
+    }
+  }
+}
