@@ -24,6 +24,10 @@ _Avoid_: Acceptance, approval to issue an offer
 Work or terms a designer has already promised to a client.
 _Avoid_: Requested date, tentative plan
 
+**External commitment**:
+A **Commitment** the designer made outside Beresin and reported as part of their workload.
+_Avoid_: Pending inquiry, independently verified promise
+
 **Usual turnaround**:
 The time a designer typically takes to finish comparable work, measured from a stated starting point.
 _Avoid_: Guaranteed delivery time
