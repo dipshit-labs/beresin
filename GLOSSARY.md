@@ -15,3 +15,11 @@ _Avoid_: Confirmed order
 **Commitment**:
 Work or terms a designer has already promised to a client.
 _Avoid_: Requested date, tentative plan
+
+**Usual turnaround**:
+The time a designer typically takes to finish comparable work, measured from a stated starting point.
+_Avoid_: Guaranteed delivery time
+
+**Delivery estimate**:
+The designer's expectation of when they can finish the specific work under discussion. It is not by itself a **Commitment**.
+_Avoid_: Usual turnaround, promised date
