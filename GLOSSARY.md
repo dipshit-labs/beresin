@@ -12,6 +12,14 @@ _Avoid_: Order, booking
 The work and terms a designer proposes to a client in response to an **Inquiry**.
 _Avoid_: Confirmed order
 
+**Acceptance**:
+The client's explicit agreement to an exact version of an **Offer**. It does not reserve the designer's time.
+_Avoid_: Booking, confirmation
+
+**Confirmation**:
+Notice to both parties that the designer has taken on the agreed work as a **Commitment**. It follows successful registration of the project against the designer's workload.
+_Avoid_: Acceptance, approval to issue an offer
+
 **Commitment**:
 Work or terms a designer has already promised to a client.
 _Avoid_: Requested date, tentative plan
