@@ -16,6 +16,10 @@ _Avoid_: Confirmed order
 The client's explicit agreement to an exact version of an **Offer**. It does not reserve the designer's time.
 _Avoid_: Booking, confirmation
 
+**Registration authorization**:
+The designer's permission to register one exact version of an **Offer** once, subject to matching **Acceptance** and current availability. It does not reserve the designer's time.
+_Avoid_: Approval to publish, client consent
+
 **Confirmation**:
 Notice to both parties that the designer has taken on the agreed work as a **Commitment**. It follows successful registration of the project against the designer's workload.
 _Avoid_: Acceptance, approval to issue an offer
