@@ -29,6 +29,7 @@
     "lefthook": "catalog:lint",
     "oxfmt": "catalog:lint",
     "oxlint": "catalog:lint",
+    "oxlint-tailwindcss": "catalog:lint",
     "oxlint-tsgolint": "catalog:lint",
     "typescript": "catalog:types"
   },
