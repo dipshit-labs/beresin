@@ -1,6 +1,6 @@
 # Direct Anthropic API on prepaid credit
 
-**Conditional candidate, not approved for use.** Public terms support one text-only commercial Messages API call per sanitized fictional assessment. They do not establish that the intended workspace, prepaid credit, or deployed performance meets the judging requirements. Standard retention is not zero data retention. This review answers [issue #21](https://github.com/dipshit-labs/beresin/issues/21) with public information as of December 18, 2026. No account was inspected, no Claude API calls were made, and no provider or model was selected.
+**Conditional candidate, not approved for use.** Public terms support one text-only commercial Messages API call per sanitized fictional assessment. They do not establish that the intended workspace, prepaid credit, or deployed performance meets the judging requirements. Standard retention is not zero data retention. This review answers [Can the Anthropic API meet the privacy and judging requirements on prepaid credit?](https://github.com/dipshit-labs/beresin/issues/21) with public information as of December 18, 2026. No account was inspected, no Claude API calls were made, and no provider or model was selected.
 
 ## Privacy and request boundary
 
