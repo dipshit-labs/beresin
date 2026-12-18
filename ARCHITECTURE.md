@@ -2,13 +2,11 @@
 
 ## Shared design for competition planning
 
-The lead approved the interfaces and rules in [Which architecture and technologies can all four contributors explain?](https://github.com/dipshit-labs/beresin/issues/12). They describe the intended build, not a running deployment.
+Use this handoff to implement and test the competition build. It describes the planned system, not a verified deployment. Contributor review and implementation checks are still required.
 
-The backend contributor confirmed Go ownership and can support either response route first. See [Can backend own the Go contracts for December 24?](https://github.com/dipshit-labs/beresin/issues/22#issuecomment-7840667143).
-
-The lead selected Anthropic Haiku 5.5 (`claude-haiku-5-5`) as the competition model. Trials can use Anthropic's direct Messages API with sanitized fictional data. Do not test other models. Before any paid call, the team must check actual quota and pricing against the [competition API budget](#operating-constraints). Standard retention is permitted for these trials. Reset clears Beresin's session, not the provider's copies. See [Can the intended model workspace pass the privacy, credit and quota checks?](https://github.com/dipshit-labs/beresin/issues/23#issuecomment-7841538449).
-
-Keep external inference disabled until the team verifies outbound requests and diagnostics during implementation. The trial limits do not authorize use for judging.
+1. Review the affected [interfaces and compatibility rules](#interfaces-and-compatibility) with their owners before dependent work starts. Use the [Beresin product and user-flow specification](https://github.com/dipshit-labs/beresin/issues/16) for behavior visible to designers, clients and judges.
+2. Connect assessment, designer approval, publication, a response and registration. Use the [delivery sequence](#delivery-sequence-and-review) to choose which route to test first and the [shared acceptance example](#shared-acceptance-example) to check the result on persisted records.
+3. Keep external inference disabled until outbound requests and diagnostics pass the [assessment checks](#agent-assessment-and-approved-actions). Verify both routes against the [deployment and judging requirements](#deployment-and-judging-requirements) before declaring readiness.
 
 ## System architecture
 
@@ -94,29 +92,44 @@ Keep pasted conversation in the browser. Ask the designer to check prefilled str
 
 Authenticate each HTTP direction separately. Go dispatches a reviewed brief, task scope, snapshot ID, grant and deadline. The agent chooses its local tools, validates their arguments and returns one advisory result with the snapshot ID, supporting evidence and any proposed plan. No per-tool calls to Go. Do not forward grants or snapshots to a model. Show the designer observed steps and safe outcomes, not internal reasoning.
 
-Go checks the live session and snapshot, supporting price and dates, and any proposed plan against current records. Only Go produces the browser's `capacity` and `reviewToken`. If the evidence changed or the calculation disagrees, withhold the unsupported recommendation and require a fresh assessment. A model can suggest a read, never authorize a write.
+Go checks the live session and snapshot, evidence for the price and dates, and any proposed plan against current records. Only Go produces the browser's `capacity` and `reviewToken`. If the evidence changed or the calculation disagrees, withhold the unsupported recommendation and require a fresh assessment. The designer authorizes the effect. The agent invokes the approved operation, and only Go enforces the authorization and applies the effect.
 
-The AI contributor owns tool selection, call order and parallelism within the agreed contracts. Independent reads can run concurrently. Enforce the approved trial limits on iterations, tool calls, parallelism, tokens, elapsed time and spend. Include retries in every budget. Reserve cost before dispatch, enforce the remaining deadline and stop on exhaustion. A failed, unsafe or unsupported assessment produces no approval or effect. Return the appropriate correction, review or unavailable result.
+The AI contributor owns tool selection, call order and parallelism within the shared contracts. Independent reads can run concurrently. A failed, unsafe or unsupported assessment produces no approval or effect. Return the appropriate correction, review or unavailable result.
 
-Before any paid call, intercept the serialized request without contacting the provider. Check every round against the allowed fields. Unsafe or ambiguous input must produce no request. Check SDK, proxy, host, tracing and error logs for sensitive data on success, rejection and failure. Verify that concurrent calls and retries cannot exceed the budget or use the judging reserve.
+### External model and trial limits
+
+Use Anthropic Haiku 5.5 (`claude-haiku-5-5`) via Anthropic's direct Messages API. Workspace screening verified model access and quota headroom for a five-session burst. It did not include a trial or purchase or establish sustained performance. Standard retention is accepted only for necessary sanitized fictional inputs in trials and judging. Reset clears Beresin's session, not provider copies. Use a workspace that excludes training and has sharing disabled. Do not submit assessment material as feedback. See [Can the intended model workspace pass the privacy, credit and quota checks?](https://github.com/dipshit-labs/beresin/issues/23#issuecomment-7841538449) for provider terms and the workspace screening.
+
+Before enabling inference or making any paid call, intercept serialized requests without contacting the provider. Check every round against the allowed fields. Unsafe or ambiguous input must produce no request. Check SDK, proxy, host, tracing and error logs for sensitive data on success, rejection and failure. Verify that concurrent calls and retries cannot exceed the [competition API budget](#operating-constraints) or consume the judging reserve.
+
+Apply these ceilings to trials only. They do not set deployed defaults or establish judging capacity.
+
+- Run up to 200 assessments including trial rehearsals, with at most five simultaneous sessions.
+- Per assessment, allow up to three model rounds and one transient retry total. Disable automatic retries. Include retries in the 15-second deadline.
+- Per assessment, allow up to six local reads, at most two in parallel.
+- Per attempt, allow at most 2,200 input tokens and 700 billed output tokens, including thinking in the output limit.
+
+Include retries in every budget. Before each dispatch, reserve the maximum cost against usable credit and the remaining budget after outstanding reservations and the projected judging cost. Include rehearsal and retry usage in that projection. Enforce the remaining deadline and stop on exhaustion. Recalculate the reserve with measured usage.
+
+Before December 30, test the model on the intended host with one and five sessions. Cover the narrower Friday Offer, clarification, refusal, unknown effort, a competing second Inquiry and unsafe input. If the designer established that the poster fits, a needless question or a later date without new evidence fails quality. Record the tested limits, useful replies, failures, median and maximum wait, calls, tools, tokens and projected cost through judging. Verify actual quota, expiry and competing use. Use measured quality, timing and cost to establish readiness for judging.
+
+### Approved operations
 
 1. End the assessment request at the result or need for human input. Do not hold a connection open while waiting. A correction starts a fresh assessment. Go records any approved effect and its operation ID before dispatch. Rejection has no effect. Default approval permits publication of one immutable Offer version only. Conditional registration requires separate explicit authority. Match later verified Acceptance to that exact version. Preserve page evidence or the designer's chat report independently of any registration outcome.
 2. Go sends a fresh execution grant bound to one recorded operation. The agent calls `POST /internal/v1/operations/{operationId}/execute` once without inference or replacement terms. Go resolves the stored effect, either publish or register. Reject assessment grants, mismatched IDs and revoked permission. A checkpoint never resumes an effect on its own. Report an outstanding operation if dispatch fails or times out.
 3. Serialize competing writes for a workspace in PostgreSQL. Lock the same workspace row before reading current facts for registration, authorization changes, responses, corrections or reset. Never hold a lock over an agent or provider call. Recheck active version, validity, verified uncontradicted Acceptance, live authorization, judgment and capacity at the point of effect. Suspension, withdrawal, conflicting evidence and revoked authority must stop uncommitted work under the product rules.
-4. Commit the project, workload effect, consumed authority, history and successful operation together. Enforce one registration per Offer version and one result per scoped operation. Count workload from committed records, not a second unguarded increment. Make the same confirmed terms available after commit. A failed notice does not undo a Commitment.
+4. Commit the project, workload effect, consumed authority, history and successful operation together. Enforce one registration per Offer version and one result per scoped operation. Count workload from committed records, not a second unguarded increment. Successful registration creates the Commitment even if Confirmation fails. Make the same confirmed terms available to both parties after commit.
 5. Bind a retry key to its actor, workspace, action and payload. Reuse returns the original result. Reject changed payloads under the same key. On a lost response, read the original operation. Hold disputed capacity until reconciliation. Never retry an unknown effect. Retry a proven technical failure only within bounds and with current permission. A business stop requires reassessment. Repair only a proven missing effect. Never rerun registration to repair Confirmation.
 
 ## Shared acceptance example
 
-On Friday, December 25, 2026 in Jakarta, the designer has 360 working minutes and 240 committed minutes. A poster takes 90. The agent finds 120 remaining and proposes only the poster, excluding the extra sizes. The designer reviews the split and approves publication with explicit conditional authority. Pairing alone changes nothing. Matching Acceptance triggers one registration. The client sees the approved terms and Confirmation. Refresh shows 30 minutes remaining. A second 90-minute Friday Inquiry is short by 60 minutes.
+Use Friday, December 25, 2026 in Jakarta as fictional test data, not as the literal delivery deadline for the January demo. The designer has 360 working minutes and 240 committed minutes. A poster takes 90. The agent finds 120 remaining and proposes only the poster, excluding the extra sizes. The designer reviews the split and approves publication with explicit conditional authority. Pairing alone changes nothing. Matching Acceptance triggers one registration. The client sees the approved terms and Confirmation. Refresh shows 30 minutes remaining. A second 90-minute Friday Inquiry is short by 60 minutes.
 
 If another Commitment takes 60 minutes before the first registration, the verified response remains recorded but the operation is blocked. Show the designer the changed capacity and require reassessment. Show the client no Confirmation or private reason. A duplicate cannot book work. A Monday-only change outside the plan does not invalidate Friday. If the first registration instead committed but the response was lost, reconcile the original ID and show one project.
 
 For isolation, try the same task ID with another session's grant. No data or checkpoint from the first session may be returned. Reset during assessment must invalidate the old grant and prevent a late result from restoring the previous workspace. Replaying a saved checkpoint after revocation must never publish or register.
 
 ## Delivery sequence and review
-
-The lead approved this plan in [What must integrate first, and what changes if the team falls behind?](https://github.com/dipshit-labs/beresin/issues/14). The plan does not record test results or contributor sign-off.
 
 ### December 20 handoff
 
@@ -128,34 +141,35 @@ First responses are due December 20, 2026 at 21:00 WIB. That is a response deadl
 
 ### December 24 integration
 
-Connect the scoped reads and assessment first, then designer approval and actual Offer publication. Build the private Offer page with Pairing and the designer-reported chat route in parallel. Both routes use the same recheck and registration, which records one workload effect before Confirmation. Refresh and assess a second Inquiry that competes for the same capacity. Test the private page first if both routes are ready because it adds access risk. Otherwise test the first route ready.
+Connect the scoped reads and assessment first, then designer approval and actual Offer publication. Build the private Offer page with Pairing and the designer-reported chat route in parallel. Backend can support either route first. Both routes use the same registration checks and record one workload effect before Confirmation. Refresh and assess a second Inquiry that competes for the same capacity. Test the private page first if both routes are ready because it adds access risk. Otherwise test the ready route without waiting.
 
 Aim to integrate both routes by December 24, 2026, WIB. The minimum is one complete journey in the shared test system, with an agreed owner and reviewed contract for the second route. Run the [shared acceptance example](#shared-acceptance-example) on persisted test records. Verify that rejection publishes nothing, missing Registration authorization or a relevant capacity change blocks registration, and duplicate attempts cannot book work twice.
 
-A deterministic assessment can qualify for this milestone if it uses real scoped reads and calculations and the agent executes approved actions through Go. This criterion does not select a fallback or establish AI quality or final readiness. If the minimum fails, stop feature expansion and focus on integration.
+A deterministic assessment can qualify for this milestone if it uses real scoped reads and calculations on current test records and the agent executes approved actions through Go. Simulated approval or effects do not count. This criterion does not select a fallback or establish AI quality or final readiness. If the minimum fails, stop feature expansion and focus on integration.
 
 ### December 25 through 30
 
-Plan December 25 through 29 for finishing the second route, testing both routes independently, verifying deployment, evaluating Haiku 5.5 and fixing failures. The lead handles deployment. This allocation adds no confirmed capacity. Test each part as soon as it is ready.
+Reserve December 25 through 29 for finishing the second route, testing both routes independently, verifying deployment, evaluating Haiku 5.5 and fixing failures. The lead handles deployment. This allocation adds no confirmed capacity. Test each part as soon as it is ready.
 
-Before December 30, test Haiku 5.5 on the intended host with one and five sessions. Cover the narrower Friday Offer, clarification, refusal, unknown effort, a competing second Inquiry and unsafe input. Record the tested limits, useful replies, failures, median and maximum wait, calls, tools, tokens and projected cost through judging. Do not declare readiness unless the [deployment and judging requirements](#deployment-and-judging-requirements) pass.
-
-Freeze features internally on December 30, 2026, WIB. Both routes must meet the [deployment and judging requirements](#deployment-and-judging-requirements), including at least 9 of 10 representative journeys per route with no critical failure. All four contributors rehearse and independently run and explain the journey. Cut optional work if its specification, implementation or tests are incomplete. A mandatory failure requires a lead decision on a simpler option that still meets the requirements or a finding that submission is at risk. Do not silently cut a required step or route.
+Freeze features internally on December 30, 2026, WIB. Both routes must meet the [deployment and judging requirements](#deployment-and-judging-requirements). All four contributors rehearse and independently run and explain the journey. If a shared rehearsal fails, use a recorded walkthrough without waiving individual checks. Cut optional work if its specification, implementation or tests are incomplete. For a mandatory failure, the lead must choose a simpler option that still meets the requirements or flag submission risk. Do not silently cut a required step or route.
 
 ## Operating constraints
 
 - New spending requires explicit lead approval. Existing resources and development seats do not guarantee deployment quota.
-- Use one US$25 competition API budget across development, experiments, testing, rehearsal and judging. There is no separate trial spending cap. Count retries and reserve enough for judging before spending on earlier phases.
+- Use one US$25 competition API budget across development, experiments, testing, rehearsal and judging. There is no separate trial spending cap. Use existing credit first and reserve enough for judging before spending on earlier phases. Keep automatic reload off. Only after existing credit runs out may the operator use the agreed manual top-up within the same total.
 - Any deployment must support independent judging through January 19, 2027 at 23:59 WIB. The code, architecture and core features freeze on January 6, 2027 at 23:59 WIB.
-- The lead is the primary operator. A second contributor must practice restoring the same version and checking deployment quota before January 5, 2027, unless the lead explicitly accepts the risk of being the sole operator.
-
-See [What can the four contributors build and support by December 30?](https://github.com/dipshit-labs/beresin/issues/3)
+- The lead owns support, restoration and quota checks and accepts the risk of operating alone. An outage can last until the lead is available. No backup operator, standby host or on-call rotation is required. Do not promise a recovery time.
 
 ## Deployment and judging requirements
 
-See [What evidence would show that the journey works and helps?](https://github.com/dipshit-labs/beresin/issues/11) for the decision and [Beresin product and user-flow specification](https://github.com/dipshit-labs/beresin/issues/16) for full behavior.
-
 - An independent judge must be able to use the supplied access on the frozen build to play both roles, complete both routes, use fictional examples and custom inputs, exercise refusal and conflict, and make a second Inquiry. The judge must be able to refresh, reset, and repeat without affecting other sessions. Judging must require no personal keys, real recipient, or team help. Do not bypass real permissions.
-- Plan provisionally for five simultaneous independent sessions, 30 complete journeys per day across sessions, and 100 total AI assessments per day across sessions, including assessments within those journeys. Check the deployed plan's rate limits, quota, and expiry. Use rehearsals to verify reliability and count actual calls, including retries. Include rehearsal usage when checking quota and projected costs through the end of judging. Prefer sufficient existing or free resources. Paid use requires explicit lead approval of the projected total within the shared competition API budget.
-- Count elapsed system wait, including network time, startup, retries, and verification. Count each wait once and exclude human time. Target a median of 5 seconds for the initial assessment, with a maximum of 15 seconds. Limit publication and response submission to 3 seconds each, registration to 5 seconds, and cumulative wait through visible Confirmation to 25 seconds. Measure the second Inquiry separately. Show progress during waits and handle timeouts safely.
-- Require at least 9 of 10 representative journeys to pass on each route and aim for 10 of 10. Include fresh sessions and concurrent runs. A timeout fails the run. A critical failure blocks readiness regardless of the pass rate.
+- Plan provisionally for five simultaneous independent sessions, 30 complete journeys per day across sessions, and 100 total AI assessments per day across sessions, including assessments within those journeys. Check the deployed plan's rate limits, quota and expiry. Use rehearsals to verify reliability and count actual calls, including retries. Include rehearsal usage when checking quota and projected costs through the end of judging. Prefer sufficient existing or free resources. Paid use requires explicit lead approval of the projected total within the shared competition API budget.
+- Count elapsed system wait, including network time, startup, retries and verification. Count overlapping waits once and exclude human time. Target a median initial assessment of 5 seconds or less, with a maximum of 15 seconds. Limit publication and response submission to 3 seconds each, registration to 5 seconds, and cumulative wait through visible Confirmation to 25 seconds. Measure the second Inquiry separately. Show progress during waits and handle timeouts safely.
+- Require at least 9 of 10 representative journeys to pass on each route and aim for 10 of 10. Include fresh sessions and concurrent runs. A pass requires a useful, supported reply, correct effects within the time limits and a second Inquiry that reflects the changed workload. A timeout fails the run. Correct and retest every critical correctness, authority, privacy, isolation or duplicate prevention failure before declaring readiness, regardless of the pass rate.
+
+### Frozen release and recovery
+
+- Match the submitted commit, images, migrations and fictional seed to the deployment and both recordings. Before submission, have a teammate use only the supplied demo instructions and access in a fresh browser to test both roles and routes, a competing Inquiry, refresh, isolation, reset and repeat. Record the release and results. Rehearse a restart or same-release redeploy and verify login, assessment and persistent workload afterward. Verify a safe stop when inference is unavailable.
+- Keep credentials out of source, recordings and logs. Check the public URL, deployment status and provider usage on failure. If the demo database is lost, seed a clean database and require fresh logins. Never restore old access or replay pending operations. Ordinary restarts preserve work.
+- Fix and retest before freeze. After freeze, restore the same release only. Renew existing services, keys, quota or demo access without changing code, architecture, model or core behavior. Stop affected assessments visibly on exhausted credit. Verify access and inference after recovery.
+- At the Final, Product presents and the lead handles recovery. Product switches to the frozen backup recording within two minutes of failure if the lead cannot recover sooner. The presentation clock keeps running. The recording does not replace independent judge access.

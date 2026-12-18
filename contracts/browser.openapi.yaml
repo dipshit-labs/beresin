@@ -760,7 +760,7 @@ components:
             bookingWarning:
               {
                 type: string,
-                description: 'Client-facing text stating that the Offer does not reserve time and work is not booked until Confirmation.',
+                description: 'Tell the client that neither an Offer nor Acceptance reserves time. Successful registration books the work. Confirmation reports the booking.',
               }
             priorVersionId: { $ref: './domain.yaml#/$defs/Id' }
             invitationUrl:
