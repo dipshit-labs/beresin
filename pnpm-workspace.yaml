@@ -6,8 +6,41 @@ trustPolicyExcludePrune: true
 minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
 
-# packages:
-#   - '.'
+packages:
+  - 'apps/web'
+  - 'apps/agent'
+  - 'packages/*'
+
+catalogs:
+  lint:
+    '@ashtrath/oxc-config': ^0.1.1
+    lefthook: ^2.3.3
+    oxfmt: ^0.83.0
+    oxlint: ^1.98.0
+    # Keep aligned with TypeScript 7.0.2
+    oxlint-tsgolint: 7.0.2009
+
+  contracts:
+    '@redocly/cli': ^2.95.1
+
+  types:
+    '@types/node': ^24
+    '@types/react': ^19
+    '@types/react-dom': ^19
+    # Pin exact to match oxlint-tsgolint
+    typescript: 7.0.2
+
+  frontend:
+    '@tailwindcss/turbopack': 4.3.5
+    babel-plugin-react-compiler: 1.0.0
+    next: 16.5.3
+    react: 19.3.1
+    react-dom: 19.3.1
+    tailwindcss: 4.3.5
+
+  # agent:
+  # shared:
+  # testing:
 
 skills:
   dirs: []

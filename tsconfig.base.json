@@ -3,7 +3,6 @@
     "target": "ESNext",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "Preserve",
-    "jsx": "react-jsx",
 
     "noEmit": true,
     "allowArbitraryExtensions": true,
@@ -18,7 +17,5 @@
     "strict": true,
     "skipLibCheck": true,
     "skipDefaultLibCheck": true
-  },
-  "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules"]
+  }
 }
