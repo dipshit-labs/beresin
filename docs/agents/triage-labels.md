@@ -12,4 +12,10 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
+## Team workflow
+
+- `spec` identifies a feature specification. It never takes a readiness label.
+- `task` and `bug` identify implementation work. Readiness describes who can do the work, not whether dependencies are clear.
+- Use `area:web`, `area:api`, `area:agent`, `area:infra` and `area:product` for the affected areas. Assignment records who has claimed the work.
+
+Check which labels exist before publishing. Report missing labels for a maintainer to configure. Keep incomplete tickets out of the ready queue. Wayfinder issues use only `wayfinder:` labels.

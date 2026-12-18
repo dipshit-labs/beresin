@@ -217,8 +217,13 @@ $RECYCLE.BIN/
 
 # End of https://www.toptal.com/developers/gitignore/api/node,linux,macos,windows
 
-# AI Agent
-.agents/skills
+# Keep installed skills local. The team maintains these five directories in Git.
+/.agents/skills/*
+!/.agents/skills/to-spec/
+!/.agents/skills/to-tickets/
+!/.agents/skills/implement/
+!/.agents/skills/code-review/
+!/.agents/skills/pr/
 .claude/skills
 .codex/skills
 .omp/skills
