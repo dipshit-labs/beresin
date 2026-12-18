@@ -2,7 +2,11 @@
 
 ## Shared design for competition planning
 
-The lead approved the interfaces and rules in [Which architecture and technologies can all four contributors explain?](https://github.com/dipshit-labs/beresin/issues/12). They describe the intended build, not a running deployment. Affected contributors must review them before dependent work starts. Two questions remain independent: [Can backend own the Go contracts for December 24?](https://github.com/dipshit-labs/beresin/issues/22) and [Can the intended model workspace pass the privacy, credit and quota checks?](https://github.com/dipshit-labs/beresin/issues/23). No provider, model, assessment strategy or paid use is approved.
+The lead approved the interfaces and rules in [Which architecture and technologies can all four contributors explain?](https://github.com/dipshit-labs/beresin/issues/12). They describe the intended build, not a running deployment.
+
+The backend contributor confirmed Go ownership and can support either response route first. See [Can backend own the Go contracts for December 24?](https://github.com/dipshit-labs/beresin/issues/22#issuecomment-7840667143).
+
+Model clearance is independent. See [Can the intended model workspace pass the privacy, credit and quota checks?](https://github.com/dipshit-labs/beresin/issues/23). No provider, model, assessment strategy or paid use is approved.
 
 ## System architecture
 
@@ -106,12 +110,37 @@ If another Commitment takes 60 minutes before the first registration, the verifi
 
 For isolation, try the same task ID with another session's grant. No data or checkpoint from the first session may be returned. Reset during assessment must invalidate the old grant and prevent a late result from restoring the previous workspace. Replaying a saved checkpoint after revocation must never publish or register.
 
+## Delivery sequence and review
+
+The lead approved this plan in [What must integrate first, and what changes if the team falls behind?](https://github.com/dipshit-labs/beresin/issues/14). The plan does not record test results or contributor sign-off.
+
+### December 20 handoff
+
+First responses are due December 20, 2026 at 21:00 WIB. That is a response deadline, not sign-off. Before dependent work starts, affected contributors must explicitly review the relevant contracts, pass/fail examples, owners and first route. State agreement or name what needs to change. Silence is not approval. Escalate late or disputed reviews immediately to the lead for follow-up or reassignment. Only dependent work waits.
+
+- Frontend and backend review the browser API. Backend and AI review the agent API and scoped assessment input. Frontend, backend and AI review the shared types and what their values mean.
+- Product checks the visible pass/fail examples and leads journey testing. Frontend and backend independently review sensitive changes made by the lead.
+- Before shared approval, frontend can work on local layouts, backend can prepare storage and transactions, AI can develop local calculations and synthetic examples, and Product can prepare journey scenarios. Contributors choose local implementation details within the agreed rules. Changes to shared data, permissions, visible outcomes, ownership or integration order require shared review.
+
+### December 24 integration
+
+Connect the scoped reads and assessment first, then designer approval and actual Offer publication. Build the private Offer page with Pairing and the designer-reported chat route in parallel. Both routes use the same recheck and registration, which records one workload effect before Confirmation. Refresh and assess a second Inquiry that competes for the same capacity. Test the private page first if both routes are ready because it adds access risk. Otherwise test the first route ready.
+
+Aim to integrate both routes by December 24, 2026, WIB. The minimum is one complete journey in the shared test system, with an agreed owner and reviewed contract for the second route. Run the [shared acceptance example](#shared-acceptance-example) on persisted test records. Verify that rejection publishes nothing, missing Registration authorization or a relevant capacity change blocks registration, and duplicate attempts cannot book work twice.
+
+If no model is cleared, a deterministic assessment qualifies for this milestone when it uses real scoped reads and calculations, and the agent executes the approved actions through Go. This does not establish AI quality or final readiness. If the minimum fails, stop feature expansion and focus on integration.
+
+### December 25 through 30
+
+Plan December 25 through 29 for finishing the second route, testing both routes independently, running the model trial and fixing failures. The lead handles deployment. This allocation adds no confirmed capacity. Test each part as soon as it is ready. Use only a cleared model workspace for the trial. The model must pass the [shared evaluation](https://github.com/dipshit-labs/beresin/issues/24) before December 30. If it does not pass, do not declare readiness.
+
+Freeze features internally on December 30, 2026, WIB. Both routes must meet the [deployment and judging requirements](#deployment-and-judging-requirements), including at least 9 of 10 representative journeys per route with no critical failure. All four contributors rehearse and independently run and explain the journey. Cut optional work if its specification, implementation or tests are incomplete. A mandatory failure requires a lead decision on a simpler option that still meets the requirements or a finding that submission is at risk. Do not silently cut a required step or route.
+
 ## Operating constraints
 
 - New spending requires explicit lead approval. Existing resources and development seats do not guarantee deployment quota.
 - Any deployment must support independent judging through January 19, 2027 at 23:59 WIB. The code, architecture and core features freeze on January 6, 2027 at 23:59 WIB.
 - The lead is the primary operator. A second contributor must practice restoring the same version and checking deployment quota before January 5, 2027, unless the lead explicitly accepts the risk of being the sole operator.
-- Sensitive changes made by the lead require independent review.
 
 See [What can the four contributors build and support by December 30?](https://github.com/dipshit-labs/beresin/issues/3)
 
