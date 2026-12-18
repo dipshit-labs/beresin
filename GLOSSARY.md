@@ -12,6 +12,10 @@ _Avoid_: Order, booking
 The work and terms a designer proposes to a client in response to an **Inquiry**.
 _Avoid_: Confirmed order
 
+**Pairing**:
+The designer's grant of private access to one exact **Offer** version after checking the intended client's request in their established conversation. It establishes neither **Acceptance** nor **Registration authorization**.
+_Avoid_: Client approval, identity guarantee
+
 **Acceptance**:
 The client's explicit agreement to an exact version of an **Offer**. It does not reserve the designer's time.
 _Avoid_: Booking, confirmation
@@ -31,6 +35,22 @@ _Avoid_: Requested date, tentative plan
 **External commitment**:
 A **Commitment** the designer made outside Beresin and reported as part of their workload.
 _Avoid_: Pending inquiry, independently verified promise
+
+**Working availability**:
+The time a designer sets aside for work before accounting for **Commitments**. The designer can change it for a particular date.
+_Avoid_: Spare time
+
+**Effort estimate**:
+The working time a designer expects a service or a particular request to take. It excludes time spent waiting for a start date.
+_Avoid_: Delivery duration, deadline
+
+**Allocation**:
+The designer's private plan for how much work to do on each date. An **Allocation** for an unregistered **Offer** reserves no time.
+_Avoid_: Reservation, delivery agreement
+
+**Remaining capacity**:
+The part of **Working availability** left after accounting for **Commitments**. It is unknown where the designer lacks reliable figures.
+_Avoid_: Guaranteed availability
 
 **Usual turnaround**:
 The time a designer typically takes to finish comparable work, measured from a stated starting point.

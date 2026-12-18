@@ -1,0 +1,1099 @@
+openapi: 3.1.0
+info:
+  title: Beresin browser API
+  version: 0.1.0
+  description: |
+    Go owns sessions, validation, workload, authorization and writes. All browser mutations, including session
+    actions, require a same-origin Origin check. Cookies are host-only. Private responses use Cache-Control: no-store.
+    Idempotency-Key is scoped to the authenticated designer workspace or requesting client browser. Reuse a key
+    only for the same method, path, payload and guards. A matching repeat returns the original result or operation
+    without another effect, subject to current access. A different request with the same key returns 409.
+    Check current access before replay and match a replay before testing stale write guards. A new request with
+    stale history returns 412 and changes nothing. A stale workspace generation cannot write into a reset workspace.
+    When an effect's result is uncertain, read its original operation or recover it with the same key. Never
+    start a second effect to resolve a timeout. Reassessment and planning have no business effects.
+    Show progress during longer waits. Count elapsed system waiting through visible Confirmation once, including
+    verification and retries, with a maximum of 25 seconds. Measure the second Inquiry separately.
+servers:
+  - url: /api/v1
+security: [{ designerSession: [] }]
+paths:
+  /designer/session:
+    post:
+      operationId: signInDesigner
+      security: []
+      description: Use a provisioned password account. Demo sign-in is available only in the demo environment and creates an isolated synthetic workspace.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SignIn' } } }
+      responses:
+        '200':
+          description: Signed in.
+          headers: { Set-Cookie: { $ref: '#/components/headers/DesignerCookie' } }
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/DesignerSession' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      operationId: readDesignerSession
+      responses:
+        '200': { $ref: '#/components/responses/DesignerSession' }
+        '401': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: signOutDesigner
+      description: End the session. Ending a demo session invalidates its invitations, requests and grants and removes access to its history.
+      responses:
+        '204':
+          description: Signed out.
+          headers: { Set-Cookie: { $ref: '#/components/headers/DesignerCookie' } }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/demo/reset:
+    post:
+      operationId: resetDemoWorkspace
+      description: |
+        Demo only. Restore this session's initial examples, settings and workload. Revoke the old invitations,
+        requests and grants. Fence old pending effects and discard old history. A replay of this reset returns
+        its receipt without resetting the new generation again.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/WorkspaceGeneration' }
+      responses:
+        '200': { $ref: '#/components/responses/DesignerSession' }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/settings:
+    get:
+      operationId: readDesignerSettings
+      responses:
+        '200': { $ref: '#/components/responses/Settings' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: replaceDesignerSettings
+      description: Replace the working schedule and service defaults. Do not change published terms or trigger registration.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/WorkspaceGeneration' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Settings' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Settings' }
+        '412': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/commitments:
+    get:
+      operationId: listCommitments
+      description: Return registered work and designer-reported External commitments. Include retained corrections only on the External records they concern.
+      responses:
+        '200':
+          description: Private workload records.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Commitment' } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createExternalCommitment
+      description: A designer may record an active External commitment with unknown dates and effort. It needs no evidence upload or client verification.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/WorkspaceGeneration' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExternalWork' }
+            example: { label: 'Poster already promised in chat', active: true }
+      responses:
+        '201': { $ref: '#/components/responses/ExternalCommitment' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/commitments/{commitmentId}:
+    parameters:
+      - {
+          name: commitmentId,
+          in: path,
+          required: true,
+          schema: { $ref: './domain.yaml#/$defs/Id' },
+        }
+    get:
+      operationId: readCommitment
+      responses:
+        '200':
+          description: Private Commitment and correction history.
+          headers: { ETag: { $ref: '#/components/headers/ETag' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Commitment' } } }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: correctExternalCommitment
+      description: |
+        Record a designer correction, including removal from active workload if appropriate. Preserve the prior
+        record, correction reason and actor. A correction cannot edit registered work or trigger registration.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/WorkspaceGeneration' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          { application/json: { schema: { $ref: '#/components/schemas/ExternalCorrection' } } }
+      responses:
+        '200': { $ref: '#/components/responses/ExternalCommitment' }
+        '409': { $ref: '#/components/responses/Error' }
+        '412': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/assessments:
+    post:
+      operationId: assessInquiry
+      description: |
+        Accept only the reviewed structured Brief. Do not send identifiers, contacts, private links or confidential
+        or unrelated text to the external model. If safe removal is uncertain, ask the designer for clean input.
+        Explain missing facts only if they could change the reply. Distinguish a possible start, usual turnaround
+        from a stated starting point and a delivery estimate. None is a Commitment. Leave timing unconfirmed if
+        the designer cannot judge it. A second Inquiry uses current workload, including any newly registered work.
+        Target 5 seconds median and no more than 15 seconds. A timeout is not a result.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: './domain.yaml#/$defs/Brief' }
+            example:
+              {
+                request: 'One print poster. Social sizes are not yet specified.',
+                requestedDelivery: '2026-12-25',
+              }
+      responses:
+        '200':
+          description: Suggested reply, basis and missing facts. No publication, authorization or workload change.
+          content:
+            application/json:
+              schema: { $ref: './domain.yaml#/$defs/Assessment' }
+              example:
+                kind: review
+                reply: 'I will check whether Friday works for the poster.'
+                basis: ['Friday is the requested date, not a delivery promise.']
+                missing:
+                  ['The designer has not judged the poster effort against current availability.']
+                steps:
+                  [
+                    {
+                      action: 'Check workload',
+                      outcome: 'An existing Commitment falls in the requested week.',
+                    },
+                  ]
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/plans:
+    post:
+      operationId: planWorkload
+      description: |
+        Use the workspace time zone and whole minutes between earliestStart and the end of deliveryDate. Propose
+        earliest-first allocation against remaining time. The designer can change effort or the daily split and
+        must judge feasibility. Incomplete or undated work does not establish availability. A current positive
+        Judgment may support unknown capacity, but never a known shortfall. The review token binds the plan and
+        relevant workload, schedule and uncertainty. Relevant date or undated changes invalidate review; unrelated
+        changes do not. The plan is private and reserves no time.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: './domain.yaml#/$defs/PlanInput' } } }
+      responses:
+        '200':
+          description: Current capacity calculation and review token.
+          content:
+            application/json:
+              schema: { $ref: './domain.yaml#/$defs/Capacity' }
+              example:
+                state: fits
+                days:
+                  [
+                    {
+                      date: '2026-12-25',
+                      availableMinutes: 360,
+                      committedMinutes: 240,
+                      incomplete: false,
+                      remainingMinutes: 120,
+                    },
+                  ]
+                suggested: [{ date: '2026-12-25', minutes: 120 }]
+                unallocatedMinutes: 0
+                reviewToken: review_A
+        default: { $ref: '#/components/responses/Error' }
+  /designer/offers:
+    get:
+      operationId: listOffers
+      description: List current and historical exact Offer versions. Inactive versions are history only.
+      responses:
+        '200':
+          description: Private Offer index.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/OfferSummary' } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createOfferDraft
+      description: Start an Inquiry record and its first immutable draft snapshot. A draft is not visible to clients and has no effect on workload.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/WorkspaceGeneration' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Draft' } } }
+      responses:
+        '201': { $ref: '#/components/responses/Offer' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/offers/{offerVersionId}:
+    parameters:
+      - { $ref: '#/components/parameters/OfferVersionId' }
+    get:
+      operationId: readOfferVersion
+      responses:
+        '200': { $ref: '#/components/responses/Offer' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/offers/{offerVersionId}/commands:
+    post:
+      operationId: commandOfferVersion
+      parameters:
+        - { $ref: '#/components/parameters/OfferVersionId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/WorkspaceGeneration' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      description: |
+        Commands act on this exact version and its current history. Show the designer the intended client, terms,
+        validity, private page contents, workload impact, conflicts and existing Acceptance before approval.
+        Explain that removing access cannot undo disclosure or reliance. Default to publication only.
+        Publication requires a current positive Judgment and makes the reviewed version available privately. It
+        does not send chat, prove delivery or reserve capacity. The designer shares the invitation or exact terms,
+        version, validity and booking warning. Go checks the predecessor at publication. Publishing a revision ends
+        access and authority on the exact version it replaces. Never carry responses or grants to revised terms.
+        A rejected draft stays private and can be revised or reassessed.
+        Go rechecks current authorization, exact Acceptance, identity, validity, conflicts and capacity at the point
+        of registration. One successful registration adds one Commitment and counts it once. A competing Offer
+        must be reviewed if it no longer fits. Corrections and resumption alone never authorize registration.
+        A decline, change request, conflicting intent or suspension ends authority. Revocation stops all attempts
+        not yet committed without closing the Offer. Withdrawal, expiry and replacement end unregistered access.
+        A known conflict blocks registration even without suspension. Earlier unambiguous Acceptance can stand
+        when an unchanged, unexpired Offer resumes, unless withdrawn or contradicted. Renew authority explicitly.
+        Return 201 for a revised draft, 202 with the operation when its effect is unresolved, or 200 with the Offer
+        when the command completes. Publication has a 3 second limit and registration has 5 seconds. A timeout
+        does not imply failure.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OfferCommand' }
+            examples:
+              publishOnly: { value: { command: publish, authorization: publicationOnly } }
+              reportAndAuthorize:
+                value:
+                  command: reportChatResponse
+                  evidence:
+                    {
+                      response: accept,
+                      observedAt: '2026-12-18T10:00:00+07:00',
+                      verification: verified,
+                    }
+                  authorizeRegistration: true
+      responses:
+        '200': { $ref: '#/components/responses/Offer' }
+        '201': { $ref: '#/components/responses/Offer' }
+        '202': { $ref: '#/components/responses/Operation' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/operations/{operationId}:
+    parameters:
+      - { $ref: '#/components/parameters/OperationId' }
+    get:
+      operationId: readOperation
+      description: Poll this original publication or registration operation for observed results, progress, repairs and the next action.
+      responses:
+        '200': { $ref: '#/components/responses/Operation' }
+        default: { $ref: '#/components/responses/Error' }
+  /designer/operations/{operationId}/commands:
+    post:
+      operationId: reconcileOperation
+      description: |
+        Reconcile an unknown outcome against the original operation first. Unknown outcomes block duplicate effects
+        and registrations that could use disputed capacity, not unrelated work or non-committing actions. A
+        technical retry is bounded and allowed only after proof of no late effect, under current authorization and
+        checks. A business capacity failure needs reassessment and an explicit retry with fresh Judgment. Repair only
+        missing effects of a proven authorized success. Restore missing workload before counting the capacity as free.
+        If Confirmation failed, preserve successful registration and retry only the missing notice. Never send chat.
+        Escalate unresolved outcomes or persistent failures with a visible next action. The ETag guards operation
+        history and the affected Offer state; Go still checks availability in the write transaction.
+      parameters:
+        - { $ref: '#/components/parameters/OperationId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/WorkspaceGeneration' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/OperationCommand' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Operation' }
+        '202': { $ref: '#/components/responses/Operation' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /client/session:
+    post:
+      operationId: startClientBrowserSession
+      security: []
+      description: |
+        Start or retain an anonymous browser session without account or sign-in. This grants no Offer access.
+        Returning with the same cookie does not extend a Pairing deadline or replace an existing grant.
+      responses:
+        '204':
+          description: Browser session ready.
+          headers: { Set-Cookie: { $ref: '#/components/headers/ClientCookie' } }
+        default: { $ref: '#/components/responses/Error' }
+  /client/pairing-requests:
+    post:
+      operationId: requestPairing
+      security: [{ clientSession: [] }]
+      description: |
+        The public /offer/ page and its preview show generic instructions only. Read the opaque invitation from
+        the fragment and submit it only in the body. It is not an access credential. Every well-formed invitation
+        yields the same kind of browser-bound request receipt, even if the invitation cannot be approved. The
+        request does not change existing grants. Warn clients to send only their own request code in their
+        established conversation with the designer. A request expires after 15 minutes by default; refresh does
+        not extend it.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [invitation]
+              properties: { invitation: { $ref: './domain.yaml#/$defs/Id' } }
+      responses:
+        '201':
+          description: Generic request receipt. No identity, terms, response, Confirmation or private status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairingPending' }
+              example:
+                {
+                  state: pending,
+                  requestId: pair_A,
+                  code: Q7K93B,
+                  expiresAt: '2026-12-18T10:15:00+07:00',
+                }
+        default: { $ref: '#/components/responses/Error' }
+  /client/pairing-requests/{requestId}:
+    get:
+      operationId: readPairingRequest
+      security: [{ clientSession: [] }]
+      description: Poll on the waiting page. Show the Offer automatically after approval. Another browser cannot read the request or use the grant.
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { $ref: './domain.yaml#/$defs/Id' } }
+      responses:
+        '200':
+          description: Request state visible only to the requesting browser.
+          content: { application/json: { schema: { $ref: '#/components/schemas/PairingStatus' } } }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /client/offers/{offerVersionId}:
+    get:
+      operationId: readClientOffer
+      security: [{ clientSession: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/OfferVersionId' }
+      description: |
+        Check the requesting browser's grant and exact Offer state on every read. A suspended Offer shows only
+        under-review status. Access expires at most 30 minutes from approval by default; refresh does not extend
+        it. Revocation or browser replacement ends access. Routine loss of access does not erase evidence or end
+        Registration authorization. Pair again for a live Offer. After successful registration, keep showing the
+        same agreed terms and any available Confirmation until access ends; the designer can then relay it in chat.
+      responses:
+        '200':
+          description: Only this client's approved terms, status, response and Confirmation as allowed by current state.
+          headers: { ETag: { $ref: '#/components/headers/ETag' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ClientOffer' } } }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /client/offers/{offerVersionId}/responses:
+    post:
+      operationId: submitPageResponse
+      security: [{ clientSession: [] }]
+      description: |
+        Submit an explicit response to this exact live Offer version. Check grant, current state and the client
+        view ETag. Do not expose designer history or workload through it. Identical repeats have no new effect.
+        Reject unpaired, late and stale responses without replacing valid evidence. A valid paired response needs
+        no repeat chat check unless identity is later disputed. Acceptance reserves no capacity. Registration can
+        follow only the designer's explicit authority and the current checks. Return the response receipt within
+        3 seconds, without waiting for registration. The client polls their Offer for Confirmation.
+      parameters:
+        - { $ref: '#/components/parameters/OfferVersionId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ClientResponse' } } }
+      responses:
+        '200':
+          description: Explicit response recorded. This receipt is not Confirmation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResponseReceipt' }
+              example:
+                {
+                  response: accept,
+                  offerVersionId: offer_A,
+                  recordedAt: '2026-12-18T10:03:00+07:00',
+                }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '412': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    designerSession:
+      {
+        type: apiKey,
+        in: cookie,
+        name: designer_session,
+        description: 'Secure; HttpOnly; SameSite=Strict; Path=/api/v1/designer',
+      }
+    clientSession:
+      {
+        type: apiKey,
+        in: cookie,
+        name: client_session,
+        description: 'Secure; HttpOnly; SameSite=Strict; Path=/api/v1/client',
+      }
+  headers:
+    ETag:
+      description: Strong opaque tag for this resource's current representation and write guards.
+      schema: { type: string }
+    DesignerCookie:
+      schema: { type: string }
+      description: 'designer_session; Secure; HttpOnly; SameSite=Strict; Path=/api/v1/designer. Sign-out expires it.'
+    ClientCookie:
+      schema: { type: string }
+      description: 'client_session; Secure; HttpOnly; SameSite=Strict; Path=/api/v1/client. Holds no Offer details.'
+  parameters:
+    OfferVersionId:
+      {
+        name: offerVersionId,
+        in: path,
+        required: true,
+        schema: { $ref: './domain.yaml#/$defs/Id' },
+      }
+    OperationId:
+      { name: operationId, in: path, required: true, schema: { $ref: './domain.yaml#/$defs/Id' } }
+    IdempotencyKey:
+      {
+        name: Idempotency-Key,
+        in: header,
+        required: true,
+        schema: { type: string, minLength: 1, maxLength: 128 },
+      }
+    WorkspaceGeneration:
+      name: Workspace-Generation
+      in: header
+      required: true
+      description: Use the current workspaceGeneration from the designer session.
+      schema: { $ref: './domain.yaml#/$defs/Id' }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Send the exact strong ETag from the relevant read. Missing precondition returns 428; mismatch returns 412. No wildcard.
+      schema: { type: string, minLength: 1 }
+  responses:
+    Error:
+      description: See the error code and next action. An unpaired browser receives only a generic unavailable result.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            unavailable:
+              {
+                value:
+                  {
+                    code: notAvailable,
+                    message: 'This page is unavailable.',
+                    nextAction: 'Ask the designer in your established conversation.',
+                  },
+              }
+            stale:
+              {
+                value:
+                  {
+                    code: staleView,
+                    message: 'This view has changed.',
+                    nextAction: 'Refresh and review the current state before trying again.',
+                  },
+              }
+    Conflict:
+      description: The current state or a business rule blocks this action. No duplicate or unauthorized effect occurred.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            {
+              code: capacityChanged,
+              message: 'The reviewed allocation is no longer current.',
+              nextAction: 'Recalculate the plan and judge current availability before retrying.',
+            }
+    DesignerSession:
+      description: Current authenticated session. Demo sessions contain synthetic examples only.
+      content: { application/json: { schema: { $ref: '#/components/schemas/DesignerSession' } } }
+    Settings:
+      description: Current settings and service defaults.
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Settings' } } }
+    ExternalCommitment:
+      description: Designer-reported record and retained history.
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ExternalCommitment' } } }
+    Offer:
+      description: Current, created or revised exact Offer version, including private evidence, checks and next action.
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Offer' } } }
+    Operation:
+      description: Original effect status. A 202 means processing has not finished or the result needs reconciliation.
+      headers: { ETag: { $ref: '#/components/headers/ETag' } }
+      content:
+        application/json:
+          schema: { $ref: './domain.yaml#/$defs/Operation' }
+          example:
+            operationId: op_A
+            kind: register
+            offerVersionId: offer_A
+            state: unknown
+            nextAction: 'Reconcile this operation before retrying.'
+            steps:
+              [{ action: 'Register Commitment', outcome: 'The result has not been established.' }]
+  schemas:
+    Timestamp: { type: string, format: date-time }
+    Text: { type: string, minLength: 1 }
+    Error:
+      type: object
+      required: [code, message, nextAction]
+      properties:
+        code:
+          type: string
+          enum:
+            [
+              invalidInput,
+              cleanInputRequired,
+              invalidCredentials,
+              sessionRequired,
+              originDenied,
+              demoOnly,
+              notAvailable,
+              offerUnderReview,
+              actionNotAllowed,
+              invalidPairingCode,
+              staleView,
+              workspaceReset,
+              guardRequired,
+              idempotencyMismatch,
+              capacityChanged,
+              knownShortfall,
+              conflictingResponse,
+              identityUnverified,
+              authorizationRequired,
+              operationUnresolved,
+              rateLimited,
+              temporarilyUnavailable,
+            ]
+          description: |
+            400 for malformed requests or a missing idempotency key; 401 for unsigned or expired sessions or invalid
+            credentials; 403 for origin denial or a disabled demo action; 404 for absent or inaccessible resources;
+            409 for state, business, Pairing code or key conflicts; 412 for stale guards; 422 for invalid or unsafe
+            input; 428 for missing write guards; 429 for rate limits; 503 for temporary unavailability. A 503 does
+            not establish whether an earlier request committed. Do not disclose why an unpaired Offer is unavailable.
+        message: { $ref: '#/components/schemas/Text' }
+        nextAction: { $ref: '#/components/schemas/Text' }
+    SignIn:
+      type: object
+      additionalProperties: false
+      required: [mode, username, password]
+      properties:
+        mode: { enum: [persistent, demo] }
+        username: { $ref: '#/components/schemas/Text' }
+        password: { type: string, minLength: 1, format: password, writeOnly: true }
+    DesignerSession:
+      type: object
+      required: [mode, workspaceGeneration, expiresAt]
+      properties:
+        mode: { enum: [persistent, demo] }
+        workspaceGeneration: { $ref: './domain.yaml#/$defs/Id' }
+        expiresAt: { $ref: '#/components/schemas/Timestamp' }
+        demoWarning: { type: string, description: 'In demo mode, warn against real data.' }
+        demoExamples: { type: array, items: { $ref: './domain.yaml#/$defs/Brief' } }
+      if: { properties: { mode: { const: demo } } }
+      then: { required: [demoWarning, demoExamples] }
+    Settings:
+      type: object
+      additionalProperties: false
+      required: [timeZone, weeklyMinutes, dateOverrides, services]
+      properties:
+        timeZone: { type: string, description: 'IANA time zone identifier.' }
+        weeklyMinutes:
+          type: object
+          additionalProperties: false
+          required: [mon, tue, wed, thu, fri, sat, sun]
+          properties:
+            mon: &workingMinutes { type: integer, minimum: 0, maximum: 1440 }
+            tue: *workingMinutes
+            wed: *workingMinutes
+            thu: *workingMinutes
+            fri: *workingMinutes
+            sat: *workingMinutes
+            sun: *workingMinutes
+        dateOverrides:
+          type: array
+          description: One override per local date. Zero means no working minutes.
+          items: { $ref: './domain.yaml#/$defs/DayMinutes' }
+        services:
+          type: array
+          description: Editable defaults, not Offer terms. Usual days are measured from starting comparable work.
+          items: { $ref: './domain.yaml#/$defs/Service' }
+    ExternalWork:
+      type: object
+      additionalProperties: false
+      required: [label, active]
+      properties:
+        label: { $ref: '#/components/schemas/Text' }
+        active: { type: boolean }
+        earliestStart: { type: string, format: date }
+        deliveryDate: { type: string, format: date }
+        effortMinutes: { type: integer, minimum: 1 }
+        allocation: { type: array, items: { $ref: './domain.yaml#/$defs/DayMinutes' } }
+      description: Private designer-reported work. Omitted time or effort inputs stay unknown, not zero.
+    ExternalCorrection:
+      type: object
+      additionalProperties: false
+      required: [work, reason]
+      properties:
+        work: { $ref: '#/components/schemas/ExternalWork' }
+        reason: { $ref: '#/components/schemas/Text' }
+    ExternalCommitment:
+      type: object
+      required: [commitmentId, source, work, history]
+      properties:
+        commitmentId: { $ref: './domain.yaml#/$defs/Id' }
+        source: { const: designerReport }
+        work: { $ref: '#/components/schemas/ExternalWork' }
+        history:
+          type: array
+          items:
+            type: object
+            required: [at, designerId, work]
+            properties:
+              at: { $ref: '#/components/schemas/Timestamp' }
+              designerId: { $ref: './domain.yaml#/$defs/Id' }
+              work: { $ref: '#/components/schemas/ExternalWork' }
+              reason: { $ref: '#/components/schemas/Text' }
+    RegisteredCommitment:
+      type: object
+      required: [commitmentId, source, offerVersionId, terms, registeredAt, workload]
+      properties:
+        commitmentId: { $ref: './domain.yaml#/$defs/Id' }
+        source: { const: registration }
+        offerVersionId: { $ref: './domain.yaml#/$defs/Id' }
+        terms: { $ref: './domain.yaml#/$defs/Terms' }
+        registeredAt: { $ref: '#/components/schemas/Timestamp' }
+        workload:
+          $ref: './domain.yaml#/$defs/PlanInput'
+          description: Private registered workload. Preserve unknown effort as unknown so later assessments cannot treat it as free time. Store the actual allocation when known.
+    Commitment:
+      oneOf:
+        [
+          { $ref: '#/components/schemas/ExternalCommitment' },
+          { $ref: '#/components/schemas/RegisteredCommitment' },
+        ]
+    Draft:
+      type: object
+      additionalProperties: false
+      required: [brief, intendedClient, terms, validUntil]
+      properties:
+        brief: { $ref: './domain.yaml#/$defs/Brief' }
+        intendedClient:
+          {
+            type: string,
+            minLength: 1,
+            description: 'Private label used by the designer to check the sender in the established conversation.',
+          }
+        terms: { $ref: './domain.yaml#/$defs/Terms' }
+        validUntil: { $ref: '#/components/schemas/Timestamp' }
+    OfferSummary:
+      type: object
+      required: [inquiryId, offerVersionId, intendedClient, state, validUntil, nextAction]
+      properties:
+        inquiryId: { $ref: './domain.yaml#/$defs/Id' }
+        offerVersionId: { $ref: './domain.yaml#/$defs/Id' }
+        intendedClient: { $ref: '#/components/schemas/Text' }
+        state:
+          {
+            enum:
+              [
+                draft,
+                reviewed,
+                rejected,
+                open,
+                suspended,
+                withdrawn,
+                replaced,
+                expired,
+                registered,
+              ],
+          }
+        validUntil: { $ref: '#/components/schemas/Timestamp' }
+        nextAction: { $ref: '#/components/schemas/Text' }
+    Offer:
+      allOf:
+        - { $ref: '#/components/schemas/OfferSummary' }
+        - type: object
+          required:
+            [brief, terms, bookingWarning, authorization, evidence, issues, operations, history]
+          properties:
+            brief: { $ref: './domain.yaml#/$defs/Brief' }
+            terms: { $ref: './domain.yaml#/$defs/Terms' }
+            bookingWarning:
+              {
+                type: string,
+                description: 'Client-facing text stating that the Offer does not reserve time and work is not booked until Confirmation.',
+              }
+            priorVersionId: { $ref: './domain.yaml#/$defs/Id' }
+            invitationUrl:
+              {
+                type: string,
+                description: 'Shareable /offer/# fragment URL for the exact live Offer version. No access credential.',
+              }
+            review: { $ref: '#/components/schemas/OfferReview' }
+            authorization: { $ref: '#/components/schemas/AuthorizationState' }
+            evidence: { type: array, items: { $ref: '#/components/schemas/ResponseEvidence' } }
+            issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
+            pairing: { $ref: '#/components/schemas/PairingGrant' }
+            operations: { type: array, items: { $ref: './domain.yaml#/$defs/Operation' } }
+            registration: { $ref: '#/components/schemas/Registration' }
+            history: { type: array, items: { $ref: '#/components/schemas/HistoryEvent' } }
+      if: { properties: { state: { const: registered } } }
+      then: { required: [registration] }
+    OfferReview:
+      type: object
+      required: [judgment, capacity, current]
+      properties:
+        judgment: { $ref: './domain.yaml#/$defs/Judgment' }
+        capacity: { $ref: './domain.yaml#/$defs/Capacity' }
+        current: { type: boolean }
+      description: The exact Offer terms, booking warning and validity in the enclosing view are the publication preview. Capacity and allocation remain private.
+    Issue:
+      type: object
+      required: [kind, message, nextAction]
+      properties:
+        kind:
+          {
+            enum:
+              [
+                responseConflict,
+                identity,
+                workload,
+                staleReview,
+                unresolvedOperation,
+                authorization,
+                validity,
+              ],
+          }
+        message: { $ref: '#/components/schemas/Text' }
+        nextAction: { $ref: '#/components/schemas/Text' }
+        evidenceIds: { type: array, items: { $ref: './domain.yaml#/$defs/Id' } }
+    AuthorizationState:
+      type: object
+      required: [state]
+      properties:
+        state: { enum: [none, active, ended, consumed] }
+        changedAt: { $ref: '#/components/schemas/Timestamp' }
+        reason: { $ref: '#/components/schemas/Text' }
+      description: Registration authority for this version only. A withheld identity check delays effect; contradictory intent, suspension or revocation ends it.
+    PairingGrant:
+      type: object
+      required: [requestId, approvedAt, expiresAt]
+      properties:
+        requestId: { $ref: './domain.yaml#/$defs/Id' }
+        approvedAt: { $ref: '#/components/schemas/Timestamp' }
+        expiresAt: { $ref: '#/components/schemas/Timestamp' }
+    ClientResponse:
+      type: object
+      additionalProperties: false
+      required: [response]
+      properties:
+        response: { enum: [accept, requestChanges, decline] }
+        details: { type: string, minLength: 1, maxLength: 1000 }
+      allOf:
+        - if: { properties: { response: { const: requestChanges } } }
+          then: { required: [details] }
+        - if: { properties: { response: { const: accept } } }
+          then: { not: { required: [details] } }
+    ChatEvidence:
+      type: object
+      additionalProperties: false
+      required: [response, observedAt, verification]
+      properties:
+        response: { enum: [accept, requestChanges, decline, unclear] }
+        observedAt: { $ref: '#/components/schemas/Timestamp' }
+        verification: { enum: [verified, unverified] }
+        details: { type: string, minLength: 1, maxLength: 1000 }
+      if: { properties: { response: { enum: [requestChanges, unclear] } } }
+      then: { required: [details] }
+      description: |
+        Designer report of an explicit reply about this exact version. Mark verified only after checking the
+        intended sender in the established chat and checking the reply against the exact terms. A conditional reply
+        is a change request or unclear, not Acceptance. Summarize relevant clarification without the original
+        message. An unverified report cannot establish Acceptance. Reporting alone confers no authority and implies
+        neither sending nor delivery.
+    ResponseReceipt:
+      type: object
+      additionalProperties: false
+      required: [offerVersionId, response, recordedAt]
+      properties:
+        offerVersionId: { $ref: './domain.yaml#/$defs/Id' }
+        response: { enum: [accept, requestChanges, decline] }
+        recordedAt: { $ref: '#/components/schemas/Timestamp' }
+        details: { $ref: '#/components/schemas/Text' }
+    ResponseEvidence:
+      type: object
+      required: [evidenceId, offerVersionId, source, response, observedAt, recordedAt, verification]
+      properties:
+        evidenceId: { $ref: './domain.yaml#/$defs/Id' }
+        offerVersionId: { $ref: './domain.yaml#/$defs/Id' }
+        source: { enum: [pairedPage, designerChatReport] }
+        response: { enum: [accept, requestChanges, decline, unclear] }
+        observedAt: { $ref: '#/components/schemas/Timestamp' }
+        recordedAt: { $ref: '#/components/schemas/Timestamp' }
+        verification: { enum: [verified, unverified, disputed] }
+        details: { $ref: '#/components/schemas/Text' }
+        requestId: { $ref: './domain.yaml#/$defs/Id' }
+      if: { properties: { source: { const: pairedPage } } }
+      then: { required: [requestId] }
+    Confirmation:
+      type: object
+      additionalProperties: false
+      required: [confirmedAt, notice]
+      properties:
+        confirmedAt: { $ref: '#/components/schemas/Timestamp' }
+        notice: { $ref: '#/components/schemas/Text' }
+      description: Notice of successful registration. Use the immutable Terms of this Offer version alongside it in both views.
+    Registration:
+      type: object
+      required: [commitmentId, registeredAt, confirmationState]
+      properties:
+        commitmentId: { $ref: './domain.yaml#/$defs/Id' }
+        registeredAt: { $ref: '#/components/schemas/Timestamp' }
+        confirmationState: { enum: [pending, available, failed] }
+        confirmation: { $ref: '#/components/schemas/Confirmation' }
+      if: { properties: { confirmationState: { const: available } } }
+      then: { required: [confirmation] }
+    HistoryEvent:
+      type: object
+      required: [at, actor, kind, note]
+      properties:
+        at: { $ref: '#/components/schemas/Timestamp' }
+        actor: { enum: [designer, pairedClient, system] }
+        actorId: { $ref: './domain.yaml#/$defs/Id' }
+        kind:
+          {
+            enum:
+              [
+                drafted,
+                reviewed,
+                rejected,
+                publishApproved,
+                published,
+                replaced,
+                suspended,
+                resumed,
+                withdrawn,
+                expired,
+                authorizationChanged,
+                pairingChanged,
+                responseRecorded,
+                conflictChanged,
+                checked,
+                operationChanged,
+                repaired,
+                confirmed,
+              ],
+          }
+        note: { $ref: '#/components/schemas/Text' }
+        evidenceId: { $ref: './domain.yaml#/$defs/Id' }
+        requestId: { $ref: './domain.yaml#/$defs/Id' }
+        operationId: { $ref: './domain.yaml#/$defs/Id' }
+        authorization: { $ref: '#/components/schemas/AuthorizationState' }
+        review: { $ref: '#/components/schemas/OfferReview' }
+        step: { $ref: './domain.yaml#/$defs/Step' }
+      description: Append-only designer history bound to the enclosing exact version and terms. Observed checks and effects only.
+    PairingCode: { type: string, pattern: '^[A-Z0-9]{6,8}$' }
+    PairingPending:
+      type: object
+      additionalProperties: false
+      required: [state, requestId, code, expiresAt]
+      properties:
+        state: { const: pending }
+        requestId: { $ref: './domain.yaml#/$defs/Id' }
+        code: { $ref: '#/components/schemas/PairingCode' }
+        expiresAt: { $ref: '#/components/schemas/Timestamp' }
+    PairingStatus:
+      oneOf:
+        - { $ref: '#/components/schemas/PairingPending' }
+        - type: object
+          additionalProperties: false
+          required: [state, offerVersionId, accessExpiresAt]
+          properties:
+            state: { const: paired }
+            offerVersionId: { $ref: './domain.yaml#/$defs/Id' }
+            accessExpiresAt: { $ref: '#/components/schemas/Timestamp' }
+        - {
+            type: object,
+            additionalProperties: false,
+            required: [state],
+            properties: { state: { const: ended } },
+          }
+    ClientOffer:
+      oneOf:
+        - {
+            type: object,
+            additionalProperties: false,
+            required: [state],
+            properties: { state: { const: underReview } },
+          }
+        - type: object
+          additionalProperties: false
+          required: [state, offerVersionId, terms, validUntil, bookingWarning, accessExpiresAt]
+          properties:
+            state: { const: open }
+            offerVersionId: { $ref: './domain.yaml#/$defs/Id' }
+            terms: { $ref: './domain.yaml#/$defs/Terms' }
+            validUntil: { $ref: '#/components/schemas/Timestamp' }
+            bookingWarning: { $ref: '#/components/schemas/Text' }
+            accessExpiresAt: { $ref: '#/components/schemas/Timestamp' }
+            response: { $ref: '#/components/schemas/ResponseReceipt' }
+        - type: object
+          additionalProperties: false
+          required: [state, offerVersionId, terms, accessExpiresAt, confirmationState]
+          properties:
+            state: { const: registered }
+            offerVersionId: { $ref: './domain.yaml#/$defs/Id' }
+            terms: { $ref: './domain.yaml#/$defs/Terms' }
+            accessExpiresAt: { $ref: '#/components/schemas/Timestamp' }
+            confirmationState: { enum: [pending, available] }
+            confirmation: { $ref: '#/components/schemas/Confirmation' }
+            response: { $ref: '#/components/schemas/ResponseReceipt' }
+          if: { properties: { confirmationState: { const: available } } }
+          then: { required: [confirmation] }
+    OfferCommand:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [command, draft]
+          properties: { command: { const: revise }, draft: { $ref: '#/components/schemas/Draft' } }
+          description: Create a new draft in the same Inquiry. The open predecessor is unchanged until the new version publishes.
+        - type: object
+          additionalProperties: false
+          required: [command, judgment]
+          properties:
+            { command: { const: review }, judgment: { $ref: './domain.yaml#/$defs/Judgment' } }
+          description: |
+            Record the designer's feasibility judgment for this version's scope, time zone and delivery date.
+            Review or refresh availability without authorizing publication or registration. A failed capacity check
+            still requires an explicit retry after reassessment.
+        - type: object
+          additionalProperties: false
+          required: [command, authorization]
+          properties:
+            {
+              command: { const: publish },
+              authorization: { enum: [publicationOnly, onMatchingAcceptance] },
+            }
+          description: Approve publication of exactly the reviewed snapshot. The second choice also grants Registration authorization for this version.
+        - type: object
+          additionalProperties: false
+          required: [command, reason]
+          properties:
+            command:
+              {
+                enum:
+                  [
+                    rejectDraft,
+                    suspend,
+                    withdraw,
+                    revokeRegistrationAuthorization,
+                    revokePairing,
+                    disputeIdentity,
+                  ],
+              }
+            reason: { $ref: '#/components/schemas/Text' }
+          description: Disputing identity blocks registration, revokes suspect access and requires verification in the original conversation. It cannot undo a committed registration.
+        - type: object
+          additionalProperties: false
+          required: [command]
+          properties: { command: { const: authorizeRegistration } }
+          description: Explicitly authorize registration of this unchanged version. Sufficient existing page evidence need not be reported again.
+        - type: object
+          additionalProperties: false
+          required: [command, authorizeRegistration]
+          properties: { command: { const: resume }, authorizeRegistration: { type: boolean } }
+          description: Resume this unchanged, unexpired Offer. Only true explicitly renews Registration authorization.
+        - type: object
+          additionalProperties: false
+          required: [command, evidence, authorizeRegistration]
+          properties:
+            command: { const: reportChatResponse }
+            evidence: { $ref: '#/components/schemas/ChatEvidence' }
+            authorizeRegistration: { type: boolean }
+          description: Verify the explicit reply in the original chat or mark uncertainty. True is allowed only for verified Acceptance and is separate from reporting it.
+        - type: object
+          additionalProperties: false
+          required: [command, evidenceIds, clarification, evidence]
+          properties:
+            command: { enum: [clarifyResponse, verifyIdentity] }
+            evidenceIds:
+              {
+                type: array,
+                minItems: 1,
+                uniqueItems: true,
+                items: { $ref: './domain.yaml#/$defs/Id' },
+              }
+            clarification: { $ref: '#/components/schemas/Text' }
+            evidence: { $ref: '#/components/schemas/ChatEvidence' }
+          description: |
+            Record explicit clarification against the current evidence in the original chat. Neither conflicting
+            response overrides the other. Changed terms require a new version. Clarification or verification must
+            record verified evidence to resolve an issue. It does not renew ended authority. Before identity
+            verification, warn if it will allow registration under existing authority. Fresh Pairing is required
+            for further page access after an identity dispute.
+        - type: object
+          additionalProperties: false
+          required: [command, code, senderVerified]
+          properties:
+            {
+              command: { const: approvePairing },
+              code: { $ref: '#/components/schemas/PairingCode' },
+              senderVerified: { const: true },
+            }
+          description: |
+            Check the code, intended client and exact published version in the established conversation. Reject wrong,
+            expired, mismatched or reused codes and codes from an unfamiliar sender. Approval replaces the previous
+            browser for this client and version. A grant is not Acceptance or Registration authorization.
+    OperationCommand:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [command]
+          properties: { command: { enum: [reconcile, retryTechnicalFailure, repair] } }
+        - type: object
+          additionalProperties: false
+          required: [command, judgment]
+          properties:
+            {
+              command: { const: retryAfterReassessment },
+              judgment: { $ref: './domain.yaml#/$defs/Judgment' },
+            }
