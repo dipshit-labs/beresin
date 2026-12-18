@@ -1,0 +1,20 @@
+/AGENTS.md @ashtrath @faridfrs19 @azuraopal
+/ARCHITECTURE.md @ashtrath @faridfrs19 @azuraopal
+/CONTRIBUTING.md @ashtrath @faridfrs19 @azuraopal
+/GLOSSARY.md @ashtrath @faridfrs19 @azuraopal
+/justfile @ashtrath @faridfrs19 @azuraopal
+/lefthook.yml @ashtrath @faridfrs19 @azuraopal
+/redocly.yaml @ashtrath @faridfrs19 @azuraopal
+/compose.yaml @ashtrath @azuraopal
+/.github/ @ashtrath @faridfrs19 @azuraopal
+/infra/ @ashtrath @azuraopal
+
+/contracts/browser.openapi.yaml @faridfrs19 @azuraopal
+/contracts/agent.openapi.yaml @azuraopal @ashtrath
+/contracts/assessment-input.yaml @azuraopal @ashtrath
+/contracts/domain.yaml @faridfrs19 @azuraopal @ashtrath
+
+/apps/web/ @faridfrs19
+/apps/api/ @azuraopal
+/apps/agent/ @ashtrath
+/packages/contract-types/ @faridfrs19 @ashtrath

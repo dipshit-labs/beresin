@@ -1,0 +1,20 @@
+apis:
+  browser@v1:
+    root: contracts/browser.openapi.yaml
+  agent@v1:
+    root: contracts/agent.openapi.yaml
+
+extends:
+  - recommended
+
+rules:
+  # Contracts keep repository license in LICENSE rather than repeating it in info.
+  info-license: off
+  # agent.openapi.yaml declares path-level servers for Go-to-agent and agent-to-Go callbacks.
+  no-empty-servers: off
+  # OpenAPI 3.1 if/then required fields reference properties defined on the parent schema.
+  no-required-schema-properties-undefined: off
+  # Operations document error responses through the shared default Error response.
+  operation-4xx-response: off
+  # Operations use operationId and description without separate summary strings.
+  operation-summary: off
