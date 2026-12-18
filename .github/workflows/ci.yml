@@ -57,6 +57,6 @@ jobs:
       - uses: golangci/golangci-lint-action@v7
         with:
           working-directory: apps/api
-          version: v2.1.6
+          version: v2.16.0
       - name: Run tests
         run: go test -race ./...

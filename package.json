@@ -15,7 +15,7 @@
   },
   "type": "module",
   "scripts": {
-    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck",
+    "check": "pnpm fmt:check && pnpm typecheck && pnpm lint",
     "fmt": "oxfmt --no-error-on-unmatched-pattern",
     "fmt:check": "oxfmt --check --no-error-on-unmatched-pattern",
     "lint": "oxlint --type-aware",
