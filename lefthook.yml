@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=./node_modules/lefthook/schema.json
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: typescript
+      glob: '*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'
+      group:
+        piped: true
+        jobs:
+          - name: oxlint
+            run: pnpm exec oxlint --fix --deny-warnings --no-error-on-unmatched-pattern {staged_files}
+            stage_fixed: true
+          - name: oxfmt
+            run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
+            stage_fixed: true
+
+    - name: format
+      glob: '*.{json,jsonc,css,md,yaml,yml,html}'
+      run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+
+    - name: go
+      root: apps/api/
+      glob: '*.go'
+      group:
+        piped: true
+        jobs:
+          - name: gofmt
+            run: gofmt -w {staged_files}
+            stage_fixed: true
+          - name: golangci-lint
+            run: golangci-lint run --new-from-rev=HEAD

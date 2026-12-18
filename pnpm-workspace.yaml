@@ -13,4 +13,4 @@ skills:
   dirs: []
 
 allowBuilds:
-  simple-git-hooks: true
+  lefthook: true
