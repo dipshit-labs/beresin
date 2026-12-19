@@ -14,8 +14,9 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 
 ## Team workflow
 
-- `spec` identifies a feature specification. It never takes a readiness label.
-- `task` and `bug` identify implementation work. Readiness describes who can do the work, not whether dependencies are clear.
-- Use `area:web`, `area:api`, `area:agent`, `area:infra` and `area:product` for the affected areas. Assignment records who has claimed the work.
+- `needs-spec` identifies a feature brief. The assignee leads the discussion and writes the spec.
+- Replace `needs-spec` with `spec` on the same issue when publishing the feature specification. Keep the feature owner and relevant area labels. Neither stage takes a readiness label. A published spec does not imply signoff on shared decisions.
+- `task` and `bug` identify implementation work. Assignment records a claim to implement the ticket. Readiness describes who can do the work, not whether dependencies are clear.
+- Use `area:web`, `area:api`, `area:agent`, `area:infra` and `area:product` for the affected areas.
 
 Check which labels exist before publishing. Report missing labels for a maintainer to configure. Keep incomplete tickets out of the ready queue. Wayfinder issues use only `wayfinder:` labels.
