@@ -1,22 +1,26 @@
 ---
 name: to-spec
-description: Turn a discussion or document into a feature spec. Publish it when authorized.
+description: Turn agreed behavior from a discussion, document, or feature brief into a spec. Publish it when authorized.
 disable-model-invocation: true
 ---
 
-This skill takes the current conversation or a supplied document and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
+This skill takes the current conversation, a supplied document, or a feature brief and uses the codebase to produce a spec. Do NOT interview the user; just synthesize what you already know. A feature brief is context, not agreement on scope.
 
 ## Process
 
-1. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching. If the source is an issue, read its body and discussion when accessible. Draft from supplied material if the tracker is unavailable. Separate agreements from proposals. Record missing or conflicting decisions, who can resolve them, and what depends on them. Keep independently agreed behavior in the draft.
+1. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching. Read the product specification for context. If the source is an issue, read its body, discussion, parent, and linked dependencies when accessible. Draft from supplied material if the tracker is unavailable. Separate agreements from proposals. Record missing or conflicting decisions, who can resolve them, and what depends on them. Keep independently agreed behavior in the draft.
 
 2. Sketch out the seams at which you're going to test the feature. A test seam is where a test interacts with the system, such as a browser journey or a published API. Prefer existing seams and use the highest seam that can prove the agreed behavior. If new seams are needed, propose them at the highest point you can. The fewer seams across the codebase, the better. The ideal number is one.
 
-   Check with the user that these seams match their expectations. Use confirmation already on record for the same scope, acceptance examples, and seams rather than asking again.
+   Use confirmation already on record for the same scope, acceptance examples, and seams. If confirmation is missing, call out what needs review in the draft.
 
-3. Write the spec using the template below. Return it as a draft unless publication is authorized and the requester has confirmed the scope, acceptance examples, and seams for the agreed behavior being published. If approval is partial, keep the unconfirmed parts in the draft unless the requester explicitly authorizes publishing them as open. Record owner signoffs separately from the requester's confirmation.
+3. Write the spec using the template below. Carry forward relevant constraints, dependencies, and references from the brief and its parent. Return the draft without changing the tracker unless publication is authorized and the requester has confirmed the scope, acceptance examples, and seams for the agreed behavior being published. If approval is partial, keep the unconfirmed parts in the draft unless the requester explicitly authorizes publishing them as open. Record owner signoffs separately from the requester's confirmation.
 
-   To publish, follow the project's contribution, tracker, and label rules. Check the repository and look for a spec with the same scope before writing. Update an existing spec only where it differs. Make the spec a GitHub sub-issue of the product specification. Apply `spec` and no readiness label. Verify the published content, labels, and parent. After a partial write, read the current issue before retrying and apply only what's missing. If access or permission is missing, return the draft and name the exact remaining action.
+4. To publish, follow the project's contribution, tracker, and label rules. Check the repository and look for an existing feature issue with the same scope. Use the issue the requester identified if it matches. If the target is ambiguous or a brief has no verified match, return the draft and ask for the issue reference. Create a spec under the product specification only for the direct discussion or document path and only after confirming there is no matching feature issue.
+
+   Update a matching `needs-spec` issue in place. Write the approved body before replacing `needs-spec` with `spec`. Keep the issue title, feature owner, parent, discussion, dependency links, and applicable area labels. Keep readiness labels off the feature issue. If it is already a `spec`, update only what differs.
+
+   Verify the issue, published content, labels, and parent. After a partial or uncertain write, locate and reread the same issue before retrying. Apply only what's missing. If access or permission is missing, return the draft and name the exact remaining action.
 
 ## Problem statement
 
