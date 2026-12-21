@@ -8,9 +8,7 @@
   </h1>
   <p>Urusannya beres. Fokusmu berkarya.</p>
   <p>
-    <a href="https://github.com/dipshit-labs/beresin/actions/workflows/ci.yml">
-      <img src="https://github.com/dipshit-labs/beresin/actions/workflows/ci.yml/badge.svg" alt="CI" />
-    </a>
+    <img src="https://shieldcn.dev/group/github/dipshit-labs/beresin/ci+github/dipshit-labs/beresin/last-commit+github/dipshit-labs/beresin/license.svg?variant=branded&size=xs&font=jetbrains-mono" alt="Project Overview" />
   </p>
   <p>
     <samp>
