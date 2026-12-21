@@ -272,8 +272,9 @@ $RECYCLE.BIN/
 Meeting started *Notes by Gemini.md
 software-development.pdf
 
-# Install skills locally from the lockfile.
-/.agents/skills/
+# Keep installed skills local except for the team's PR skill.
+/.agents/skills/*
+!/.agents/skills/pr/
 .claude/skills
 .codex/skills
 .omp/skills
