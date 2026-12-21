@@ -1,61 +1,86 @@
 # Beresin
 
-A freelance graphic designer works directly with a client to decide what work the designer can promise.
+Beresin helps freelance designers assess client requests, agree on work, and deliver it.
 
 ## Language
 
-**Inquiry**:
-A client's request for design work. A date the client asks for is not by itself a **Commitment**.
-_Avoid_: Order, booking
+**Designer**:
+An individual freelancer who offers a **Service** and takes on a **Commission** for a **Client**.
 
-**Offer**:
-The work and terms a designer proposes to a client in response to an **Inquiry**.
-_Avoid_: Confirmed order
+**Workspace**:
+The personal space where a **Designer** manages their work. Each **Designer** has exactly one **Workspace**, and each **Workspace** belongs to exactly one **Designer**.
 
-**Pairing**:
-The designer's grant of private access to one exact **Offer** version after checking the intended client's request in their established conversation. It establishes neither **Acceptance** nor **Registration authorization**.
-_Avoid_: Client approval, identity guarantee
+**Commission**:
+A single engagement for client work that covers initial drafting, negotiation, each **Proposal Version**, and any changes through **Project** completion. New work after completion is a new **Commission**, even for the same client and character.
 
-**Acceptance**:
-The client's explicit agreement to an exact version of an **Offer**. It does not reserve the designer's time.
-_Avoid_: Booking, confirmation
+**Client**:
+The person who requests work from the **Designer**, whether or not they have a **Client Account**.
 
-**Registration authorization**:
-The designer's permission to register one exact version of an **Offer** once, subject to matching **Acceptance** and current availability. It does not reserve the designer's time.
-_Avoid_: Approval to publish, client consent
+**Guest Client**:
+A **Client** who submits a **Brief** without using a **Client Account**. They must verify their identity to gain private access to that **Request**.
 
-**Confirmation**:
-Notice to both parties that the designer has taken on the agreed work as a **Commitment**. It follows successful registration of the project against the designer's workload.
-_Avoid_: Acceptance, approval to issue an offer
+**Client Account**:
+An optional account where a **Client** can manage each **Commission** they have verified access to.
 
-**Commitment**:
-Work or terms a designer has already promised to a client.
-_Avoid_: Requested date, tentative plan
+### Before agreement
 
-**External commitment**:
-A **Commitment** the designer made outside Beresin and reported as part of their workload.
-_Avoid_: Pending inquiry, independently verified promise
+**Service**:
+A type of work the **Designer** offers with a starting price, an estimated turnaround time, and a **Service Policy**.
 
-**Working availability**:
-The time a designer sets aside for work before accounting for **Commitments**. The designer can change it for a particular date.
-_Avoid_: Spare time
+**Service Policy**:
+The terms the **Designer** sets for a **Service**, including pricing, revisions, and usage rights.
 
-**Effort estimate**:
-The working time a designer expects a service or a particular request to take. It excludes time spent waiting for a start date.
-_Avoid_: Delivery duration, deadline
+**Add-on**:
+An optional extra the **Designer** offers with a **Service** at a separate price.
 
-**Allocation**:
-The designer's private plan for how much work to do on each date. An **Allocation** for an unregistered **Offer** reserves no time.
-_Avoid_: Reservation, delivery agreement
+**Request**:
+A client's submission for a **Service**. It does not commit the **Designer** to a **Project**.
+_Avoid_: Order, incoming project
 
-**Remaining capacity**:
-The part of **Working availability** left after accounting for **Commitments**. It is unknown where the designer lacks reliable figures.
-_Avoid_: Guaranteed availability
+**Brief**:
+The client's description of what they need in a **Request**.
 
-**Usual turnaround**:
-The time a designer typically takes to finish comparable work, measured from a stated starting point.
-_Avoid_: Guaranteed delivery time
+**Commission Agent**:
+A decision-support assistant that checks a **Brief** against service terms and **Capacity** and recommends terms for the **Designer** to review. Only the **Designer** can authorize sending a **Proposal** to the client.
 
-**Delivery estimate**:
-The designer's expectation of when they can finish the specific work under discussion. It is not by itself a **Commitment**.
-_Avoid_: Usual turnaround, promised date
+**Clarification**:
+A question or group of questions the **Commission Agent** asks the client to fill gaps in a **Brief**. It does not negotiate terms or commit the **Designer** to a price or delivery date.
+_Avoid_: Negotiation
+
+**Draft**:
+Private material for a potential **Proposal** that the **Designer** reviews, including open questions. It does not reserve **Capacity**.
+_Avoid_: Sent proposal
+
+**Proposal**:
+A formal offer the **Designer** sends to the client. Each revision is a separate **Proposal Version** of the same **Proposal**.
+
+**Proposal Version**:
+One exact set of terms the **Designer** has sent to the client as part of a **Proposal**. The client can accept it only while it is still valid.
+
+**Agreement**:
+The client's acceptance in Beresin of a valid **Proposal Version**. Negotiation outside Beresin does not by itself create an **Agreement**.
+
+### Scheduling
+
+**Intake**:
+The **Designer**'s policy on whether clients can submit new requests across all services or for a specific **Service**.
+_Avoid_: Schedule availability
+
+**Working Hours**:
+The days and times the **Designer** works, including any exceptions.
+
+**Capacity**:
+The amount of additional work the **Designer** can take on in a given period, given their existing workload.
+_Avoid_: Free hours
+
+**Hold**:
+A temporary reservation of **Capacity** for the dates offered in a **Proposal Version**.
+
+### After agreement
+
+**Project**:
+The work the **Designer** commits to under an **Agreement**. The **Project** is complete when the client accepts the final delivery, not when the **Designer** submits it or the client does not respond.
+
+**Change Offer**:
+A formal offer to change the price, scope, or dates of a **Project**. The existing terms stay in effect until the client accepts the **Change Offer**.
+_Avoid_: Artwork revision

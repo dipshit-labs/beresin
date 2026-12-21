@@ -268,13 +268,12 @@ $RECYCLE.BIN/
 
 # End of https://www.toptal.com/developers/gitignore/api/node,linux,macos,windows,nextjs,go
 
-# Keep installed skills local. The team maintains these five directories in Git.
-/.agents/skills/*
-!/.agents/skills/to-spec/
-!/.agents/skills/to-tickets/
-!/.agents/skills/implement/
-!/.agents/skills/code-review/
-!/.agents/skills/pr/
+# Keep raw research material local.
+Meeting started *Notes by Gemini.md
+software-development.pdf
+
+# Install skills locally from the lockfile.
+/.agents/skills/
 .claude/skills
 .codex/skills
 .omp/skills
