@@ -1,5 +1,18 @@
-# Scoped PostgreSQL reads for the Commission Agent
+# 0004. Scoped PostgreSQL reads for the Commission Agent
 
-Commission Agent tools read the business data needed for the current Commission directly from PostgreSQL through scoped, read-only access. The Commission Agent can write only its own workflow state. Go owns all business writes, including validating agent results and saving private Drafts.
+- Status: Accepted
+- Date: 2026-12-22
 
-We rejected routing each read through Go because it adds a service round trip and a direct dependency on the Go API. We rejected unrestricted database access because it would expose unrelated business data and allow the Commission Agent to bypass Go's validation on writes.
+## Context
+
+The Commission Agent needs business data for the current Commission. Routing each read through Go would add a service round trip and a direct dependency on the Go API. Unrestricted database access would expose unrelated business data and let the Commission Agent bypass Go's validation on writes.
+
+## Decision
+
+Give Commission Agent tools direct, scoped, read-only access to the PostgreSQL business data needed for the current Commission. Use separate database permissions so the Commission Agent can write only its own workflow state and Go retains all business writes.
+
+## Consequences
+
+Tools derive read scope from the validated job, not from identifiers the model suggests. The model cannot run arbitrary SQL. Changes to shared reads must remain compatible with both applications during deployment.
+
+Go validates the Commission Agent's results and saves them as private Drafts. The Commission Agent cannot write Drafts or any other business data.

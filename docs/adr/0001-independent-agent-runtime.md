@@ -1,5 +1,18 @@
-# Independent agent runtime
+# 0001. Independent agent runtime
 
-Next.js provides the web application, and the Go REST backend owns business writes. The Commission Agent runs in a separate TypeScript worker using Mastra and Claude. The backend and worker can be developed and tested independently against their shared message contracts.
+- Status: Accepted
+- Date: 2026-12-22
 
-Running the Commission Agent inside the Go backend would tie model and workflow changes to the backend's release cycle.
+## Context
+
+Next.js provides the web application, and the Go REST backend owns business writes. Running the Commission Agent inside Go would tie model and workflow changes to the backend's release cycle and make agent development depend on the Go application.
+
+## Decision
+
+Run the Commission Agent in a separately deployable TypeScript worker that uses Mastra and Claude. Use shared [RabbitMQ message contracts](./0002-asynchronous-agent-messaging.md) and a [scoped PostgreSQL read interface](./0004-shared-database-access.md) to integrate the worker with Go.
+
+## Consequences
+
+The team can develop and test the worker and backend independently against their shared message contracts. Agent development does not require a running Go API. A separate deployment adds a service to operate and requires compatible changes to the shared contracts and read interface.
+
+The worker writes only its own workflow state. It recommends terms, but the Designer retains control over what to offer and Go remains responsible for every business write.
