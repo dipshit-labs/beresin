@@ -1,0 +1,12 @@
+{
+  "type": "CommissionAnalysisStarted",
+  "schemaVersion": 1,
+  "eventId": "50000000-0000-4000-8000-000000000004",
+  "commandId": "40000000-0000-4000-8000-000000000002",
+  "commandType": "AnalyzeCommission",
+  "runId": "30000000-0000-4000-8000-000000000002",
+  "commissionId": "20000000-0000-4000-8000-000000000002",
+  "workspaceId": "10000000-0000-4000-8000-000000000001",
+  "briefVersion": 1,
+  "occurredAt": "2027-01-04T02:10:00Z"
+}

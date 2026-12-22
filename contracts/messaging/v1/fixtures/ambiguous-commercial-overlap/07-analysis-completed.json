@@ -1,0 +1,73 @@
+{
+  "type": "CommissionAnalysisCompleted",
+  "schemaVersion": 1,
+  "eventId": "50000000-0000-4000-8000-000000000008",
+  "commandId": "40000000-0000-4000-8000-000000000003",
+  "commandType": "ResumeCommissionAnalysis",
+  "runId": "30000000-0000-4000-8000-000000000002",
+  "commissionId": "20000000-0000-4000-8000-000000000002",
+  "workspaceId": "10000000-0000-4000-8000-000000000001",
+  "briefVersion": 1,
+  "clarificationId": "60000000-0000-4000-8000-000000000001",
+  "replyRevision": 1,
+  "occurredAt": "2027-01-05T03:30:04Z",
+  "recommendation": {
+    "summary": "Klien mengonfirmasi ilustrasi untuk promosi kedai. Tanggal yang diminta mendahului estimasi dan bentrok dengan jadwal aktif.",
+    "scope": {
+      "description": "Ilustrasi maskot untuk kampanye pembukaan kedai kopi dengan latar transparan.",
+      "deliverables": ["Satu PNG maskot resolusi tinggi", "Satu versi persegi untuk media sosial"],
+      "exclusions": ["Berkas sumber berlapis", "Desain kemasan cetak"]
+    },
+    "usageRights": {
+      "kind": "Commercial",
+      "terms": "Promosi digital kedai. Cakupan iklan berbayar belum dikonfirmasi."
+    },
+    "revisions": { "includedRevisions": 2, "extraRevisionPrice": 150000 },
+    "milestoneLabels": ["Konsep maskot", "Sketsa", "Pewarnaan", "Penyerahan"]
+  },
+  "quote": {
+    "currency": "IDR",
+    "baseAmount": 800000,
+    "addOns": [
+      {
+        "id": "90000000-0000-4000-8000-000000000001",
+        "label": "Format media sosial",
+        "amount": 150000
+      }
+    ],
+    "usageRightsAmount": 240000,
+    "rushFeeAmount": 160000,
+    "totalAmount": 1350000
+  },
+  "schedule": {
+    "referenceDate": "2027-01-05",
+    "preferredDeadline": "2027-01-15",
+    "turnaroundWorkingDays": 10,
+    "projectedDeliveryDate": "2027-01-19",
+    "earliestFeasibleDeliveryDate": "2027-02-05",
+    "proposedStartDate": "2027-01-05",
+    "proposedDeliveryDate": "2027-01-15",
+    "capacity": {
+      "overlappingCommitments": [
+        { "kind": "Project", "startDate": "2027-01-12", "endDate": "2027-01-21" },
+        { "kind": "Project", "startDate": "2027-01-12", "endDate": "2027-01-26" },
+        { "kind": "Hold", "startDate": "2027-01-14", "endDate": "2027-01-27" }
+      ],
+      "softLimit": 2,
+      "exceedsSoftLimit": true
+    }
+  },
+  "unknowns": [
+    { "topic": "UsageRights", "description": "Belum jelas apakah promosi mencakup iklan berbayar." }
+  ],
+  "warnings": [
+    {
+      "code": "CapacityExceeded",
+      "message": "Dua Proyek aktif dan satu reservasi sementara bertabrakan dengan jadwal yang diminta. Batas bersamaan adalah dua."
+    },
+    {
+      "code": "RushDeadline",
+      "message": "Target 15 Januari lebih awal dari proyeksi normal 19 Januari. Biaya percepatan mengikuti aturan harga layanan."
+    }
+  ]
+}

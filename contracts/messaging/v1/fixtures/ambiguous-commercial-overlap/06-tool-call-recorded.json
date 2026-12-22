@@ -1,0 +1,21 @@
+{
+  "type": "CommissionToolCallRecorded",
+  "schemaVersion": 1,
+  "eventId": "50000000-0000-4000-8000-000000000007",
+  "commandId": "40000000-0000-4000-8000-000000000003",
+  "commandType": "ResumeCommissionAnalysis",
+  "runId": "30000000-0000-4000-8000-000000000002",
+  "commissionId": "20000000-0000-4000-8000-000000000002",
+  "workspaceId": "10000000-0000-4000-8000-000000000001",
+  "briefVersion": 1,
+  "clarificationId": "60000000-0000-4000-8000-000000000001",
+  "replyRevision": 1,
+  "occurredAt": "2027-01-05T03:30:02Z",
+  "toolCallId": "80000000-0000-4000-8000-000000000002",
+  "toolName": "CheckCapacity",
+  "status": "Succeeded",
+  "durationMs": 43,
+  "inputSummary": { "kind": "ScheduleWindow" },
+  "outputSummary": { "kind": "OverlappingCommitments", "recordCount": 3 },
+  "warningCodes": ["CapacityExceeded"]
+}

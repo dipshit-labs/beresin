@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v1/CommissionToolCallRecorded.schema.json",
+  "title": "CommissionToolCallRecorded",
+  "description": "An actual read-only tool call summarized for the Designer. Summaries contain only categories and counts, never raw arguments, records, prompts, or hidden model reasoning.",
+  "type": "object",
+  "allOf": [
+    { "$ref": "common.schema.json#/$defs/Event" },
+    { "$ref": "common.schema.json#/$defs/EventInput" }
+  ],
+  "required": [
+    "type",
+    "toolCallId",
+    "toolName",
+    "status",
+    "durationMs",
+    "inputSummary",
+    "outputSummary",
+    "warningCodes"
+  ],
+  "properties": {
+    "type": { "const": "CommissionToolCallRecorded" },
+    "toolCallId": { "$ref": "common.schema.json#/$defs/Id" },
+    "toolName": {
+      "enum": [
+        "ReadBrief",
+        "ReadClarificationReply",
+        "ReadServicePolicy",
+        "ReadStructuredPricing",
+        "ReadWorkingHours",
+        "ReadWorkload",
+        "CalculateQuote",
+        "CheckCapacity"
+      ]
+    },
+    "status": { "enum": ["Succeeded", "Failed"] },
+    "durationMs": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" },
+    "inputSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "BriefRevision",
+            "ClarificationRevision",
+            "ServiceRules",
+            "ScheduleWindow",
+            "QuoteInputs"
+          ]
+        }
+      }
+    },
+    "outputSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "BriefMetadata",
+            "ReplyMetadata",
+            "PolicyMetadata",
+            "PricingRules",
+            "WorkingHours",
+            "ActiveCommitments",
+            "QuoteBreakdown",
+            "OverlappingCommitments",
+            "NoResult"
+          ]
+        },
+        "recordCount": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" }
+      }
+    },
+    "warningCodes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/WarningCode" }
+    }
+  },
+  "unevaluatedProperties": false
+}

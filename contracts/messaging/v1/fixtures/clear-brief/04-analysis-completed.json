@@ -1,0 +1,50 @@
+{
+  "type": "CommissionAnalysisCompleted",
+  "schemaVersion": 1,
+  "eventId": "50000000-0000-4000-8000-000000000003",
+  "commandId": "40000000-0000-4000-8000-000000000001",
+  "commandType": "AnalyzeCommission",
+  "runId": "30000000-0000-4000-8000-000000000001",
+  "commissionId": "20000000-0000-4000-8000-000000000001",
+  "workspaceId": "10000000-0000-4000-8000-000000000001",
+  "briefVersion": 1,
+  "occurredAt": "2027-01-04T02:00:03Z",
+  "recommendation": {
+    "summary": "Ilustrasi satu karakter untuk avatar pribadi. Target klien sesuai estimasi pengerjaan.",
+    "scope": {
+      "description": "Ilustrasi setengah badan satu karakter dengan latar warna polos.",
+      "deliverables": ["Satu PNG 2048 × 2048 piksel"],
+      "exclusions": ["Berkas sumber berlapis"]
+    },
+    "usageRights": {
+      "kind": "Personal",
+      "terms": "Untuk avatar pribadi, tanpa penggunaan komersial."
+    },
+    "revisions": { "includedRevisions": 2, "extraRevisionPrice": 75000 },
+    "milestoneLabels": ["Sketsa", "Pewarnaan", "Penyerahan"]
+  },
+  "quote": {
+    "currency": "IDR",
+    "baseAmount": 350000,
+    "addOns": [],
+    "usageRightsAmount": 0,
+    "rushFeeAmount": 0,
+    "totalAmount": 350000
+  },
+  "schedule": {
+    "referenceDate": "2027-01-04",
+    "preferredDeadline": "2027-01-11",
+    "turnaroundWorkingDays": 5,
+    "projectedDeliveryDate": "2027-01-11",
+    "earliestFeasibleDeliveryDate": "2027-01-11",
+    "proposedStartDate": "2027-01-04",
+    "proposedDeliveryDate": "2027-01-11",
+    "capacity": {
+      "overlappingCommitments": [],
+      "softLimit": 2,
+      "exceedsSoftLimit": false
+    }
+  },
+  "unknowns": [],
+  "warnings": []
+}

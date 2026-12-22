@@ -1,0 +1,463 @@
+tracker:
+  get:
+    operationId: listDesignerProjects
+    summary: List Projects in the Project Tracker
+    description: Lists the signed-in Designer's Workspace Projects across all four Project statuses, including Completed. Each item links to a Project and its Commission.
+    tags: [Projects]
+    responses:
+      '200':
+        description: Project Tracker entries for the Designer's Workspace.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/ProjectTracker
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+project:
+  parameters:
+    - $ref: ../parameters.yaml#/ProjectId
+  get:
+    operationId: getDesignerProject
+    summary: Get a Project
+    description: Returns the Project only if it belongs to the signed-in Designer's Workspace. The Guest Client reads the same Project through their private Commission instead.
+    tags: [Projects]
+    responses:
+      '200':
+        description: Project terms, progress, and Client-visible history.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/Project
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      default:
+        $ref: ../responses.yaml#/Unexpected
+  patch:
+    operationId: updateProjectStatus
+    summary: Update Project status
+    description: >-
+      Only the Designer who owns the Project may change its status. The Designer cannot set Completed or reopen a Completed Project.
+      A Project with a final delivery awaiting acceptance stays In Review. Only explicit final delivery acceptance completes the Project and Commission.
+    tags: [Projects]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/UpdateProjectStatus
+    responses:
+      '200':
+        description: Updated Project.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/Project
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+milestone:
+  parameters:
+    - $ref: ../parameters.yaml#/ProjectId
+    - $ref: ../parameters.yaml#/MilestoneId
+  patch:
+    operationId: updateProjectMilestone
+    summary: Update Milestone status
+    description: Updates the status of a Milestone on an active Project owned by the Designer. The Milestone must belong to the specified Project. Changing its status does not change the Milestone order or complete the Project.
+    tags: [Projects]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/UpdateMilestoneStatus
+    responses:
+      '200':
+        description: Updated Milestone.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/Milestone
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+projectUpload:
+  parameters:
+    - $ref: ../parameters.yaml#/ProjectId
+  post:
+    operationId: createProjectUpload
+    summary: Get a private Project file upload URL
+    description: >-
+      Reserves one private file for an active Project in the Designer's Workspace. Each file must be PNG, JPG, WebP, or PDF and at most 10 MB.
+      Upload the bytes with PUT to the short-lived URL, using the returned headers. The file ID is scoped to this Project and is not visible to the Client until it is attached to a work version or final delivery.
+      Each work version or final delivery can attach at most five files.
+    tags: [Projects]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/common.yaml#/UploadFile
+    responses:
+      '201':
+        description: Reserved file ID and short-lived upload URL.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/common.yaml#/PresignedUpload
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+workVersions:
+  parameters:
+    - $ref: ../parameters.yaml#/ProjectId
+  post:
+    operationId: createProjectWorkVersion
+    summary: Post a work version
+    description: >-
+      Posts a Client-visible progress update on an active Project owned by the Designer. Each of the up to five file IDs must refer to a completed, compliant private upload reserved for this same Project and Workspace.
+      Use `GET /commissions/{commissionId}/files/{fileId}/download` to download attached files. Posting a work version does not request formal review or increment usedRevisions.
+    tags: [Projects]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/CreateWorkVersion
+    responses:
+      '201':
+        description: Work version posted to the Project history.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/WorkVersion
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+designerComment:
+  parameters:
+    - $ref: ../parameters.yaml#/ProjectId
+    - $ref: ../parameters.yaml#/WorkVersionId
+  post:
+    operationId: createDesignerWorkVersionComment
+    summary: Comment on a work version as the Designer
+    description: The active Project must belong to the Designer's Workspace, and the work version must belong to that Project. The Client can see the comment in the work version history. Comments do not record a formal review decision or increment usedRevisions.
+    tags: [Projects]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/CreateWorkVersionComment
+    responses:
+      '201':
+        description: Designer comment attached to the work version.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/WorkVersionComment
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+guestComment:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+    - $ref: ../parameters.yaml#/WorkVersionId
+  post:
+    operationId: createGuestWorkVersionComment
+    summary: Comment on a work version as the Guest Client
+    description: Requires a verified Guest Client session for the specified Commission. The work version must belong to its active Project. Comments do not record a formal review decision or increment usedRevisions.
+    tags: [Projects]
+    security:
+      - guestSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/CreateWorkVersionComment
+    responses:
+      '201':
+        description: Guest Client comment attached to the work version.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/WorkVersionComment
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '403':
+        $ref: ../responses.yaml#/Forbidden
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+requestReview:
+  parameters:
+    - $ref: ../parameters.yaml#/ProjectId
+    - $ref: ../parameters.yaml#/WorkVersionId
+  post:
+    operationId: createProjectReview
+    summary: Request formal review of a work version
+    description: >-
+      Opens a formal review for the exact work version, which must belong to the active Project in the Designer's Workspace.
+      Creating a review does not increment usedRevisions. Reaching or exceeding the included revision count does not prevent a formal review request.
+    tags: [Projects]
+    responses:
+      '201':
+        description: Pending formal review for the work version.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/Review
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+reviewDecision:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+    - $ref: ../parameters.yaml#/ReviewId
+  post:
+    operationId: decideProjectReview
+    summary: Approve a work version or request changes
+    description: >-
+      Requires a verified Guest Client session for the specified Commission. The review must still be pending and must belong to a work version on the Commission's active Project.
+      Records the decision and note in the work version history. Only a formal Request changes decision increments usedRevisions, once per review, in the same transaction as the decision.
+      Approval does not increment usedRevisions or accept final delivery. At or above the included limit, the Designer sees a warning and a Change Offer suggestion without blocking goodwill revisions.
+    tags: [Projects]
+    security:
+      - guestSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/DecideReview
+    responses:
+      '200':
+        description: Project with the recorded review decision and current revision count.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/Project
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '403':
+        $ref: ../responses.yaml#/Forbidden
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+changeOffers:
+  parameters:
+    - $ref: ../parameters.yaml#/ProjectId
+  post:
+    operationId: sendProjectChangeOffer
+    summary: Send a manual Change Offer
+    description: >-
+      The Designer can send a Change Offer on an active Project in their Workspace if no Change Offer is pending for that Project.
+      The offer proposes a new total price in the current currency, new scope notes, a new delivery date, or a combination. Current terms remain in effect until the Client accepts the offer.
+    tags: [Projects]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/ChangeOfferTerms
+    responses:
+      '201':
+        description: Pending Change Offer visible to the Client.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/ChangeOffer
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+changeOfferDecision:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+    - $ref: ../parameters.yaml#/ChangeOfferId
+  post:
+    operationId: decideProjectChangeOffer
+    summary: Accept or decline a Change Offer
+    description: >-
+      Requires a verified Guest Client session for the specified Commission. The exact Change Offer must still be pending and belong to the Commission's active Project.
+      Acceptance records the decision and applies only the proposed changes to current Project terms in the same transaction. Decline leaves current terms unchanged. Neither decision changes the original Agreement.
+    tags: [Projects]
+    security:
+      - guestSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/DecideChangeOffer
+    responses:
+      '200':
+        description: Project with the recorded Change Offer decision and current terms.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/Project
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '403':
+        $ref: ../responses.yaml#/Forbidden
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+finalDelivery:
+  parameters:
+    - $ref: ../parameters.yaml#/ProjectId
+  post:
+    operationId: submitProjectFinalDelivery
+    summary: Submit final delivery
+    description: >-
+      The Designer submits one to five private files for an active Project in their Workspace. Each ID must refer to a completed, compliant upload reserved for the same Project and Workspace.
+      Submission moves the Project to In Review. The delivery waits indefinitely for the Client to accept it through the private Commission. Upload, silence, and approval of a work version cannot complete the Project or Commission.
+      Use `GET /commissions/{commissionId}/files/{fileId}/download` to download final delivery files.
+    tags: [Projects]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/SubmitFinalDelivery
+    responses:
+      '201':
+        description: Project in review with final delivery awaiting Client acceptance.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/Project
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+acceptDelivery:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  post:
+    operationId: acceptProjectFinalDelivery
+    summary: Explicitly accept the exact final delivery
+    description: >-
+      Requires a verified Guest Client session for the specified Commission and the ID of the current final delivery awaiting acceptance on its Project.
+      Acceptance records the delivery decision and marks both the Project and Commission Completed in one transaction.
+      A stale delivery ID cannot complete the Project. Repeating acceptance of the same accepted delivery returns the recorded result.
+    tags: [Projects]
+    security:
+      - guestSession: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/projects.yaml#/AcceptFinalDelivery
+    responses:
+      '200':
+        description: Completed Project and Commission status after final delivery acceptance.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/projects.yaml#/FinalDeliveryAcceptance
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '403':
+        $ref: ../responses.yaml#/Forbidden
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      default:
+        $ref: ../responses.yaml#/Unexpected

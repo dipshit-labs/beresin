@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v1/AnalyzeCommission.schema.json",
+  "title": "AnalyzeCommission",
+  "description": "Go starts analysis of one saved Brief revision. The worker derives its read scope from the validated Commission and Workspace IDs and checks that the revision belongs to that Commission.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/Command" }],
+  "required": ["type", "briefVersion"],
+  "properties": {
+    "type": { "const": "AnalyzeCommission" },
+    "briefVersion": { "$ref": "common.schema.json#/$defs/PositiveInteger" }
+  },
+  "unevaluatedProperties": false
+}

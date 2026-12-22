@@ -103,7 +103,7 @@ Persist PostgreSQL and RabbitMQ data outside container lifetimes. A single VPS r
 
 ## Local development environment
 
-The planned monorepo separates `apps/web`, `apps/api` and `apps/agent`. Share REST contracts under `contracts/http`, message schemas and examples under `contracts/messaging`, and migrations and synthetic seed data under `database`. These paths describe the intended layout, not existing setup scripts.
+The monorepo separates `apps/web`, `apps/api` and `apps/agent`. The [OpenAPI contract](contracts/http/v1/openapi.yaml) defines the REST API under `/api/v1`. The [RabbitMQ schemas](contracts/messaging/v1/schemas/) define version 1 commands and events. Use the [example payloads](contracts/messaging/v1/fixtures/) to exercise the clear Brief, Clarification pause and resume, and terminal failure flows without starting the apps. Run `pnpm contracts:check` to validate both contracts and the RabbitMQ examples. CI runs the same check on pushes and pull requests.
 
 Use Docker Compose for local PostgreSQL and RabbitMQ. Apply the shared migrations and load a fictional Workspace with Services and existing Projects. Use local S3-compatible storage when testing uploads.
 

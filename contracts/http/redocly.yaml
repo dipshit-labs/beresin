@@ -1,0 +1,7 @@
+extends:
+  - recommended
+rules:
+  struct: error
+  no-unresolved-refs: error
+  # The rule does not see enclosing properties from inside if/then/else schemas.
+  no-required-schema-properties-undefined: off

@@ -2,9 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
   push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +29,8 @@ jobs:
           cache: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Validate shared contracts
+        run: pnpm contracts:check
       - name: Generate Next.js types
         run: pnpm --filter web exec next typegen
       - name: Check TypeScript workspace

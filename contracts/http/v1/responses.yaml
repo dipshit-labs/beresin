@@ -1,0 +1,60 @@
+BadRequest:
+  description: The request could not be parsed or a parameter is malformed.
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'
+Unauthorized:
+  description: The required session or credential is missing, invalid, or expired.
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'
+Forbidden:
+  description: The authenticated caller cannot perform this action.
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'
+NotFound:
+  description: The requested resource does not exist or is not visible to the caller.
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'
+Conflict:
+  description: The action conflicts with the current state or revision of the resource.
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'
+Unprocessable:
+  description: The request was parsed but its values violate domain rules.
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'
+TooManyRequests:
+  description: Too many requests. Wait before retrying.
+  headers:
+    Retry-After:
+      description: Number of seconds before the caller may retry.
+      schema:
+        type: integer
+        minimum: 1
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'
+Unavailable:
+  description: The requested operation is temporarily unavailable.
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'
+Unexpected:
+  description: An otherwise undocumented client or server error. No internal data is returned.
+  content:
+    application/problem+json:
+      schema:
+        $ref: './schemas/common.yaml#/Problem'

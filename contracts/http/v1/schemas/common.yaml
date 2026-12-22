@@ -1,0 +1,145 @@
+Id:
+  type: string
+  format: uuid
+Slug:
+  type: string
+  pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+  maxLength: 80
+Date:
+  type: string
+  format: date
+Timestamp:
+  type: string
+  format: date-time
+MoneyAmount:
+  type: integer
+  minimum: 0
+  maximum: 9007199254740991
+  description: Amount in the Workspace currency's minor units, or whole units for currencies without minor units.
+Currency:
+  type: string
+  pattern: '^[A-Z]{3}$'
+  description: ISO 4217 currency code. A Workspace uses one currency with no conversion.
+CommissionStatus:
+  type: string
+  enum: [Open, Agreed, Completed, Closed]
+ProjectStatus:
+  type: string
+  enum: [To Do, In Progress, In Review, Completed]
+UploadFile:
+  type: object
+  additionalProperties: false
+  required: [fileName, contentType, sizeBytes]
+  properties:
+    fileName:
+      type: string
+      minLength: 1
+      maxLength: 255
+    contentType:
+      type: string
+      enum: [image/png, image/jpeg, image/webp, application/pdf]
+    sizeBytes:
+      type: integer
+      minimum: 1
+      maximum: 10000000
+File:
+  type: object
+  additionalProperties: false
+  required: [id, fileName, contentType, sizeBytes]
+  properties:
+    id:
+      $ref: '#/Id'
+    fileName:
+      $ref: '#/UploadFile/properties/fileName'
+    contentType:
+      $ref: '#/UploadFile/properties/contentType'
+    sizeBytes:
+      $ref: '#/UploadFile/properties/sizeBytes'
+PrivateFiles:
+  type: array
+  maxItems: 5
+  items:
+    $ref: '#/File'
+PrivateFileIds:
+  type: array
+  maxItems: 5
+  uniqueItems: true
+  items:
+    $ref: '#/Id'
+PresignedUpload:
+  type: object
+  additionalProperties: false
+  required: [fileId, url, expiresAt, headers]
+  description: Upload with PUT to the URL and send all returned headers. The API checks file ownership, completion, size, and media type before linking the file to a resource.
+  properties:
+    fileId:
+      $ref: '#/Id'
+    url:
+      type: string
+      format: uri
+    expiresAt:
+      $ref: '#/Timestamp'
+    headers:
+      type: object
+      additionalProperties:
+        type: string
+      description: Exact request headers required by the signature.
+PresignedDownload:
+  type: object
+  additionalProperties: false
+  required: [url, expiresAt]
+  properties:
+    url:
+      type: string
+      format: uri
+    expiresAt:
+      $ref: '#/Timestamp'
+Problem:
+  type: object
+  additionalProperties: false
+  required: [type, title, status, code]
+  properties:
+    type:
+      type: string
+      format: uri-reference
+      description: Problem type URI reference as defined in RFC 9457.
+    title:
+      type: string
+      minLength: 1
+    status:
+      type: integer
+      minimum: 400
+      maximum: 599
+    code:
+      type: string
+      pattern: '^[a-z][a-z0-9_]*$'
+      description: Stable problem code for client logic. Use the code, not the title or detail, to choose a UI action.
+    detail:
+      type: string
+    errors:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [pointer, message]
+        properties:
+          pointer:
+            type: string
+            description: JSON Pointer to the field in the request body.
+          message:
+            type: string
+    capacity:
+      type: object
+      description: Current Capacity check for a capacity_confirmation_required error.
+      additionalProperties: false
+      required: [overlappingProjects, overlappingHolds, softLimit]
+      properties:
+        overlappingProjects:
+          type: integer
+          minimum: 0
+        overlappingHolds:
+          type: integer
+          minimum: 0
+        softLimit:
+          type: integer
+          minimum: 0
