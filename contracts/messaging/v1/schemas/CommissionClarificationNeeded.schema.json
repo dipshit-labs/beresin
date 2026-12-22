@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v1/CommissionClarificationNeeded.schema.json",
+  "title": "CommissionClarificationNeeded",
+  "description": "The worker paused on essential Brief gaps. Only AnalyzeCommission without a saved reply may cause this event. Go checks the causal command, current run and input revisions, and that no Clarification round already exists. It validates the questions before delivering them. Questions cannot negotiate or offer terms.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/Event" }],
+  "required": ["type", "commandType", "clarificationId", "questions"],
+  "properties": {
+    "type": { "const": "CommissionClarificationNeeded" },
+    "commandType": { "const": "AnalyzeCommission" },
+    "clarificationId": {
+      "$ref": "common.schema.json#/$defs/Id",
+      "description": "Identifier of the new Clarification round, not an input reply revision."
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["questionId", "topic", "question"],
+        "properties": {
+          "questionId": { "$ref": "common.schema.json#/$defs/Id" },
+          "topic": { "$ref": "common.schema.json#/$defs/BriefGapTopic" },
+          "question": {
+            "$ref": "common.schema.json#/$defs/Text",
+            "description": "A fact-gathering question in the Brief's language. Use Bahasa Indonesia when the language is unknown."
+          }
+        }
+      }
+    }
+  },
+  "unevaluatedProperties": false
+}

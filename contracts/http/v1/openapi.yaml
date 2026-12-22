@@ -1,0 +1,130 @@
+openapi: 3.1.0
+info:
+  title: Beresin API
+  version: 1.0.0
+  description: REST contract for Commission intake, offers, and Projects. The Go API owns business writes.
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+servers:
+  - url: /api/v1
+security:
+  - designerSession: []
+tags:
+  - name: Identity
+    description: Designer sessions and Guest Client verification.
+  - name: Catalog
+    description: Workspace settings and private and public Services.
+  - name: Intake
+    description: Initial Brief submission and reference files.
+  - name: Files
+    description: Authorized access to private files.
+  - name: Inbox
+    description: Designer review of incoming Commissions and Drafts.
+  - name: Analysis
+    description: Agent run status, activity, and Clarification bypass.
+  - name: Offers
+    description: Proposal Versions, Holds, and Agreements.
+  - name: Client
+    description: The Guest Client's persistent private Commission page.
+  - name: Projects
+    description: Project Tracker, Milestones, reviews, Change Offers, and delivery.
+  - name: Demo
+    description: Entry and reset for the shared, isolated demo Workspace.
+paths:
+  /designer/session:
+    $ref: './paths/catalog.yaml#/designerSession'
+  /designer/workspace:
+    $ref: './paths/catalog.yaml#/workspace'
+  /designer/services:
+    $ref: './paths/catalog.yaml#/services'
+  /designer/services/{serviceId}:
+    $ref: './paths/catalog.yaml#/service'
+  /designer/services/{serviceId}/sample-uploads:
+    $ref: './paths/catalog.yaml#/serviceSampleUpload'
+  /public/designers/{designerSlug}/services:
+    $ref: './paths/catalog.yaml#/publicServices'
+  /public/designers/{designerSlug}/services/{serviceSlug}:
+    $ref: './paths/catalog.yaml#/publicService'
+  /public/designers/{designerSlug}/services/{serviceSlug}/brief-uploads:
+    $ref: './paths/catalog.yaml#/briefUploads'
+  /public/designers/{designerSlug}/services/{serviceSlug}/briefs:
+    $ref: './paths/catalog.yaml#/briefs'
+  /commissions/{commissionId}/verify:
+    $ref: './paths/catalog.yaml#/guestVerification'
+  /commissions/{commissionId}/verification-resend:
+    $ref: './paths/catalog.yaml#/guestVerificationResend'
+  /commissions/{commissionId}/files/{fileId}/download:
+    $ref: './paths/catalog.yaml#/fileDownload'
+  /designer/inbox:
+    $ref: './paths/commissions.yaml#/inbox'
+  /designer/commissions/{commissionId}:
+    $ref: './paths/commissions.yaml#/designerCommission'
+  /designer/commissions/{commissionId}/analysis:
+    $ref: './paths/commissions.yaml#/agentRun'
+  /designer/commissions/{commissionId}/draft:
+    $ref: './paths/commissions.yaml#/draft'
+  /designer/commissions/{commissionId}/draft/apply-recommendation:
+    $ref: './paths/commissions.yaml#/applyRecommendation'
+  /designer/commissions/{commissionId}/close:
+    $ref: './paths/commissions.yaml#/closeCommission'
+  /designer/commissions/{commissionId}/clarifications/bypass:
+    $ref: './paths/commissions.yaml#/bypassClarification'
+  /designer/commissions/{commissionId}/proposal-versions:
+    $ref: './paths/commissions.yaml#/proposals'
+  /commissions/{commissionId}:
+    $ref: './paths/commissions.yaml#/guestCommission'
+  /commissions/{commissionId}/clarification-reply:
+    $ref: './paths/commissions.yaml#/clarificationReply'
+  /commissions/{commissionId}/proposal-versions/{proposalVersionId}/decline:
+    $ref: './paths/commissions.yaml#/declineProposal'
+  /commissions/{commissionId}/proposal-versions/{proposalVersionId}/accept:
+    $ref: './paths/commissions.yaml#/acceptProposal'
+  /designer/projects:
+    $ref: './paths/projects.yaml#/tracker'
+  /designer/projects/{projectId}:
+    $ref: './paths/projects.yaml#/project'
+  /designer/projects/{projectId}/milestones/{milestoneId}:
+    $ref: './paths/projects.yaml#/milestone'
+  /designer/projects/{projectId}/uploads:
+    $ref: './paths/projects.yaml#/projectUpload'
+  /designer/projects/{projectId}/work-versions:
+    $ref: './paths/projects.yaml#/workVersions'
+  /designer/projects/{projectId}/work-versions/{workVersionId}/comments:
+    $ref: './paths/projects.yaml#/designerComment'
+  /commissions/{commissionId}/work-versions/{workVersionId}/comments:
+    $ref: './paths/projects.yaml#/guestComment'
+  /designer/projects/{projectId}/work-versions/{workVersionId}/reviews:
+    $ref: './paths/projects.yaml#/requestReview'
+  /commissions/{commissionId}/reviews/{reviewId}/decision:
+    $ref: './paths/projects.yaml#/reviewDecision'
+  /designer/projects/{projectId}/change-offers:
+    $ref: './paths/projects.yaml#/changeOffers'
+  /commissions/{commissionId}/change-offers/{changeOfferId}/decision:
+    $ref: './paths/projects.yaml#/changeOfferDecision'
+  /designer/projects/{projectId}/final-delivery:
+    $ref: './paths/projects.yaml#/finalDelivery'
+  /commissions/{commissionId}/final-delivery/accept:
+    $ref: './paths/projects.yaml#/acceptDelivery'
+  /demo:
+    $ref: './paths/demo.yaml#/launcher'
+  /demo/designer-session:
+    $ref: './paths/demo.yaml#/designerSession'
+  /demo/reset:
+    $ref: './paths/demo.yaml#/reset'
+components:
+  securitySchemes:
+    designerSession:
+      type: apiKey
+      in: cookie
+      name: designer_session
+      description: Secure HTTP-only session cookie scoped to the signed-in Designer's Workspace.
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: guest_session
+      description: Secure HTTP-only session from magic-link verification. The server checks access to the exact Commission on every request.
+    demoOperator:
+      type: http
+      scheme: bearer
+      description: Operator credential for demo reset. Designer and Guest Client cookies cannot authorize a reset.

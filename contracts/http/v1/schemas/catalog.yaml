@@ -1,0 +1,635 @@
+DesignerCredentials:
+  type: object
+  additionalProperties: false
+  required: [email, password]
+  properties:
+    email:
+      type: string
+      format: email
+    password:
+      type: string
+      minLength: 1
+      format: password
+      writeOnly: true
+
+DesignerSession:
+  type: object
+  additionalProperties: false
+  required: [designerId, workspaceId, email]
+  properties:
+    designerId:
+      $ref: ./common.yaml#/Id
+    workspaceId:
+      $ref: ./common.yaml#/Id
+    email:
+      type: string
+      format: email
+
+WorkingPeriod:
+  type: object
+  additionalProperties: false
+  required: [dayOfWeek, startTime, endTime]
+  properties:
+    dayOfWeek:
+      type: string
+      enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+    startTime:
+      type: string
+      pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$'
+      examples: ['09:00']
+    endTime:
+      type: string
+      pattern: '^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'
+      examples: ['17:00']
+
+CalendarException:
+  type: object
+  description: >-
+    An unavailable period that does not recur. The start is inclusive and the end
+    is exclusive. The end must be later than the start. Use the Workspace's local
+    midnight boundaries for a full day off.
+  additionalProperties: false
+  required: [startsAt, endsAt]
+  properties:
+    startsAt:
+      $ref: ./common.yaml#/Timestamp
+    endsAt:
+      $ref: ./common.yaml#/Timestamp
+
+ServicePolicy:
+  type: object
+  additionalProperties: false
+  required: [includedRevisions, terms]
+  properties:
+    includedRevisions:
+      type: integer
+      minimum: 0
+    extraRevisionPrice:
+      $ref: ./common.yaml#/MoneyAmount
+    terms:
+      type: string
+      description: Client-facing terms for display. They are never interpreted as pricing rules.
+
+WorkspaceSettingsFields:
+  type: object
+  properties:
+    currency:
+      $ref: ./common.yaml#/Currency
+      default: IDR
+    intakeOpen:
+      type: boolean
+    timeZone:
+      type: string
+      minLength: 1
+      description: IANA time zone used to interpret Working Hours and local dates.
+      examples: [Asia/Jakarta]
+    workingHours:
+      type: array
+      minItems: 1
+      description: >-
+        Weekly local time periods. At least one period is required even when Intake
+        is closed so outstanding Commissions can still use turnaround projections.
+        Unlisted days are non-working days. Periods cannot overlap and must end after
+        they start. Split overnight periods at midnight.
+      items:
+        $ref: '#/WorkingPeriod'
+    calendarExceptions:
+      type: array
+      description: Unavailable periods that override the weekly Working Hours.
+      items:
+        $ref: '#/CalendarException'
+    capacitySoftLimit:
+      description: >-
+        Count each existing active Project or active Hold once if its window and the
+        proposed window share at least one local date in the Workspace time zone.
+        Both windows include their start and end dates. Exclude the proposed work
+        and the Commission's Hold if sending would replace it. Only a count strictly
+        greater than the soft limit triggers an advisory warning and requires
+        confirmation at send. An equal count does not warn. Null disables the limit.
+      oneOf:
+        - type: integer
+          minimum: 1
+        - type: 'null'
+      default: 2
+    defaultServicePolicy:
+      $ref: '#/ServicePolicy'
+
+Workspace:
+  allOf:
+    - $ref: '#/WorkspaceSettingsFields'
+  type: object
+  unevaluatedProperties: false
+  required:
+    [
+      id,
+      designerSlug,
+      currency,
+      intakeOpen,
+      timeZone,
+      workingHours,
+      calendarExceptions,
+      capacitySoftLimit,
+      defaultServicePolicy,
+    ]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    designerSlug:
+      $ref: './common.yaml#/Slug'
+
+WorkspacePatch:
+  allOf:
+    - $ref: '#/WorkspaceSettingsFields'
+  minProperties: 1
+  unevaluatedProperties: false
+
+Fee:
+  description: >-
+    A fixed amount in the Workspace currency or a percentage of the Service base price.
+    Use fixed amounts as given, without rounding. For each percentage fee, multiply the
+    base price by the fee's basis points and divide by 10,000. Round the result to the
+    nearest integer in the wire amount unit defined by MoneyAmount.
+    Round exact halves up. Equivalently, add 5,000 to the product before taking the
+    integer quotient by 10,000. Use exact integer arithmetic that preserves the rate
+    and cannot overflow on the intermediate product or addition.
+    For example, a base price of 5 wire units at 1,000 basis points gives half a wire
+    unit and rounds to 1 wire unit.
+  oneOf:
+    - type: object
+      additionalProperties: false
+      required: [type, amount]
+      properties:
+        type:
+          const: fixed
+        amount:
+          $ref: ./common.yaml#/MoneyAmount
+    - type: object
+      additionalProperties: false
+      required: [type, basisPoints]
+      properties:
+        type:
+          const: percentage
+        basisPoints:
+          type: integer
+          minimum: 0
+          description: One basis point equals 0.01 percent of the base price.
+          examples: [1500]
+
+AddOn:
+  type: object
+  additionalProperties: false
+  required: [key, label, price]
+  properties:
+    key:
+      $ref: './common.yaml#/Slug'
+      description: Stable key unique within this Service's Add-ons.
+    label:
+      type: string
+      minLength: 1
+    price:
+      $ref: ./common.yaml#/MoneyAmount
+
+PolicySelection:
+  description: Select the current Workspace default Service Policy or a complete Service-specific Service Policy. There is no field-by-field inheritance.
+  oneOf:
+    - type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source:
+          const: workspaceDefault
+    - type: object
+      additionalProperties: false
+      required: [source, policy]
+      properties:
+        source:
+          const: serviceSpecific
+        policy:
+          $ref: '#/ServicePolicy'
+
+BriefQuestionFields:
+  type: object
+  required: [key, prompt, required]
+  properties:
+    key:
+      $ref: './common.yaml#/Slug'
+      description: Stable key unique within this Service's Brief questions.
+    prompt:
+      type: string
+      minLength: 1
+    required:
+      type: boolean
+
+BriefQuestion:
+  oneOf:
+    - allOf:
+        - $ref: '#/BriefQuestionFields'
+      required: [type]
+      unevaluatedProperties: false
+      properties:
+        type:
+          type: string
+          enum: [short_text, long_text]
+    - allOf:
+        - $ref: '#/BriefQuestionFields'
+      required: [type, options]
+      unevaluatedProperties: false
+      properties:
+        type:
+          const: single_choice
+        options:
+          type: array
+          minItems: 2
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+
+BriefQuestions:
+  type: array
+  maxItems: 3
+  items:
+    $ref: '#/BriefQuestion'
+
+ServiceFields:
+  description: >-
+    Calculate each applicable fee independently under Fee before summing. Start with
+    the base price, add the selected fixed Add-on prices, then add the applicable
+    Commercial usage fee and then the applicable rush fee. Do not include Add-on prices
+    or other fees in the base for a percentage fee. Sum the integer amounts exactly in
+    the Workspace currency without conversion.
+  type: object
+  properties:
+    slug:
+      $ref: './common.yaml#/Slug'
+      description: Unique within the Workspace.
+    title:
+      type: string
+      minLength: 1
+    description:
+      type: string
+      minLength: 1
+    intakeOpen:
+      type: boolean
+    basePrice:
+      $ref: ./common.yaml#/MoneyAmount
+    estimatedTurnaroundDays:
+      type: integer
+      minimum: 1
+      description: Estimated number of working days, not a promised delivery date.
+    addOns:
+      type: array
+      items:
+        $ref: '#/AddOn'
+    commercialUsageFee:
+      $ref: '#/Fee'
+      description: Commercial usage fee. Personal usage always has zero fee.
+    rushFee:
+      description: The fee applies when a preferred deadline precedes the Working Hours turnaround projection. Null disables the rush fee.
+      oneOf:
+        - $ref: '#/Fee'
+        - type: 'null'
+    policySelection:
+      $ref: '#/PolicySelection'
+    defaultMilestoneLabels:
+      type: array
+      description: Default Milestone labels in their intended order.
+      items:
+        type: string
+        minLength: 1
+    briefQuestions:
+      $ref: '#/BriefQuestions'
+
+ServiceCreate:
+  allOf:
+    - $ref: '#/ServiceFields'
+  unevaluatedProperties: false
+  required:
+    [
+      slug,
+      title,
+      description,
+      intakeOpen,
+      basePrice,
+      estimatedTurnaroundDays,
+      commercialUsageFee,
+      policySelection,
+    ]
+
+ServicePatch:
+  allOf:
+    - $ref: '#/ServiceFields'
+  minProperties: 1
+  unevaluatedProperties: false
+  properties:
+    sampleFileIds:
+      type: array
+      uniqueItems: true
+      description: The complete ordered list of public work samples. Use only existing samples or completed uploads reserved for this Service.
+      items:
+        $ref: ./common.yaml#/Id
+
+ServiceSampleFileName:
+  type: string
+  minLength: 1
+
+ServiceSampleContentType:
+  type: string
+  enum: [image/png, image/jpeg, image/webp]
+
+ServiceSampleUpload:
+  type: object
+  additionalProperties: false
+  required: [fileName, contentType, sizeBytes]
+  properties:
+    fileName:
+      $ref: '#/ServiceSampleFileName'
+    contentType:
+      $ref: '#/ServiceSampleContentType'
+    sizeBytes:
+      $ref: ./common.yaml#/UploadSizeBytes
+
+ServiceSample:
+  type: object
+  additionalProperties: false
+  required: [id, fileName, contentType, sizeBytes, url]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    fileName:
+      $ref: '#/ServiceSampleFileName'
+    contentType:
+      $ref: '#/ServiceSampleContentType'
+    sizeBytes:
+      $ref: ./common.yaml#/UploadSizeBytes
+    url:
+      type: string
+      format: uri
+
+Service:
+  allOf:
+    - $ref: '#/ServiceFields'
+  type: object
+  unevaluatedProperties: false
+  required:
+    [
+      id,
+      slug,
+      title,
+      description,
+      intakeOpen,
+      basePrice,
+      estimatedTurnaroundDays,
+      addOns,
+      commercialUsageFee,
+      rushFee,
+      policySelection,
+      defaultMilestoneLabels,
+      briefQuestions,
+      currency,
+      samples,
+      archivedAt,
+    ]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    currency:
+      $ref: ./common.yaml#/Currency
+    samples:
+      type: array
+      items:
+        $ref: '#/ServiceSample'
+    archivedAt:
+      oneOf:
+        - $ref: ./common.yaml#/Timestamp
+        - type: 'null'
+
+ServiceList:
+  type: object
+  additionalProperties: false
+  required: [services]
+  properties:
+    services:
+      type: array
+      items:
+        $ref: '#/Service'
+
+PricedAmount:
+  type: object
+  additionalProperties: false
+  required: [amount, currency]
+  properties:
+    amount:
+      $ref: ./common.yaml#/MoneyAmount
+    currency:
+      $ref: ./common.yaml#/Currency
+
+PublicServiceFields:
+  type: object
+  required:
+    [
+      slug,
+      title,
+      description,
+      startingPrice,
+      estimatedTurnaroundDays,
+      sampleUrls,
+      serviceIntakeOpen,
+    ]
+  properties:
+    slug:
+      $ref: './common.yaml#/Slug'
+    title:
+      type: string
+    description:
+      type: string
+    startingPrice:
+      $ref: '#/PricedAmount'
+    estimatedTurnaroundDays:
+      type: integer
+      minimum: 1
+    sampleUrls:
+      type: array
+      items:
+        type: string
+        format: uri
+    serviceIntakeOpen:
+      type: boolean
+
+PublicServiceSummary:
+  allOf:
+    - $ref: '#/PublicServiceFields'
+  unevaluatedProperties: false
+
+PublicServiceList:
+  type: object
+  additionalProperties: false
+  required: [workspaceIntakeOpen, services]
+  properties:
+    workspaceIntakeOpen:
+      type: boolean
+    services:
+      type: array
+      items:
+        $ref: '#/PublicServiceSummary'
+
+PublicService:
+  allOf:
+    - $ref: '#/PublicServiceFields'
+  unevaluatedProperties: false
+  required: [workspaceIntakeOpen, policySummary, briefQuestions]
+  properties:
+    workspaceIntakeOpen:
+      type: boolean
+    policySummary:
+      $ref: '#/ServicePolicy'
+      description: Public terms and structured revision rules for the effective Service Policy. Any extra revision price uses the starting price currency.
+    briefQuestions:
+      $ref: '#/BriefQuestions'
+
+BriefUploadReservation:
+  type: object
+  additionalProperties: false
+  required: [upload, claimToken, claimExpiresAt]
+  properties:
+    upload:
+      $ref: ./common.yaml#/PresignedUpload
+    claimToken:
+      type: string
+      minLength: 1
+      description: Opaque proof that the submitter requested this upload. Bound to the exact file ID and Service. Submit it with the Brief before the reservation expires.
+    claimExpiresAt:
+      $ref: ./common.yaml#/Timestamp
+      description: Deadline for claiming the uploaded file in a Brief. The upload URL has its own expiration.
+
+BriefAttachmentClaim:
+  type: object
+  additionalProperties: false
+  required: [fileId, claimToken]
+  properties:
+    fileId:
+      $ref: ./common.yaml#/Id
+    claimToken:
+      type: string
+      minLength: 1
+      writeOnly: true
+
+BriefAnswerInput:
+  type: object
+  additionalProperties: false
+  required: [questionKey, value]
+  properties:
+    questionKey:
+      $ref: './common.yaml#/Slug'
+    value:
+      type: string
+      minLength: 1
+      description: Answer text or the selected option exactly as supplied by the Service.
+
+BriefFields:
+  type: object
+  required: [clientName, clientEmail, description]
+  properties:
+    clientName:
+      type: string
+      minLength: 1
+    clientEmail:
+      type: string
+      format: email
+    description:
+      type: string
+      minLength: 1
+    preferredDeadline:
+      $ref: ./common.yaml#/Date
+    budget:
+      $ref: '#/PricedAmount'
+
+BriefSubmission:
+  allOf:
+    - $ref: '#/BriefFields'
+  unevaluatedProperties: false
+  properties:
+    attachments:
+      type: array
+      maxItems: 5
+      items:
+        $ref: '#/BriefAttachmentClaim'
+    answers:
+      type: array
+      maxItems: 3
+      items:
+        $ref: '#/BriefAnswerInput'
+
+BriefAnswer:
+  type: object
+  description: The question and answer as submitted, independent of later Service edits.
+  additionalProperties: false
+  required: [questionKey, prompt, type, value]
+  properties:
+    questionKey:
+      $ref: './common.yaml#/Slug'
+    prompt:
+      type: string
+      minLength: 1
+    type:
+      type: string
+      enum: [short_text, long_text, single_choice]
+    value:
+      type: string
+      minLength: 1
+
+Brief:
+  description: Immutable original Brief. Only the owning Designer and the Guest Client verified for this Commission can read it. It contains file metadata, not URLs or upload credentials.
+  allOf:
+    - $ref: '#/BriefFields'
+  unevaluatedProperties: false
+  required: [version, submittedAt, attachments, answers]
+  properties:
+    version:
+      type: integer
+      minimum: 1
+    submittedAt:
+      $ref: ./common.yaml#/Timestamp
+    attachments:
+      $ref: ./common.yaml#/PrivateFiles
+    answers:
+      type: array
+      maxItems: 3
+      items:
+        $ref: '#/BriefAnswer'
+
+BriefReceipt:
+  type: object
+  additionalProperties: false
+  required: [commissionId, commissionUrl]
+  properties:
+    commissionId:
+      $ref: ./common.yaml#/Id
+    commissionUrl:
+      type: string
+      format: uri-reference
+      description: Stable private Commission page URL. Knowing the URL does not authorize access.
+    demoVerificationUrl:
+      $ref: '#/DemoVerificationUrl'
+
+DemoVerificationUrl:
+  type: string
+  format: uri-reference
+  description: Newly issued verification link. Only returned for the isolated demo Workspace and never for live Requests.
+
+GuestVerification:
+  type: object
+  additionalProperties: false
+  required: [token]
+  properties:
+    token:
+      type: string
+      minLength: 1
+      writeOnly: true
+
+GuestVerificationResendReceipt:
+  type: object
+  additionalProperties: false
+  properties:
+    demoVerificationUrl:
+      $ref: '#/DemoVerificationUrl'

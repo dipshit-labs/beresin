@@ -1,0 +1,360 @@
+ProjectTracker:
+  type: object
+  additionalProperties: false
+  required: [projects]
+  properties:
+    projects:
+      type: array
+      items:
+        $ref: '#/ProjectTrackerEntry'
+
+ProjectTrackerEntry:
+  type: object
+  additionalProperties: false
+  required: [id, commissionId, serviceTitle, clientName, status]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    commissionId:
+      $ref: ./common.yaml#/Id
+    serviceTitle:
+      type: string
+    clientName:
+      type: string
+    status:
+      $ref: ./common.yaml#/ProjectStatus
+    deliveryDate:
+      $ref: ./common.yaml#/Date
+      description: Current delivery date, if one was agreed.
+
+Project:
+  type: object
+  description: Client-visible Project under an Agreement. The private Commission returns this same representation to its verified Guest Client.
+  additionalProperties: false
+  required:
+    [
+      id,
+      commissionId,
+      status,
+      currentTerms,
+      usedRevisions,
+      revisionLimitReached,
+      milestones,
+      workVersions,
+      changeOffers,
+    ]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    commissionId:
+      $ref: ./common.yaml#/Id
+    status:
+      $ref: ./common.yaml#/ProjectStatus
+    currentTerms:
+      $ref: ./commissions.yaml#/OfferTerms
+      description: Original Agreement terms with accepted Change Offers applied. Pending and declined Change Offers do not change these terms.
+    usedRevisions:
+      type: integer
+      minimum: 0
+      description: Counts formal Request changes decisions. It does not count routine comments or approved reviews.
+    revisionLimitReached:
+      type: boolean
+      description: True when usedRevisions is at least currentTerms.includedRevisions. The Designer can show a warning and suggest a Change Offer without blocking revision requests.
+    milestones:
+      type: array
+      description: Milestones in the order established by the Agreement.
+      items:
+        $ref: '#/Milestone'
+    workVersions:
+      type: array
+      description: Posted work versions in version number order, with their comments and reviews.
+      items:
+        $ref: '#/WorkVersion'
+    changeOffers:
+      type: array
+      description: Change Offer history in send order, including any pending offer.
+      items:
+        $ref: '#/ChangeOffer'
+    finalDelivery:
+      $ref: '#/FinalDelivery'
+      description: Current final delivery. Omitted until the Designer submits it.
+
+UpdateProjectStatus:
+  type: object
+  additionalProperties: false
+  required: [status]
+  properties:
+    status:
+      type: string
+      enum: [To Do, In Progress, In Review]
+
+MilestoneStatus:
+  type: string
+  enum: [Pending, In Progress, Done]
+
+Milestone:
+  type: object
+  additionalProperties: false
+  required: [id, label, status]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    label:
+      type: string
+      minLength: 1
+    status:
+      $ref: '#/MilestoneStatus'
+
+UpdateMilestoneStatus:
+  type: object
+  additionalProperties: false
+  required: [status]
+  properties:
+    status:
+      $ref: '#/MilestoneStatus'
+
+CreateWorkVersion:
+  type: object
+  description: A progress update with a note, one or more uploaded files, or both.
+  additionalProperties: false
+  anyOf:
+    - required: [note]
+    - required: [fileIds]
+  properties:
+    note:
+      type: string
+      minLength: 1
+    fileIds:
+      $ref: ./common.yaml#/PrivateFileIds
+      minItems: 1
+      description: Ordered IDs of private uploads reserved and completed for this Project.
+
+WorkVersion:
+  type: object
+  additionalProperties: false
+  required: [id, versionNumber, createdAt, files, comments, reviews]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    versionNumber:
+      type: integer
+      minimum: 1
+      description: Version number assigned within the Project.
+    createdAt:
+      $ref: ./common.yaml#/Timestamp
+    note:
+      type: string
+      minLength: 1
+    files:
+      $ref: ./common.yaml#/PrivateFiles
+      description: Private file metadata in the order submitted, without download URLs.
+    comments:
+      type: array
+      description: Comments in posting order.
+      items:
+        $ref: '#/WorkVersionComment'
+    reviews:
+      type: array
+      description: Formal review requests and their decisions in request order.
+      items:
+        $ref: '#/Review'
+
+CreateWorkVersionComment:
+  type: object
+  additionalProperties: false
+  required: [body]
+  properties:
+    body:
+      type: string
+      minLength: 1
+
+WorkVersionComment:
+  type: object
+  additionalProperties: false
+  required: [id, authorRole, body, createdAt]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    authorRole:
+      type: string
+      enum: [designer, client]
+    body:
+      type: string
+      minLength: 1
+    createdAt:
+      $ref: ./common.yaml#/Timestamp
+
+Review:
+  type: object
+  additionalProperties: false
+  required: [id, workVersionId, status, requestedAt]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    workVersionId:
+      $ref: ./common.yaml#/Id
+    status:
+      type: string
+      enum: [Pending, Approved, Changes Requested]
+    requestedAt:
+      $ref: ./common.yaml#/Timestamp
+    decidedAt:
+      $ref: ./common.yaml#/Timestamp
+    decisionNote:
+      type: string
+      minLength: 1
+  if:
+    properties:
+      status:
+        const: Pending
+  then:
+    not:
+      anyOf:
+        - required: [decidedAt]
+        - required: [decisionNote]
+  else:
+    required: [decidedAt, decisionNote]
+
+DecideReview:
+  type: object
+  additionalProperties: false
+  required: [decision, note]
+  properties:
+    decision:
+      type: string
+      enum: [approve, requestChanges]
+    note:
+      type: string
+      minLength: 1
+
+ChangeOfferTerms:
+  type: object
+  description: Changes to current Project terms. Omitted fields keep their current values.
+  additionalProperties: false
+  minProperties: 1
+  properties:
+    amount:
+      $ref: ./common.yaml#/MoneyAmount
+      description: Proposed new total, not a price difference, in the Project's current currency.
+    scope:
+      type: string
+      minLength: 1
+      description: Proposed scope notes.
+    deliveryDate:
+      $ref: ./common.yaml#/Date
+      description: Proposed new delivery date.
+
+ChangeOffer:
+  type: object
+  additionalProperties: false
+  required: [id, status, proposedTerms, sentAt]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    status:
+      type: string
+      enum: [Pending, Accepted, Declined]
+    proposedTerms:
+      $ref: '#/ChangeOfferTerms'
+    sentAt:
+      $ref: ./common.yaml#/Timestamp
+    decidedAt:
+      $ref: ./common.yaml#/Timestamp
+  if:
+    properties:
+      status:
+        const: Pending
+  then:
+    not:
+      required: [decidedAt]
+  else:
+    required: [decidedAt]
+
+DecideChangeOffer:
+  type: object
+  additionalProperties: false
+  required: [decision]
+  properties:
+    decision:
+      type: string
+      enum: [accept, decline]
+
+SubmitFinalDelivery:
+  type: object
+  additionalProperties: false
+  required: [fileIds]
+  properties:
+    fileIds:
+      $ref: ./common.yaml#/PrivateFileIds
+      minItems: 1
+      description: Ordered IDs of private uploads reserved and completed for this Project.
+    note:
+      type: string
+      minLength: 1
+
+FinalDelivery:
+  type: object
+  additionalProperties: false
+  required: [id, status, files, submittedAt]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+      description: Identifier the Client must send to accept this exact delivery.
+    status:
+      type: string
+      enum: [Pending, Accepted]
+      description: Pending means the delivery awaits explicit Client acceptance.
+    files:
+      $ref: ./common.yaml#/PrivateFiles
+      minItems: 1
+      description: Private file metadata in the order submitted, without download URLs.
+    note:
+      type: string
+      minLength: 1
+    submittedAt:
+      $ref: ./common.yaml#/Timestamp
+    acceptedAt:
+      $ref: ./common.yaml#/Timestamp
+  if:
+    properties:
+      status:
+        const: Pending
+  then:
+    not:
+      required: [acceptedAt]
+  else:
+    required: [acceptedAt]
+
+AcceptFinalDelivery:
+  type: object
+  additionalProperties: false
+  required: [deliveryId]
+  properties:
+    deliveryId:
+      $ref: ./common.yaml#/Id
+      description: ID of the final delivery the Client explicitly accepts.
+
+CompletedProject:
+  allOf:
+    - $ref: '#/Project'
+  required: [finalDelivery]
+  properties:
+    status:
+      const: Completed
+    finalDelivery:
+      type: object
+      properties:
+        status:
+          const: Accepted
+
+FinalDeliveryAcceptance:
+  type: object
+  additionalProperties: false
+  required: [project, commissionStatus]
+  properties:
+    project:
+      $ref: '#/CompletedProject'
+      description: Completed Project with the accepted final delivery.
+    commissionStatus:
+      type: string
+      const: Completed

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v1/ResumeCommissionAnalysis.schema.json",
+  "title": "ResumeCommissionAnalysis",
+  "description": "Go resumes the same run after it saves a Client's Clarification reply. The worker reads only the referenced revision and resumes its saved workflow. Any remaining gaps belong in the recommendation, not another Clarification.",
+  "type": "object",
+  "allOf": [
+    { "$ref": "common.schema.json#/$defs/Command" },
+    { "$ref": "common.schema.json#/$defs/ClarificationReply" }
+  ],
+  "required": ["type"],
+  "properties": { "type": { "const": "ResumeCommissionAnalysis" } },
+  "unevaluatedProperties": false
+}

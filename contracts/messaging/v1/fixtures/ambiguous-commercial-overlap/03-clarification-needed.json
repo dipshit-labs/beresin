@@ -1,0 +1,20 @@
+{
+  "type": "CommissionClarificationNeeded",
+  "schemaVersion": 1,
+  "eventId": "50000000-0000-4000-8000-000000000005",
+  "commandId": "40000000-0000-4000-8000-000000000002",
+  "commandType": "AnalyzeCommission",
+  "runId": "30000000-0000-4000-8000-000000000002",
+  "commissionId": "20000000-0000-4000-8000-000000000002",
+  "workspaceId": "10000000-0000-4000-8000-000000000001",
+  "briefVersion": 1,
+  "occurredAt": "2027-01-04T02:10:04Z",
+  "clarificationId": "60000000-0000-4000-8000-000000000001",
+  "questions": [
+    {
+      "questionId": "70000000-0000-4000-8000-000000000001",
+      "topic": "UsageRights",
+      "question": "Apakah ilustrasi ini untuk penggunaan pribadi atau promosi bisnis? Jika untuk promosi, akan digunakan di kanal apa saja?"
+    }
+  ]
+}

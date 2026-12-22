@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v1/CommissionAnalysisStarted.schema.json",
+  "title": "CommissionAnalysisStarted",
+  "description": "The worker started or resumed processing the specified input. Go can mark the matching run Running if this input is still current.",
+  "type": "object",
+  "allOf": [
+    { "$ref": "common.schema.json#/$defs/Event" },
+    { "$ref": "common.schema.json#/$defs/EventInput" }
+  ],
+  "required": ["type"],
+  "properties": { "type": { "const": "CommissionAnalysisStarted" } },
+  "unevaluatedProperties": false
+}

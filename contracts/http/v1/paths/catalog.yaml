@@ -1,0 +1,504 @@
+designerSession:
+  get:
+    operationId: getDesignerSession
+    summary: Read the Designer session
+    tags: [Identity]
+    description: Return the authenticated Designer and their one personal Workspace. A Guest Client session does not grant Designer access.
+    responses:
+      '200':
+        description: Current Designer identity and Workspace ID.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/DesignerSession
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      default:
+        $ref: ../responses.yaml#/Unexpected
+  post:
+    operationId: signInDesigner
+    summary: Sign in as a Designer
+    tags: [Identity]
+    security: []
+    description: Authenticate the submitted email and password and issue a Designer session. Return the same unauthorized error for unknown email addresses and incorrect passwords.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/catalog.yaml#/DesignerCredentials
+    responses:
+      '200':
+        description: The Designer signed in. Session credentials are available only in the cookie.
+        headers:
+          Set-Cookie:
+            description: Sets the designer_session cookie with HttpOnly, Secure, and SameSite=Lax.
+            schema:
+              type: string
+            example: designer_session=opaque-session; Path=/api/v1; HttpOnly; Secure; SameSite=Lax
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/DesignerSession
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '429':
+        $ref: ../responses.yaml#/TooManyRequests
+      default:
+        $ref: ../responses.yaml#/Unexpected
+  delete:
+    operationId: signOutDesigner
+    summary: Sign out as a Designer
+    tags: [Identity]
+    description: Invalidate the current Designer session on the server and clear its cookie. Do not change any Guest Client session.
+    responses:
+      '204':
+        description: The Designer signed out.
+        headers:
+          Set-Cookie:
+            description: Expires the designer_session cookie using the same path and attributes as sign-in.
+            schema:
+              type: string
+            example: designer_session=; Max-Age=0; Path=/api/v1; HttpOnly; Secure; SameSite=Lax
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+workspace:
+  get:
+    operationId: getWorkspace
+    summary: Read Workspace settings
+    tags: [Catalog]
+    description: Return the settings of the Workspace owned by the authenticated Designer.
+    responses:
+      '200':
+        description: Current Workspace settings.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/Workspace
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      default:
+        $ref: ../responses.yaml#/Unexpected
+  patch:
+    operationId: updateWorkspace
+    summary: Update Workspace settings
+    tags: [Catalog]
+    description: >-
+      Update the authenticated Designer's Workspace. Omitted fields are unchanged. An array or policy in the request replaces that field in full.
+      Times use the Workspace time zone, and every calendar exception must end after it starts.
+      Closing global Intake blocks new Requests without affecting existing Commissions or Projects.
+      The Workspace currency applies to catalog prices and new calculations.
+      Changing it does not convert or relabel stored Draft prices or Brief budgets
+      and does not rewrite sent Proposal Versions or Agreements. To save or send an
+      existing Draft after a currency change, explicitly update its currency and
+      amounts to use the new currency.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/catalog.yaml#/WorkspacePatch
+    responses:
+      '200':
+        description: Updated Workspace settings.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/Workspace
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+services:
+  get:
+    operationId: listServices
+    summary: List Workspace Services
+    tags: [Catalog]
+    description: List active and archived Services owned by the authenticated Designer's Workspace.
+    responses:
+      '200':
+        description: Workspace Services.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/ServiceList
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      default:
+        $ref: ../responses.yaml#/Unexpected
+  post:
+    operationId: createService
+    summary: Create a Service
+    tags: [Catalog]
+    description: >-
+      Create a Service in the authenticated Designer's Workspace. Its slug must be unique within that Workspace.
+      Use unique Add-on and Brief question keys within their respective lists. Price fields use the Workspace currency.
+      Any omitted Add-ons, Milestone labels and Brief questions start empty. An omitted rush fee is disabled.
+      Use the returned Service ID to reserve and attach public work sample uploads.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/catalog.yaml#/ServiceCreate
+    responses:
+      '201':
+        description: The Service was created.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/Service
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+service:
+  parameters:
+    - $ref: ../parameters.yaml#/ServiceId
+  get:
+    operationId: getService
+    summary: Read a Workspace Service
+    tags: [Catalog]
+    description: Return the Service only if it belongs to the authenticated Designer's Workspace. Archived Services remain readable here.
+    responses:
+      '200':
+        description: The Workspace Service.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/Service
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      default:
+        $ref: ../responses.yaml#/Unexpected
+  patch:
+    operationId: updateService
+    summary: Update a Workspace Service
+    tags: [Catalog]
+    description: >-
+      Update an unarchived Service owned by the authenticated Designer's Workspace. Omitted fields are unchanged.
+      An array or policy selection replaces that field in full. Use unique Add-on and Brief question keys and a Workspace-unique slug.
+      Only completed sample uploads reserved for this Service and its existing sample files can appear in sampleFileIds. Validate the type and size of the uploaded file before making it public.
+      Closing Service Intake prevents new Requests for this Service without affecting existing Commissions or Projects.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/catalog.yaml#/ServicePatch
+    responses:
+      '200':
+        description: The updated Service.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/Service
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+  delete:
+    operationId: archiveService
+    summary: Archive a Workspace Service
+    tags: [Catalog]
+    description: >-
+      Archive a Service owned by the authenticated Designer's Workspace. It no longer appears in the public catalog and cannot accept Briefs.
+      The Service and its links to existing Commissions and Projects remain stored. Repeating the archive of an already archived Service has no further effect.
+    responses:
+      '204':
+        description: The Service is archived.
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+serviceSampleUpload:
+  parameters:
+    - $ref: ../parameters.yaml#/ServiceId
+  post:
+    operationId: createServiceSampleUpload
+    summary: Reserve a public work sample upload
+    tags: [Catalog, Files]
+    description: >-
+      Reserve a PNG, JPEG, or WebP upload of up to 10 MB for an unarchived Service owned by the authenticated Designer's Workspace.
+      PUT the file to the short-lived URL with the returned headers, then attach its file ID using the Service update endpoint.
+      The file appears on the public Service page only after it has been uploaded and attached to this Service.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/catalog.yaml#/ServiceSampleUpload
+    responses:
+      '201':
+        description: Upload reservation for this Service.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/common.yaml#/PresignedUpload
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      '503':
+        $ref: ../responses.yaml#/Unavailable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+publicServices:
+  parameters:
+    - $ref: ../parameters.yaml#/DesignerSlug
+  get:
+    operationId: listPublicServices
+    summary: List a Designer's public Services
+    tags: [Catalog]
+    security: []
+    description: >-
+      List unarchived Services by public Designer slug, including those with closed Intake. New Briefs require both Workspace Intake and Service Intake to be open.
+      This response does not contain Designer account details, Workspace settings, or private Commission data.
+    responses:
+      '200':
+        description: Global Intake status and public Service summaries.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/PublicServiceList
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+publicService:
+  parameters:
+    - $ref: ../parameters.yaml#/DesignerSlug
+    - $ref: ../parameters.yaml#/ServiceSlug
+  get:
+    operationId: getPublicService
+    summary: Read a public Service
+    tags: [Catalog]
+    security: []
+    description: >-
+      Return the public Service, public work samples, effective policy summary and current Brief questions. Closed Intake does not hide the Service.
+      Archived Services are not available. A Brief can be submitted only while both Workspace Intake and Service Intake are open.
+    responses:
+      '200':
+        description: Public Service details and live Intake settings.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/PublicService
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+briefUploads:
+  parameters:
+    - $ref: ../parameters.yaml#/DesignerSlug
+    - $ref: ../parameters.yaml#/ServiceSlug
+  post:
+    operationId: createBriefUpload
+    summary: Reserve a private Brief attachment upload
+    tags: [Intake, Files]
+    security: []
+    description: >-
+      Reserve one private PNG, JPEG, WebP, or PDF upload of up to 10 MB before a Commission exists. The Service must be unarchived with both Intake settings open.
+      PUT the file to the short-lived URL with the returned headers. Keep the file ID and claim token for the Brief submission.
+      The reservation binds the token to that exact file ID, Service and Workspace. It authorizes one attachment claim before claimExpiresAt and never authorizes a download.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/common.yaml#/UploadFile
+    responses:
+      '201':
+        description: A private upload reservation and its claim token.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/BriefUploadReservation
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      '429':
+        $ref: ../responses.yaml#/TooManyRequests
+      '503':
+        $ref: ../responses.yaml#/Unavailable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+briefs:
+  parameters:
+    - $ref: ../parameters.yaml#/DesignerSlug
+    - $ref: ../parameters.yaml#/ServiceSlug
+  post:
+    operationId: submitBrief
+    summary: Submit a Brief as a Guest Client
+    tags: [Intake]
+    security: []
+    description: >-
+      Recheck Workspace Intake and Service Intake before creating a Request. Reject unknown or duplicate question keys, missing required answers, and choices not offered by the Service.
+      Any budget must use the current Workspace currency. The submission can claim up to five distinct completed uploads. Check each claim token, its file ID and scope, and the uploaded file's type and size.
+      Atomically create an Open Commission, the Request, its immutable original Brief with attachment metadata, and a pending analysis command. Consume attachment claims only if creation commits.
+      Return without waiting for RabbitMQ, the worker, or the model. Send a verification link to the submitted email address. Submission does not book work, reserve Capacity, or grant private access.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/catalog.yaml#/BriefSubmission
+    responses:
+      '201':
+        description: The Request was received. This is not a booking or a reservation of dates. No private session is created.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/BriefReceipt
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      '429':
+        $ref: ../responses.yaml#/TooManyRequests
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+guestVerification:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  post:
+    operationId: verifyGuestClient
+    summary: Redeem a Guest Client verification token
+    tags: [Identity, Intake]
+    security: []
+    description: >-
+      Redeem an unused magic-link token within 15 minutes of issuance and only for its Commission. Consume the token once and issue a Guest Client session authorized for that Commission alone.
+      Missing, expired, used, or mismatched credentials do not reveal Commission data. A private page URL alone never grants access.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/catalog.yaml#/GuestVerification
+    responses:
+      '204':
+        description: The token was consumed and the Guest Client session was issued.
+        headers:
+          Set-Cookie:
+            description: Sets the guest_session cookie with HttpOnly, Secure, and SameSite=Lax. The server only accepts the session for the verified Commission.
+            schema:
+              type: string
+            example: guest_session=opaque-session; Path=/api/v1; HttpOnly; Secure; SameSite=Lax
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '429':
+        $ref: ../responses.yaml#/TooManyRequests
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+guestVerificationResend:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  post:
+    operationId: resendGuestVerification
+    summary: Request a new Guest Client verification link
+    tags: [Identity, Intake]
+    security: []
+    description: >-
+      Request a fresh single-use token valid for 15 minutes. Send links only to the Commission's original submitted email address.
+      Resend is rate-limited. It does not distinguish a live Commission from an unknown ID or reveal a live Commission's email address, Brief, or verification link.
+      Only a newly issued link for the isolated demo Workspace may appear in the response.
+    responses:
+      '202':
+        description: The resend request was accepted. For live Commissions and unknown IDs the body is an empty object.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/catalog.yaml#/GuestVerificationResendReceipt
+      '429':
+        $ref: ../responses.yaml#/TooManyRequests
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+fileDownload:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+    - $ref: ../parameters.yaml#/FileId
+  get:
+    operationId: getCommissionFileDownload
+    summary: Request a private Commission file download URL
+    tags: [Files]
+    security:
+      - designerSession: []
+      - guestSession: []
+    description: >-
+      Issue a short-lived download URL only to the Designer who owns the Commission or a Guest Client verified for that Commission.
+      The file must be attached to the Commission's Brief, a Project work version, or a final delivery and visible to the caller.
+      An unattached upload, a file from another Commission, or a file outside the caller's access scope does not qualify. Do not cache the signed URL response.
+    responses:
+      '200':
+        description: The authorized private download link.
+        headers:
+          Cache-Control:
+            schema:
+              type: string
+              const: no-store
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/common.yaml#/PresignedDownload
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '503':
+        $ref: ../responses.yaml#/Unavailable
+      default:
+        $ref: ../responses.yaml#/Unexpected

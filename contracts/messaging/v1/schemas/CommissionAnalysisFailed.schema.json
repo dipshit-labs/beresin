@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v1/CommissionAnalysisFailed.schema.json",
+  "title": "CommissionAnalysisFailed",
+  "description": "Terminal failure after the worker exhausted permitted retries or encountered a non-retryable error. Go can mark the matching run Failed without blocking manual review. Map the failure code to display copy. Do not send raw errors, prompts, or stack traces.",
+  "type": "object",
+  "allOf": [
+    { "$ref": "common.schema.json#/$defs/Event" },
+    { "$ref": "common.schema.json#/$defs/EventInput" }
+  ],
+  "required": ["type", "failure"],
+  "properties": {
+    "type": { "const": "CommissionAnalysisFailed" },
+    "failure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "stage", "attempts"],
+      "properties": {
+        "code": {
+          "enum": [
+            "InputUnavailable",
+            "DataUnavailable",
+            "ModelUnavailable",
+            "ToolFailed",
+            "InvalidRecommendation",
+            "WorkflowFailed"
+          ]
+        },
+        "stage": { "enum": ["Input", "ReadData", "Model", "Tool", "Recommendation", "Workflow"] },
+        "attempts": {
+          "$ref": "common.schema.json#/$defs/PositiveInteger",
+          "description": "Number of attempts for this command, including the first attempt."
+        }
+      }
+    }
+  },
+  "unevaluatedProperties": false
+}

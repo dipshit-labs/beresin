@@ -1,0 +1,414 @@
+inbox:
+  get:
+    operationId: listInboxCommissions
+    summary: List Commissions in the Designer's Inbox
+    tags: [Inbox]
+    description: >-
+      Lists Commissions in the signed-in Designer's Workspace. Commission lifecycle and latest analysis status are independent.
+      Each item includes `latestProposalDecline` if the Client has declined or requested changes to a Proposal Version. The summary identifies the exact version and includes the recorded decision and timestamp.
+    responses:
+      '200':
+        description: Commission summaries for this Workspace.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/Inbox
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+designerCommission:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  get:
+    operationId: getDesignerCommission
+    summary: Read a Commission in the Designer's Workspace
+    tags: [Inbox]
+    description: Returns the original Brief, Clarification history, private Draft and immutable recommendation snapshot if present, sent Proposal Versions, and the Commission's Hold if present. Any overdue valid Proposal Version is expired and its Hold released without closing the Commission.
+    responses:
+      '200':
+        description: Designer-only Commission detail.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/DesignerCommission
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+agentRun:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  get:
+    operationId: getCommissionAnalysis
+    summary: Read the latest Commission Agent run
+    tags: [Analysis]
+    description: >-
+      Returns execution status, safe tool-call summaries, and any recommendation candidate for this Commission. Poll every two seconds while the run is Queued or Running and has not been invalidated.
+      The Commission Agent can ask one autonomous round of Clarification to fill essential Brief gaps. It cannot negotiate, quote final prices or promise dates.
+      If no Draft exists, a validated result can create a private Draft with an immutable recommendation snapshot. Its warnings are advisory and it reserves no Capacity.
+      The response excludes hidden model reasoning and raw tool inputs and outputs.
+    responses:
+      '200':
+        description: Latest analysis run for the Commission.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/AgentRun
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      default:
+        $ref: ../responses.yaml#/Unexpected
+  post:
+    operationId: rerunCommissionAnalysis
+    summary: Queue a fresh Commission Agent run
+    tags: [Analysis]
+    description: >-
+      Starts a new run for an Open Commission with a new run ID. The API records the run and its pending command before returning without waiting for RabbitMQ or the worker.
+      When a fresh run uses a saved Clarification reply, the API binds the input to its existing Clarification ID and reply revision. This does not resume the earlier run.
+      If a Draft exists, a successful run makes a separate recommendation candidate available for explicit application. It never changes the existing Draft or its original snapshot.
+      The one autonomous round of Clarification applies to the Commission across all runs. A fresh run using a saved reply lists remaining Brief gaps instead of asking again. Duplicate events and late events from obsolete runs cannot duplicate Clarification or overwrite newer Draft edits, Proposal Versions or a Closed Commission.
+    responses:
+      '202':
+        description: New analysis run queued.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/AgentRun
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: The Commission is not Open, or a run that has not been invalidated is active or waiting for a Clarification reply. Reply to or bypass pending Clarification before re-running.
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+draft:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  put:
+    operationId: saveCommissionDraft
+    summary: Create or replace editable Draft terms
+    tags: [Offers]
+    description: >-
+      Replaces the working terms and Proposal validity window of the private Draft for an Open Commission. Use Draft revision zero to create a Draft only if none exists, or send the current revision to update it.
+      The specified currency must match the active Workspace currency. After a Workspace currency change, explicitly set the new currency and enter any price and extra revision price in that currency. The API does not relabel or convert amounts.
+      The API assigns a new revision to a saved change. It does not change the original recommendation snapshot, reserve Capacity, or change a sent Proposal Version.
+      Pending, bypassed, or failed analysis does not block manual Draft edits.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/commissions.yaml#/DraftWrite
+    responses:
+      '200':
+        description: Existing private Draft updated.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/Draft
+      '201':
+        description: New private Draft created.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/Draft
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: >-
+          The Commission is not Open, or the Draft revision no longer matches. For `stale_draft`, reload the Draft before making changes again.
+          For `draft_currency_mismatch`, reload the Workspace currency, update the Draft currency and enter any price and extra revision price in it, then save again.
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+applyRecommendation:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  post:
+    operationId: applyCommissionRecommendation
+    summary: Apply a recommendation candidate to the private Draft
+    tags: [Offers]
+    description: >-
+      Applies the candidate from the specified current, completed, non-invalidated run to the exact Draft revision of an Open Commission.
+      The Draft and candidate quote currencies must match the active Workspace currency. A mismatch leaves the Draft and its revision unchanged. The API does not relabel or convert any amounts.
+      The API maps only fields the selected result provides into their corresponding editable terms. It leaves omitted fields and the Designer's validity window unchanged. It uses `quote.totalAmount` for the proposed price only when that value is numeric. A null total records an unresolved quote, not an omitted field or a zero price. It leaves the existing Draft amount unchanged.
+      This action does not replace the original immutable recommendation snapshot, send a Proposal Version, or reserve Capacity.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/commissions.yaml#/ApplyRecommendation
+    responses:
+      '200':
+        description: Draft with the candidate applied and a new revision.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/Draft
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: >-
+          The Commission is not Open or the candidate is no longer applicable. For `stale_draft`, reload and review the current Draft.
+          For `draft_currency_mismatch`, reload the Workspace currency and save the Draft again with amounts entered in that currency. For `recommendation_currency_mismatch`, rerun analysis in the active Workspace currency or edit the Draft manually.
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+closeCommission:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  post:
+    operationId: closeCommission
+    summary: Reject a Request or Draft and close its Commission
+    tags: [Inbox]
+    description: Rejects a pre-Agreement Request or Draft by moving its Open Commission to Closed. This preserves the Brief, Draft, Clarification and Proposal history. Closing invalidates any valid Proposal Version, releases the active Hold and prevents late analysis from changing the Commission.
+    responses:
+      '204':
+        description: Commission closed.
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: Only an Open Commission can be closed.
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+bypassClarification:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  post:
+    operationId: bypassCommissionClarification
+    summary: Bypass the pending Clarification
+    tags: [Analysis]
+    description: Marks the pending Clarification of an Open Commission as Bypassed. The Client can no longer reply to it. Late results for the bypassed Clarification cannot modify the Draft or sent terms. The Designer can prepare and send a Proposal independently of analysis.
+    responses:
+      '200':
+        description: The Clarification is now Bypassed.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/Clarification
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: The Commission is not Open or has no pending Clarification to bypass.
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+proposals:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  post:
+    operationId: sendProposalVersion
+    summary: Approve and send the exact reviewed Draft revision
+    tags: [Offers]
+    description: >-
+      Authorizes the saved terms of the exact Draft revision on an Open Commission without calling the Commission Agent. The saved currency must match the active Workspace currency. The API does not relabel or convert amounts. A change to the Workspace currency does not change issued Proposal Versions or Agreements.
+      A dated Proposal Version needs both a start and a delivery date. The API rechecks the current Hold and counts each distinct existing active Project or Hold once if its date window shares at least one date with the offered window. Both windows include their start and end dates and use the Workspace's Working Hours time zone. The count excludes the proposed work and the Commission's Hold being replaced. It is not a peak daily count.
+      The Designer must review the warning and explicitly submit `confirmOverCapacity: true` only if the combined count is strictly greater than the Workspace's soft limit. An equal count does not warn, and a null limit disables the warning. The API checks Capacity and Draft revision again on confirmation.
+      One transaction creates the immutable Proposal Version, supersedes any previous valid version, and creates or moves the Commission's single Hold to the offered dates and expiry. Sending an undated replacement releases any previous active Hold. A Draft alone reserves nothing.
+      The validity window comes from the Draft and defaults to 72 hours. The API releases the applicable active Hold when the Proposal Version expires, either during expiry processing or after detecting expiry on read or acceptance. Expiry leaves the Commission Open. Delayed agent results cannot change sent terms.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/commissions.yaml#/SendProposalVersion
+    responses:
+      '201':
+        description: Authorized Proposal Version sent.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/ProposalVersion
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: >-
+          No Proposal Version is sent. For `stale_draft`, reload and review the current Draft. For `capacity_confirmation_required`, the problem's `capacity` reports `overlappingProjects`, `overlappingHolds`, and `softLimit`. Review these counts before submitting the same revision with `confirmOverCapacity` set to true.
+          For `draft_currency_mismatch`, reload the Workspace currency, save the Draft with the current currency and prices explicitly entered in that currency, then review and submit the new revision.
+          Sending also conflicts if the Commission is no longer Open.
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+        description: The saved Draft is incomplete or its terms cannot be sent. Edit and save valid terms before attempting to send again.
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+guestCommission:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  get:
+    operationId: getGuestCommission
+    summary: Read the verified Guest Client's Commission
+    tags: [Client]
+    security:
+      - guestSession: []
+    description: >-
+      Returns the same private Commission resource before and after Agreement. The URL alone does not authorize access. The Guest Client session must grant access to this Commission.
+      The response includes the current valid, unexpired Proposal Version if one exists and the Commission is Open. Checking expiry releases the applicable Hold without closing the Commission.
+      The response includes the Agreement and client-safe Project only when the Commission is Agreed or Completed. It never includes the Designer's Draft, analysis or Hold.
+    responses:
+      '200':
+        description: Guest Client view of the Commission.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/GuestCommission
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '403':
+        $ref: ../responses.yaml#/Forbidden
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+clarificationReply:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+  post:
+    operationId: replyToCommissionClarification
+    summary: Answer the pending Clarification
+    tags: [Client]
+    security:
+      - guestSession: []
+    description: >-
+      Records the reply to the Commission's one autonomous Clarification round and queues resumption atomically. It returns without waiting for the worker.
+      The Clarification must still be pending on an Open Commission. The Client can answer a subset of the questions. The Commission Agent reports remaining unknowns in its recommendation instead of asking again.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/commissions.yaml#/ClarificationReply
+    responses:
+      '202':
+        description: Reply recorded and analysis resumption queued.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/Clarification
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '403':
+        $ref: ../responses.yaml#/Forbidden
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: The Commission is not Open or the specified Clarification is no longer pending.
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+        description: Each answer must reference a distinct question in this Clarification.
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+declineProposal:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+    - $ref: ../parameters.yaml#/ProposalVersionId
+  post:
+    operationId: declineProposalVersion
+    summary: Decline or request changes to a Proposal Version
+    tags: [Client]
+    security:
+      - guestSession: []
+    description: >-
+      Checks the specified version is current, valid, and unexpired on this Open Commission. Decline and Request Changes both atomically mark that version Declined, record the Client's decision and any note, and release its Hold.
+      The Commission stays Open. The Designer's Inbox reports the decision as `latestProposalDecline` with the exact Proposal Version ID, the recorded timestamp, and the note if supplied.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/commissions.yaml#/DeclineProposalVersion
+    responses:
+      '200':
+        description: Declined Proposal Version with the Client's recorded decision.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/ProposalVersion
+      '400':
+        $ref: ../responses.yaml#/BadRequest
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '403':
+        $ref: ../responses.yaml#/Forbidden
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: For `proposal_version_not_valid`, reload the Commission to see the current offer or whether it is still Open.
+      '422':
+        $ref: ../responses.yaml#/Unprocessable
+      default:
+        $ref: ../responses.yaml#/Unexpected
+
+acceptProposal:
+  parameters:
+    - $ref: ../parameters.yaml#/CommissionId
+    - $ref: ../parameters.yaml#/ProposalVersionId
+  post:
+    operationId: acceptProposalVersion
+    summary: Accept the exact still-valid Proposal Version
+    tags: [Client]
+    security:
+      - guestSession: []
+    description: >-
+      Verifies that the Guest Client session grants access to this Commission and that the specified Proposal Version is current, valid, and unexpired on this Open Commission.
+      One transaction records the Agreement with the exact sent terms, marks the Proposal Version Accepted, locks its Hold if present, sets the Commission to Agreed, and creates a To Do Project with ordered Milestones.
+      A concurrent decline, close, or replacement cannot also succeed for the old version. Repeated acceptance of the already-accepted version returns the existing Agreement and Project without creating duplicates.
+    responses:
+      '200':
+        description: The Agreement and Project created by acceptance, or the existing result for repeated acceptance.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/commissions.yaml#/ProposalAcceptance
+      '401':
+        $ref: ../responses.yaml#/Unauthorized
+      '403':
+        $ref: ../responses.yaml#/Forbidden
+      '404':
+        $ref: ../responses.yaml#/NotFound
+      '409':
+        $ref: ../responses.yaml#/Conflict
+        description: For `proposal_version_not_valid`, reload the Commission. A superseded, declined, or expired version cannot be accepted.
+      default:
+        $ref: ../responses.yaml#/Unexpected

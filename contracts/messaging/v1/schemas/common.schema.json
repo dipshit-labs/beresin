@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v1/common.schema.json",
+  "title": "Shared Commission messaging definitions",
+  "$defs": {
+    "Id": { "type": "string", "format": "uuid" },
+    "Date": { "type": "string", "format": "date" },
+    "Text": { "type": "string", "minLength": 1 },
+    "NonnegativeInteger": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "PositiveInteger": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "PricingAmount": {
+      "$ref": "#/$defs/NonnegativeInteger",
+      "description": "IDR amounts use whole rupiah. All other currencies use ISO 4217 minor units, including whole units for zero-decimal currencies. A quote uses one currency with no FX conversion."
+    },
+    "BriefGapTopic": {
+      "type": "string",
+      "enum": ["UsageRights", "Scope", "Deadline", "Deliverables", "Budget", "Other"]
+    },
+    "WarningCode": { "enum": ["CapacityExceeded", "RushDeadline", "BudgetExceeded", "BriefGap"] },
+    "Scope": {
+      "type": "object",
+      "required": ["schemaVersion", "runId", "commissionId", "workspaceId"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "runId": {
+          "$ref": "#/$defs/Id",
+          "description": "A manual re-run starts a different run. A Clarification pause and resume share the original run."
+        },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "workspaceId": { "$ref": "#/$defs/Id" }
+      }
+    },
+    "Command": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/Scope" }],
+      "required": ["commandId"],
+      "properties": {
+        "commandId": {
+          "$ref": "#/$defs/Id",
+          "description": "Stable producer-assigned identifier for deduplication across retries and repeated delivery."
+        }
+      }
+    },
+    "Event": {
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/Scope" }],
+      "required": ["eventId", "commandId", "briefVersion", "occurredAt"],
+      "properties": {
+        "eventId": {
+          "$ref": "#/$defs/Id",
+          "description": "Stable producer-assigned identifier for deduplication across retries and repeated delivery."
+        },
+        "commandId": {
+          "$ref": "#/$defs/Id",
+          "description": "Identifier of the command that caused this event."
+        },
+        "briefVersion": {
+          "$ref": "#/$defs/PositiveInteger",
+          "description": "Revision of the original Brief used by this run, including after a Clarification reply."
+        },
+        "occurredAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ClarificationReply": {
+      "type": "object",
+      "description": "The saved Client reply used as input. Both fields identify the exact revision.",
+      "required": ["clarificationId", "replyRevision"],
+      "properties": {
+        "clarificationId": { "$ref": "#/$defs/Id" },
+        "replyRevision": { "$ref": "#/$defs/PositiveInteger" }
+      }
+    },
+    "OptionalClarificationReply": {
+      "type": "object",
+      "anyOf": [
+        { "$ref": "#/$defs/ClarificationReply" },
+        { "properties": { "clarificationId": false, "replyRevision": false } }
+      ]
+    },
+    "EventInput": {
+      "type": "object",
+      "description": "Causal command type and the same saved reply reference if the command used one.",
+      "oneOf": [
+        {
+          "required": ["commandType"],
+          "properties": { "commandType": { "const": "AnalyzeCommission" } },
+          "$ref": "#/$defs/OptionalClarificationReply"
+        },
+        {
+          "required": ["commandType"],
+          "properties": { "commandType": { "const": "ResumeCommissionAnalysis" } },
+          "$ref": "#/$defs/ClarificationReply"
+        }
+      ]
+    }
+  }
+}

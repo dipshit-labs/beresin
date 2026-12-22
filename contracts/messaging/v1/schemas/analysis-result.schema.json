@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v1/analysis-result.schema.json",
+  "title": "Commission analysis result",
+  "$ref": "#/$defs/AnalysisResult",
+  "$defs": {
+    "AnalysisResult": {
+      "description": "The worker's structured recommendation for a private Draft. The result creates no Hold and commits the Designer to no terms.",
+      "type": "object",
+      "required": ["recommendation", "quote", "schedule", "unknowns", "warnings"],
+      "properties": {
+        "recommendation": { "$ref": "#/$defs/RecommendedTerms" },
+        "quote": { "$ref": "#/$defs/Quote" },
+        "schedule": { "$ref": "#/$defs/Schedule" },
+        "unknowns": {
+          "type": "array",
+          "description": "Brief gaps still unresolved, including any gaps that remain after the sole Clarification reply.",
+          "items": { "$ref": "#/$defs/Unknown" }
+        },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/Warning" } }
+      },
+      "if": {
+        "properties": {
+          "recommendation": {
+            "type": "object",
+            "properties": {
+              "usageRights": {
+                "type": "object",
+                "properties": { "kind": { "const": "Personal" } }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "quote": {
+            "type": "object",
+            "properties": { "usageRightsAmount": { "const": 0 } }
+          }
+        }
+      }
+    },
+    "RecommendedTerms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "scope", "usageRights", "revisions", "milestoneLabels"],
+      "properties": {
+        "summary": {
+          "$ref": "common.schema.json#/$defs/Text",
+          "description": "Summary in the Brief's language, or Bahasa Indonesia when the language is unknown."
+        },
+        "scope": { "$ref": "#/$defs/Scope" },
+        "usageRights": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["Personal", "Commercial", "Unknown"] },
+            "terms": { "$ref": "common.schema.json#/$defs/Text" }
+          }
+        },
+        "revisions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["includedRevisions"],
+          "properties": {
+            "includedRevisions": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" },
+            "extraRevisionPrice": { "$ref": "common.schema.json#/$defs/PricingAmount" }
+          }
+        },
+        "milestoneLabels": {
+          "type": "array",
+          "description": "Labels in recommended Milestone order.",
+          "items": { "$ref": "common.schema.json#/$defs/Text" }
+        },
+        "servicePolicyTerms": {
+          "$ref": "common.schema.json#/$defs/Text",
+          "description": "Free-text terms for context only. The worker does not use them to calculate charges."
+        }
+      }
+    },
+    "Scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "deliverables", "exclusions"],
+      "properties": {
+        "description": { "$ref": "common.schema.json#/$defs/Text" },
+        "deliverables": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Text" } },
+        "exclusions": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Text" } }
+      }
+    },
+    "Quote": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Deterministic calculation from structured Service prices. The total is the base amount plus selected Add-ons, the usage rights fee, and the rush fee. Go revalidates the amounts before saving a Draft.",
+      "required": [
+        "currency",
+        "baseAmount",
+        "addOns",
+        "usageRightsAmount",
+        "rushFeeAmount",
+        "totalAmount"
+      ],
+      "properties": {
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "The Workspace's ISO 4217 currency code."
+        },
+        "baseAmount": { "$ref": "common.schema.json#/$defs/PricingAmount" },
+        "addOns": { "type": "array", "items": { "$ref": "#/$defs/QuotedAddOn" } },
+        "usageRightsAmount": {
+          "description": "Zero for Personal. Null if usage remains unknown and the usage rights fee cannot yet be calculated.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/PricingAmount" }, { "type": "null" }]
+        },
+        "rushFeeAmount": {
+          "$ref": "common.schema.json#/$defs/PricingAmount",
+          "description": "Calculated from the structured rush fee rule when the preferred deadline precedes the projected delivery date."
+        },
+        "totalAmount": {
+          "description": "Null if the usage rights fee is unresolved. Do not present the sum of known components as the total quote.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/PricingAmount" }, { "type": "null" }]
+        }
+      },
+      "if": { "properties": { "usageRightsAmount": { "type": "null" } } },
+      "then": { "properties": { "totalAmount": { "type": "null" } } },
+      "else": { "properties": { "totalAmount": { "not": { "type": "null" } } } }
+    },
+    "QuotedAddOn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "amount"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/Id" },
+        "label": { "$ref": "common.schema.json#/$defs/Text" },
+        "amount": { "$ref": "common.schema.json#/$defs/PricingAmount" }
+      }
+    },
+    "Schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Calendar dates in the Workspace's Working Hours time zone.",
+      "required": [
+        "referenceDate",
+        "turnaroundWorkingDays",
+        "projectedDeliveryDate",
+        "earliestFeasibleDeliveryDate",
+        "proposedStartDate",
+        "proposedDeliveryDate",
+        "capacity"
+      ],
+      "properties": {
+        "referenceDate": { "$ref": "common.schema.json#/$defs/Date" },
+        "preferredDeadline": { "$ref": "common.schema.json#/$defs/Date" },
+        "turnaroundWorkingDays": { "$ref": "common.schema.json#/$defs/PositiveInteger" },
+        "projectedDeliveryDate": {
+          "$ref": "common.schema.json#/$defs/Date",
+          "description": "Standard turnaround from the reference date using Working Hours and exceptions, before accounting for Capacity."
+        },
+        "earliestFeasibleDeliveryDate": {
+          "$ref": "common.schema.json#/$defs/Date",
+          "description": "Earliest delivery after accounting for Working Hours, exceptions and applicable Capacity soft limit."
+        },
+        "proposedStartDate": { "$ref": "common.schema.json#/$defs/Date" },
+        "proposedDeliveryDate": { "$ref": "common.schema.json#/$defs/Date" },
+        "capacity": { "$ref": "#/$defs/Capacity" }
+      }
+    },
+    "Capacity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overlappingCommitments", "softLimit", "exceedsSoftLimit"],
+      "properties": {
+        "overlappingCommitments": {
+          "type": "array",
+          "description": "One entry per distinct existing active Project or Hold with at least one date in the proposed window. Both windows include their start and end dates in the Workspace's Working Hours time zone. Exclude the proposed work and any Hold this Commission would replace. Different commitments can have identical dates. This is not peak daily use.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "startDate", "endDate"],
+            "properties": {
+              "kind": { "enum": ["Project", "Hold"] },
+              "startDate": { "$ref": "common.schema.json#/$defs/Date" },
+              "endDate": { "$ref": "common.schema.json#/$defs/Date" }
+            }
+          }
+        },
+        "softLimit": {
+          "description": "Null disables the Capacity warning without suppressing the list of overlapping commitments.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/PositiveInteger" }, { "type": "null" }]
+        },
+        "exceedsSoftLimit": {
+          "type": "boolean",
+          "description": "True only when the number of overlapping commitments is strictly greater than the soft limit. False when the count equals the limit or the limit is null. The CapacityExceeded warning is advisory and does not block a Draft."
+        }
+      }
+    },
+    "Unknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["topic", "description"],
+      "properties": {
+        "topic": { "$ref": "common.schema.json#/$defs/BriefGapTopic" },
+        "description": { "$ref": "common.schema.json#/$defs/Text" }
+      }
+    },
+    "Warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "$ref": "common.schema.json#/$defs/WarningCode" },
+        "message": { "$ref": "common.schema.json#/$defs/Text" }
+      }
+    }
+  }
+}

@@ -1,0 +1,66 @@
+CommissionId:
+  in: path
+  name: commissionId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+ProjectId:
+  in: path
+  name: projectId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+ServiceId:
+  in: path
+  name: serviceId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+ProposalVersionId:
+  in: path
+  name: proposalVersionId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+MilestoneId:
+  in: path
+  name: milestoneId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+WorkVersionId:
+  in: path
+  name: workVersionId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+ReviewId:
+  in: path
+  name: reviewId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+ChangeOfferId:
+  in: path
+  name: changeOfferId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+FileId:
+  in: path
+  name: fileId
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+DesignerSlug:
+  in: path
+  name: designerSlug
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Slug'
+ServiceSlug:
+  in: path
+  name: serviceSlug
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Slug'
