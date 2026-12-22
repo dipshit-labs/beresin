@@ -29,7 +29,7 @@
 
 <!-- END OF FEATURES -->
 
-<img src="https://placehold.co/1600x1000?text=Card+1+Image+URL" width="100%" />
+<img src="https://placehold.co/1600x900?text=Demo+Video+Placeholder" width="100%" alt="Demo video placeholder" />
 
 <!-- START OF PREVIEW -->
 
