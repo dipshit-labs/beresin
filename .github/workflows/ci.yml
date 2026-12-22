@@ -22,17 +22,19 @@ jobs:
       pull-requests: read
     outputs:
       typescript: ${{ github.event_name != 'pull_request' || steps.filter.outputs.typescript == 'true' }}
+      format: ${{ github.event_name != 'pull_request' || steps.filter.outputs.format == 'true' }}
       api_go: ${{ github.event_name != 'pull_request' || steps.filter.outputs.api_go == 'true' }}
     steps:
       - name: Check changed paths
         if: github.event_name == 'pull_request'
         id: filter
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         with:
           filters: |
             typescript:
               - 'apps/web/**'
               - 'apps/agent/**'
+              - 'packages/**'
               - 'contracts/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
@@ -41,39 +43,54 @@ jobs:
               - 'oxfmt.config.ts'
               - 'oxlint.config.ts'
               - '.github/workflows/ci.yml'
+            format:
+              - '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,md,yaml,yml,html}'
+              - '.github/workflows/ci.yml'
             api_go:
               - 'apps/api/**'
               - 'contracts/**'
               - '.github/workflows/ci.yml'
 
   typescript:
-    name: TypeScript
+    name: TypeScript & Formatting
     needs: changes
-    if: needs.changes.outputs.typescript == 'true'
+    if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.format == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Setup Node.js and pnpm
-        uses: pnpm/setup@v1
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
+          node-version: '24'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.29.0'
           cache: true
-          install: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check formatting
+        if: needs.changes.outputs.typescript != 'true'
+        run: pnpm fmt:check
+
       - name: Validate shared contracts
+        if: needs.changes.outputs.typescript == 'true'
         run: pnpm contracts:check
 
       - name: Generate Next.js types
+        if: needs.changes.outputs.typescript == 'true'
         run: pnpm --filter web exec next typegen
 
       - name: Check TypeScript workspace
+        if: needs.changes.outputs.typescript == 'true'
         run: pnpm check
 
   api-go:
@@ -87,15 +104,17 @@ jobs:
         working-directory: apps/api
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.mod
+          cache-dependency-path: |
+            apps/api/go.mod
+            apps/api/go.sum
 
       - name: Check Go formatting
         run: |
@@ -106,7 +125,7 @@ jobs:
           fi
 
       - name: Lint Go code
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           working-directory: apps/api
           version: v2.16.0
@@ -117,7 +136,7 @@ jobs:
   ci:
     name: CI Gate
     needs: [changes, typescript, api-go]
-    if: always()
+    if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
