@@ -37,14 +37,14 @@ The [independent runtime](docs/adr/0001-independent-agent-runtime.md) lets the t
 
 Go is a modular monolith. These modules divide responsibilities within one application, not separate deployments.
 
-| Module                | Owns                                                                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and access   | Designer identity, verified guest access, optional Client Accounts and authorization for private resources.                               |
-| Workspace and catalog | One personal Workspace per Designer, Intake controls, Services, Add-ons and the choice of a shared or Service-specific policy.            |
-| Commission intake     | Requests, original Briefs and Clarification replies. The short form combines common fields with essential Service-specific questions.     |
-| Scheduling            | Working Hours, exceptions, workload, Capacity checks and Holds. Closing Intake stops new Requests without interrupting existing Projects. |
-| Offers                | Private Drafts, Proposal Versions, Agreements and Change Offers.                                                                          |
-| Projects and delivery | Milestones, progress, work versions, comments, point annotations, review decisions and final acceptance.                                  |
+| Module                | Owns                                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and access   | Designer identity (email and password), verified guest access, optional Client Accounts (deferred for MVP) and authorization for private resources. |
+| Workspace and catalog | One personal Workspace per Designer, Intake controls, Services, Add-ons and the choice of a shared or Service-specific policy.                      |
+| Commission intake     | Requests, original Briefs and Clarification replies. The short form combines common fields with up to three Service-specific questions.             |
+| Scheduling            | Working Hours, exceptions, workload, Capacity checks and Holds. Closing Intake stops new Requests without interrupting existing Projects.           |
+| Offers                | Private Drafts, Proposal Versions, Agreements and Change Offers.                                                                                    |
+| Projects and delivery | Milestones, progress, work versions, comments, point annotations (deferred for MVP), review decisions and final acceptance.                         |
 
 The Inbox and Project Tracker are views of the same Workspace before and after an Agreement. A Commission keeps its identity through negotiation and Project completion. New work after completion starts a new Commission.
 
