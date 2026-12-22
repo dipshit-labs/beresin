@@ -148,12 +148,12 @@ Fee:
     A fixed amount in the Workspace currency or a percentage of the Service base price.
     Use fixed amounts as given, without rounding. For each percentage fee, multiply the
     base price by the fee's basis points and divide by 10,000. Round the result to the
-    nearest whole minor unit (whole currency unit for currencies without minor units).
+    nearest integer in the wire amount unit defined by MoneyAmount.
     Round exact halves up. Equivalently, add 5,000 to the product before taking the
     integer quotient by 10,000. Use exact integer arithmetic that preserves the rate
     and cannot overflow on the intermediate product or addition.
-    For example, a base price of 5 minor units at 1,000 basis points gives half a minor
-    unit and rounds to 1 minor unit.
+    For example, a base price of 5 wire units at 1,000 basis points gives half a wire
+    unit and rounds to 1 wire unit.
   oneOf:
     - type: object
       additionalProperties: false

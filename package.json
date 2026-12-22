@@ -17,7 +17,7 @@
   "scripts": {
     "check": "pnpm fmt:check && pnpm lint && pnpm typecheck",
     "contracts:check": "pnpm contracts:http && pnpm contracts:messaging",
-    "contracts:http": "redocly lint --config contracts/http/redocly.yaml contracts/http/v1/openapi.yaml",
+    "contracts:http": "redocly lint --config contracts/http/redocly.yaml contracts/http/v1/openapi.yaml && node contracts/http/check-bundle.mjs",
     "contracts:messaging": "node --test contracts/messaging/v1/contract.test.mjs",
     "fmt": "oxfmt --no-error-on-unmatched-pattern",
     "fmt:check": "oxfmt --check --no-error-on-unmatched-pattern",
