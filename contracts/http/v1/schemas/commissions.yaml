@@ -82,6 +82,9 @@ GuestCommission:
       description: The Client's questions and any recorded reply. A pending round is only available for reply while the Commission is Open.
     activeProposalVersion:
       $ref: '#/ProposalVersion'
+      properties:
+        status:
+          const: Valid
       description: Present only for the current, valid, unexpired version of an Open Commission.
     agreement:
       $ref: '#/Agreement'
@@ -89,14 +92,46 @@ GuestCommission:
     project:
       $ref: ./projects.yaml#/Project
       description: Present once the Commission is Agreed or Completed.
+  allOf:
+    - if:
+        properties:
+          status:
+            const: Open
+      else:
+        properties:
+          activeProposalVersion: false
+    - if:
+        properties:
+          status:
+            enum: [Agreed, Completed]
+      then:
+        required: [agreement, project]
+      else:
+        properties:
+          agreement: false
+          project: false
+    - if:
+        properties:
+          status:
+            const: Completed
+      then:
+        properties:
+          project:
+            $ref: ./projects.yaml#/CompletedProject
+      else:
+        properties:
+          project:
+            properties:
+              status:
+                not:
+                  const: Completed
 
 AgentRunStatus:
   type: string
   enum: [Queued, Running, WaitingClarification, Completed, Failed]
 
-AgentRunSummary:
+AgentRunFields:
   type: object
-  additionalProperties: false
   required: [id, status, invalidated]
   properties:
     id:
@@ -107,18 +142,17 @@ AgentRunSummary:
       type: boolean
       description: The run can no longer change the Commission or Draft. Its last recorded execution status remains available for audit.
 
+AgentRunSummary:
+  allOf:
+    - $ref: '#/AgentRunFields'
+  unevaluatedProperties: false
+
 AgentRun:
-  type: object
-  additionalProperties: false
-  required: [id, status, invalidated, toolCalls]
+  allOf:
+    - $ref: '#/AgentRunFields'
+  unevaluatedProperties: false
+  required: [toolCalls]
   properties:
-    id:
-      $ref: ./common.yaml#/Id
-    status:
-      $ref: '#/AgentRunStatus'
-    invalidated:
-      type: boolean
-      description: The run can no longer change the Commission or Draft. Stop polling for results from this run.
     toolCalls:
       type: array
       description: Sanitized calls in execution order.
@@ -132,70 +166,8 @@ AgentRun:
       description: Present when the run has failed after retries.
 
 ToolCall:
-  type: object
-  additionalProperties: false
-  required: [toolCallId, toolName, inputSummary, outputSummary, status, durationMs, warningCodes]
-  properties:
-    toolCallId:
-      $ref: ./common.yaml#/Id
-    toolName:
-      type: string
-      enum:
-        [
-          ReadBrief,
-          ReadClarificationReply,
-          ReadServicePolicy,
-          ReadStructuredPricing,
-          ReadWorkingHours,
-          ReadWorkload,
-          CalculateQuote,
-          CheckCapacity,
-        ]
-    inputSummary:
-      type: object
-      additionalProperties: false
-      required: [kind]
-      properties:
-        kind:
-          type: string
-          enum: [BriefRevision, ClarificationRevision, ServiceRules, ScheduleWindow, QuoteInputs]
-    outputSummary:
-      type: object
-      additionalProperties: false
-      required: [kind]
-      properties:
-        kind:
-          type: string
-          enum:
-            [
-              BriefMetadata,
-              ReplyMetadata,
-              PolicyMetadata,
-              PricingRules,
-              WorkingHours,
-              ActiveCommitments,
-              QuoteBreakdown,
-              OverlappingCommitments,
-              NoResult,
-            ]
-        recordCount:
-          type: integer
-          minimum: 0
-    status:
-      type: string
-      enum: [Succeeded, Failed]
-    durationMs:
-      type: integer
-      minimum: 0
-    warningCodes:
-      type: array
-      uniqueItems: true
-      items:
-        $ref: '#/AnalysisWarningCode'
-
-AnalysisWarningCode:
-  type: string
-  enum: [CapacityExceeded, RushDeadline, BudgetExceeded, BriefGap]
+  $ref: ../../../messaging/v1/schemas/CommissionToolCallRecorded.schema.json#/$defs/ToolCallFields
+  unevaluatedProperties: false
 
 AgentFailure:
   type: object
@@ -241,15 +213,11 @@ ClarificationQuestion:
     questionId:
       $ref: ./common.yaml#/Id
     topic:
-      $ref: '#/BriefGapTopic'
+      $ref: ../../../messaging/v1/schemas/common.schema.json#/$defs/BriefGapTopic
     question:
       type: string
       minLength: 1
       description: A question about a missing Brief fact, in the Brief's language, defaulting to Bahasa Indonesia.
-
-BriefGapTopic:
-  type: string
-  enum: [UsageRights, Scope, Deadline, Deliverables, Budget, Other]
 
 ClarificationAnswer:
   type: object
@@ -279,7 +247,7 @@ DraftTerms:
   type: object
   additionalProperties: false
   required: [currency]
-  description: Working offer terms. Unresolved terms may be absent in a Draft or recommendation.
+  description: Working offer terms. Unresolved terms may be absent in a Draft.
   properties:
     amount:
       $ref: ./common.yaml#/MoneyAmount
@@ -360,7 +328,7 @@ Draft:
       $ref: '#/ValidityHours'
     aiSnapshot:
       $ref: '#/Recommendation'
-      description: Original recommendation from creation of the Draft, when the Draft originated from analysis. It is immutable and absent for a manually created Draft.
+      description: Original, lossless analysis result and source run ID. It is immutable and absent for a manually created Draft.
       readOnly: true
 
 DraftWrite:
@@ -374,6 +342,7 @@ DraftWrite:
       description: Revision to replace. Use zero only to create a Draft when none exists.
     terms:
       $ref: '#/DraftTerms'
+      description: The explicit currency must match the active Workspace currency. Enter any monetary amounts in that currency before saving.
     validityHours:
       $ref: '#/ValidityHours'
 
@@ -388,100 +357,13 @@ ApplyRecommendation:
       $ref: '#/DraftRevision'
 
 Recommendation:
-  type: object
-  additionalProperties: false
-  required: [runId, summary, terms, unknowns, warnings]
+  allOf:
+    - $ref: ../../../messaging/v1/schemas/analysis-result.schema.json#/$defs/AnalysisResult
+  unevaluatedProperties: false
+  required: [runId]
   properties:
     runId:
       $ref: ./common.yaml#/Id
-    summary:
-      type: string
-    terms:
-      $ref: '#/DraftTerms'
-    unknowns:
-      type: array
-      items:
-        $ref: '#/RecommendationUnknown'
-    warnings:
-      type: array
-      items:
-        $ref: '#/RecommendationWarning'
-    quoteBreakdown:
-      $ref: '#/QuoteBreakdown'
-    capacity:
-      $ref: '#/RecommendationCapacity'
-
-RecommendationUnknown:
-  type: object
-  additionalProperties: false
-  required: [topic, description]
-  properties:
-    topic:
-      $ref: '#/BriefGapTopic'
-    description:
-      type: string
-
-RecommendationWarning:
-  type: object
-  additionalProperties: false
-  required: [code, message]
-  properties:
-    code:
-      $ref: '#/AnalysisWarningCode'
-    message:
-      type: string
-
-QuoteBreakdown:
-  type: object
-  additionalProperties: false
-  required: [basePrice, addOns]
-  description: Deterministic amounts in the recommendation's currency. No charge is inferred from free-text terms.
-  properties:
-    basePrice:
-      $ref: ./common.yaml#/MoneyAmount
-    addOns:
-      type: array
-      items:
-        $ref: '#/QuotedAddOn'
-    usageRightsFee:
-      $ref: ./common.yaml#/MoneyAmount
-    rushFee:
-      $ref: ./common.yaml#/MoneyAmount
-
-QuotedAddOn:
-  type: object
-  additionalProperties: false
-  required: [label, amount]
-  properties:
-    label:
-      type: string
-    amount:
-      $ref: ./common.yaml#/MoneyAmount
-
-RecommendationCapacity:
-  type: object
-  additionalProperties: false
-  required: [overlappingProjects, overlappingHolds, projectedDeliveryDate]
-  description: >-
-    Advisory workload assessed for the recommendation. Dates use the Workspace's Working Hours time zone.
-    The proposed delivery date is in the recommendation's `terms.deliveryDate` when present. Sending a dated Proposal Version rechecks Capacity.
-  properties:
-    overlappingProjects:
-      type: integer
-      minimum: 0
-    overlappingHolds:
-      type: integer
-      minimum: 0
-    softLimit:
-      type: integer
-      minimum: 1
-      description: Absent if the Workspace has disabled the soft limit.
-    projectedDeliveryDate:
-      $ref: ./common.yaml#/Date
-      description: Standard turnaround from the reference date using Working Hours and exceptions, before accounting for Capacity.
-    earliestFeasibleDeliveryDate:
-      $ref: ./common.yaml#/Date
-      description: Earliest delivery after accounting for Working Hours, exceptions and the applicable Capacity soft limit.
 
 SendProposalVersion:
   type: object
@@ -494,7 +376,7 @@ SendProposalVersion:
     confirmOverCapacity:
       type: boolean
       default: false
-      description: Must be explicitly true to send when the proposed window exceeds the Workspace's Capacity soft limit.
+      description: Must be explicitly true when the count of distinct existing active Projects and Holds overlapping the offered window is greater than the Workspace Capacity soft limit. The count excludes the Hold being replaced.
 
 ProposalVersion:
   type: object
@@ -520,9 +402,8 @@ ProposalVersion:
       $ref: '#/ProposalDecline'
       description: Present once the Client has declined or requested changes to this version.
 
-DeclineProposalVersion:
+ProposalDeclineFields:
   type: object
-  additionalProperties: false
   required: [decision]
   properties:
     decision:
@@ -540,18 +421,17 @@ DeclineProposalVersion:
   then:
     required: [note]
 
+DeclineProposalVersion:
+  allOf:
+    - $ref: '#/ProposalDeclineFields'
+  unevaluatedProperties: false
+
 ProposalDecline:
-  type: object
-  additionalProperties: false
-  required: [decision, declinedAt]
+  allOf:
+    - $ref: '#/ProposalDeclineFields'
+  unevaluatedProperties: false
+  required: [declinedAt]
   properties:
-    decision:
-      type: string
-      enum: [Decline, RequestChanges]
-    note:
-      type: string
-      minLength: 1
-      maxLength: 1000
     declinedAt:
       $ref: ./common.yaml#/Timestamp
 

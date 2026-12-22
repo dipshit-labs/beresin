@@ -77,17 +77,23 @@ const checkScenario = (name, expectedTypes) => {
     `${name} lifecycle in file order`,
   )
 
-  const [analyze] = lifecycle
+  const [original] = lifecycle
+  let analyze = original
   let command
   for (const { file, message } of scenario) {
     const { type } = message
+    assert.equal(message.workspaceId, original.workspaceId, `${file}: Workspace`)
+    assert.equal(message.commissionId, original.commissionId, `${file}: Commission`)
     if (type === 'AnalyzeCommission') {
+      if (command) {
+        assert.notEqual(message.runId, analyze.runId, `${file}: fresh run`)
+        assert.notEqual(message.commandId, command.commandId, `${file}: fresh command ID`)
+      }
+      analyze = message
       command = message
       continue
     }
 
-    assert.equal(message.workspaceId, analyze.workspaceId, `${file}: Workspace`)
-    assert.equal(message.commissionId, analyze.commissionId, `${file}: Commission`)
     assert.equal(message.runId, analyze.runId, `${file}: analysis run`)
     if (type === 'ResumeCommissionAnalysis') {
       assert.notEqual(message.commandId, analyze.commandId, `${file}: resume command ID`)
@@ -99,7 +105,9 @@ const checkScenario = (name, expectedTypes) => {
     assert.ok(command, `${file}: event precedes its command`)
     assert.equal(message.commandId, command.commandId, `${file}: causal command ID`)
     assert.equal(message.commandType, command.type, `${file}: causal command type`)
-    if (command.type === 'ResumeCommissionAnalysis') {
+    if (type === 'CommissionClarificationNeeded') {
+      assert.equal(command.clarificationId, undefined, `${file}: prior Clarification reply`)
+    } else {
       assert.equal(message.clarificationId, command.clarificationId, `${file}: Clarification`)
       assert.equal(message.replyRevision, command.replyRevision, `${file}: reply revision`)
     }
@@ -185,18 +193,13 @@ test('an event cannot omit its run ID or use a malformed workspace ID', () => {
   assert.equal(validate({ ...event, runId, workspaceId: 'not-a-uuid' }), false)
 })
 
-test('a resumed input cannot request a second autonomous Clarification', () => {
+test('a resume or a fresh command carrying a reply cannot request another Clarification', () => {
   const message = example('CommissionClarificationNeeded')
-  const { clarificationId, replyRevision, type } = example('ResumeCommissionAnalysis')
-  assert.equal(
-    getValidator('CommissionClarificationNeeded')({
-      ...message,
-      clarificationId,
-      commandType: type,
-      replyRevision,
-    }),
-    false,
-  )
+  const { replyRevision, type } = example('ResumeCommissionAnalysis')
+  const validate = getValidator(message.type)
+  assert.equal(validate({ ...message, commandType: type }), false)
+  assert.equal(validate({ ...message, commandType: type, replyRevision }), false)
+  assert.equal(validate({ ...message, replyRevision }), false)
 })
 
 test('a consumer rejects an unsupported wire version or mismatched message type', () => {

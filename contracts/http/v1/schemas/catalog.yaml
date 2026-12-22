@@ -99,7 +99,13 @@ WorkspaceSettingsFields:
       items:
         $ref: '#/CalendarException'
     capacitySoftLimit:
-      description: Advisory concurrent active Project and Hold limit. Null disables the limit.
+      description: >-
+        Count each existing active Project or active Hold once if its window and the
+        proposed window share at least one local date in the Workspace time zone.
+        Both windows include their start and end dates. Exclude the proposed work
+        and the Commission's Hold if sending would replace it. Only a count strictly
+        greater than the soft limit triggers an advisory warning and requires
+        confirmation at send. An equal count does not warn. Null disables the limit.
       oneOf:
         - type: integer
           minimum: 1
@@ -323,21 +329,25 @@ ServicePatch:
       items:
         $ref: ./common.yaml#/Id
 
+ServiceSampleFileName:
+  type: string
+  minLength: 1
+
+ServiceSampleContentType:
+  type: string
+  enum: [image/png, image/jpeg, image/webp]
+
 ServiceSampleUpload:
   type: object
   additionalProperties: false
   required: [fileName, contentType, sizeBytes]
   properties:
     fileName:
-      type: string
-      minLength: 1
+      $ref: '#/ServiceSampleFileName'
     contentType:
-      type: string
-      enum: [image/png, image/jpeg, image/webp]
+      $ref: '#/ServiceSampleContentType'
     sizeBytes:
-      type: integer
-      minimum: 1
-      maximum: 10000000
+      $ref: ./common.yaml#/UploadSizeBytes
 
 ServiceSample:
   type: object
@@ -347,15 +357,11 @@ ServiceSample:
     id:
       $ref: ./common.yaml#/Id
     fileName:
-      type: string
-      minLength: 1
+      $ref: '#/ServiceSampleFileName'
     contentType:
-      type: string
-      enum: [image/png, image/jpeg, image/webp]
+      $ref: '#/ServiceSampleContentType'
     sizeBytes:
-      type: integer
-      minimum: 1
-      maximum: 10000000
+      $ref: ./common.yaml#/UploadSizeBytes
     url:
       type: string
       format: uri

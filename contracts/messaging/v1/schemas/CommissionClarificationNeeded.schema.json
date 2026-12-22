@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.beresin.example/messaging/v1/CommissionClarificationNeeded.schema.json",
   "title": "CommissionClarificationNeeded",
-  "description": "The worker paused on essential Brief gaps before a reply exists. The input must be AnalyzeCommission. Go checks that no round already exists and validates the questions before delivering them. Questions cannot negotiate or offer terms.",
+  "description": "The worker paused on essential Brief gaps. Only AnalyzeCommission without a saved reply may cause this event. Go checks the causal command, current run and input revisions, and that no Clarification round already exists. It validates the questions before delivering them. Questions cannot negotiate or offer terms.",
   "type": "object",
   "allOf": [{ "$ref": "common.schema.json#/$defs/Event" }],
   "required": ["type", "commandType", "clarificationId", "questions"],

@@ -6,77 +6,91 @@
   "type": "object",
   "allOf": [
     { "$ref": "common.schema.json#/$defs/Event" },
-    { "$ref": "common.schema.json#/$defs/EventInput" }
+    { "$ref": "common.schema.json#/$defs/EventInput" },
+    { "$ref": "#/$defs/ToolCallFields" }
   ],
-  "required": [
-    "type",
-    "toolCallId",
-    "toolName",
-    "status",
-    "durationMs",
-    "inputSummary",
-    "outputSummary",
-    "warningCodes"
-  ],
+  "required": ["type"],
   "properties": {
-    "type": { "const": "CommissionToolCallRecorded" },
-    "toolCallId": { "$ref": "common.schema.json#/$defs/Id" },
-    "toolName": {
-      "enum": [
-        "ReadBrief",
-        "ReadClarificationReply",
-        "ReadServicePolicy",
-        "ReadStructuredPricing",
-        "ReadWorkingHours",
-        "ReadWorkload",
-        "CalculateQuote",
-        "CheckCapacity"
-      ]
-    },
-    "status": { "enum": ["Succeeded", "Failed"] },
-    "durationMs": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" },
-    "inputSummary": {
+    "type": { "const": "CommissionToolCallRecorded" }
+  },
+  "unevaluatedProperties": false,
+  "$defs": {
+    "ToolCallFields": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["kind"],
+      "required": [
+        "toolCallId",
+        "toolName",
+        "status",
+        "durationMs",
+        "inputSummary",
+        "outputSummary",
+        "warningCodes"
+      ],
       "properties": {
-        "kind": {
+        "toolCallId": { "$ref": "common.schema.json#/$defs/Id" },
+        "toolName": {
+          "type": "string",
           "enum": [
-            "BriefRevision",
-            "ClarificationRevision",
-            "ServiceRules",
-            "ScheduleWindow",
-            "QuoteInputs"
-          ]
-        }
-      }
-    },
-    "outputSummary": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["kind"],
-      "properties": {
-        "kind": {
-          "enum": [
-            "BriefMetadata",
-            "ReplyMetadata",
-            "PolicyMetadata",
-            "PricingRules",
-            "WorkingHours",
-            "ActiveCommitments",
-            "QuoteBreakdown",
-            "OverlappingCommitments",
-            "NoResult"
+            "ReadBrief",
+            "ReadClarificationReply",
+            "ReadServicePolicy",
+            "ReadStructuredPricing",
+            "ReadWorkingHours",
+            "ReadWorkload",
+            "CalculateQuote",
+            "CheckCapacity"
           ]
         },
-        "recordCount": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" }
+        "status": { "type": "string", "enum": ["Succeeded", "Failed"] },
+        "durationMs": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" },
+        "inputSummary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "BriefRevision",
+                "ClarificationRevision",
+                "ServiceRules",
+                "ScheduleWindow",
+                "QuoteInputs"
+              ]
+            }
+          }
+        },
+        "outputSummary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "BriefMetadata",
+                "ReplyMetadata",
+                "PolicyMetadata",
+                "PricingRules",
+                "WorkingHours",
+                "ActiveCommitments",
+                "QuoteBreakdown",
+                "OverlappingCommitments",
+                "NoResult"
+              ]
+            },
+            "recordCount": {
+              "$ref": "common.schema.json#/$defs/NonnegativeInteger",
+              "description": "For OverlappingCommitments, the count of distinct existing active Projects and Holds in the analysis result's Capacity summary."
+            }
+          }
+        },
+        "warningCodes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/WarningCode" }
+        }
       }
-    },
-    "warningCodes": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": { "$ref": "common.schema.json#/$defs/WarningCode" }
     }
-  },
-  "unevaluatedProperties": false
+  }
 }

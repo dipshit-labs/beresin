@@ -34,7 +34,7 @@ Satu tempat untuk menyusun kebutuhan, menyepakati aturan, dan memantau progres p
 The repository contains starter applications. The commission workflow below is planned and cannot be used yet.
 
 - **Commission intake.** A Client submits a Brief through a Designer's public Service page.
-- **Private review.** The Commission Agent recommends terms and flags capacity conflicts. The Designer can edit or discard the Draft.
+- **Private review.** The Commission Agent recommends terms and warns if the count of overlapping active Projects and Holds exceeds the Workspace soft limit. The Designer can edit or ignore the private Draft, which does not reserve Capacity. Rejecting the Request or Draft closes the Commission and retains its history.
 - **Explicit approval.** Only the Designer can authorize a Proposal. Only the Client can accept it. Acceptance records the Agreement and opens the Project.
 - **Progress and delivery.** The Designer and Client can track milestones and review work. The Project completes when the Client accepts the final delivery.
 
@@ -85,7 +85,7 @@ To check the repository, run `just check` from the root. It generates Next.js ty
 
 **Available now.** Start the web app and open [http://localhost:3000](http://localhost:3000). The Next.js starter page appears without a sign-in. There is no commission form yet.
 
-**Planned example.** A Client requests a poster and specifies the dimensions, budget, and delivery date in a Brief. The Commission Agent recommends terms and flags any capacity conflict. The Designer reviews the Draft and authorizes a Proposal. Once the Client accepts the Proposal, both can track the work in the Project. The Client accepts the final poster to complete the Project.
+**Planned example.** A Client requests a poster and specifies the dimensions, budget, and delivery date in a Brief. The Commission Agent recommends terms and reports any Capacity warning. The Designer reviews the Draft and authorizes a Proposal. Once the Client accepts the Proposal, both can track the work in the Project. The Client accepts the final poster to complete the Project.
 
 ## Demo credentials
 

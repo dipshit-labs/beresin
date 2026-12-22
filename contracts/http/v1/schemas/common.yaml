@@ -12,10 +12,7 @@ Timestamp:
   type: string
   format: date-time
 MoneyAmount:
-  type: integer
-  minimum: 0
-  maximum: 9007199254740991
-  description: IDR amounts use whole rupiah. All other currencies use ISO 4217 minor units, including whole units for zero-decimal currencies. A quote uses one currency with no FX conversion.
+  $ref: ../../../messaging/v1/schemas/common.schema.json#/$defs/PricingAmount
 Currency:
   type: string
   pattern: '^[A-Z]{3}$'
@@ -26,22 +23,28 @@ CommissionStatus:
 ProjectStatus:
   type: string
   enum: [To Do, In Progress, In Review, Completed]
+AttachmentFileName:
+  type: string
+  minLength: 1
+  maxLength: 255
+AttachmentContentType:
+  type: string
+  enum: [image/png, image/jpeg, image/webp, application/pdf]
+UploadSizeBytes:
+  type: integer
+  minimum: 1
+  maximum: 10000000
 UploadFile:
   type: object
   additionalProperties: false
   required: [fileName, contentType, sizeBytes]
   properties:
     fileName:
-      type: string
-      minLength: 1
-      maxLength: 255
+      $ref: '#/AttachmentFileName'
     contentType:
-      type: string
-      enum: [image/png, image/jpeg, image/webp, application/pdf]
+      $ref: '#/AttachmentContentType'
     sizeBytes:
-      type: integer
-      minimum: 1
-      maximum: 10000000
+      $ref: '#/UploadSizeBytes'
 File:
   type: object
   additionalProperties: false
@@ -50,11 +53,11 @@ File:
     id:
       $ref: '#/Id'
     fileName:
-      $ref: '#/UploadFile/properties/fileName'
+      $ref: '#/AttachmentFileName'
     contentType:
-      $ref: '#/UploadFile/properties/contentType'
+      $ref: '#/AttachmentContentType'
     sizeBytes:
-      $ref: '#/UploadFile/properties/sizeBytes'
+      $ref: '#/UploadSizeBytes'
 PrivateFiles:
   type: array
   maxItems: 5
@@ -130,7 +133,7 @@ Problem:
             type: string
     capacity:
       type: object
-      description: Current Capacity check for a capacity_confirmation_required error.
+      description: Counts of distinct existing commitments overlapping the offered window for a capacity_confirmation_required error. The Hold being replaced is excluded.
       additionalProperties: false
       required: [overlappingProjects, overlappingHolds, softLimit]
       properties:
@@ -142,4 +145,4 @@ Problem:
           minimum: 0
         softLimit:
           type: integer
-          minimum: 0
+          minimum: 1

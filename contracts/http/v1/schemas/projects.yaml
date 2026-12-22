@@ -334,13 +334,26 @@ AcceptFinalDelivery:
       $ref: ./common.yaml#/Id
       description: ID of the final delivery the Client explicitly accepts.
 
+CompletedProject:
+  allOf:
+    - $ref: '#/Project'
+  required: [finalDelivery]
+  properties:
+    status:
+      const: Completed
+    finalDelivery:
+      type: object
+      properties:
+        status:
+          const: Accepted
+
 FinalDeliveryAcceptance:
   type: object
   additionalProperties: false
   required: [project, commissionStatus]
   properties:
     project:
-      $ref: '#/Project'
+      $ref: '#/CompletedProject'
       description: Completed Project with the accepted final delivery.
     commissionStatus:
       type: string

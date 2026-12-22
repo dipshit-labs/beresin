@@ -2,9 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.beresin.example/messaging/v1/AnalyzeCommission.schema.json",
   "title": "AnalyzeCommission",
-  "description": "Go starts analysis of one saved Brief revision. The worker derives its read scope from the validated Commission and Workspace IDs and checks that the revision belongs to that Commission.",
+  "description": "Go starts a new run for one saved Brief revision. Include both reply fields only when the run uses a saved Clarification reply. The worker checks that the referenced inputs belong to the Commission and Workspace and does not request another Clarification when it uses a reply.",
   "type": "object",
-  "allOf": [{ "$ref": "common.schema.json#/$defs/Command" }],
+  "allOf": [
+    { "$ref": "common.schema.json#/$defs/Command" },
+    { "$ref": "common.schema.json#/$defs/OptionalClarificationReply" }
+  ],
   "required": ["type", "briefVersion"],
   "properties": {
     "type": { "const": "AnalyzeCommission" },

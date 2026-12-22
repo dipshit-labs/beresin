@@ -92,7 +92,11 @@ workspace:
       Update the authenticated Designer's Workspace. Omitted fields are unchanged. An array or policy in the request replaces that field in full.
       Times use the Workspace time zone, and every calendar exception must end after it starts.
       Closing global Intake blocks new Requests without affecting existing Commissions or Projects.
-      The Workspace currency applies to catalog prices and new calculations. Changing it does not convert amounts or rewrite previously sent terms or stored Brief budgets.
+      The Workspace currency applies to catalog prices and new calculations.
+      Changing it does not convert or relabel stored Draft prices or Brief budgets
+      and does not rewrite sent Proposal Versions or Agreements. To save or send an
+      existing Draft after a currency change, explicitly update its currency and
+      amounts to use the new currency.
     requestBody:
       required: true
       content:
