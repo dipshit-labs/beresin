@@ -2,7 +2,7 @@ import addFormats from 'ajv-formats'
 import Ajv2020 from 'ajv/dist/2020.js'
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 // oxlint-disable-next-line vitest/no-import-node-test -- The contract check runs directly on Node.js.
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -29,10 +29,12 @@ for (const file of schemaFiles) {
 }
 for (const file of schemaFiles) ajv.getSchema(file)
 
-const fixtures = globSync('**/*.json', { cwd: fixtureDir }).map(file => ({
-  file,
-  message: JSON.parse(readFileSync(join(fixtureDir, file), 'utf8')),
-}))
+const fixtures = globSync('**/*.json', { cwd: fixtureDir })
+  .sort()
+  .map(file => ({
+    file,
+    message: JSON.parse(readFileSync(join(fixtureDir, file), 'utf8')),
+  }))
 
 const getValidator = type => {
   const validate = ajv.getSchema(`${type}.schema.json`)
@@ -63,6 +65,96 @@ for (const { file, message } of fixtures) {
     assert.ok(validate(message), ajv.errorsText(validate.errors))
   })
 }
+
+const checkScenario = (name, expectedTypes) => {
+  const scenario = fixtures.filter(({ file }) => dirname(file) === name)
+  const lifecycle = scenario
+    .filter(({ message }) => message.type !== 'CommissionToolCallRecorded')
+    .map(({ message }) => message)
+  assert.deepEqual(
+    lifecycle.map(({ type }) => type),
+    expectedTypes,
+    `${name} lifecycle in file order`,
+  )
+
+  const [analyze] = lifecycle
+  let command
+  for (const { file, message } of scenario) {
+    const { type } = message
+    if (type === 'AnalyzeCommission') {
+      command = message
+      continue
+    }
+
+    assert.equal(message.workspaceId, analyze.workspaceId, `${file}: Workspace`)
+    assert.equal(message.commissionId, analyze.commissionId, `${file}: Commission`)
+    assert.equal(message.runId, analyze.runId, `${file}: analysis run`)
+    if (type === 'ResumeCommissionAnalysis') {
+      assert.notEqual(message.commandId, analyze.commandId, `${file}: resume command ID`)
+      command = message
+      continue
+    }
+
+    assert.equal(message.briefVersion, analyze.briefVersion, `${file}: Brief revision`)
+    assert.ok(command, `${file}: event precedes its command`)
+    assert.equal(message.commandId, command.commandId, `${file}: causal command ID`)
+    assert.equal(message.commandType, command.type, `${file}: causal command type`)
+    if (command.type === 'ResumeCommissionAnalysis') {
+      assert.equal(message.clarificationId, command.clarificationId, `${file}: Clarification`)
+      assert.equal(message.replyRevision, command.replyRevision, `${file}: reply revision`)
+    }
+  }
+  return lifecycle
+}
+
+test('a clear Brief completes without a Clarification or Capacity overlap', () => {
+  const [, , completed] = checkScenario('clear-brief', [
+    'AnalyzeCommission',
+    'CommissionAnalysisStarted',
+    'CommissionAnalysisCompleted',
+  ])
+  assert.equal(completed.recommendation.usageRights.kind, 'Personal')
+  assert.deepEqual(completed.schedule.capacity.overlappingCommitments, [])
+  assert.equal(completed.schedule.capacity.exceedsSoftLimit, false)
+  assert.equal(
+    completed.warnings.some(({ code }) => code === 'CapacityExceeded'),
+    false,
+  )
+})
+
+test('an ambiguous commercial Brief resumes after a Clarification and warns about Capacity', () => {
+  const [, , clarification, resume, , completed] = checkScenario('ambiguous-commercial-overlap', [
+    'AnalyzeCommission',
+    'CommissionAnalysisStarted',
+    'CommissionClarificationNeeded',
+    'ResumeCommissionAnalysis',
+    'CommissionAnalysisStarted',
+    'CommissionAnalysisCompleted',
+  ])
+  assert.ok(clarification.questions.some(({ topic }) => topic === 'UsageRights'))
+  assert.equal(resume.clarificationId, clarification.clarificationId, 'resume Clarification')
+  assert.equal(completed.recommendation.usageRights.kind, 'Commercial')
+
+  const { capacity, proposedStartDate, proposedDeliveryDate } = completed.schedule
+  const { overlappingCommitments, softLimit, exceedsSoftLimit } = capacity
+  assert.ok(softLimit !== null && overlappingCommitments.length > softLimit)
+  for (const { startDate, endDate } of overlappingCommitments) {
+    assert.ok(
+      startDate <= proposedDeliveryDate && endDate >= proposedStartDate,
+      'commitment must overlap the proposed dates',
+    )
+  }
+  assert.equal(exceedsSoftLimit, true)
+  assert.ok(completed.warnings.some(({ code }) => code === 'CapacityExceeded'))
+})
+
+test('a terminal failure ends the original analysis run without a recommendation', () => {
+  checkScenario('terminal-failure', [
+    'AnalyzeCommission',
+    'CommissionAnalysisStarted',
+    'CommissionAnalysisFailed',
+  ])
+})
 
 test('a command cannot omit its input revision', () => {
   const { briefVersion, ...command } = example('AnalyzeCommission')

@@ -44,7 +44,10 @@ WorkingPeriod:
 
 CalendarException:
   type: object
-  description: An unavailable period. The start is inclusive and the end is exclusive. Use the Workspace's local midnight boundaries for a full day off.
+  description: >-
+    An unavailable period that does not recur. The start is inclusive and the end
+    is exclusive. The end must be later than the start. Use the Workspace's local
+    midnight boundaries for a full day off.
   additionalProperties: false
   required: [startsAt, endsAt]
   properties:
@@ -82,7 +85,12 @@ WorkspaceSettingsFields:
       examples: [Asia/Jakarta]
     workingHours:
       type: array
-      description: Weekly local time periods. Unlisted days are non-working days. Periods cannot overlap and must end after they start. Split overnight periods at midnight.
+      minItems: 1
+      description: >-
+        Weekly local time periods. At least one period is required even when Intake
+        is closed so outstanding Commissions can still use turnaround projections.
+        Unlisted days are non-working days. Periods cannot overlap and must end after
+        they start. Split overnight periods at midnight.
       items:
         $ref: '#/WorkingPeriod'
     calendarExceptions:
@@ -130,7 +138,16 @@ WorkspacePatch:
   unevaluatedProperties: false
 
 Fee:
-  description: A fixed amount in the Workspace currency or one percentage of the base price.
+  description: >-
+    A fixed amount in the Workspace currency or a percentage of the Service base price.
+    Use fixed amounts as given, without rounding. For each percentage fee, multiply the
+    base price by the fee's basis points and divide by 10,000. Round the result to the
+    nearest whole minor unit (whole currency unit for currencies without minor units).
+    Round exact halves up. Equivalently, add 5,000 to the product before taking the
+    integer quotient by 10,000. Use exact integer arithmetic that preserves the rate
+    and cannot overflow on the intermediate product or addition.
+    For example, a base price of 5 minor units at 1,000 basis points gives half a minor
+    unit and rounds to 1 minor unit.
   oneOf:
     - type: object
       additionalProperties: false
@@ -229,7 +246,12 @@ BriefQuestions:
     $ref: '#/BriefQuestion'
 
 ServiceFields:
-  description: Pricing uses the base price plus selected fixed Add-on prices, the Commercial usage fee if applicable, and any applicable rush fee.
+  description: >-
+    Calculate each applicable fee independently under Fee before summing. Start with
+    the base price, add the selected fixed Add-on prices, then add the applicable
+    Commercial usage fee and then the applicable rush fee. Do not include Add-on prices
+    or other fees in the base for a percentage fee. Sum the integer amounts exactly in
+    the Workspace currency without conversion.
   type: object
   properties:
     slug:

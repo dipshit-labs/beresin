@@ -10,7 +10,7 @@
     "PositiveInteger": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
     "MoneyAmount": {
       "$ref": "#/$defs/NonnegativeInteger",
-      "description": "An integer in the units used for Workspace prices, such as whole rupiah for IDR. All amounts in one quote use the same unit."
+      "description": "IDR amounts use whole rupiah. All other currencies use ISO 4217 minor units, including whole units for zero-decimal currencies. A quote uses one currency with no FX conversion."
     },
     "BriefGapTopic": {
       "enum": ["UsageRights", "Scope", "Deadline", "Deliverables", "Budget", "Other"]

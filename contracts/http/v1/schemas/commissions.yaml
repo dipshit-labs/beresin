@@ -27,6 +27,9 @@ InboxItem:
       $ref: ./common.yaml#/Timestamp
     analysis:
       $ref: '#/AgentRunSummary'
+    latestProposalDecline:
+      $ref: '#/ProposalDeclineSummary'
+      description: The most recently recorded Decline or Request Changes decision for this Commission. Absent if the Client has not made either decision.
 
 DesignerCommission:
   type: object
@@ -328,6 +331,12 @@ OfferTerms:
   dependentRequired:
     startDate: [deliveryDate]
 
+SentOfferTerms:
+  $ref: '#/OfferTerms'
+  description: Complete terms in a sent Proposal Version or its Agreement. A dated offer requires both a start date and a delivery date.
+  dependentRequired:
+    deliveryDate: [startDate]
+
 DraftRevision:
   type: integer
   minimum: 1
@@ -452,8 +461,10 @@ QuotedAddOn:
 RecommendationCapacity:
   type: object
   additionalProperties: false
-  required: [overlappingProjects, overlappingHolds]
-  description: Advisory workload assessed for the recommendation. Sending a dated Proposal Version rechecks Capacity.
+  required: [overlappingProjects, overlappingHolds, projectedDeliveryDate]
+  description: >-
+    Advisory workload assessed for the recommendation. Dates use the Workspace's Working Hours time zone.
+    The proposed delivery date is in the recommendation's `terms.deliveryDate` when present. Sending a dated Proposal Version rechecks Capacity.
   properties:
     overlappingProjects:
       type: integer
@@ -465,9 +476,12 @@ RecommendationCapacity:
       type: integer
       minimum: 1
       description: Absent if the Workspace has disabled the soft limit.
+    projectedDeliveryDate:
+      $ref: ./common.yaml#/Date
+      description: Standard turnaround from the reference date using Working Hours and exceptions, before accounting for Capacity.
     earliestFeasibleDeliveryDate:
       $ref: ./common.yaml#/Date
-      description: Earliest projected delivery date based on Working Hours, exceptions and workload.
+      description: Earliest delivery after accounting for Working Hours, exceptions and the applicable Capacity soft limit.
 
 SendProposalVersion:
   type: object
@@ -497,7 +511,7 @@ ProposalVersion:
       enum: [Valid, Accepted, Superseded, Declined, Expired]
       description: Only the current, unexpired Valid version of an Open Commission can be accepted or declined.
     terms:
-      $ref: '#/OfferTerms'
+      $ref: '#/SentOfferTerms'
     sentAt:
       $ref: ./common.yaml#/Timestamp
     expiresAt:
@@ -541,6 +555,16 @@ ProposalDecline:
     declinedAt:
       $ref: ./common.yaml#/Timestamp
 
+ProposalDeclineSummary:
+  type: object
+  additionalProperties: false
+  required: [proposalVersionId, decline]
+  properties:
+    proposalVersionId:
+      $ref: ./common.yaml#/Id
+    decline:
+      $ref: '#/ProposalDecline'
+
 Hold:
   type: object
   additionalProperties: false
@@ -575,7 +599,7 @@ Agreement:
     proposalVersionId:
       $ref: ./common.yaml#/Id
     terms:
-      $ref: '#/OfferTerms'
+      $ref: '#/SentOfferTerms'
     acceptedAt:
       $ref: ./common.yaml#/Timestamp
 

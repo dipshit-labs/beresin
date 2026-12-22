@@ -3,7 +3,9 @@ inbox:
     operationId: listInboxCommissions
     summary: List Commissions in the Designer's Inbox
     tags: [Inbox]
-    description: Lists Commissions in the signed-in Designer's Workspace. Commission lifecycle and latest analysis status are independent.
+    description: >-
+      Lists Commissions in the signed-in Designer's Workspace. Commission lifecycle and latest analysis status are independent.
+      Each item includes `latestProposalDecline` if the Client has declined or requested changes to a Proposal Version. The summary identifies the exact version and includes the recorded decision and timestamp.
     responses:
       '200':
         description: Commission summaries for this Workspace.
@@ -141,6 +143,7 @@ applyRecommendation:
     tags: [Offers]
     description: >-
       Applies the candidate from the specified current, completed, non-invalidated run to the exact Draft revision of an Open Commission.
+      The candidate currency must match the Draft currency. A mismatch leaves the Draft and its revision unchanged. This action does not relabel or convert the amount or extra revision price.
       Candidate fields replace the corresponding working terms. Omitted candidate fields and the Designer's validity window remain unchanged.
       This action does not replace the original immutable recommendation snapshot, send a Proposal Version, or reserve Capacity.
     requestBody:
@@ -164,7 +167,9 @@ applyRecommendation:
         $ref: ../responses.yaml#/NotFound
       '409':
         $ref: ../responses.yaml#/Conflict
-        description: The Commission is not Open, the candidate is no longer applicable, or `stale_draft` requires reloading and reviewing the current Draft.
+        description: >-
+          The Commission is not Open or the candidate is no longer applicable. For `stale_draft`, reload and review the current Draft.
+          The problem code is `recommendation_currency_mismatch` if the candidate and Draft currencies differ.
       default:
         $ref: ../responses.yaml#/Unexpected
 
@@ -339,7 +344,7 @@ declineProposal:
       - guestSession: []
     description: >-
       Checks the specified version is current, valid, and unexpired on this Open Commission. Decline and Request Changes both atomically mark that version Declined, record the Client's decision and any note, and release its Hold.
-      The Commission stays Open. The decision and note are visible in the Designer's Inbox.
+      The Commission stays Open. The Designer's Inbox reports the decision as `latestProposalDecline` with the exact Proposal Version ID, the recorded timestamp, and the note if supplied.
     requestBody:
       required: true
       content:

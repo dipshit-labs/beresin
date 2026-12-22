@@ -15,7 +15,7 @@ MoneyAmount:
   type: integer
   minimum: 0
   maximum: 9007199254740991
-  description: Amount in the Workspace currency's minor units, or whole units for currencies without minor units.
+  description: IDR amounts use whole rupiah. All other currencies use ISO 4217 minor units, including whole units for zero-decimal currencies. A quote uses one currency with no FX conversion.
 Currency:
   type: string
   pattern: '^[A-Z]{3}$'
