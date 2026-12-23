@@ -12,15 +12,15 @@ This document describes the target architecture, not a deployed system. See the 
 flowchart LR
     User[Designer or Client] --> Web[Next.js web application]
     Web -->|REST| Go[Go backend]
-    Go -->|Commands| MQ[RabbitMQ]
-    MQ -->|Commands| Worker[Mastra worker]
-    Worker -->|Events| MQ
-    MQ -->|Events| Go
+    Go -->|Enqueue commands| Queue[(PostgreSQL queue tables)]
+    Queue -->|Claim commands| Worker[Mastra worker]
+    Worker -->|Enqueue events| Queue
+    Queue -->|Claim events| Go
     Go -->|Read and write| Data[(PostgreSQL business data)]
     Worker -->|Scoped reads| Data
     Worker -->|Read and write| State[(PostgreSQL workflow state)]
     Worker -->|Model requests| Claude[Claude]
-    Go -->|Manage file access| Files[(S3-compatible storage)]
+    Go -->|Manage file access| Files[(Cloudflare R2)]
 ```
 
 ## Application responsibilities
@@ -28,7 +28,7 @@ flowchart LR
 | Application                   | Responsibility                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web, Next.js and TypeScript   | Render public Service pages, the private Client portal and the Designer's Workspace. Fetch current state and available actions from Go, including after a page reload.                                  |
-| Backend, Go                   | Serve REST requests, enforce permissions and business rules, publish commands and consume worker events. Return after recording a Request and its pending analysis command, without waiting for Claude. |
+| Backend, Go                   | Serve REST requests, enforce permissions and business rules, enqueue commands and consume worker events. Return after recording a Request and its pending analysis command, without waiting for Claude. |
 | Worker, TypeScript and Mastra | Run the Commission Agent with Claude, execute tools, persist workflow progress and return structured results. No browser-facing endpoint is required.                                                   |
 
 The [independent runtime](docs/adr/0001-independent-agent-runtime.md) lets the team develop the worker without a running Go API. The two applications still share message contracts and a database read interface.
@@ -50,7 +50,7 @@ The Inbox and Project Tracker are views of the same Workspace before and after a
 
 ## Database access boundaries
 
-The two PostgreSQL stores in the diagram are logical divisions of one database. Go owns all business writes. The worker writes only its own workflow state, including checkpoints and pending result publication. Separate database permissions enforce this distinction.
+The three PostgreSQL stores in the diagram are logical divisions of one database. Go owns all business writes, enqueues commands, and consumes events. The worker consumes commands, enqueues events, and writes only its own workflow state, including checkpoints. Separate database permissions enforce these boundaries ([ADR 0004](docs/adr/0004-shared-database-access.md), [ADR 0005](docs/adr/0005-postgres-backed-agent-queue.md)).
 
 [Scoped reads](docs/adr/0004-shared-database-access.md) give tools only the records needed for the current Commission, including relevant workload in its Workspace. Derive scope from the validated job, never from identifiers suggested by Claude. The model cannot run arbitrary SQL. Changes to shared reads must remain compatible with both applications during deployment.
 
@@ -62,11 +62,11 @@ If essential Brief details are missing, the worker can request one round of Clar
 
 ## Asynchronous messaging
 
-Go sends commands and the worker returns events through [RabbitMQ](docs/adr/0002-asynchronous-agent-messaging.md). For example, Go sends `AnalyzeCommission` after recording a Request. If the worker emits `CommissionClarificationNeeded`, it records where to resume. Go sends `ResumeCommissionAnalysis` after recording the Client's reply. The worker eventually emits `CommissionAnalysisCompleted` with its recommendation.
+Go sends commands and the worker returns events through [PostgreSQL queue tables](docs/adr/0005-postgres-backed-agent-queue.md) using `FOR UPDATE SKIP LOCKED` and optional `LISTEN/NOTIFY`. For example, Go enqueues `AnalyzeCommission` after recording a Request. If the worker emits `CommissionClarificationNeeded`, it records where to resume. Go enqueues `ResumeCommissionAnalysis` after recording the Client's reply. The worker eventually emits `CommissionAnalysisCompleted` with its recommendation.
 
-A manual re-run starts a new run. If it uses a saved Clarification reply, the command and events identify the same reply revision. The [analysis result schema](contracts/messaging/v1/schemas/analysis-result.schema.json) defines the result fields for both the completion event and the REST recommendation. The REST response includes the run ID but omits the broker envelope.
+A manual re-run starts a new run. If it uses a saved Clarification reply, the command and events identify the same reply revision. The [analysis result schema](contracts/messaging/v1/schemas/analysis-result.schema.json) defines the result fields for both the completion event and the REST recommendation. The REST response includes the run ID but omits the queue envelope.
 
-The proposed outbox pattern works as follows. Each producer records outgoing messages in the same transaction as the state changes that require them. It can publish those messages after a restart. Consumers acknowledge deliveries only after recording their effects durably.
+Because the queue lives in PostgreSQL, each producer inserts outgoing messages in the same transaction as the state changes that require them, without a separate outbox publisher process. Consumers mark deliveries processed only in the same transaction that commits their durable effects.
 
 ## Human approval lifecycle
 
@@ -91,25 +91,37 @@ The poster QR preview opens the public demo Service page without login. The demo
 
 ## File storage
 
-Beresin uses MinIO as self-hosted S3-compatible object storage configured through generic environment variables so it can swap to managed storage such as Cloudflare R2. For MVP, uploads accept PNG, JPG, WebP, and PDF files up to 10 MB each and up to five files per Brief or work version. PostgreSQL records file metadata and associates each file with its Service, Request, or Project work version. For private files, the proposed upload and download flow uses short-lived URLs issued by Go after an access check. Public work samples can appear on the public Commission page. Brief attachments, work versions, and final deliveries remain private.
+Beresin uses Cloudflare R2 from the start (both production and a dedicated dev bucket) via its S3-compatible API (`aws-sdk-go-v2/service/s3`) and generic environment variables, replacing MinIO after `minio/minio` was archived in April 2026. For MVP, uploads accept PNG, JPG, WebP, and PDF files up to 10 MB each and up to five files per Brief or work version. PostgreSQL records file metadata and associates each file with its Service, Request, or Project work version. For private files, the proposed upload and download flow uses short-lived URLs issued by Go after an access check. Public work samples can appear on the public Commission page. Brief attachments, work versions, and final deliveries remain private.
 
 ## Failure handling
 
 Messages identify the Commission, analysis run, and input revision. Consumers record processed message IDs with their changes and check the current state before applying a result. A duplicate or stale delivery cannot create a second Draft, repeat a Clarification, or overwrite newer work.
 
-If RabbitMQ, the worker, or the model provider is unavailable, saved Requests and replies remain available. Pending analysis resumes when dependencies recover. Retry transient failures with backoff. Record terminal failures for the Designer without blocking manual review or valid business actions. Next.js shows pending or failed analysis separately from the saved Request. A browser that cannot reach Go must not show an unconfirmed action as complete.
+If the worker or the model provider is unavailable, saved Requests, replies, and queued commands remain durable in PostgreSQL and resume when dependencies recover. If PostgreSQL itself is unavailable, Go cannot record new Requests or serve persisted state. Retry transient failures with backoff. Record terminal failures for the Designer without blocking manual review or valid business actions. Next.js shows pending or failed analysis separately from the saved Request. A browser that cannot reach Go must not show an unconfirmed action as complete.
 
 ## Deployment topology
 
-Dokploy deploys three application containers on one VPS: Next.js, Go and the worker. Route public HTTPS traffic only to the web application and REST API. Keep the worker, PostgreSQL, RabbitMQ and their management interfaces on a private network. The worker needs outbound access to Claude. Keep model credentials out of the browser and database credentials separate per application.
+Dokploy deploys three application containers on one VPS: Next.js, Go and the worker. Route public HTTPS traffic only to the web application and REST API. Keep the worker and PostgreSQL on a private network. The worker needs outbound access to Claude, and Go needs outbound access to Cloudflare R2 and the email provider. Keep model credentials out of the browser and database credentials separate per application.
 
-Persist PostgreSQL and RabbitMQ data outside container lifetimes. A single VPS remains a shared failure point. Keep recoverable backups of business data and private files off the host, especially if object storage is self-hosted.
+Persist PostgreSQL data outside container lifetimes. A single VPS remains a shared failure point, so keep recoverable PostgreSQL backups off the host. File storage lives off-host in Cloudflare R2.
+
+## Technology stack
+
+| Layer                 | Choice                                                                                                                                                                              | Notes                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Web (`apps/web`)      | Next.js 16, React 19, TypeScript, Tailwind CSS v4, `@base-ui/react`, `openapi-typescript` + `openapi-fetch`, `@tanstack/react-query`, `@tanstack/react-form`, `zod`, `lucide-react` | Custom design system over Base UI headless primitives. TanStack Query handles 2-second analysis polling.    |
+| API (`apps/api`)      | Go 1.27, `chi` v5 (or stdlib `http.ServeMux`), `oapi-codegen`, `pgx/v5`, `sqlc`, `goose`, `log/slog`, `aws-sdk-go-v2/service/s3`                                                    | OpenAPI-first REST server, typed SQL, `goose` migrations, Argon2id passwords, and DB-backed sessions.       |
+| Worker (`apps/agent`) | TypeScript, Mastra, `@ai-sdk/anthropic` (Claude), `pg`, `kysely`, `@mastra/pg`, AJV / Zod                                                                                           | Scoped PostgreSQL reads, workflow checkpoints, and structured recommendation output.                        |
+| Data and queue        | PostgreSQL (`FOR UPDATE SKIP LOCKED` + optional `LISTEN/NOTIFY`)                                                                                                                    | Single datastore for business data, command and event queue tables, and worker workflow state.              |
+| Storage and email     | Cloudflare R2 (dedicated dev bucket locally), Resend behind an interface (Mailpit locally)                                                                                          | S3-compatible presigned URLs and minimal magic-link transactional email.                                    |
+| Testing               | Vitest + Testing Library (`apps/web`), Vitest (`apps/agent`), `node:test` (`contracts/messaging/v1`), Go `testing` + `httptest` + `testify/require` + real PostgreSQL, Playwright   | `go test -race ./...` in CI with a PostgreSQL service container; no SQL mocks for transactional invariants. |
+| Tooling               | `pnpm`, `just`, `oxfmt`, `oxlint`, `golangci-lint`, GitHub Actions, Dokploy                                                                                                         | Monorepo checks, contract validation, formatting, linting, and single-VPS deployment.                       |
 
 ## Local development environment
 
-The monorepo separates `apps/web`, `apps/api` and `apps/agent`. The [OpenAPI contract](contracts/http/v1/openapi.yaml) defines the REST API under `/api/v1`. The [RabbitMQ schemas](contracts/messaging/v1/schemas/) define version 1 commands and events. Use the [example payloads](contracts/messaging/v1/fixtures/) to exercise the clear Brief, Clarification pause and resume, and terminal failure flows without starting the apps. Run `pnpm contracts:check` to validate both contracts and the RabbitMQ examples. CI runs the same check on pushes and pull requests.
+The monorepo separates `apps/web`, `apps/api` and `apps/agent`. The [OpenAPI contract](contracts/http/v1/openapi.yaml) defines the REST API under `/api/v1`. The [message schemas](contracts/messaging/v1/schemas/) define version 1 commands and events. Use the [example payloads](contracts/messaging/v1/fixtures/) to exercise the clear Brief, Clarification pause and resume, and terminal failure flows without starting the apps. Run `pnpm contracts:check` to validate both contracts and the message examples. CI runs the same check on pushes and pull requests.
 
-Use Docker Compose for local PostgreSQL and RabbitMQ. Apply the shared migrations and load a fictional Workspace with Services and existing Projects. Use local S3-compatible storage when testing uploads.
+Use Docker Compose for local PostgreSQL and Mailpit. Apply the `goose` migrations and load a fictional Workspace with Services and existing Projects. Use a dedicated Cloudflare R2 dev bucket when testing uploads.
 
 - **Web:** build against the REST contract. Use Go for end-to-end checks of private access and approvals.
 - **Worker:** publish a sample analysis command and inspect the returned event without starting Go. Exercise both a complete Brief and one with unclear usage rights and overlapping deadlines.

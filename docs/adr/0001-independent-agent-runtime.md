@@ -9,7 +9,7 @@ Next.js provides the web application, and the Go REST backend owns business writ
 
 ## Decision
 
-Run the Commission Agent in a separately deployable TypeScript worker that uses Mastra and Claude. Use shared [RabbitMQ message contracts](./0002-asynchronous-agent-messaging.md) and a [scoped PostgreSQL read interface](./0004-shared-database-access.md) to integrate the worker with Go.
+Run the Commission Agent in a separately deployable TypeScript worker that uses Mastra and Claude. Use shared [PostgreSQL-backed message contracts](./0005-postgres-backed-agent-queue.md) and a [scoped PostgreSQL read interface](./0004-shared-database-access.md) to integrate the worker with Go.
 
 ## Consequences
 

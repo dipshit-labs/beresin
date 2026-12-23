@@ -1,6 +1,6 @@
 # 0002. Asynchronous agent messaging
 
-- Status: Accepted
+- Status: Superseded by [0005. PostgreSQL-backed agent queue](./0005-postgres-backed-agent-queue.md)
 - Date: 2026-12-22
 
 ## Context

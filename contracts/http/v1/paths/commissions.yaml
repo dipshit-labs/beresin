@@ -70,7 +70,7 @@ agentRun:
     summary: Queue a fresh Commission Agent run
     tags: [Analysis]
     description: >-
-      Starts a new run for an Open Commission with a new run ID. The API records the run and its pending command before returning without waiting for RabbitMQ or the worker.
+      Starts a new run for an Open Commission with a new run ID. The API records the run and its pending command before returning without waiting for the worker.
       When a fresh run uses a saved Clarification reply, the API binds the input to its existing Clarification ID and reply revision. This does not resume the earlier run.
       If a Draft exists, a successful run makes a separate recommendation candidate available for explicit application. It never changes the existing Draft or its original snapshot.
       The one autonomous round of Clarification applies to the Commission across all runs. A fresh run using a saved reply lists remaining Brief gaps instead of asking again. Duplicate events and late events from obsolete runs cannot duplicate Clarification or overwrite newer Draft edits, Proposal Versions or a Closed Commission.
