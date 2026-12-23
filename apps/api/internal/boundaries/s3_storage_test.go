@@ -19,6 +19,28 @@ import (
 func TestS3ObjectStorage(t *testing.T) {
 	t.Parallel()
 
+	t.Run("private bucket signs downloads without a public origin", func(t *testing.T) {
+		t.Parallel()
+
+		cfg := boundaries.S3Config{
+			Endpoint:        "https://s3.beresin.example",
+			Bucket:          "beresin-private",
+			AccessKeyID:     "test-access-key",
+			SecretAccessKey: "test-secret-key",
+		}
+		store, err := boundaries.NewS3ObjectStorage(cfg)
+		require.NoError(t, err)
+		assert.Empty(t, store.PublicURL("private/reference.pdf"))
+
+		down, err := store.PresignDownload(t.Context(), "private/reference.pdf", 2*time.Minute)
+		require.NoError(t, err)
+		parsed, err := url.Parse(down.URL)
+		require.NoError(t, err)
+		assert.Equal(t, "/beresin-private/private/reference.pdf", parsed.Path)
+		assert.Equal(t, "120", parsed.Query().Get("X-Amz-Expires"))
+		assert.NotEmpty(t, parsed.Query().Get("X-Amz-Signature"))
+	})
+
 	t.Run("signs S3-compatible presigned upload/download URLs, builds public URL, and stats objects via HEAD", func(t *testing.T) {
 		t.Parallel()
 
@@ -73,6 +95,8 @@ func TestS3ObjectStorage(t *testing.T) {
 		assert.Equal(t, "/beresin-dev/samples/ok.png", parsedUp.Path)
 		assert.NotEmpty(t, parsedUp.Query().Get("X-Amz-Signature"))
 		assert.Equal(t, "image/png", up.Headers["Content-Type"])
+		assert.Contains(t, parsedUp.Query().Get("X-Amz-SignedHeaders"), "content-length")
+		assert.Contains(t, parsedUp.Query().Get("X-Amz-SignedHeaders"), "content-type")
 
 		// Valid presigned download URL.
 		dl, err := store.PresignDownload(t.Context(), "samples/ok.png", 5*time.Minute)
@@ -156,6 +180,7 @@ func TestS3ObjectStorage(t *testing.T) {
 		var mu sync.Mutex
 		var gotCopySource string
 		var gotIfMatch string
+		var gotDisposition, gotCacheControl string
 		var gotDeleted atomic.Bool
 
 		s3Stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -173,6 +198,8 @@ func TestS3ObjectStorage(t *testing.T) {
 				mu.Lock()
 				gotCopySource = copySrc
 				gotIfMatch = ifMatch
+				gotDisposition = r.Header.Get("Content-Disposition")
+				gotCacheControl = r.Header.Get("Cache-Control")
 				mu.Unlock()
 				if ifMatch != "" && ifMatch != `"etag-123"` {
 					w.WriteHeader(http.StatusPreconditionFailed)
@@ -216,14 +243,18 @@ func TestS3ObjectStorage(t *testing.T) {
 
 		// Matching ETag succeeds.
 		require.NoError(t, store.CopyObject(t.Context(), boundaries.CopyObjectRequest{
-			SourceKey:   "staging/sample.png",
-			DestKey:     "public/sample-v1.png",
-			ContentType: "image/png",
-			IfMatchETag: `"etag-123"`,
+			SourceKey:          "staging/sample.png",
+			DestKey:            "public/sample-v1.png",
+			ContentType:        "image/png",
+			IfMatchETag:        `"etag-123"`,
+			ContentDisposition: `attachment; filename="sample.png"`,
+			CacheControl:       "private, no-store",
 		}))
 		mu.Lock()
 		assert.Equal(t, "beresin-dev/staging/sample.png", gotCopySource)
 		assert.Equal(t, `"etag-123"`, gotIfMatch)
+		assert.Equal(t, `attachment; filename="sample.png"`, gotDisposition)
+		assert.Equal(t, "private, no-store", gotCacheControl)
 		mu.Unlock()
 
 		// Mismatched ETag maps to ErrPreconditionFailed.

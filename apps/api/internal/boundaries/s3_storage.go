@@ -30,9 +30,9 @@ type S3Config struct {
 	PublicBaseURL   string
 }
 
-// IsConfigured reports whether the required S3/R2 storage fields are present.
+// IsConfigured reports whether the fields needed to access the bucket are present.
 func (c S3Config) IsConfigured() bool {
-	return c.Endpoint != "" && c.Bucket != "" && c.AccessKeyID != "" && c.SecretAccessKey != "" && c.PublicBaseURL != ""
+	return c.Endpoint != "" && c.Bucket != "" && c.AccessKeyID != "" && c.SecretAccessKey != ""
 }
 
 // S3ObjectStorage implements ObjectStorage against Cloudflare R2 or any S3-compatible endpoint.
@@ -46,7 +46,7 @@ type S3ObjectStorage struct {
 // NewS3ObjectStorage builds an S3-compatible ObjectStorage adapter configured via generic STORAGE_* values.
 func NewS3ObjectStorage(cfg S3Config) (*S3ObjectStorage, error) {
 	if !cfg.IsConfigured() {
-		return nil, errors.New("storage endpoint, bucket, access key ID, secret access key, and public base URL are required")
+		return nil, errors.New("storage endpoint, bucket, access key ID, and secret access key are required")
 	}
 
 	region := cfg.Region
@@ -192,6 +192,14 @@ func (s *S3ObjectStorage) CopyObject(ctx context.Context, req CopyObjectRequest)
 		input.MetadataDirective = types.MetadataDirectiveReplace
 		input.ContentType = aws.String(req.ContentType)
 	}
+	if req.ContentDisposition != "" {
+		input.MetadataDirective = types.MetadataDirectiveReplace
+		input.ContentDisposition = aws.String(req.ContentDisposition)
+	}
+	if req.CacheControl != "" {
+		input.MetadataDirective = types.MetadataDirectiveReplace
+		input.CacheControl = aws.String(req.CacheControl)
+	}
 	if req.IfMatchETag != "" {
 		input.CopySourceIfMatch = aws.String(req.IfMatchETag)
 	}
@@ -228,6 +236,9 @@ func (s *S3ObjectStorage) DeleteObject(ctx context.Context, key string) error {
 
 // PublicURL returns the public URI for a public object key under STORAGE_PUBLIC_BASE_URL.
 func (s *S3ObjectStorage) PublicURL(key string) string {
+	if s.publicBaseURL == "" {
+		return ""
+	}
 	return fmt.Sprintf("%s/%s", s.publicBaseURL, escapeKey(key))
 }
 

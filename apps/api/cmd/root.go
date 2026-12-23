@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -75,7 +76,7 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	defer pool.Close()
 
 	var storage boundaries.ObjectStorage
-	if cfg.Storage.IsConfigured() {
+	if cfg.Storage.IsConfigured() && cfg.Storage.PublicBaseURL != "" {
 		s3Store, err := boundaries.NewS3ObjectStorage(cfg.Storage)
 		if err != nil {
 			return fmt.Errorf("configuring object storage: %w", err)
@@ -83,9 +84,32 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		storage = s3Store
 	}
 
+	var privateStorage boundaries.ObjectStorage
+	if cfg.PrivateBucket != "" {
+		if cfg.PrivateBucket == cfg.Storage.Bucket {
+			return errors.New("STORAGE_PRIVATE_BUCKET must be distinct from STORAGE_BUCKET")
+		}
+		privateConfig := cfg.Storage
+		privateConfig.Bucket = cfg.PrivateBucket
+		privateConfig.PublicBaseURL = ""
+		privateStorage, err = boundaries.NewS3ObjectStorage(privateConfig)
+		if err != nil {
+			return fmt.Errorf("configuring private object storage: %w", err)
+		}
+	}
+	email, err := boundaries.NewEmailSender(cfg.Email, cfg.WebBaseURL, logger)
+	if err != nil {
+		return fmt.Errorf("configuring Guest Client email: %w", err)
+	}
+
+	var emailPending sync.WaitGroup
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB:             pool,
 		Storage:        storage,
+		PrivateStorage: privateStorage,
+		Email:          email,
+		EmailPending:   &emailPending,
+		WebBaseURL:     cfg.WebBaseURL,
 		Logger:         logger,
 		AllowedOrigins: cfg.AllowedOrigins,
 		TrustedProxies: cfg.TrustedProxies,
@@ -111,7 +135,20 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		logger.Info("shutting down Beresin API server")
-		return srv.Shutdown(shutdownCtx)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+		emailDone := make(chan struct{})
+		go func() {
+			emailPending.Wait()
+			close(emailDone)
+		}()
+		select {
+		case <-emailDone:
+			return nil
+		case <-shutdownCtx.Done():
+			return shutdownCtx.Err()
+		}
 	case listenErr := <-errCh:
 		return listenErr
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -16,6 +17,7 @@ import (
 	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
+	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
 )
 
 const healthCheckTimeout = 2 * time.Second
@@ -24,7 +26,10 @@ const healthCheckTimeout = 2 * time.Second
 type Dependencies struct {
 	DB              *pgxpool.Pool
 	Email           boundaries.EmailSender
+	EmailPending    *sync.WaitGroup
 	Storage         boundaries.ObjectStorage
+	PrivateStorage  boundaries.ObjectStorage
+	WebBaseURL      string
 	Logger          *slog.Logger
 	SignInRateLimit int
 	AllowedOrigins  []string
@@ -45,9 +50,11 @@ func NewRouter(deps Dependencies) http.Handler {
 
 	var authSvc *auth.Service
 	var catalogStore *catalog.Store
+	var commissionStore *commission.Store
 	if deps.DB != nil {
 		authSvc = auth.NewService(deps.DB)
 		catalogStore = catalog.NewStore(deps.DB, deps.Storage)
+		commissionStore = commission.NewStore(deps.DB, deps.PrivateStorage)
 	}
 	signInLimit := deps.SignInRateLimit
 	if signInLimit <= 0 {
@@ -62,6 +69,18 @@ func NewRouter(deps Dependencies) http.Handler {
 	catalogH := &catalogHandlers{
 		catalog: catalogStore,
 		logger:  logger,
+	}
+
+	emailPending := deps.EmailPending
+	if emailPending == nil {
+		emailPending = &sync.WaitGroup{}
+	}
+	commissionH := &commissionHandlers{
+		store: commissionStore, auth: authSvc, email: deps.Email, logger: logger,
+		webBaseURL: strings.TrimRight(deps.WebBaseURL, "/"), trustedProxies: deps.TrustedProxies,
+		submitLimit: newRateLimiter(12, time.Minute), uploadLimit: newRateLimiter(60, time.Minute),
+		verifyLimit: newRateLimiter(30, time.Minute), resendLimit: newRateLimiter(10, time.Minute),
+		emailSlots: make(chan struct{}, 16), emailPending: emailPending,
 	}
 
 	crossOrigin := http.NewCrossOriginProtection()
@@ -95,10 +114,19 @@ func NewRouter(deps Dependencies) http.Handler {
 		api.Get("/public/designers/{designerSlug}/services", catalogH.handleListPublicServices)
 		api.Get("/public/designers/{designerSlug}/services/{serviceSlug}", catalogH.handleGetPublicService)
 
+		api.Post("/public/designers/{designerSlug}/services/{serviceSlug}/brief-uploads", commissionH.reserveBriefUpload)
+		api.Post("/public/designers/{designerSlug}/services/{serviceSlug}/briefs", commissionH.submitBrief)
+		api.Post("/commissions/{commissionId}/verify", commissionH.verifyGuest)
+		api.Post("/commissions/{commissionId}/verification-resend", commissionH.resendVerification)
+		api.Get("/commissions/{commissionId}", commissionH.getGuestCommission)
+		api.Get("/commissions/{commissionId}/files/{fileId}/download", commissionH.downloadCommissionFile)
+
 		api.Group(func(designer chi.Router) {
 			designer.Use(authH.requireDesignerSession)
 			designer.Get("/designer/session", authH.handleGetSession)
 			designer.Delete("/designer/session", authH.handleSignOut)
+			designer.Get("/designer/inbox", commissionH.listInbox)
+			designer.Get("/designer/commissions/{commissionId}", commissionH.getDesignerCommission)
 			designer.Get("/designer/workspace", catalogH.handleGetWorkspace)
 			designer.Patch("/designer/workspace", catalogH.handleUpdateWorkspace)
 			designer.Get("/designer/services", catalogH.handleListServices)
@@ -176,7 +204,7 @@ func corsMiddleware(allowedOrigins map[string]struct{}) func(http.Handler) http.
 						w.Header().Add("Vary", "Access-Control-Request-Method")
 						w.Header().Add("Vary", "Access-Control-Request-Headers")
 						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-						w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+						w.Header().Set("Access-Control-Allow-Headers", "Content-Type, "+briefSubmissionKeyHeader)
 						w.Header().Set("Access-Control-Max-Age", "600")
 						w.WriteHeader(http.StatusNoContent)
 						return

@@ -55,10 +55,12 @@ type ObjectMetadata struct {
 
 // CopyObjectRequest describes an intra-bucket object copy with optional optimistic concurrency check.
 type CopyObjectRequest struct {
-	SourceKey   string
-	DestKey     string
-	ContentType string
-	IfMatchETag string
+	SourceKey          string
+	DestKey            string
+	ContentType        string
+	ContentDisposition string
+	CacheControl       string
+	IfMatchETag        string
 }
 
 // ObjectStorage defines the S3-compatible object storage boundary (Cloudflare R2).
@@ -291,11 +293,17 @@ func (s *StubObjectStorage) DeletedPrefixes() []string {
 	return out
 }
 
+// IsAllowedUploadContentType reports the supported MIME types for private files.
+func IsAllowedUploadContentType(contentType string) bool {
+	_, ok := allowedContentTypes[contentType]
+	return ok
+}
+
 func validatePresignUploadRequest(req UploadPresignRequest) error {
 	if req.Key == "" {
 		return fmt.Errorf("storage key is required")
 	}
-	if _, ok := allowedContentTypes[req.ContentType]; !ok {
+	if !IsAllowedUploadContentType(req.ContentType) {
 		return fmt.Errorf("unsupported content type %q", req.ContentType)
 	}
 	if req.SizeBytes < 1 || req.SizeBytes > MaxUploadSizeBytes {

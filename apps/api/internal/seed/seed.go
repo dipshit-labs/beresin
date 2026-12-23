@@ -127,6 +127,15 @@ func SeedDemo(ctx context.Context, pool *pgxpool.Pool, opts Options) error {
 		return err
 	}
 
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO requests (commission_id, submitted_at)
+		SELECT b.commission_id, b.submitted_at
+		FROM briefs b JOIN commissions c ON c.id = b.commission_id
+		WHERE c.workspace_id = $1
+	`, DemoWorkspaceID); err != nil {
+		return fmt.Errorf("seeding demo Requests: %w", err)
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("committing demo seed transaction: %w", err)
 	}
