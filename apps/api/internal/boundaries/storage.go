@@ -53,13 +53,21 @@ type ObjectMetadata struct {
 	ETag        string
 }
 
+// CopyObjectRequest describes an intra-bucket object copy with optional optimistic concurrency check.
+type CopyObjectRequest struct {
+	SourceKey   string
+	DestKey     string
+	ContentType string
+	IfMatchETag string
+}
+
 // ObjectStorage defines the S3-compatible object storage boundary (Cloudflare R2).
 type ObjectStorage interface {
 	PresignUpload(ctx context.Context, req UploadPresignRequest) (PresignedURL, error)
 	PresignDownload(ctx context.Context, key string, ttl time.Duration) (PresignedURL, error)
 	HeadObject(ctx context.Context, key string) (ObjectMetadata, error)
 	OpenObject(ctx context.Context, key string) (ObjectMetadata, io.ReadCloser, error)
-	CopyObject(ctx context.Context, srcKey, dstKey, contentType, ifMatchETag string) error
+	CopyObject(ctx context.Context, req CopyObjectRequest) error
 	DeleteObject(ctx context.Context, key string) error
 	PublicURL(key string) string
 	DeletePrefix(ctx context.Context, prefix string) error
@@ -186,12 +194,12 @@ func (s *StubObjectStorage) OpenObject(_ context.Context, key string) (ObjectMet
 	return obj.meta, io.NopCloser(bytes.NewReader(copied)), nil
 }
 
-// CopyObject copies an object inside the stub store, enforcing ifMatchETag when non-empty.
-func (s *StubObjectStorage) CopyObject(_ context.Context, srcKey, dstKey, contentType, ifMatchETag string) error {
+// CopyObject copies an object inside the stub store, enforcing IfMatchETag when non-empty.
+func (s *StubObjectStorage) CopyObject(_ context.Context, req CopyObjectRequest) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	srcTrimmed := strings.TrimLeft(srcKey, "/")
-	dstTrimmed := strings.TrimLeft(dstKey, "/")
+	srcTrimmed := strings.TrimLeft(req.SourceKey, "/")
+	dstTrimmed := strings.TrimLeft(req.DestKey, "/")
 	if srcTrimmed == "" || dstTrimmed == "" {
 		return errors.New("source and destination keys are required")
 	}
@@ -199,12 +207,12 @@ func (s *StubObjectStorage) CopyObject(_ context.Context, srcKey, dstKey, conten
 	if !ok {
 		return ErrObjectNotFound
 	}
-	if ifMatchETag != "" && src.meta.ETag != ifMatchETag {
+	if req.IfMatchETag != "" && src.meta.ETag != req.IfMatchETag {
 		return ErrPreconditionFailed
 	}
 	copied := make([]byte, len(src.data))
 	copy(copied, src.data)
-	ct := contentType
+	ct := req.ContentType
 	if ct == "" {
 		ct = src.meta.ContentType
 	}

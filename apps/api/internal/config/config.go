@@ -78,7 +78,10 @@ func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
 			if err != nil {
 				return nil, fmt.Errorf("parsing TRUSTED_PROXIES entry %q: %w", entry, err)
 			}
-			prefixes = append(prefixes, prefix)
+			if prefix.Addr().Is4In6() && prefix.Bits() >= 96 {
+				prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+			}
+			prefixes = append(prefixes, prefix.Masked())
 			continue
 		}
 		addr, err := netip.ParseAddr(entry)

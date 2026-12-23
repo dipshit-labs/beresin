@@ -177,6 +177,12 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 			{name: "valid PNG bytes claimed as JPEG", fileName: "wrong-type.jpg", contentType: "image/jpeg", data: pngBytes},
 			{name: "truncated PNG header", fileName: "trunc.png", contentType: "image/png", data: []byte("\x89PNG\r\n\x1a\n")},
 			{name: "truncated WebP header", fileName: "trunc.webp", contentType: "image/webp", data: []byte("RIFF\x0c\x00\x00\x00WEBP")},
+			{name: "header-only WebP VP8X without bitstream", fileName: "stub.webp", contentType: "image/webp", data: []byte{
+				'R', 'I', 'F', 'F', 0x16, 0x00, 0x00, 0x00, 'W', 'E', 'B', 'P',
+				'V', 'P', '8', 'X', 0x0a, 0x00, 0x00, 0x00,
+				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+			}},
+			{name: "WebP RIFF size mismatch", fileName: "badsize.webp", contentType: "image/webp", data: append(makeValidWebP(), 'X', 'Y')},
 		}
 
 		for _, tc := range cases {
@@ -203,6 +209,24 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 				assert.Equal(t, "invalid_uploaded_file", p.Code)
 			})
 		}
+
+		// Valid extended WebP (VP8X + VP8L bitstream) is accepted.
+		vp8xBytes := makeValidWebPVP8X()
+		resVP8X := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v1/designer/services/"+svc.ID+"/sample-uploads", map[string]any{
+			"fileName": "extended.webp", "contentType": "image/webp", "sizeBytes": len(vp8xBytes),
+		}, cookie)
+		defer func() { _ = resVP8X.Body.Close() }()
+		require.Equal(t, http.StatusCreated, resVP8X.StatusCode)
+		var upVP8X presignedUploadResponse
+		require.NoError(t, json.NewDecoder(resVP8X.Body).Decode(&upVP8X))
+		uploads := env.Storage.Uploads()
+		env.Storage.PutObject(uploads[len(uploads)-1].Key, "image/webp", vp8xBytes)
+
+		attachVP8X := doJSONRequest(t, env.Client, http.MethodPatch, env.Server.URL+"/api/v1/designer/services/"+svc.ID, map[string]any{
+			"sampleFileIds": []string{upVP8X.FileID},
+		}, cookie)
+		defer func() { _ = attachVP8X.Body.Close() }()
+		require.Equal(t, http.StatusOK, attachVP8X.StatusCode)
 	})
 
 	t.Run("enforces media type, size bounds, cross-Service/cross-Workspace isolation, and archived rejection", func(t *testing.T) {

@@ -174,26 +174,26 @@ func (s *S3ObjectStorage) OpenObject(ctx context.Context, key string) (ObjectMet
 	}, out.Body, nil
 }
 
-// CopyObject copies an object within the bucket, replacing its Content-Type and optionally enforcing CopySourceIfMatch.
-func (s *S3ObjectStorage) CopyObject(ctx context.Context, srcKey, dstKey, contentType, ifMatchETag string) error {
-	trimmedSrc := strings.TrimLeft(srcKey, "/")
-	trimmedDst := strings.TrimLeft(dstKey, "/")
+// CopyObject copies an object within the bucket, optionally replacing Content-Type and enforcing CopySourceIfMatch.
+func (s *S3ObjectStorage) CopyObject(ctx context.Context, req CopyObjectRequest) error {
+	trimmedSrc := strings.TrimLeft(req.SourceKey, "/")
+	trimmedDst := strings.TrimLeft(req.DestKey, "/")
 	if trimmedSrc == "" || trimmedDst == "" {
 		return errors.New("source and destination keys are required")
 	}
 
 	copySource := fmt.Sprintf("%s/%s", url.PathEscape(s.bucket), escapeKey(trimmedSrc))
 	input := &s3.CopyObjectInput{
-		Bucket:            aws.String(s.bucket),
-		Key:               aws.String(trimmedDst),
-		CopySource:        aws.String(copySource),
-		MetadataDirective: types.MetadataDirectiveReplace,
+		Bucket:     aws.String(s.bucket),
+		Key:        aws.String(trimmedDst),
+		CopySource: aws.String(copySource),
 	}
-	if contentType != "" {
-		input.ContentType = aws.String(contentType)
+	if req.ContentType != "" {
+		input.MetadataDirective = types.MetadataDirectiveReplace
+		input.ContentType = aws.String(req.ContentType)
 	}
-	if ifMatchETag != "" {
-		input.CopySourceIfMatch = aws.String(ifMatchETag)
+	if req.IfMatchETag != "" {
+		input.CopySourceIfMatch = aws.String(req.IfMatchETag)
 	}
 
 	if _, err := s.client.CopyObject(ctx, input); err != nil {
@@ -297,23 +297,24 @@ func normalizeContentType(raw *string) string {
 }
 
 func isS3NotFound(err error) bool {
-	if respErr, ok := errors.AsType[*smithyhttp.ResponseError](err); ok && respErr.HTTPStatusCode() == http.StatusNotFound {
-		return true
-	}
-	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
-		code := apiErr.ErrorCode()
-		return code == "NotFound" || code == "NoSuchKey" || code == "404"
-	}
-	return false
+	return isS3Error(err, http.StatusNotFound, "NotFound", "NoSuchKey", "404")
 }
 
 func isS3PreconditionFailed(err error) bool {
-	if respErr, ok := errors.AsType[*smithyhttp.ResponseError](err); ok && respErr.HTTPStatusCode() == http.StatusPreconditionFailed {
+	return isS3Error(err, http.StatusPreconditionFailed, "PreconditionFailed", "412")
+}
+
+func isS3Error(err error, statusCode int, codes ...string) bool {
+	if respErr, ok := errors.AsType[*smithyhttp.ResponseError](err); ok && respErr.HTTPStatusCode() == statusCode {
 		return true
 	}
 	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
-		code := apiErr.ErrorCode()
-		return code == "PreconditionFailed" || code == "412"
+		got := apiErr.ErrorCode()
+		for _, code := range codes {
+			if got == code {
+				return true
+			}
+		}
 	}
 	return false
 }

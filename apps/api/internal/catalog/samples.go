@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -15,10 +16,14 @@ import (
 )
 
 const (
-	sampleUploadPresignTTL = 10 * time.Minute
-	sampleVerifyTimeout    = 15 * time.Second
-	sampleCleanupTimeout   = 5 * time.Second
-	maxSamplesPerService   = 50
+	sampleUploadPresignTTL  = 10 * time.Minute
+	sampleVerifyTimeout     = 15 * time.Second
+	sampleDeletePerKeyLimit = 5 * time.Second
+	sampleCleanupMaxTotal   = 30 * time.Second
+	maxSamplesPerService    = 50
+
+	sampleStagingPrefix = "staging"
+	samplePublicPrefix  = "public"
 )
 
 var allowedSampleContentTypes = map[string]string{
@@ -90,7 +95,7 @@ func (s *Store) ReserveServiceSampleUpload(ctx context.Context, workspaceID, ser
 	}
 
 	fileID := uuid.New()
-	storageKey := fmt.Sprintf("staging/workspaces/%s/services/%s/samples/%s%s", workspaceID.String(), serviceID.String(), fileID.String(), ext)
+	storageKey := stagingSampleKey(workspaceID, serviceID, fileID, ext)
 
 	signed, err := s.storage.PresignUpload(ctx, boundaries.UploadPresignRequest{
 		Key:         storageKey,
@@ -255,11 +260,15 @@ func (s *Store) verifySampleUploadsBeforeTx(ctx context.Context, workspaceID, se
 
 		// Copy the validated object to a fresh immutable public key outside the presigned PUT scope,
 		// guarded by If-Match ETag so concurrent overwrites via the earlier upload grant are rejected.
-		publishedKey := fmt.Sprintf("public/workspaces/%s/services/%s/samples/%s-%s%s",
-			workspaceID.String(), serviceID.String(), fid.String(), uuid.NewString(), ext)
+		publishedKey := publishedSampleKey(workspaceID, serviceID, fid, uuid.NewString(), ext)
 
 		copyCtx, cancelCopy := context.WithTimeout(ctx, sampleVerifyTimeout)
-		copyErr := s.storage.CopyObject(copyCtx, rec.storageKey, publishedKey, rec.contentType, meta.ETag)
+		copyErr := s.storage.CopyObject(copyCtx, boundaries.CopyObjectRequest{
+			SourceKey:   rec.storageKey,
+			DestKey:     publishedKey,
+			ContentType: rec.contentType,
+			IfMatchETag: meta.ETag,
+		})
 		cancelCopy()
 		if copyErr != nil {
 			if errors.Is(copyErr, boundaries.ErrObjectNotFound) {
@@ -300,6 +309,9 @@ func (s *Store) verifySingleUploadedSample(ctx context.Context, rec sampleFileRe
 	}
 	defer func() { _ = rc.Close() }()
 
+	if meta.ETag == "" {
+		return boundaries.ObjectMetadata{}, errors.New("object storage did not return an ETag for conditional copy")
+	}
 	if _, allowed := allowedSampleContentTypes[meta.ContentType]; !allowed || meta.ContentType != rec.contentType {
 		return boundaries.ObjectMetadata{}, validationErr("invalid_uploaded_file", "Uploaded file content type does not match allowed image type.", FieldViolation{
 			Message: "uploaded content type mismatch",
@@ -311,9 +323,12 @@ func (s *Store) verifySingleUploadedSample(ctx context.Context, rec sampleFileRe
 		})
 	}
 	if err := validateSampleImage(rc, rec.contentType, meta.SizeBytes); err != nil {
-		return boundaries.ObjectMetadata{}, validationErr("invalid_uploaded_file", "Uploaded file is not a valid PNG, JPEG, or WebP image matching the reserved type.", FieldViolation{
-			Message: err.Error(),
-		})
+		if fmtErr, ok := errors.AsType[*imageFormatError](err); ok {
+			return boundaries.ObjectMetadata{}, validationErr("invalid_uploaded_file", "Uploaded file is not a valid PNG, JPEG, or WebP image matching the reserved type.", FieldViolation{
+				Message: fmtErr.message,
+			})
+		}
+		return boundaries.ObjectMetadata{}, err
 	}
 
 	return meta, nil
@@ -335,6 +350,7 @@ func (s *Store) replaceServiceSamplesInTx(ctx context.Context, tx pgx.Tx, worksp
 		return nil, err
 	}
 
+	keysToDeleteAfterCommit := make([]string, 0, len(verified))
 	for i, fid := range sampleFileIDs {
 		ptr := "/sampleFileIds/" + strconv.Itoa(i)
 		rec, ok := records[fid]
@@ -345,6 +361,14 @@ func (s *Store) replaceServiceSamplesInTx(ctx context.Context, tx pgx.Tx, worksp
 			})
 		}
 		if _, alreadyAttached := existingAttached[fid]; alreadyAttached && rec.status == "Claimed" && rec.isPublic {
+			// A concurrent PATCH may have already promoted and attached this sample before our TX locked the row.
+			// Keep the already-committed public key and schedule our unused duplicate copy for deletion after commit.
+			if v, hadPromoted := verified[fid]; hadPromoted {
+				if v.publishedKey != "" && v.publishedKey != rec.storageKey {
+					keysToDeleteAfterCommit = append(keysToDeleteAfterCommit, v.publishedKey)
+				}
+				delete(verified, fid)
+			}
 			continue
 		}
 		v, ok := verified[fid]
@@ -358,7 +382,6 @@ func (s *Store) replaceServiceSamplesInTx(ctx context.Context, tx pgx.Tx, worksp
 
 	// Detach samples removed from sampleFileIds and mark them non-public.
 	removedIDs := make([]uuid.UUID, 0)
-	keysToDeleteAfterCommit := make([]string, 0, len(verified))
 	for existingID, existingKey := range existingAttached {
 		if _, keep := seen[existingID]; !keep {
 			removedIDs = append(removedIDs, existingID)
@@ -418,18 +441,50 @@ func (s *Store) replaceServiceSamplesInTx(ctx context.Context, tx pgx.Tx, worksp
 	return keysToDeleteAfterCommit, nil
 }
 
+func (s *Store) cleanupPromotedSamples(ctx context.Context, verified map[uuid.UUID]verifiedSampleObject) {
+	if len(verified) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(verified))
+	for _, v := range verified {
+		if v.publishedKey != "" {
+			keys = append(keys, v.publishedKey)
+		}
+	}
+	s.cleanupStorageKeys(ctx, keys)
+}
+
 func (s *Store) cleanupStorageKeys(ctx context.Context, keys []string) {
 	if s.storage == nil || len(keys) == 0 {
 		return
 	}
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sampleCleanupTimeout)
-	defer cancel()
+	totalCtx, cancelTotal := context.WithTimeout(context.WithoutCancel(ctx), sampleCleanupMaxTotal)
+	defer cancelTotal()
 	for _, key := range keys {
 		if key == "" {
 			continue
 		}
-		_ = s.storage.DeleteObject(cleanupCtx, key)
+		if totalCtx.Err() != nil {
+			slog.Default().WarnContext(totalCtx, "sample object cleanup timed out with remaining keys", "next_key", key, "error", totalCtx.Err())
+			return
+		}
+		keyCtx, cancelKey := context.WithTimeout(totalCtx, sampleDeletePerKeyLimit)
+		err := s.storage.DeleteObject(keyCtx, key)
+		cancelKey()
+		if err != nil {
+			slog.Default().WarnContext(totalCtx, "best-effort sample object deletion failed", "storage_key", key, "error", err)
+		}
 	}
+}
+
+func stagingSampleKey(workspaceID, serviceID, fileID uuid.UUID, ext string) string {
+	return fmt.Sprintf("%s/workspaces/%s/services/%s/samples/%s%s",
+		sampleStagingPrefix, workspaceID.String(), serviceID.String(), fileID.String(), ext)
+}
+
+func publishedSampleKey(workspaceID, serviceID, fileID uuid.UUID, publishID, ext string) string {
+	return fmt.Sprintf("%s/workspaces/%s/services/%s/samples/%s-%s%s",
+		samplePublicPrefix, workspaceID.String(), serviceID.String(), fileID.String(), publishID, ext)
 }
 
 func loadAttachedSamples(ctx context.Context, q dbQuerier, serviceID uuid.UUID) (map[uuid.UUID]string, error) {

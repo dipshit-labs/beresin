@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -152,6 +153,7 @@ func TestS3ObjectStorage(t *testing.T) {
 	t.Run("OpenObject, CopyObject with If-Match ETag, and DeleteObject enforce S3 semantics", func(t *testing.T) {
 		t.Parallel()
 
+		var mu sync.Mutex
 		var gotCopySource string
 		var gotIfMatch string
 		var gotDeleted atomic.Bool
@@ -166,9 +168,13 @@ func TestS3ObjectStorage(t *testing.T) {
 				_, _ = w.Write([]byte("data"))
 				return
 			case r.Method == http.MethodPut && r.URL.Path == "/beresin-dev/public/sample-v1.png":
-				gotCopySource = r.Header.Get("X-Amz-Copy-Source")
-				gotIfMatch = r.Header.Get("X-Amz-Copy-Source-If-Match")
-				if gotIfMatch != "" && gotIfMatch != `"etag-123"` {
+				copySrc := r.Header.Get("X-Amz-Copy-Source")
+				ifMatch := r.Header.Get("X-Amz-Copy-Source-If-Match")
+				mu.Lock()
+				gotCopySource = copySrc
+				gotIfMatch = ifMatch
+				mu.Unlock()
+				if ifMatch != "" && ifMatch != `"etag-123"` {
 					w.WriteHeader(http.StatusPreconditionFailed)
 					return
 				}
@@ -209,12 +215,24 @@ func TestS3ObjectStorage(t *testing.T) {
 		require.ErrorIs(t, err, boundaries.ErrObjectNotFound)
 
 		// Matching ETag succeeds.
-		require.NoError(t, store.CopyObject(t.Context(), "staging/sample.png", "public/sample-v1.png", "image/png", `"etag-123"`))
+		require.NoError(t, store.CopyObject(t.Context(), boundaries.CopyObjectRequest{
+			SourceKey:   "staging/sample.png",
+			DestKey:     "public/sample-v1.png",
+			ContentType: "image/png",
+			IfMatchETag: `"etag-123"`,
+		}))
+		mu.Lock()
 		assert.Equal(t, "beresin-dev/staging/sample.png", gotCopySource)
 		assert.Equal(t, `"etag-123"`, gotIfMatch)
+		mu.Unlock()
 
 		// Mismatched ETag maps to ErrPreconditionFailed.
-		err = store.CopyObject(t.Context(), "staging/sample.png", "public/sample-v1.png", "image/png", `"stale-etag"`)
+		err = store.CopyObject(t.Context(), boundaries.CopyObjectRequest{
+			SourceKey:   "staging/sample.png",
+			DestKey:     "public/sample-v1.png",
+			ContentType: "image/png",
+			IfMatchETag: `"stale-etag"`,
+		})
 		require.ErrorIs(t, err, boundaries.ErrPreconditionFailed)
 
 		// DeleteObject removes object and treats missing keys idempotently.

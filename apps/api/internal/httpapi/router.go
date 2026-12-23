@@ -68,6 +68,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeProblem(w, logger, http.StatusForbidden, "cross_origin_forbidden", "Forbidden", "Cross-origin requests from this origin are not allowed.")
 	}))
+	allowedOrigins := make(map[string]struct{}, len(deps.AllowedOrigins))
 	for _, rawOrigin := range deps.AllowedOrigins {
 		origin := strings.TrimSpace(rawOrigin)
 		if origin == "" {
@@ -75,7 +76,9 @@ func NewRouter(deps Dependencies) http.Handler {
 		}
 		if err := crossOrigin.AddTrustedOrigin(origin); err != nil {
 			logger.Error("ignoring invalid allowed origin", "origin", origin, "error", err)
+			continue
 		}
+		allowedOrigins[origin] = struct{}{}
 	}
 
 	r := chi.NewRouter()
@@ -84,6 +87,9 @@ func NewRouter(deps Dependencies) http.Handler {
 	r.Get("/healthz", handleHealthz(deps.DB, logger))
 
 	r.Route("/api/v1", func(api chi.Router) {
+		if len(allowedOrigins) > 0 {
+			api.Use(corsMiddleware(allowedOrigins))
+		}
 		api.Use(crossOrigin.Handler)
 		api.Post("/designer/session", authH.handleSignIn)
 		api.Get("/public/designers/{designerSlug}/services", catalogH.handleListPublicServices)
@@ -155,4 +161,29 @@ func writeJSONResponse(w http.ResponseWriter, logger *slog.Logger, status int, p
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, logger, status, payload)
+}
+
+func corsMiddleware(allowedOrigins map[string]struct{}) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Add("Vary", "Origin")
+			origin := r.Header.Get("Origin")
+			if origin != "" {
+				if _, ok := allowedOrigins[origin]; ok {
+					w.Header().Set("Access-Control-Allow-Origin", origin)
+					w.Header().Set("Access-Control-Allow-Credentials", "true")
+					if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+						w.Header().Add("Vary", "Access-Control-Request-Method")
+						w.Header().Add("Vary", "Access-Control-Request-Headers")
+						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+						w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+						w.Header().Set("Access-Control-Max-Age", "600")
+						w.WriteHeader(http.StatusNoContent)
+						return
+					}
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

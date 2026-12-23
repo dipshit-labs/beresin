@@ -226,12 +226,8 @@ func (s *Store) UpdateService(ctx context.Context, workspaceID, serviceID uuid.U
 
 	committed := false
 	defer func() {
-		if !committed && len(verifiedSamples) > 0 {
-			promoted := make([]string, 0, len(verifiedSamples))
-			for _, v := range verifiedSamples {
-				promoted = append(promoted, v.publishedKey)
-			}
-			s.cleanupStorageKeys(ctx, promoted)
+		if !committed {
+			s.cleanupPromotedSamples(ctx, verifiedSamples)
 		}
 	}()
 

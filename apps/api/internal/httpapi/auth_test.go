@@ -276,7 +276,30 @@ func TestDesignerAuthEndpoints(t *testing.T) {
 		sessionCookie := findCookie(sameOriginResp.Cookies(), "designer_session")
 		require.NotNil(t, sessionCookie)
 
-		// 5. Configured allowed web origin succeeds on cross-origin sign-in.
+		// 5. Configured allowed web origin receives CORS preflight and succeeds on cross-origin sign-in.
+		preflightReq, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, srv.URL+"/api/v1/designer/session", nil)
+		require.NoError(t, err)
+		preflightReq.Header.Set("Origin", "https://app.beresin.local")
+		preflightReq.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		preflightReq.Header.Set("Access-Control-Request-Headers", "content-type")
+		preflightResp, err := srv.Client().Do(preflightReq)
+		require.NoError(t, err)
+		defer func() { _ = preflightResp.Body.Close() }()
+		require.Equal(t, http.StatusNoContent, preflightResp.StatusCode)
+		assert.Equal(t, "https://app.beresin.local", preflightResp.Header.Get("Access-Control-Allow-Origin"))
+		assert.Equal(t, "true", preflightResp.Header.Get("Access-Control-Allow-Credentials"))
+		assert.Contains(t, preflightResp.Header.Get("Access-Control-Allow-Headers"), "Content-Type")
+
+		// Untrusted origin preflight receives no Access-Control-Allow-Origin header.
+		badPreflightReq, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, srv.URL+"/api/v1/designer/session", nil)
+		require.NoError(t, err)
+		badPreflightReq.Header.Set("Origin", "https://evil.example")
+		badPreflightReq.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		badPreflightResp, err := srv.Client().Do(badPreflightReq)
+		require.NoError(t, err)
+		defer func() { _ = badPreflightResp.Body.Close() }()
+		assert.Empty(t, badPreflightResp.Header.Get("Access-Control-Allow-Origin"))
+
 		allowedReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/api/v1/designer/session", strings.NewReader(credsJSON))
 		require.NoError(t, err)
 		allowedReq.Header.Set("Content-Type", "application/json")
@@ -286,6 +309,8 @@ func TestDesignerAuthEndpoints(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _ = allowedResp.Body.Close() }()
 		require.Equal(t, http.StatusOK, allowedResp.StatusCode)
+		assert.Equal(t, "https://app.beresin.local", allowedResp.Header.Get("Access-Control-Allow-Origin"))
+		assert.Equal(t, "true", allowedResp.Header.Get("Access-Control-Allow-Credentials"))
 		assert.NotNil(t, findCookie(allowedResp.Cookies(), "designer_session"))
 
 		// 6. Cross-site authenticated sign-out from an untrusted Origin is also blocked with 403.
