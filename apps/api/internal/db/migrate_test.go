@@ -94,26 +94,27 @@ func TestMigrationsUpDownAndConstraints(t *testing.T) {
 	projectID := uuid.New()
 
 	// Rush fee CHECK must reject NULL-evaluated combinations (fee value without rush_fee_type).
-	_, err := pool.Exec(ctx, `
-		INSERT INTO services (
-			id, workspace_id, slug, title, description, base_price,
-			estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount,
-			rush_fee_type, rush_fee_amount, rush_fee_basis_points, policy_source
-		) VALUES ($1, $2, 'bad-rush-amount', 'Bad Rush', 'Desc', 100000, 3, 'fixed', 50000, NULL, 10, NULL, 'workspaceDefault')
-	`, uuid.New(), g.workspaceID)
-	requirePgErrorCode(t, err, "23514")
-
-	_, err = pool.Exec(ctx, `
-		INSERT INTO services (
-			id, workspace_id, slug, title, description, base_price,
-			estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount,
-			rush_fee_type, rush_fee_amount, rush_fee_basis_points, policy_source
-		) VALUES ($1, $2, 'bad-rush-bps', 'Bad Rush BPS', 'Desc', 100000, 3, 'fixed', 50000, NULL, NULL, 500, 'workspaceDefault')
-	`, uuid.New(), g.workspaceID)
-	requirePgErrorCode(t, err, "23514")
+	badRushCases := []struct {
+		slug        string
+		amount      any
+		basisPoints any
+	}{
+		{slug: "bad-rush-amount", amount: 10, basisPoints: nil},
+		{slug: "bad-rush-bps", amount: nil, basisPoints: 500},
+	}
+	for _, tc := range badRushCases {
+		_, err := pool.Exec(ctx, `
+			INSERT INTO services (
+				id, workspace_id, slug, title, description, base_price,
+				estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount,
+				rush_fee_type, rush_fee_amount, rush_fee_basis_points, policy_source
+			) VALUES ($1, $2, $3, 'Bad Rush', 'Desc', 100000, 3, 'fixed', 50000, NULL, $4, $5, 'workspaceDefault')
+		`, uuid.New(), g.workspaceID, tc.slug, tc.amount, tc.basisPoints)
+		requirePgErrorCode(t, err, "23514")
+	}
 
 	// Invalid Commission lifecycle status must be rejected.
-	_, err = pool.Exec(ctx, `
+	_, err := pool.Exec(ctx, `
 		INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot, status)
 		VALUES ($1, $2, $3, 'Avatar', 'In Progress')
 	`, uuid.New(), g.workspaceID, g.serviceID)
@@ -324,17 +325,11 @@ func TestPostgresQueueSkipLockedAndProcessedDeduplication(t *testing.T) {
 	requirePgErrorCode(t, err, "23505")
 }
 
-func TestMigrationsSessionAdvisoryLockAndPublicPrivilegePreservation(t *testing.T) {
+func TestMigrationsSessionAdvisoryLock(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
 	iso := testutil.NewIsolatedDB(t)
-
-	// Unrelated PUBLIC grants on pre-existing tables must survive migration Up and Down.
-	_, err := iso.Pool.Exec(ctx, `CREATE TABLE public.preexisting_public_check (id INT)`)
-	require.NoError(t, err)
-	_, err = iso.Pool.Exec(ctx, `GRANT SELECT ON public.preexisting_public_check TO PUBLIC`)
-	require.NoError(t, err)
 
 	// Hold goose's PostgreSQL session advisory lock on a separate connection; MigrateUp must block until canceled.
 	lockConn, err := pgx.Connect(ctx, iso.DatabaseURL)
@@ -369,6 +364,21 @@ func TestMigrationsSessionAdvisoryLockAndPublicPrivilegePreservation(t *testing.
 	for runErr := range errs {
 		require.NoError(t, runErr)
 	}
+}
+
+func TestMigrationsPreservePublicPrivileges(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+
+	// Unrelated PUBLIC grants on pre-existing tables must survive migration Up and Down.
+	_, err := iso.Pool.Exec(ctx, `CREATE TABLE public.preexisting_public_check (id INT)`)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `GRANT SELECT ON public.preexisting_public_check TO PUBLIC`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
 
 	var hasPublicSelect bool
 	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT has_table_privilege('public', 'public.preexisting_public_check', 'SELECT')`).Scan(&hasPublicSelect))

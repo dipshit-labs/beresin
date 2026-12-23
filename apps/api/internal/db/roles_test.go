@@ -164,8 +164,10 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 			},
 		}
 		for _, tc := range deniedCommandUpdates {
-			_, err = agentPool.Exec(ctx, tc.sql, tc.args...)
-			requirePgErrorCode(t, err, "42501")
+			t.Run(tc.name, func(t *testing.T) {
+				_, execErr := agentPool.Exec(ctx, tc.sql, tc.args...)
+				requirePgErrorCode(t, execErr, "42501")
+			})
 		}
 
 		// Cannot insert or delete agent_commands.
@@ -217,8 +219,10 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 			},
 		}
 		for _, tc := range deniedEventInserts {
-			_, err = agentPool.Exec(ctx, tc.sql, uuid.New(), cmdID, g.runID, g.commissionID, g.workspaceID)
-			requirePgErrorCode(t, err, "42501")
+			t.Run(tc.name, func(t *testing.T) {
+				_, execErr := agentPool.Exec(ctx, tc.sql, uuid.New(), cmdID, g.runID, g.commissionID, g.workspaceID)
+				requirePgErrorCode(t, execErr, "42501")
+			})
 		}
 
 		// Cannot update or delete agent_events.

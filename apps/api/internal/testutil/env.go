@@ -158,7 +158,11 @@ func resolveAdminURL() string {
 	return os.Getenv("DATABASE_URL")
 }
 
-func provisionPasswordlessAgentRole(ctx context.Context, adminURL, agentPassword string) (bool, error) {
+// provisionPasswordlessAgentRole sets an initial password for beresin_agent only when
+// rolpassword IS NULL (a fresh cluster where 01-agent-role.sh did not run). It returns
+// shouldRetry=true when the caller should retry connecting once (either because this call
+// set the password or because a concurrent test process may have just set it).
+func provisionPasswordlessAgentRole(ctx context.Context, adminURL, agentPassword string) (shouldRetry bool, err error) {
 	if adminURL == "" {
 		return false, nil
 	}
