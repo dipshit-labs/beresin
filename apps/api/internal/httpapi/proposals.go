@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -62,19 +63,31 @@ func (h *commissionHandlers) saveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Revision      *int32                 `json:"draftRevision"`
-		Terms         *commission.DraftTerms `json:"terms"`
-		ValidityHours OptionalField[int32]   `json:"validityHours"`
+		Revision      *int32               `json:"draftRevision"`
+		Terms         json.RawMessage      `json:"terms"`
+		ValidityHours OptionalField[int32] `json:"validityHours"`
 	}
-	if decodeStrictJSON(w, r, &input) != nil || input.Revision == nil || *input.Revision < 0 || input.Terms == nil || input.ValidityHours.Null {
+	if decodeStrictJSON(w, r, &input) != nil || input.Revision == nil || *input.Revision < 0 || input.ValidityHours.Null {
 		h.badJSON(w)
 		return
+	}
+	var fields map[string]json.RawMessage
+	var terms commission.DraftTerms
+	if decodeJSONObject(input.Terms, &fields) != nil || decodeJSONObject(input.Terms, &terms) != nil {
+		h.badJSON(w)
+		return
+	}
+	for _, value := range fields {
+		if string(value) == "null" {
+			h.badJSON(w)
+			return
+		}
 	}
 	var hours *int32
 	if input.ValidityHours.Present {
 		hours = &input.ValidityHours.Value
 	}
-	draft, err := h.store.SaveDraft(r.Context(), workspace, id, *input.Revision, *input.Terms, hours)
+	draft, err := h.store.SaveDraft(r.Context(), workspace, id, *input.Revision, terms, hours)
 	status := http.StatusOK
 	if *input.Revision == 0 {
 		status = http.StatusCreated

@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -104,16 +106,17 @@ type analysisEvent struct {
 	Failure struct{ Code string } `json:"failure"`
 }
 
-func (c *EventConsumer) decode(row queuedEvent) (analysisEvent, bool) {
-	var event analysisEvent
-	schema := c.schemas[row.Type]
-	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(row.Payload))
-	if err != nil || schema == nil || schema.Validate(value) != nil || json.Unmarshal(row.Payload, &event) != nil {
-		return event, false
-	}
-	return event, event.ID == row.ID && event.Type == row.Type && event.SchemaVersion == row.Version &&
+func (c *EventConsumer) decode(row queuedEvent) (event analysisEvent, matchingEnvelope, valid bool) {
+	decodeErr := json.Unmarshal(row.Payload, &event)
+	matchingEnvelope = event.ID == row.ID && event.Type == row.Type && event.SchemaVersion == row.Version &&
 		event.CommandID == row.CommandID && event.analysisScope == row.analysisScope &&
 		event.OccurredAt.Truncate(time.Microsecond).Equal(row.OccurredAt)
+	if decodeErr != nil || !matchingEnvelope {
+		return event, matchingEnvelope, false
+	}
+	schema := c.schemas[row.Type]
+	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(row.Payload))
+	return event, true, err == nil && schema != nil && schema.Validate(value) == nil
 }
 
 // ConsumeNext claims one available event. The row lock lasts until its durable
@@ -125,8 +128,8 @@ func (c *EventConsumer) ConsumeNext(ctx context.Context) (bool, error) {
 		err := tx.QueryRow(ctx, `
 			SELECT id, event_type, schema_version, command_id, run_id, commission_id, workspace_id, payload, occurred_at
 			FROM public.agent_events
-			WHERE (status = 'Pending' OR (status = 'Claimed' AND lease_expires_at <= clock_timestamp()))
-			  AND available_at <= clock_timestamp()
+			WHERE (status = 'Pending' OR (status = 'Claimed' AND lease_expires_at <= statement_timestamp()))
+			  AND available_at <= statement_timestamp()
 			ORDER BY occurred_at, created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
 		`).Scan(&row.ID, &row.Type, &row.Version, &row.CommandID, &row.RunID, &row.CommissionID, &row.WorkspaceID,
 			&row.Payload, &row.OccurredAt)
@@ -137,8 +140,20 @@ func (c *EventConsumer) ConsumeNext(ctx context.Context) (bool, error) {
 			return err
 		}
 		claimed = true
-		event, valid := c.decode(row)
+		// Leave enough time to persist backoff if a Commission writer holds its lock.
+		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '750ms'`); err != nil {
+			return err
+		}
+		event, matchingEnvelope, valid := c.decode(row)
 		if !valid {
+			if matchingEnvelope {
+				err := pgx.BeginFunc(ctx, tx, func(effectTx pgx.Tx) error {
+					return failUndeliverableEvent(ctx, effectTx, event, "InvalidRecommendation")
+				})
+				if err != nil {
+					return retryEvent(ctx, tx, row.ID, event, err)
+				}
+			}
 			_, err := tx.Exec(ctx, `
 				UPDATE public.agent_events SET status = 'DeadLettered', last_error = 'Invalid event payload',
 				    attempts = attempts + 1, claimed_by = NULL, lease_expires_at = NULL, updated_at = clock_timestamp()
@@ -148,17 +163,10 @@ func (c *EventConsumer) ConsumeNext(ctx context.Context) (bool, error) {
 		}
 		// Roll back partial effects on failure while retaining the claim to schedule the retry.
 		applyErr := pgx.BeginFunc(ctx, tx, func(effectTx pgx.Tx) error {
-			return applyEventOnce(ctx, effectTx, event)
+			return applyEventOnce(ctx, effectTx, event, "")
 		})
 		if applyErr != nil {
-			_, err := tx.Exec(ctx, `
-				UPDATE public.agent_events SET attempts = attempts + 1, last_error = 'Could not apply event',
-				    status = CASE WHEN attempts + 1 >= max_attempts THEN 'DeadLettered' ELSE 'Pending' END,
-				    available_at = clock_timestamp() + make_interval(secs => LEAST(60, power(2, LEAST(attempts, 6)))),
-				    claimed_by = NULL, lease_expires_at = NULL, updated_at = clock_timestamp()
-				WHERE id = $1
-			`, row.ID)
-			return err
+			return retryEvent(ctx, tx, row.ID, event, applyErr)
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE public.agent_events SET status = 'Completed', completed_at = clock_timestamp(),
@@ -170,7 +178,35 @@ func (c *EventConsumer) ConsumeNext(ctx context.Context) (bool, error) {
 	return claimed, err
 }
 
-func applyEventOnce(ctx context.Context, tx pgx.Tx, event analysisEvent) error {
+func retryEvent(ctx context.Context, tx pgx.Tx, id uuid.UUID, event analysisEvent, cause error) error {
+	var pgErr *pgconn.PgError
+	contended := errors.As(cause, &pgErr) && (pgErr.Code == "55P03" || pgErr.Code == "40P01")
+	// Lock contention must neither strand the run nor block unrelated queue rows.
+	var exhausted bool
+	err := tx.QueryRow(ctx, `
+		UPDATE public.agent_events SET attempts = LEAST(attempts + 1, max_attempts), last_error = 'Could not apply event',
+		    status = CASE WHEN NOT $2 AND attempts + 1 >= max_attempts THEN 'DeadLettered' ELSE 'Pending' END,
+		    available_at = clock_timestamp() + make_interval(secs => LEAST(60, power(2, LEAST(attempts, 6)))),
+		    claimed_by = NULL, lease_expires_at = NULL, updated_at = clock_timestamp()
+		WHERE id = $1 RETURNING status = 'DeadLettered'
+	`, id, contended).Scan(&exhausted)
+	if err != nil || !exhausted {
+		return err
+	}
+	return failUndeliverableEvent(ctx, tx, event, "WorkflowFailed")
+}
+
+func failUndeliverableEvent(ctx context.Context, tx pgx.Tx, event analysisEvent, code string) error {
+	switch event.Type {
+	case clarificationEvent, completedEvent, failedEvent:
+		return applyEventOnce(ctx, tx, event, code)
+	default:
+		// A Start or Tool Call can fail independently of the run's outcome.
+		return nil
+	}
+}
+
+func applyEventOnce(ctx context.Context, tx pgx.Tx, event analysisEvent, failureCode string) error {
 	c, err := lockCommission(ctx, tx, event.CommissionID, &event.WorkspaceID)
 	if errors.Is(err, ErrNotFound) {
 		return nil
@@ -189,25 +225,24 @@ func applyEventOnce(ctx context.Context, tx pgx.Tx, event analysisEvent) error {
 	if err != nil || !current {
 		return err
 	}
-	switch event.Type {
-	case toolCallEvent:
+	if event.Type == toolCallEvent {
 		return recordToolCall(ctx, tx, event)
+	}
+	if status != "Queued" && status != "Running" {
+		return nil
+	}
+	if failureCode != "" {
+		return failAnalysis(ctx, tx, event.RunID, failureCode)
+	}
+	switch event.Type {
+	case startedEvent:
+		return updateRunStatus(ctx, tx, event.RunID, "Running")
 	case clarificationEvent:
-		if status == "Queued" || status == "Running" {
-			return recordClarification(ctx, tx, event)
-		}
-	case startedEvent, completedEvent, failedEvent:
-		if status != "Queued" && status != "Running" {
-			return nil
-		}
-		switch event.Type {
-		case startedEvent:
-			return updateRunStatus(ctx, tx, event.RunID, "Running")
-		case completedEvent:
-			return completeAnalysis(ctx, tx, event)
-		case failedEvent:
-			return failAnalysis(ctx, tx, event.RunID, event.Failure.Code)
-		}
+		return recordClarification(ctx, tx, event)
+	case completedEvent:
+		return completeAnalysis(ctx, tx, event)
+	case failedEvent:
+		return failAnalysis(ctx, tx, event.RunID, event.Failure.Code)
 	}
 	return nil
 }
@@ -224,7 +259,7 @@ func currentEventInput(ctx context.Context, tx pgx.Tx, event analysisEvent) (str
 		WHERE run.id = $1 AND run.commission_id = $2 AND run.workspace_id = $3
 		  AND run.brief_version = $4 AND b.version = $4 AND NOT run.invalidated
 		  AND cmd.id = $5 AND cmd.command_type = $6
-		  AND run.id = (SELECT id FROM agent_runs WHERE commission_id = $2 ORDER BY created_at DESC, id DESC LIMIT 1)
+		  AND run.id = (SELECT id FROM agent_runs WHERE commission_id = $2 `+latestRunOrder+`)
 	`, event.RunID, event.CommissionID, event.WorkspaceID, event.BriefVersion, event.CommandID, event.CommandType).
 		Scan(&status, &input.ClarificationID, &input.ReplyRevision, &command)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -238,7 +273,8 @@ func currentEventInput(ctx context.Context, tx pgx.Tx, event analysisEvent) (str
 		// In this event clarificationId identifies the proposed round, not a saved reply.
 		eventInput.ClarificationID = nil
 	}
-	return status, input.matches(eventInput) && command.matches(eventInput), nil
+	// A call from the pre-reply command still belongs to the same run's activity log.
+	return status, command.matches(eventInput) && (event.Type == toolCallEvent || input.matches(eventInput)), nil
 }
 
 func updateRunStatus(ctx context.Context, tx pgx.Tx, id uuid.UUID, status string) error {
@@ -259,14 +295,15 @@ func recordToolCall(ctx context.Context, tx pgx.Tx, event analysisEvent) error {
 
 func recordClarification(ctx context.Context, tx pgx.Tx, event analysisEvent) error {
 	var questions []struct {
-		ID uuid.UUID `json:"questionId"`
+		ID       uuid.UUID `json:"questionId"`
+		Question string    `json:"question"`
 	}
 	if err := json.Unmarshal(event.Questions, &questions); err != nil {
 		return err
 	}
 	seen := make(map[uuid.UUID]bool, len(questions))
 	for _, question := range questions {
-		if seen[question.ID] {
+		if seen[question.ID] || strings.TrimSpace(question.Question) == "" {
 			return failAnalysis(ctx, tx, event.RunID, "InvalidRecommendation")
 		}
 		seen[question.ID] = true

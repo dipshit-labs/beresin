@@ -69,11 +69,13 @@ type DesignerCommission struct {
 	ProjectID        *uuid.UUID      `json:"projectId,omitempty"`
 }
 
+const latestRunOrder = ` ORDER BY created_at DESC, id DESC LIMIT 1`
+
 const latestRunJoin = `
 	JOIN LATERAL (
-		SELECT id, status, invalidated FROM agent_runs
+		SELECT id, status, invalidated, candidate_recommendation, failure_code, failure_message FROM agent_runs
 		WHERE commission_id = c.id AND workspace_id = c.workspace_id
-		ORDER BY created_at DESC, id DESC LIMIT 1
+		` + latestRunOrder + `
 	) run ON TRUE
 `
 

@@ -84,8 +84,7 @@ func (s *Store) ReadAnalysis(ctx context.Context, workspaceID, id uuid.UUID) (Ag
 			CASE WHEN NOT run.invalidated THEN run.candidate_recommendation || jsonb_build_object('runId', run.id) END,
 			CASE WHEN run.failure_code IS NOT NULL THEN jsonb_build_object('code', run.failure_code, 'message', run.failure_message) END
 		FROM commissions c
-		JOIN LATERAL (SELECT * FROM agent_runs WHERE commission_id = c.id AND workspace_id = c.workspace_id
-			ORDER BY created_at DESC, id DESC LIMIT 1) run ON TRUE
+	`+latestRunJoin+`
 		WHERE c.id = $1 AND c.workspace_id = $2
 	`, id, workspaceID).Scan(&run.ID, &run.Status, &run.Invalidated, &run.ToolCalls, &run.Candidate, &run.Failure)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -107,8 +106,7 @@ func (s *Store) RerunAnalysis(ctx context.Context, workspaceID, id uuid.UUID) (A
 		var status string
 		var invalidated bool
 		err = tx.QueryRow(ctx, `
-			SELECT status, invalidated FROM agent_runs WHERE commission_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1
-		`, id).Scan(&status, &invalidated)
+			SELECT status, invalidated FROM agent_runs WHERE commission_id = $1 `+latestRunOrder, id).Scan(&status, &invalidated)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}

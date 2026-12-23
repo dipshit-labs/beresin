@@ -89,7 +89,7 @@ func (s *Store) ApplyRecommendation(ctx context.Context, workspaceID, id, runID 
 		err := tx.QueryRow(ctx, `
 			SELECT candidate_recommendation FROM agent_runs
 			WHERE id = $1 AND commission_id = $2 AND status = 'Completed' AND NOT invalidated
-			  AND id = (SELECT id FROM agent_runs WHERE commission_id = $2 ORDER BY created_at DESC, id DESC LIMIT 1)
+			  AND id = (SELECT id FROM agent_runs WHERE commission_id = $2 `+latestRunOrder+`)
 		`, runID, id).Scan(&candidate)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && candidate == nil) {
 			return errCandidateUnavailable

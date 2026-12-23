@@ -143,6 +143,9 @@ func TestAnalysisQueueCreatesDraftAndKeepsEditsAcrossRerun(t *testing.T) {
 	w.consume()
 	require.Equal(t, original, w.draft())
 
+	w.request(http.MethodPut, w.designerURL+"/draft", map[string]any{
+		"draftRevision": 1, "terms": map[string]any{"currency": "IDR", "amount": nil},
+	}, w.designer, http.StatusBadRequest)
 	edited := w.request(http.MethodPut, w.designerURL+"/draft", map[string]any{
 		"draftRevision": 1, "terms": map[string]any{"currency": "IDR", "amount": 420000, "scope": "Designer edit"},
 		"validityHours": 24,
@@ -194,6 +197,9 @@ func TestClarificationResumesSameRunWithExactReply(t *testing.T) {
 	require.Equal(t, first["runId"], resume["runId"])
 	require.Equal(t, pending["clarificationId"], resume["clarificationId"])
 	require.EqualValues(t, 1, resume["replyRevision"])
+	delayedCall := w.event("clear-brief/03-tool-call-recorded.json", first)
+	w.publish(delayedCall)
+	w.consume()
 	w.publish(w.event("clear-brief/04-analysis-completed.json", first))
 	w.consume()
 	require.Nil(t, w.draft())
@@ -203,6 +209,12 @@ func TestClarificationResumesSameRunWithExactReply(t *testing.T) {
 	}
 	require.JSONEq(t, `"Completed"`, string(w.run()["status"]))
 	require.NotNil(t, w.draft())
+	var calls []struct {
+		ID string `json:"toolCallId"`
+	}
+	require.NoError(t, json.Unmarshal(w.run()["toolCalls"], &calls))
+	require.Len(t, calls, 2)
+	require.Equal(t, delayedCall["toolCallId"], calls[0].ID)
 	w.request(http.MethodPost, w.designerURL+"/analysis", nil, w.designer, http.StatusAccepted)
 	rerun := w.command("AnalyzeCommission")
 	require.NotEqual(t, first["runId"], rerun["runId"])
@@ -280,4 +292,71 @@ func TestFailedEventEffectRollsBackItsProcessedMarker(t *testing.T) {
 	`, event["eventId"]).Scan(&status, &processed))
 	require.Equal(t, "Completed", status)
 	require.True(t, processed)
+}
+
+func TestUndeliverableCompletionAllowsAnalysisRerun(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"invalid payload", "exhausted attempts"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			w := newAnalysisWorkflow(t)
+			command := w.command("AnalyzeCommission")
+			event := w.event("clear-brief/04-analysis-completed.json", command)
+			wantCode := "InvalidRecommendation"
+			if mode == "invalid payload" {
+				delete(event, "recommendation")
+			} else {
+				wantCode = "WorkflowFailed"
+				_, err := w.env.Pool.Exec(t.Context(), `ALTER TABLE drafts ADD CONSTRAINT reject_event_draft CHECK (false)`)
+				require.NoError(t, err)
+			}
+			w.publish(event)
+			if mode == "exhausted attempts" {
+				_, err := w.env.Pool.Exec(t.Context(), `UPDATE public.agent_events SET max_attempts = 1 WHERE id = $1`, event["eventId"])
+				require.NoError(t, err)
+			}
+			w.consume()
+			run := w.run()
+			require.JSONEq(t, `"Failed"`, string(run["status"]))
+			var failure struct{ Code string }
+			require.NoError(t, json.Unmarshal(run["failure"], &failure))
+			require.Equal(t, wantCode, failure.Code)
+			require.Nil(t, w.draft())
+			w.request(http.MethodPost, w.designerURL+"/analysis", nil, w.designer, http.StatusAccepted)
+			require.NotEqual(t, command["runId"], w.command("AnalyzeCommission")["runId"])
+		})
+	}
+}
+
+func TestLockedCommissionBacksOffAndLeavesOtherEventsClaimable(t *testing.T) {
+	t.Parallel()
+	w := newAnalysisWorkflow(t)
+	other := w
+	other.receipt = submitTestBrief(t, w.env, w.env.Server.URL+"/api/v1/public/designers/analysis-designer/services/poster", validBrief())
+	other.designerURL = w.env.Server.URL + "/api/v1/designer" + other.receipt.CommissionURL
+	blocked := w.event("clear-brief/02-analysis-started.json", w.command("AnalyzeCommission"))
+	next := other.event("clear-brief/02-analysis-started.json", other.command("AnalyzeCommission"))
+	next["occurredAt"] = "2027-01-04T02:00:07Z"
+	w.publish(blocked)
+	other.publish(next)
+	tx, err := w.env.Pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	_, err = tx.Exec(t.Context(), `SELECT 1 FROM commissions WHERE id = $1 FOR UPDATE`, w.receipt.CommissionID)
+	require.NoError(t, err)
+	w.consume()
+	var status string
+	var attempts int
+	require.NoError(t, w.env.AgentPool.QueryRow(t.Context(), `
+		SELECT status, attempts FROM public.agent_events WHERE id = $1
+	`, blocked["eventId"]).Scan(&status, &attempts))
+	require.Equal(t, "Pending", status)
+	require.Equal(t, 1, attempts)
+	w.consume()
+	require.JSONEq(t, `"Running"`, string(other.run()["status"]))
+	require.NoError(t, tx.Rollback(t.Context()))
+	_, err = w.env.Pool.Exec(t.Context(), `UPDATE public.agent_events SET available_at = clock_timestamp() WHERE id = $1`, blocked["eventId"])
+	require.NoError(t, err)
+	w.consume()
+	require.JSONEq(t, `"Running"`, string(w.run()["status"]))
 }
