@@ -3,6 +3,10 @@ package httpapi_test
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"net/http"
 	"strings"
 	"testing"
@@ -137,4 +141,35 @@ func signInDesigner(t *testing.T, env *testutil.TestEnv, email, password string)
 	cookie := findCookie(resp.Cookies(), "designer_session")
 	require.NotNil(t, cookie)
 	return cookie
+}
+
+func makeValidPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 12, G: 34, B: 56, A: 255})
+	var buf bytes.Buffer
+	require.NoError(t, png.Encode(&buf, img))
+	return buf.Bytes()
+}
+
+func makeValidJPEG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 200, G: 100, B: 50, A: 255})
+	var buf bytes.Buffer
+	require.NoError(t, jpeg.Encode(&buf, img, nil))
+	return buf.Bytes()
+}
+
+// makeValidWebP returns a real 1x1 lossless WebP (VP8L) image per RFC 9649.
+func makeValidWebP() []byte {
+	return []byte{
+		'R', 'I', 'F', 'F',
+		0x1a, 0x00, 0x00, 0x00, // RIFF size = 26 (total file size = 34)
+		'W', 'E', 'B', 'P',
+		'V', 'P', '8', 'L',
+		0x0d, 0x00, 0x00, 0x00, // VP8L chunk size = 13
+		0x2f, 0x00, 0x00, 0x00, 0x00, // signature 0x2f + 1x1 (width-1=0, height-1=0, alpha=0, version=0)
+		0x10, 0x07, 0x10, 0x11, 0x11, 0x88, 0x88, 0xfe, 0x00,
+	}
 }

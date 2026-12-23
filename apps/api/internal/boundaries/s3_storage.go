@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -127,7 +129,7 @@ func (s *S3ObjectStorage) PresignDownload(ctx context.Context, key string, ttl t
 	}, nil
 }
 
-// HeadObject verifies object existence and returns its stored Content-Type and Content-Length.
+// HeadObject verifies object existence and returns its stored Content-Type, Content-Length, and ETag.
 func (s *S3ObjectStorage) HeadObject(ctx context.Context, key string) (ObjectMetadata, error) {
 	trimmed := strings.TrimLeft(key, "/")
 	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
@@ -141,18 +143,87 @@ func (s *S3ObjectStorage) HeadObject(ctx context.Context, key string) (ObjectMet
 		return ObjectMetadata{}, fmt.Errorf("head object %s: %w", trimmed, err)
 	}
 
-	contentType := ""
-	if out.ContentType != nil {
-		contentType = strings.TrimSpace(strings.Split(*out.ContentType, ";")[0])
-	}
-	var sizeBytes int64
-	if out.ContentLength != nil {
-		sizeBytes = *out.ContentLength
-	}
 	return ObjectMetadata{
-		ContentType: contentType,
-		SizeBytes:   sizeBytes,
+		ContentType: normalizeContentType(out.ContentType),
+		SizeBytes:   aws.ToInt64(out.ContentLength),
+		ETag:        aws.ToString(out.ETag),
 	}, nil
+}
+
+// OpenObject opens a stored object and returns its metadata alongside a streaming reader.
+func (s *S3ObjectStorage) OpenObject(ctx context.Context, key string) (ObjectMetadata, io.ReadCloser, error) {
+	trimmed := strings.TrimLeft(key, "/")
+	if trimmed == "" {
+		return ObjectMetadata{}, nil, errors.New("storage key is required")
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(trimmed),
+	})
+	if err != nil {
+		if isS3NotFound(err) {
+			return ObjectMetadata{}, nil, ErrObjectNotFound
+		}
+		return ObjectMetadata{}, nil, fmt.Errorf("get object %s: %w", trimmed, err)
+	}
+
+	return ObjectMetadata{
+		ContentType: normalizeContentType(out.ContentType),
+		SizeBytes:   aws.ToInt64(out.ContentLength),
+		ETag:        aws.ToString(out.ETag),
+	}, out.Body, nil
+}
+
+// CopyObject copies an object within the bucket, replacing its Content-Type and optionally enforcing CopySourceIfMatch.
+func (s *S3ObjectStorage) CopyObject(ctx context.Context, srcKey, dstKey, contentType, ifMatchETag string) error {
+	trimmedSrc := strings.TrimLeft(srcKey, "/")
+	trimmedDst := strings.TrimLeft(dstKey, "/")
+	if trimmedSrc == "" || trimmedDst == "" {
+		return errors.New("source and destination keys are required")
+	}
+
+	copySource := fmt.Sprintf("%s/%s", url.PathEscape(s.bucket), escapeKey(trimmedSrc))
+	input := &s3.CopyObjectInput{
+		Bucket:            aws.String(s.bucket),
+		Key:               aws.String(trimmedDst),
+		CopySource:        aws.String(copySource),
+		MetadataDirective: types.MetadataDirectiveReplace,
+	}
+	if contentType != "" {
+		input.ContentType = aws.String(contentType)
+	}
+	if ifMatchETag != "" {
+		input.CopySourceIfMatch = aws.String(ifMatchETag)
+	}
+
+	if _, err := s.client.CopyObject(ctx, input); err != nil {
+		if isS3PreconditionFailed(err) {
+			return ErrPreconditionFailed
+		}
+		if isS3NotFound(err) {
+			return ErrObjectNotFound
+		}
+		return fmt.Errorf("copying object %s to %s: %w", trimmedSrc, trimmedDst, err)
+	}
+	return nil
+}
+
+// DeleteObject deletes a single object key (idempotent if the object does not exist).
+func (s *S3ObjectStorage) DeleteObject(ctx context.Context, key string) error {
+	trimmed := strings.TrimLeft(key, "/")
+	if trimmed == "" {
+		return errors.New("storage key is required")
+	}
+	if _, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(trimmed),
+	}); err != nil {
+		if isS3NotFound(err) {
+			return nil
+		}
+		return fmt.Errorf("deleting object %s: %w", trimmed, err)
+	}
+	return nil
 }
 
 // PublicURL returns the public URI for a public object key under STORAGE_PUBLIC_BASE_URL.
@@ -218,6 +289,13 @@ func flattenSignedHeaders(signed http.Header) map[string]string {
 	return headers
 }
 
+func normalizeContentType(raw *string) string {
+	if raw == nil {
+		return ""
+	}
+	return strings.TrimSpace(strings.Split(*raw, ";")[0])
+}
+
 func isS3NotFound(err error) bool {
 	if respErr, ok := errors.AsType[*smithyhttp.ResponseError](err); ok && respErr.HTTPStatusCode() == http.StatusNotFound {
 		return true
@@ -225,6 +303,17 @@ func isS3NotFound(err error) bool {
 	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
 		code := apiErr.ErrorCode()
 		return code == "NotFound" || code == "NoSuchKey" || code == "404"
+	}
+	return false
+}
+
+func isS3PreconditionFailed(err error) bool {
+	if respErr, ok := errors.AsType[*smithyhttp.ResponseError](err); ok && respErr.HTTPStatusCode() == http.StatusPreconditionFailed {
+		return true
+	}
+	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
+		code := apiErr.ErrorCode()
+		return code == "PreconditionFailed" || code == "412"
 	}
 	return false
 }

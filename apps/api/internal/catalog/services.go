@@ -212,7 +212,7 @@ func (s *Store) CreateService(ctx context.Context, workspaceID uuid.UUID, in Ser
 }
 
 // UpdateService updates an unarchived Service owned by workspaceID.
-// When sampleFileIds is provided, remote object-storage HEAD verification runs BEFORE
+// When sampleFileIds is provided, remote object-storage image validation and promotion run BEFORE
 // opening the PostgreSQL write transaction so row locks are never held across network I/O.
 func (s *Store) UpdateService(ctx context.Context, workspaceID, serviceID uuid.UUID, patch ServicePatch) (Service, error) {
 	var verifiedSamples map[uuid.UUID]verifiedSampleObject
@@ -223,6 +223,17 @@ func (s *Store) UpdateService(ctx context.Context, workspaceID, serviceID uuid.U
 			return Service{}, err
 		}
 	}
+
+	committed := false
+	defer func() {
+		if !committed && len(verifiedSamples) > 0 {
+			promoted := make([]string, 0, len(verifiedSamples))
+			for _, v := range verifiedSamples {
+				promoted = append(promoted, v.publishedKey)
+			}
+			s.cleanupStorageKeys(ctx, promoted)
+		}
+	}()
 
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
@@ -377,8 +388,10 @@ func (s *Store) UpdateService(ctx context.Context, workspaceID, serviceID uuid.U
 			return Service{}, err
 		}
 	}
+	var keysToDeleteAfterCommit []string
 	if patch.SampleFileIDs != nil {
-		if err := s.replaceServiceSamplesInTx(ctx, tx, workspaceID, serviceID, *patch.SampleFileIDs, verifiedSamples); err != nil {
+		keysToDeleteAfterCommit, err = s.replaceServiceSamplesInTx(ctx, tx, workspaceID, serviceID, *patch.SampleFileIDs, verifiedSamples)
+		if err != nil {
 			return Service{}, err
 		}
 	}
@@ -391,6 +404,8 @@ func (s *Store) UpdateService(ctx context.Context, workspaceID, serviceID uuid.U
 	if err := tx.Commit(ctx); err != nil {
 		return Service{}, fmt.Errorf("committing update service transaction: %w", err)
 	}
+	committed = true
+	s.cleanupStorageKeys(ctx, keysToDeleteAfterCommit)
 	return updated, nil
 }
 
@@ -657,6 +672,10 @@ func loadBriefQuestionsByService(ctx context.Context, q dbQuerier, serviceIDs []
 }
 
 func (s *Store) loadServiceSamplesByService(ctx context.Context, q dbQuerier, serviceIDs []uuid.UUID) (map[uuid.UUID][]ServiceSample, error) {
+	if s.storage == nil || len(serviceIDs) == 0 {
+		return map[uuid.UUID][]ServiceSample{}, nil
+	}
+
 	sRows, err := q.Query(ctx, `
 		SELECT ss.service_id, f.id, f.file_name, f.content_type, f.size_bytes, f.storage_key
 		FROM service_samples ss
@@ -678,9 +697,6 @@ func (s *Store) loadServiceSamplesByService(ctx context.Context, q dbQuerier, se
 		var storageKey string
 		if err := sRows.Scan(&sid, &sample.ID, &sample.FileName, &sample.ContentType, &sample.SizeBytes, &storageKey); err != nil {
 			return nil, fmt.Errorf("scanning service sample: %w", err)
-		}
-		if s.storage == nil {
-			return nil, ErrStorageUnavailable
 		}
 		sample.URL = s.storage.PublicURL(storageKey)
 		out[sid] = append(out[sid], sample)

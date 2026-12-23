@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -25,6 +27,8 @@ type Dependencies struct {
 	Storage         boundaries.ObjectStorage
 	Logger          *slog.Logger
 	SignInRateLimit int
+	AllowedOrigins  []string
+	TrustedProxies  []netip.Prefix
 }
 
 type healthResponse struct {
@@ -50,13 +54,28 @@ func NewRouter(deps Dependencies) http.Handler {
 		signInLimit = defaultSignInRateLimit
 	}
 	authH := &authHandlers{
-		auth:    authSvc,
-		logger:  logger,
-		limiter: newRateLimiter(signInLimit, defaultSignInRateWindow),
+		auth:           authSvc,
+		logger:         logger,
+		limiter:        newRateLimiter(signInLimit, defaultSignInRateWindow),
+		trustedProxies: deps.TrustedProxies,
 	}
 	catalogH := &catalogHandlers{
 		catalog: catalogStore,
 		logger:  logger,
+	}
+
+	crossOrigin := http.NewCrossOriginProtection()
+	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, logger, http.StatusForbidden, "cross_origin_forbidden", "Forbidden", "Cross-origin requests from this origin are not allowed.")
+	}))
+	for _, rawOrigin := range deps.AllowedOrigins {
+		origin := strings.TrimSpace(rawOrigin)
+		if origin == "" {
+			continue
+		}
+		if err := crossOrigin.AddTrustedOrigin(origin); err != nil {
+			logger.Error("ignoring invalid allowed origin", "origin", origin, "error", err)
+		}
 	}
 
 	r := chi.NewRouter()
@@ -65,6 +84,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	r.Get("/healthz", handleHealthz(deps.DB, logger))
 
 	r.Route("/api/v1", func(api chi.Router) {
+		api.Use(crossOrigin.Handler)
 		api.Post("/designer/session", authH.handleSignIn)
 		api.Get("/public/designers/{designerSlug}/services", catalogH.handleListPublicServices)
 		api.Get("/public/designers/{designerSlug}/services/{serviceSlug}", catalogH.handleGetPublicService)

@@ -2,7 +2,10 @@ package config
 
 import (
 	"fmt"
+	"net/http"
+	"net/netip"
 	"os"
+	"strings"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/db"
@@ -10,10 +13,12 @@ import (
 
 // Config holds runtime settings for the Beresin API binary.
 type Config struct {
-	DatabaseURL   string
-	Addr          string
-	MigrationsDir string
-	Storage       boundaries.S3Config
+	DatabaseURL    string
+	Addr           string
+	MigrationsDir  string
+	AllowedOrigins []string
+	TrustedProxies []netip.Prefix
+	Storage        boundaries.S3Config
 }
 
 // Load reads runtime configuration from environment variables with local defaults.
@@ -31,10 +36,22 @@ func Load() (Config, error) {
 		}
 	}
 
+	allowedOrigins, err := parseAllowedOrigins(os.Getenv("ALLOWED_ORIGINS"))
+	if err != nil {
+		return Config{}, err
+	}
+
+	trustedProxies, err := parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
-		DatabaseURL:   os.Getenv("DATABASE_URL"),
-		Addr:          addr,
-		MigrationsDir: migrationsDir,
+		DatabaseURL:    os.Getenv("DATABASE_URL"),
+		Addr:           addr,
+		MigrationsDir:  migrationsDir,
+		AllowedOrigins: allowedOrigins,
+		TrustedProxies: trustedProxies,
 		Storage: boundaries.S3Config{
 			Endpoint:        os.Getenv("STORAGE_ENDPOINT"),
 			Region:          os.Getenv("STORAGE_REGION"),
@@ -44,6 +61,53 @@ func Load() (Config, error) {
 			PublicBaseURL:   os.Getenv("STORAGE_PUBLIC_BASE_URL"),
 		},
 	}, nil
+}
+
+func parseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var prefixes []netip.Prefix
+	for part := range strings.SplitSeq(raw, ",") {
+		entry := strings.TrimSpace(part)
+		if entry == "" {
+			continue
+		}
+		if strings.Contains(entry, "/") {
+			prefix, err := netip.ParsePrefix(entry)
+			if err != nil {
+				return nil, fmt.Errorf("parsing TRUSTED_PROXIES entry %q: %w", entry, err)
+			}
+			prefixes = append(prefixes, prefix)
+			continue
+		}
+		addr, err := netip.ParseAddr(entry)
+		if err != nil {
+			return nil, fmt.Errorf("parsing TRUSTED_PROXIES entry %q: %w", entry, err)
+		}
+		addr = addr.Unmap()
+		prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return prefixes, nil
+}
+
+func parseAllowedOrigins(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	check := http.NewCrossOriginProtection()
+	var origins []string
+	for part := range strings.SplitSeq(raw, ",") {
+		origin := strings.TrimSpace(part)
+		if origin == "" {
+			continue
+		}
+		if err := check.AddTrustedOrigin(origin); err != nil {
+			return nil, fmt.Errorf("parsing ALLOWED_ORIGINS: %w", err)
+		}
+		origins = append(origins, origin)
+	}
+	return origins, nil
 }
 
 // RequireDatabaseURL returns the configured DATABASE_URL or an error if unset.

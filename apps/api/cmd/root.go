@@ -84,9 +84,11 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	}
 
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:      pool,
-		Storage: storage,
-		Logger:  logger,
+		DB:             pool,
+		Storage:        storage,
+		Logger:         logger,
+		AllowedOrigins: cfg.AllowedOrigins,
+		TrustedProxies: cfg.TrustedProxies,
 	})
 
 	srv := &http.Server{

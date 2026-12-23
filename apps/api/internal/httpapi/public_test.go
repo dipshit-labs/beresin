@@ -75,9 +75,11 @@ func TestPublicServiceEndpoints(t *testing.T) {
 		var s1 serviceResponse
 		require.NoError(t, json.NewDecoder(s1Resp.Body).Decode(&s1))
 
+		pngBytes := makeValidPNG(t)
+
 		// Upload 2 samples, attach only the first so the second remains pending and hidden.
 		res1 := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v1/designer/services/"+s1.ID+"/sample-uploads", map[string]any{
-			"fileName": "s1.png", "contentType": "image/png", "sizeBytes": 1000,
+			"fileName": "s1.png", "contentType": "image/png", "sizeBytes": len(pngBytes),
 		}, cookie)
 		defer func() { _ = res1.Body.Close() }()
 		require.Equal(t, http.StatusCreated, res1.StatusCode)
@@ -85,14 +87,14 @@ func TestPublicServiceEndpoints(t *testing.T) {
 		require.NoError(t, json.NewDecoder(res1.Body).Decode(&up1))
 
 		res2 := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v1/designer/services/"+s1.ID+"/sample-uploads", map[string]any{
-			"fileName": "pending.webp", "contentType": "image/webp", "sizeBytes": 1000,
+			"fileName": "pending.webp", "contentType": "image/webp", "sizeBytes": len(makeValidWebP()),
 		}, cookie)
 		defer func() { _ = res2.Body.Close() }()
 		require.Equal(t, http.StatusCreated, res2.StatusCode)
 
 		uploads := env.Storage.Uploads()
 		require.Len(t, uploads, 2)
-		env.Storage.PutObject(uploads[0].Key, "image/png", 1000)
+		env.Storage.PutObject(uploads[0].Key, "image/png", pngBytes)
 
 		attachResp := doJSONRequest(t, env.Client, http.MethodPatch, env.Server.URL+"/api/v1/designer/services/"+s1.ID, map[string]any{
 			"sampleFileIds": []string{up1.FileID},

@@ -6,14 +6,20 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 )
 
 const maxJSONBodyBytes = 1 << 20 // 1 MiB
 
-// decodeStrictJSON decodes a single JSON object while rejecting null, non-objects,
-// unknown fields, and trailing data.
+// decodeStrictJSON enforces an application/json media type and decodes a single JSON object
+// while rejecting null, non-objects, unknown fields, and trailing data.
 func decodeStrictJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		return errors.New("request Content-Type must be application/json")
+	}
+
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJSONBodyBytes))
 	if err != nil {
 		return err

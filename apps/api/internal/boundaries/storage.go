@@ -1,9 +1,14 @@
 package boundaries
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
 	"sync"
@@ -15,6 +20,9 @@ const MaxUploadSizeBytes = 10_000_000
 
 // ErrObjectNotFound indicates an object does not exist in object storage.
 var ErrObjectNotFound = errors.New("object not found")
+
+// ErrPreconditionFailed indicates a conditional storage operation failed because the object changed.
+var ErrPreconditionFailed = errors.New("object precondition failed")
 
 var allowedContentTypes = map[string]struct{}{
 	"image/png":       {},
@@ -42,6 +50,7 @@ type PresignedURL struct {
 type ObjectMetadata struct {
 	ContentType string
 	SizeBytes   int64
+	ETag        string
 }
 
 // ObjectStorage defines the S3-compatible object storage boundary (Cloudflare R2).
@@ -49,8 +58,16 @@ type ObjectStorage interface {
 	PresignUpload(ctx context.Context, req UploadPresignRequest) (PresignedURL, error)
 	PresignDownload(ctx context.Context, key string, ttl time.Duration) (PresignedURL, error)
 	HeadObject(ctx context.Context, key string) (ObjectMetadata, error)
+	OpenObject(ctx context.Context, key string) (ObjectMetadata, io.ReadCloser, error)
+	CopyObject(ctx context.Context, srcKey, dstKey, contentType, ifMatchETag string) error
+	DeleteObject(ctx context.Context, key string) error
 	PublicURL(key string) string
 	DeletePrefix(ctx context.Context, prefix string) error
+}
+
+type stubObject struct {
+	meta ObjectMetadata
+	data []byte
 }
 
 // StubObjectStorage validates upload limits and records storage operations in memory for tests.
@@ -60,7 +77,7 @@ type StubObjectStorage struct {
 	uploads         []UploadPresignRequest
 	downloads       []string
 	deletedPrefixes []string
-	objects         map[string]ObjectMetadata
+	objects         map[string]stubObject
 }
 
 // NewStubObjectStorage returns an in-memory object-storage stub for tests.
@@ -70,18 +87,38 @@ func NewStubObjectStorage(baseURL string) *StubObjectStorage {
 	}
 	return &StubObjectStorage{
 		baseURL: strings.TrimRight(baseURL, "/"),
-		objects: make(map[string]ObjectMetadata),
+		objects: make(map[string]stubObject),
 	}
 }
 
-// PutObject records a completed object in memory so HeadObject verifies it during tests.
-func (s *StubObjectStorage) PutObject(key, contentType string, sizeBytes int64) {
+// PutObject records a completed object with its exact bytes in memory for tests.
+func (s *StubObjectStorage) PutObject(key, contentType string, data []byte) {
+	s.PutObjectWithSize(key, contentType, int64(len(data)), data)
+}
+
+// PutObjectWithSize records a completed object with an explicit declared size and byte content
+// so tests can exercise large size boundaries without allocating multi-megabyte buffers.
+func (s *StubObjectStorage) PutObjectWithSize(key, contentType string, sizeBytes int64, data []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.objects[strings.TrimLeft(key, "/")] = ObjectMetadata{
-		ContentType: contentType,
-		SizeBytes:   sizeBytes,
+	copied := make([]byte, len(data))
+	copy(copied, data)
+	s.objects[strings.TrimLeft(key, "/")] = stubObject{
+		meta: ObjectMetadata{
+			ContentType: contentType,
+			SizeBytes:   sizeBytes,
+			ETag:        computeStubETag(contentType, sizeBytes, copied),
+		},
+		data: copied,
 	}
+}
+
+// HasObject reports whether key currently exists in the stub store.
+func (s *StubObjectStorage) HasObject(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.objects[strings.TrimLeft(key, "/")]
+	return ok
 }
 
 // PresignUpload validates content type and size limits and returns a deterministic stub URL.
@@ -129,11 +166,80 @@ func (s *StubObjectStorage) PresignDownload(_ context.Context, key string, ttl t
 func (s *StubObjectStorage) HeadObject(_ context.Context, key string) (ObjectMetadata, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	meta, ok := s.objects[strings.TrimLeft(key, "/")]
+	obj, ok := s.objects[strings.TrimLeft(key, "/")]
 	if !ok {
 		return ObjectMetadata{}, ErrObjectNotFound
 	}
-	return meta, nil
+	return obj.meta, nil
+}
+
+// OpenObject returns the object metadata and a reader over its stored bytes.
+func (s *StubObjectStorage) OpenObject(_ context.Context, key string) (ObjectMetadata, io.ReadCloser, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	obj, ok := s.objects[strings.TrimLeft(key, "/")]
+	if !ok {
+		return ObjectMetadata{}, nil, ErrObjectNotFound
+	}
+	copied := make([]byte, len(obj.data))
+	copy(copied, obj.data)
+	return obj.meta, io.NopCloser(bytes.NewReader(copied)), nil
+}
+
+// CopyObject copies an object inside the stub store, enforcing ifMatchETag when non-empty.
+func (s *StubObjectStorage) CopyObject(_ context.Context, srcKey, dstKey, contentType, ifMatchETag string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	srcTrimmed := strings.TrimLeft(srcKey, "/")
+	dstTrimmed := strings.TrimLeft(dstKey, "/")
+	if srcTrimmed == "" || dstTrimmed == "" {
+		return errors.New("source and destination keys are required")
+	}
+	src, ok := s.objects[srcTrimmed]
+	if !ok {
+		return ErrObjectNotFound
+	}
+	if ifMatchETag != "" && src.meta.ETag != ifMatchETag {
+		return ErrPreconditionFailed
+	}
+	copied := make([]byte, len(src.data))
+	copy(copied, src.data)
+	ct := contentType
+	if ct == "" {
+		ct = src.meta.ContentType
+	}
+	s.objects[dstTrimmed] = stubObject{
+		meta: ObjectMetadata{
+			ContentType: ct,
+			SizeBytes:   src.meta.SizeBytes,
+			ETag:        computeStubETag(ct, src.meta.SizeBytes, copied),
+		},
+		data: copied,
+	}
+	return nil
+}
+
+// DeleteObject removes a single object from the stub store (idempotent when missing).
+func (s *StubObjectStorage) DeleteObject(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	trimmed := strings.TrimLeft(key, "/")
+	if trimmed == "" {
+		return errors.New("storage key is required")
+	}
+	delete(s.objects, trimmed)
+	return nil
+}
+
+func computeStubETag(contentType string, sizeBytes int64, data []byte) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(contentType))
+	var sz [8]byte
+	binary.LittleEndian.PutUint64(sz[:], uint64(max(sizeBytes, 0)))
+	_, _ = h.Write(sz[:])
+	_, _ = h.Write(data)
+	sum := h.Sum(nil)
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
 // PublicURL builds a public URL for an attached public sample object.

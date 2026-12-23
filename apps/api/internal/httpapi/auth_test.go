@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -208,5 +210,156 @@ func TestDesignerAuthEndpoints(t *testing.T) {
 		assert.GreaterOrEqual(t, retryAfter, 1)
 		p := decodeProblem(t, limited)
 		assert.Equal(t, "rate_limited", p.Code)
+	})
+
+	t.Run("protects sign-in and mutating endpoints against cross-site session replacement and non-JSON media types", func(t *testing.T) {
+		t.Parallel()
+		iso := testutil.NewMigratedDB(t)
+		require.NoError(t, seed.SeedDemo(t.Context(), iso.Pool, seed.Options{}))
+
+		router := httpapi.NewRouter(httpapi.Dependencies{
+			DB:             iso.Pool,
+			Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+			AllowedOrigins: []string{"https://app.beresin.local"},
+		})
+		srv := httptest.NewServer(router)
+		t.Cleanup(srv.Close)
+
+		credsJSON := `{"email":"` + seed.DemoDesignerEmail + `","password":"` + seed.DemoDesignerPassword + `"}`
+
+		// 1. Cross-site text/plain HTML form submission producing valid JSON must be rejected without setting a cookie.
+		formReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/api/v1/designer/session", strings.NewReader(credsJSON))
+		require.NoError(t, err)
+		formReq.Header.Set("Content-Type", "text/plain; charset=utf-8")
+		formReq.Header.Set("Origin", "https://evil.example")
+		formReq.Header.Set("Sec-Fetch-Site", "cross-site")
+		formResp, err := srv.Client().Do(formReq)
+		require.NoError(t, err)
+		defer func() { _ = formResp.Body.Close() }()
+		require.Equal(t, http.StatusForbidden, formResp.StatusCode)
+		assert.Nil(t, findCookie(formResp.Cookies(), "designer_session"))
+		p := decodeProblem(t, formResp)
+		assert.Equal(t, "cross_origin_forbidden", p.Code)
+
+		// 2. Non-JSON Content-Type (text/plain) even without Origin/Sec-Fetch-Site must be rejected with 400.
+		plainReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/api/v1/designer/session", strings.NewReader(credsJSON))
+		require.NoError(t, err)
+		plainReq.Header.Set("Content-Type", "text/plain")
+		plainResp, err := srv.Client().Do(plainReq)
+		require.NoError(t, err)
+		defer func() { _ = plainResp.Body.Close() }()
+		require.Equal(t, http.StatusBadRequest, plainResp.StatusCode)
+		assert.Nil(t, findCookie(plainResp.Cookies(), "designer_session"))
+		decodeProblem(t, plainResp)
+
+		// 3. Cross-site application/json request from an untrusted Origin must be rejected with 403.
+		untrustedReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/api/v1/designer/session", strings.NewReader(credsJSON))
+		require.NoError(t, err)
+		untrustedReq.Header.Set("Content-Type", "application/json")
+		untrustedReq.Header.Set("Origin", "https://evil.example")
+		untrustedResp, err := srv.Client().Do(untrustedReq)
+		require.NoError(t, err)
+		defer func() { _ = untrustedResp.Body.Close() }()
+		require.Equal(t, http.StatusForbidden, untrustedResp.StatusCode)
+		assert.Nil(t, findCookie(untrustedResp.Cookies(), "designer_session"))
+		decodeProblem(t, untrustedResp)
+
+		// 4. Same-origin application/json sign-in succeeds.
+		sameOriginReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/api/v1/designer/session", strings.NewReader(credsJSON))
+		require.NoError(t, err)
+		sameOriginReq.Header.Set("Content-Type", "application/json; charset=utf-8")
+		sameOriginReq.Header.Set("Sec-Fetch-Site", "same-origin")
+		sameOriginResp, err := srv.Client().Do(sameOriginReq)
+		require.NoError(t, err)
+		defer func() { _ = sameOriginResp.Body.Close() }()
+		require.Equal(t, http.StatusOK, sameOriginResp.StatusCode)
+		sessionCookie := findCookie(sameOriginResp.Cookies(), "designer_session")
+		require.NotNil(t, sessionCookie)
+
+		// 5. Configured allowed web origin succeeds on cross-origin sign-in.
+		allowedReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/api/v1/designer/session", strings.NewReader(credsJSON))
+		require.NoError(t, err)
+		allowedReq.Header.Set("Content-Type", "application/json")
+		allowedReq.Header.Set("Origin", "https://app.beresin.local")
+		allowedReq.Header.Set("Sec-Fetch-Site", "cross-site")
+		allowedResp, err := srv.Client().Do(allowedReq)
+		require.NoError(t, err)
+		defer func() { _ = allowedResp.Body.Close() }()
+		require.Equal(t, http.StatusOK, allowedResp.StatusCode)
+		assert.NotNil(t, findCookie(allowedResp.Cookies(), "designer_session"))
+
+		// 6. Cross-site authenticated sign-out from an untrusted Origin is also blocked with 403.
+		crossSignOutReq, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, srv.URL+"/api/v1/designer/session", nil)
+		require.NoError(t, err)
+		crossSignOutReq.AddCookie(sessionCookie)
+		crossSignOutReq.Header.Set("Origin", "https://evil.example")
+		crossSignOutReq.Header.Set("Sec-Fetch-Site", "cross-site")
+		crossSignOutResp, err := srv.Client().Do(crossSignOutReq)
+		require.NoError(t, err)
+		defer func() { _ = crossSignOutResp.Body.Close() }()
+		require.Equal(t, http.StatusForbidden, crossSignOutResp.StatusCode)
+		decodeProblem(t, crossSignOutResp)
+	})
+
+	t.Run("extracts sign-in rate-limit IP from X-Forwarded-For only when peer is a trusted proxy", func(t *testing.T) {
+		t.Parallel()
+		iso := testutil.NewMigratedDB(t)
+
+		sendWithXFF := func(client *http.Client, url, xff string) *http.Response {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(`{}`))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			if xff != "" {
+				req.Header.Set("X-Forwarded-For", xff)
+			}
+			resp, err := client.Do(req)
+			require.NoError(t, err)
+			return resp
+		}
+
+		// Without TrustedProxies, spoofed X-Forwarded-For headers must be ignored.
+		untrustedSrv := httptest.NewServer(httpapi.NewRouter(httpapi.Dependencies{
+			DB:              iso.Pool,
+			Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+			SignInRateLimit: 2,
+		}))
+		t.Cleanup(untrustedSrv.Close)
+
+		for _, xff := range []string{"198.51.100.1", "198.51.100.2"} {
+			resp := sendWithXFF(untrustedSrv.Client(), untrustedSrv.URL+"/api/v1/designer/session", xff)
+			require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			_ = resp.Body.Close()
+		}
+		spoofed := sendWithXFF(untrustedSrv.Client(), untrustedSrv.URL+"/api/v1/designer/session", "198.51.100.3")
+		defer func() { _ = spoofed.Body.Close() }()
+		require.Equal(t, http.StatusTooManyRequests, spoofed.StatusCode)
+
+		// With TrustedProxies including loopback, rightmost untrusted IP in X-Forwarded-For buckets clients independently.
+		trustedSrv := httptest.NewServer(httpapi.NewRouter(httpapi.Dependencies{
+			DB:              iso.Pool,
+			Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+			SignInRateLimit: 2,
+			TrustedProxies: []netip.Prefix{
+				netip.MustParsePrefix("127.0.0.1/32"),
+				netip.MustParsePrefix("::1/128"),
+			},
+		}))
+		t.Cleanup(trustedSrv.Close)
+
+		for range 2 {
+			resp := sendWithXFF(trustedSrv.Client(), trustedSrv.URL+"/api/v1/designer/session", "198.51.100.10")
+			require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			_ = resp.Body.Close()
+		}
+		// Client A is now limited, even if it prepends a fake leftmost IP or passes through another trusted proxy.
+		for _, xff := range []string{"198.51.100.10", "203.0.113.99, 198.51.100.10", "198.51.100.10, 127.0.0.1"} {
+			resp := sendWithXFF(trustedSrv.Client(), trustedSrv.URL+"/api/v1/designer/session", xff)
+			require.Equal(t, http.StatusTooManyRequests, resp.StatusCode, "XFF=%q should remain rate-limited", xff)
+			_ = resp.Body.Close()
+		}
+		// Client B behind the same trusted proxy gets its own independent budget.
+		clientB := sendWithXFF(trustedSrv.Client(), trustedSrv.URL+"/api/v1/designer/session", "198.51.100.20")
+		defer func() { _ = clientB.Body.Close() }()
+		require.Equal(t, http.StatusBadRequest, clientB.StatusCode)
 	})
 }

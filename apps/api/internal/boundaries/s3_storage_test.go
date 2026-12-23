@@ -1,6 +1,7 @@
 package boundaries_test
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -146,5 +147,80 @@ func TestS3ObjectStorage(t *testing.T) {
 		err = store.DeletePrefix(t.Context(), "demo/")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "partial failure")
+	})
+
+	t.Run("OpenObject, CopyObject with If-Match ETag, and DeleteObject enforce S3 semantics", func(t *testing.T) {
+		t.Parallel()
+
+		var gotCopySource string
+		var gotIfMatch string
+		var gotDeleted atomic.Bool
+
+		s3Stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/beresin-dev/staging/sample.png":
+				w.Header().Set("Content-Type", "image/png; charset=binary")
+				w.Header().Set("Content-Length", "4")
+				w.Header().Set("ETag", `"etag-123"`)
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte("data"))
+				return
+			case r.Method == http.MethodPut && r.URL.Path == "/beresin-dev/public/sample-v1.png":
+				gotCopySource = r.Header.Get("X-Amz-Copy-Source")
+				gotIfMatch = r.Header.Get("X-Amz-Copy-Source-If-Match")
+				if gotIfMatch != "" && gotIfMatch != `"etag-123"` {
+					w.WriteHeader(http.StatusPreconditionFailed)
+					return
+				}
+				w.Header().Set("Content-Type", "application/xml")
+				_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><CopyObjectResult><ETag>"etag-copy"</ETag></CopyObjectResult>`))
+				return
+			case r.Method == http.MethodDelete && r.URL.Path == "/beresin-dev/staging/sample.png":
+				gotDeleted.Store(true)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		t.Cleanup(s3Stub.Close)
+
+		store, err := boundaries.NewS3ObjectStorage(boundaries.S3Config{
+			Endpoint:        s3Stub.URL,
+			Region:          "auto",
+			Bucket:          "beresin-dev",
+			AccessKeyID:     "test-access-key",
+			SecretAccessKey: "test-secret-key",
+			PublicBaseURL:   "https://files.beresin.local",
+		})
+		require.NoError(t, err)
+
+		meta, rc, err := store.OpenObject(t.Context(), "staging/sample.png")
+		require.NoError(t, err)
+		body, err := io.ReadAll(rc)
+		require.NoError(t, rc.Close())
+		require.NoError(t, err)
+		assert.Equal(t, "image/png", meta.ContentType)
+		assert.Equal(t, int64(4), meta.SizeBytes)
+		assert.Equal(t, `"etag-123"`, meta.ETag)
+		assert.Equal(t, []byte("data"), body)
+
+		_, _, err = store.OpenObject(t.Context(), "staging/missing.png")
+		require.ErrorIs(t, err, boundaries.ErrObjectNotFound)
+
+		// Matching ETag succeeds.
+		require.NoError(t, store.CopyObject(t.Context(), "staging/sample.png", "public/sample-v1.png", "image/png", `"etag-123"`))
+		assert.Equal(t, "beresin-dev/staging/sample.png", gotCopySource)
+		assert.Equal(t, `"etag-123"`, gotIfMatch)
+
+		// Mismatched ETag maps to ErrPreconditionFailed.
+		err = store.CopyObject(t.Context(), "staging/sample.png", "public/sample-v1.png", "image/png", `"stale-etag"`)
+		require.ErrorIs(t, err, boundaries.ErrPreconditionFailed)
+
+		// DeleteObject removes object and treats missing keys idempotently.
+		require.NoError(t, store.DeleteObject(t.Context(), "staging/sample.png"))
+		assert.True(t, gotDeleted.Load())
+		require.NoError(t, store.DeleteObject(t.Context(), "staging/missing.png"))
+		require.Error(t, store.DeleteObject(t.Context(), ""))
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,9 +37,10 @@ type designerSessionResponse struct {
 }
 
 type authHandlers struct {
-	auth    *auth.Service
-	logger  *slog.Logger
-	limiter *rateLimiter
+	auth           *auth.Service
+	logger         *slog.Logger
+	limiter        *rateLimiter
+	trustedProxies []netip.Prefix
 }
 
 func designerFromRequest(w http.ResponseWriter, r *http.Request, logger *slog.Logger) (auth.DesignerIdentity, bool) {
@@ -98,7 +100,7 @@ func (h *authHandlers) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.limiter != nil {
-		key := clientIPKey(r.RemoteAddr)
+		key := clientIPKey(r, h.trustedProxies)
 		if allowed, retryAfter := h.limiter.Allow(key, time.Now()); !allowed {
 			seconds := max(int(math.Ceil(retryAfter.Seconds())), 1)
 			w.Header().Set("Retry-After", strconv.Itoa(seconds))
@@ -183,12 +185,50 @@ func isValidEmail(raw string) bool {
 	return ok && local != "" && strings.Contains(domain, ".") && !strings.HasPrefix(domain, ".") && !strings.HasSuffix(domain, ".")
 }
 
-func clientIPKey(remoteAddr string) string {
-	host, _, err := net.SplitHostPort(remoteAddr)
+func clientIPKey(r *http.Request, trustedProxies []netip.Prefix) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return remoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	peer, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	peer = peer.Unmap()
+	if !isTrustedProxy(peer, trustedProxies) {
+		return peer.String()
+	}
+
+	// Peer is a trusted reverse proxy: walk X-Forwarded-For from right to left and
+	// select the rightmost IP that is not itself a trusted proxy.
+	var hops []string
+	for _, header := range r.Header.Values("X-Forwarded-For") {
+		for part := range strings.SplitSeq(header, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				hops = append(hops, trimmed)
+			}
+		}
+	}
+	for i := len(hops) - 1; i >= 0; i-- {
+		addr, parseErr := netip.ParseAddr(hops[i])
+		if parseErr != nil {
+			break
+		}
+		addr = addr.Unmap()
+		if !isTrustedProxy(addr, trustedProxies) {
+			return addr.String()
+		}
+	}
+	return peer.String()
+}
+
+func isTrustedProxy(addr netip.Addr, trusted []netip.Prefix) bool {
+	for _, prefix := range trusted {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 type rateLimiter struct {
