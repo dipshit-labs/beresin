@@ -175,6 +175,42 @@ export function validateSelectedFiles<T extends FileCandidate>(
 
 export type SampleImageMimeType = (typeof ALLOWED_SAMPLE_MIME_TYPES)[number]
 
+export type AttachmentMimeType = (typeof ALLOWED_ATTACHMENT_MIME_TYPES)[number]
+
+/**
+ * Resolve the canonical MIME type for a private Brief or Project attachment (PNG, JPEG, WebP, or
+ * PDF). Returns `null` for unsupported formats.
+ */
+export function resolveAttachmentContentType(
+  file: Pick<FileCandidate, 'name' | 'type'>,
+): AttachmentMimeType | null {
+  const normalizedMime = file.type.trim().toLowerCase()
+  if (
+    normalizedMime === 'image/png' ||
+    normalizedMime === 'image/jpeg' ||
+    normalizedMime === 'image/webp' ||
+    normalizedMime === 'application/pdf'
+  ) {
+    return normalizedMime
+  }
+
+  const ext = getFileExtension(file.name)
+  if (ext === '.png') {
+    return 'image/png'
+  }
+  if (ext === '.jpg' || ext === '.jpeg') {
+    return 'image/jpeg'
+  }
+  if (ext === '.webp') {
+    return 'image/webp'
+  }
+  if (ext === '.pdf') {
+    return 'application/pdf'
+  }
+
+  return null
+}
+
 /**
  * Resolve the canonical MIME type for a Service public work sample (PNG, JPEG, or WebP only).
  * Returns `null` for unsupported formats including PDF.

@@ -1,0 +1,870 @@
+'use client'
+
+import type { FormEvent } from 'react'
+
+import type { BriefFormValues } from './brief-form-helpers'
+import type {
+  ApiTransport,
+  BriefAttachmentClaim,
+  BriefQuestion,
+  BriefReceipt,
+  PublicService,
+} from '@/lib/api'
+
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Info,
+  Send,
+  ShieldCheck,
+} from 'lucide-react'
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+
+import { PublicServiceShell } from '@/components/layouts'
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorState,
+  FileDropzone,
+  Select,
+  Skeleton,
+  SkeletonCard,
+  Textarea,
+  TextInput,
+  useToast,
+} from '@/components/ui'
+import { DemoMagicLinkBanner } from '@/features/demo/demo-magic-link-banner'
+import { resolveSafeAppUrl } from '@/features/demo/url-safety'
+import { getApiClient, isApiError, normalizeApiError } from '@/lib/api'
+import { formatMoneyAmount } from '@/lib/catalog-helpers'
+import {
+  MAX_ATTACHMENT_COUNT,
+  MAX_ATTACHMENT_SIZE_BYTES,
+  resolveAttachmentContentType,
+} from '@/lib/file-validation'
+
+import {
+  createInitialBriefFormValues,
+  formatBudgetHint,
+  formatDesignerDisplayName,
+  validateBriefFormValues,
+} from './brief-form-helpers'
+
+export interface PublicBriefFormViewProps {
+  readonly api?: ApiTransport
+  readonly designerSlug: string
+  readonly serviceSlug: string
+}
+
+type ServiceLoadState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'not_found' }
+  | {
+      readonly code: string
+      readonly message: string
+      readonly status: 'error'
+      readonly title: string
+    }
+  | { readonly data: PublicService; readonly status: 'ready' }
+
+interface CachedAttachmentClaim {
+  readonly claim: BriefAttachmentClaim
+  readonly expiresAtMs: number
+}
+
+const INTAKE_CLOSED_CODES = new Set([
+  'intake_closed',
+  'service_intake_closed',
+  'workspace_intake_closed',
+])
+
+function BriefServiceAside({ service }: { readonly service: PublicService }) {
+  const currency = service.startingPrice.currency
+
+  return (
+    <Card className="space-y-4" padding="lg" variant="elevated">
+      <div className="space-y-1">
+        <p className="text-ink-muted text-xs font-medium tracking-wide uppercase">
+          Ringkasan layanan
+        </p>
+        <p className="text-ink-primary text-base font-semibold tracking-tight">{service.title}</p>
+        <p className="text-ink-primary text-xl font-semibold tracking-tight tabular-nums">
+          Mulai {formatMoneyAmount(service.startingPrice.amount, currency)}
+        </p>
+      </div>
+
+      <dl className="border-border-subtle space-y-2.5 border-y py-3.5 text-sm">
+        <div className="flex items-center justify-between gap-2">
+          <dt className="text-ink-secondary flex items-center gap-1.5">
+            <Clock aria-hidden="true" className="text-ink-muted size-4 shrink-0" />
+            <span>Estimasi</span>
+          </dt>
+          <dd className="text-ink-primary font-semibold tabular-nums">
+            {service.estimatedTurnaroundDays} hari kerja
+          </dd>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <dt className="text-ink-secondary flex items-center gap-1.5">
+            <ShieldCheck aria-hidden="true" className="text-ink-muted size-4 shrink-0" />
+            <span>Revisi termasuk</span>
+          </dt>
+          <dd className="text-ink-primary font-semibold tabular-nums">
+            {service.policySummary.includedRevisions} kali
+          </dd>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <dt className="text-ink-secondary">Mata uang</dt>
+          <dd className="text-ink-primary font-mono text-xs font-semibold">{currency}</dd>
+        </div>
+      </dl>
+
+      <div className="bg-surface-subtle/70 border-border-subtle space-y-1.5 rounded-xl border p-3.5 text-xs">
+        <p className="text-ink-primary flex items-center gap-1.5 font-semibold">
+          <Info aria-hidden="true" className="text-brand-primary size-3.5 shrink-0" />
+          <span>Alur setelah kirim brief</span>
+        </p>
+        <ol className="text-ink-secondary list-decimal space-y-1 ps-4 leading-relaxed">
+          <li>Brief dicatat sebagai permintaan (belum mengonfirmasi pemesanan).</li>
+          <li>Anda menerima tautan verifikasi sekali pakai (15 menit) lewat email.</li>
+          <li>Desainer meninjau brief lalu mengirim Proposal resmi untuk Anda setujui.</li>
+        </ol>
+      </div>
+    </Card>
+  )
+}
+
+function getClosedBannerDescription(
+  service: PublicService,
+  intakeClosedDuringSubmit: boolean,
+): string {
+  if (intakeClosedDuringSubmit) {
+    return 'Desainer baru saja menutup penerimaan permintaan saat Anda mengisi formulir. Pengiriman dinonaktifkan untuk sementara waktu.'
+  }
+  if (!service.workspaceIntakeOpen) {
+    return 'Desainer sedang menutup penerimaan permintaan baru di seluruh ruang kerjanya.'
+  }
+  return 'Layanan ini sedang tidak menerima permintaan baru sementara waktu.'
+}
+
+function shouldClearUploadClaims(error: unknown): boolean {
+  return (
+    isApiError(error) &&
+    (error.code === 'brief_upload_claim_expired' || error.code === 'brief_upload_claim_invalid')
+  )
+}
+
+function isIntakeClosedError(error: unknown): boolean {
+  return isApiError(error) && (error.status === 409 || INTAKE_CLOSED_CODES.has(error.code))
+}
+
+function CustomBriefQuestionField({
+  disabled,
+  error,
+  index,
+  onChange,
+  question,
+  value,
+}: {
+  readonly disabled: boolean
+  readonly error?: string
+  readonly index: number
+  readonly question: BriefQuestion
+  readonly value: string
+  readonly onChange: (value: string) => void
+}) {
+  const fieldId = `brief-question-${question.key}`
+  const label = `${index + 1}. ${question.prompt}`
+
+  if (question.type === 'single_choice') {
+    return (
+      <Select
+        disabled={disabled}
+        error={error}
+        id={fieldId}
+        label={label}
+        name={`answers.${question.key}`}
+        options={question.options.map(option => ({ label: option, value: option }))}
+        placeholder="Pilih salah satu jawaban"
+        required={question.required}
+        value={value || null}
+        onValueChange={nextValue => onChange(nextValue ?? '')}
+      />
+    )
+  }
+
+  if (question.type === 'long_text') {
+    return (
+      <Textarea
+        disabled={disabled}
+        error={error}
+        id={fieldId}
+        label={label}
+        name={`answers.${question.key}`}
+        placeholder="Tuliskan detail jawaban Anda di sini"
+        required={question.required}
+        rows={3}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+      />
+    )
+  }
+
+  return (
+    <TextInput
+      disabled={disabled}
+      error={error}
+      id={fieldId}
+      label={label}
+      name={`answers.${question.key}`}
+      placeholder="Jawaban singkat Anda"
+      required={question.required}
+      value={value}
+      onChange={event => onChange(event.target.value)}
+    />
+  )
+}
+
+function BriefSubmissionConfirmation({
+  clientEmail,
+  designerSlug,
+  receipt,
+  service,
+}: {
+  readonly clientEmail: string
+  readonly designerSlug: string
+  readonly receipt: BriefReceipt
+  readonly service: PublicService
+}) {
+  const safeCommissionUrl =
+    resolveSafeAppUrl(receipt.commissionUrl) ?? `/commissions/${receipt.commissionId}`
+
+  return (
+    <div className="space-y-6">
+      <Card padding="lg" variant="elevated">
+        <div className="space-y-5">
+          <div className="flex items-start gap-3">
+            <div className="bg-feedback-success-bg text-feedback-success-icon border-feedback-success-border mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border">
+              <CheckCircle2 aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <h2 className="text-ink-primary text-lg font-semibold tracking-tight text-balance">
+                Brief Anda telah diterima
+              </h2>
+              <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+                Permintaan untuk <strong className="text-ink-primary">{service.title}</strong> sudah
+                dicatat dan akan ditinjau oleh desainer.
+              </p>
+            </div>
+          </div>
+
+          <Alert
+            description="Mengirim brief belum mengonfirmasi pemesanan dan belum mengunci jadwal pengerjaan. Pemesanan baru resmi setelah desainer mengirim Proposal dan Anda menyetujuinya."
+            title="Belum menjadi pemesanan resmi"
+            variant="info"
+          />
+
+          <dl className="border-border-subtle bg-surface-subtle/50 grid grid-cols-1 gap-3 rounded-xl border p-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-ink-muted text-xs">ID Referensi Komisi</dt>
+              <dd className="text-ink-primary mt-0.5 font-mono text-xs break-all">
+                {receipt.commissionId}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-ink-muted text-xs">Email Verifikasi</dt>
+              <dd className="text-ink-primary mt-0.5 break-all">{clientEmail}</dd>
+            </div>
+          </dl>
+
+          <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+            Tautan verifikasi sekali pakai (berlaku 15 menit) telah dikirim ke alamat email Anda.
+            Gunakan tautan tersebut untuk membuka portal komisi privat, menjawab klarifikasi jika
+            diperlukan, dan meninjau Proposal dari desainer.
+          </p>
+
+          {receipt.demoVerificationUrl ? (
+            <DemoMagicLinkBanner url={receipt.demoVerificationUrl} />
+          ) : null}
+
+          <div className="border-border-subtle flex flex-wrap items-center gap-3 border-t pt-4">
+            <Link
+              className="bg-brand-primary text-brand-primary-foreground hover:bg-brand-primary-hover focus-visible:outline-ring-focus inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+              href={safeCommissionUrl}
+            >
+              <span>Buka halaman portal komisi</span>
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+            </Link>
+
+            <Link
+              className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-10 items-center justify-center rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+              href={`/designers/${designerSlug}/services/${service.slug}`}
+            >
+              Kembali ke detail layanan
+            </Link>
+          </div>
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBriefFormViewProps) {
+  const client = api ?? getApiClient()
+  const { toast } = useToast()
+
+  const [loadState, setLoadState] = useState<ServiceLoadState>({ status: 'loading' })
+  const [reloadCount, setReloadCount] = useState(0)
+  const [values, setValues] = useState<BriefFormValues>(() => createInitialBriefFormValues([]))
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [submitError, setSubmitError] = useState<{
+    readonly code: string
+    readonly message: string
+    readonly title: string
+  } | null>(null)
+  const [intakeClosedDuringSubmit, setIntakeClosedDuringSubmit] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [uploadProgressLabel, setUploadProgressLabel] = useState<string | null>(null)
+  const [receipt, setReceipt] = useState<BriefReceipt | null>(null)
+
+  const formRef = useRef<HTMLFormElement>(null)
+  const mountedRef = useRef(true)
+  const submitLockRef = useRef(false)
+  const uploadedClaimsRef = useRef<Map<File, CachedAttachmentClaim>>(new Map())
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function fetchService() {
+      try {
+        const data = await client.getPublicService(designerSlug, serviceSlug)
+        if (cancelled) {
+          return
+        }
+        setLoadState({ data, status: 'ready' })
+        setValues(createInitialBriefFormValues(data.briefQuestions))
+        setIntakeClosedDuringSubmit(false)
+      } catch (error) {
+        if (cancelled) {
+          return
+        }
+        if (isApiError(error) && error.status === 404) {
+          setLoadState({ status: 'not_found' })
+          return
+        }
+        const normalized = normalizeApiError(error, 'brief')
+        setLoadState({
+          code: normalized.code,
+          message: normalized.message,
+          status: 'error',
+          title: normalized.title,
+        })
+      }
+    }
+
+    void fetchService()
+    return () => {
+      cancelled = true
+    }
+  }, [client, designerSlug, reloadCount, serviceSlug])
+
+  const displayName = formatDesignerDisplayName(designerSlug)
+
+  if (loadState.status === 'loading') {
+    return (
+      <PublicServiceShell
+        designerHandle={designerSlug}
+        designerName={displayName}
+        footerMeta={null}
+      >
+        <div className="space-y-6">
+          <Skeleton className="h-5 w-48" />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-8">
+              <SkeletonCard />
+              <SkeletonCard />
+            </div>
+            <div className="lg:col-span-4">
+              <SkeletonCard />
+            </div>
+          </div>
+        </div>
+      </PublicServiceShell>
+    )
+  }
+
+  if (loadState.status === 'not_found') {
+    return (
+      <PublicServiceShell
+        designerHandle={designerSlug}
+        designerName={displayName}
+        footerMeta={null}
+      >
+        <EmptyState
+          description="Layanan yang Anda tuju tidak ditemukan atau sudah diarsipkan oleh desainer."
+          icon={<FileText aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />}
+          title="Layanan tidak ditemukan"
+          action={
+            <Link
+              className="bg-brand-primary text-brand-primary-foreground hover:bg-brand-primary-hover focus-visible:outline-ring-focus inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 text-sm font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+              href={`/designers/${designerSlug}`}
+            >
+              Lihat katalog desainer
+            </Link>
+          }
+        />
+      </PublicServiceShell>
+    )
+  }
+
+  if (loadState.status === 'error') {
+    return (
+      <PublicServiceShell
+        designerHandle={designerSlug}
+        designerName={displayName}
+        footerMeta={null}
+      >
+        <ErrorState
+          description={loadState.message}
+          errorCode={loadState.code}
+          title={loadState.title}
+          onRetry={() => {
+            setLoadState({ status: 'loading' })
+            setReloadCount(count => count + 1)
+          }}
+        />
+      </PublicServiceShell>
+    )
+  }
+
+  const service = loadState.data
+  const effectiveIntakeOpen =
+    service.workspaceIntakeOpen && service.serviceIntakeOpen && !intakeClosedDuringSubmit
+  const currency = service.startingPrice.currency
+
+  function focusFirstInvalidField(errors: Readonly<Record<string, string>>) {
+    const firstKey = Object.keys(errors)[0]
+    if (!firstKey || !formRef.current) {
+      return
+    }
+    const selectorMap: Readonly<Record<string, string>> = {
+      'budget.amount': 'input[name="budgetAmount"]',
+      clientEmail: 'input[name="clientEmail"]',
+      clientName: 'input[name="clientName"]',
+      description: 'textarea[name="description"]',
+      preferredDeadline: 'input[name="preferredDeadline"]',
+    }
+    const selector = selectorMap[firstKey] ?? `[name="${firstKey}"]`
+    const target = formRef.current.querySelector<HTMLElement>(selector)
+    target?.focus()
+  }
+
+  function updateField<K extends keyof Omit<BriefFormValues, 'answers'>>(
+    key: K,
+    nextValue: BriefFormValues[K],
+  ) {
+    setValues(prev => ({ ...prev, [key]: nextValue }))
+    const errorKey = key === 'budgetInput' ? 'budget.amount' : key
+    if (fieldErrors[errorKey]) {
+      setFieldErrors(prev => {
+        const next = { ...prev }
+        delete next[errorKey]
+        return next
+      })
+    }
+  }
+
+  function updateAnswer(questionKey: string, nextValue: string) {
+    setValues(prev => ({
+      ...prev,
+      answers: { ...prev.answers, [questionKey]: nextValue },
+    }))
+    const errorKey = `answers.${questionKey}`
+    if (fieldErrors[errorKey]) {
+      setFieldErrors(prev => {
+        const next = { ...prev }
+        delete next[errorKey]
+        return next
+      })
+    }
+  }
+
+  async function uploadSelectedReferences(): Promise<BriefAttachmentClaim[]> {
+    const claims: BriefAttachmentClaim[] = []
+    const nowMs = Date.now()
+
+    for (let index = 0; index < selectedFiles.length; index += 1) {
+      const file = selectedFiles[index]
+      if (!file) {
+        continue
+      }
+
+      const cached = uploadedClaimsRef.current.get(file)
+      if (cached && cached.expiresAtMs - 15_000 > nowMs) {
+        claims.push(cached.claim)
+        continue
+      }
+
+      const contentType = resolveAttachmentContentType(file)
+      if (!contentType) {
+        throw new Error(`Format berkas "${file.name}" tidak didukung.`)
+      }
+
+      if (mountedRef.current) {
+        setUploadProgressLabel(`Mengunggah referensi ${index + 1} dari ${selectedFiles.length}…`)
+      }
+
+      const reservation = await client.createBriefUpload(designerSlug, serviceSlug, {
+        contentType,
+        fileName: file.name,
+        sizeBytes: file.size,
+      })
+      await client.uploadFileToPresignedUrl(reservation.upload, file)
+
+      const claim: BriefAttachmentClaim = {
+        claimToken: reservation.claimToken,
+        fileId: reservation.upload.fileId,
+      }
+      const expiresAtMs = Date.parse(reservation.claimExpiresAt)
+      uploadedClaimsRef.current.set(file, {
+        claim,
+        expiresAtMs: Number.isNaN(expiresAtMs) ? nowMs + 10 * 60 * 1000 : expiresAtMs,
+      })
+      claims.push(claim)
+    }
+
+    return claims
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!effectiveIntakeOpen || submitLockRef.current) {
+      return
+    }
+
+    setSubmitError(null)
+    const validated = validateBriefFormValues(values, service.briefQuestions, currency)
+    if (!validated.submission) {
+      setFieldErrors({ ...validated.errors })
+      focusFirstInvalidField(validated.errors)
+      return
+    }
+
+    setFieldErrors({})
+    submitLockRef.current = true
+    setSubmitting(true)
+
+    try {
+      const attachmentClaims = await uploadSelectedReferences()
+      if (!mountedRef.current) {
+        return
+      }
+
+      setUploadProgressLabel('Mengirim brief ke desainer…')
+      const finalSubmission = validateBriefFormValues(
+        values,
+        service.briefQuestions,
+        currency,
+        attachmentClaims,
+      ).submission
+      if (!finalSubmission) {
+        return
+      }
+
+      const createdReceipt = await client.submitBrief(designerSlug, serviceSlug, finalSubmission)
+      if (!mountedRef.current) {
+        return
+      }
+
+      setReceipt(createdReceipt)
+      toast({
+        description: 'Brief berhasil dikirim. Periksa email Anda untuk tautan verifikasi portal.',
+        title: 'Brief diterima',
+        variant: 'success',
+      })
+    } catch (error) {
+      if (!mountedRef.current) {
+        return
+      }
+      handleBriefSubmitError(error)
+    } finally {
+      submitLockRef.current = false
+      if (mountedRef.current) {
+        setSubmitting(false)
+        setUploadProgressLabel(null)
+      }
+    }
+  }
+
+  function handleBriefSubmitError(error: unknown) {
+    const normalized = normalizeApiError(error, 'brief')
+    if (isIntakeClosedError(error)) {
+      setIntakeClosedDuringSubmit(true)
+    }
+    if (shouldClearUploadClaims(error)) {
+      uploadedClaimsRef.current.clear()
+    }
+    if (Object.keys(normalized.fieldErrors).length > 0) {
+      setFieldErrors(normalized.fieldErrors)
+      focusFirstInvalidField(normalized.fieldErrors)
+    }
+    setSubmitError({
+      code: normalized.code,
+      message: normalized.message,
+      title: normalized.title,
+    })
+  }
+
+  const closedBanner = !effectiveIntakeOpen ? (
+    <Alert
+      description={getClosedBannerDescription(service, intakeClosedDuringSubmit)}
+      title="Penerimaan brief untuk layanan ini sedang ditutup"
+      variant="warning"
+    />
+  ) : undefined
+
+  const aside = <BriefServiceAside service={service} />
+
+  return (
+    <PublicServiceShell
+      aside={aside}
+      banner={closedBanner}
+      designerHandle={designerSlug}
+      designerName={displayName}
+      footerMeta={`Mata uang layanan: ${currency}`}
+      intakeOpen={effectiveIntakeOpen}
+      subtitle="Ceritakan kebutuhan proyek Anda secara singkat. Anda tidak perlu membuat akun untuk mengajukan brief."
+      title={`Ajukan brief · ${service.title}`}
+      headerActions={
+        <Link
+          className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-9 items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+          href="/demo"
+        >
+          Peluncur Demo
+        </Link>
+      }
+    >
+      <div className="space-y-6">
+        <div>
+          <Link
+            className="text-ink-secondary hover:text-ink-primary focus-visible:outline-ring-focus inline-flex items-center gap-1.5 rounded-xs text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+            href={`/designers/${designerSlug}/services/${service.slug}`}
+          >
+            <ArrowLeft aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+            <span>Kembali ke detail layanan</span>
+          </Link>
+        </div>
+
+        {receipt ? (
+          <BriefSubmissionConfirmation
+            clientEmail={values.clientEmail.trim()}
+            designerSlug={designerSlug}
+            receipt={receipt}
+            service={service}
+          />
+        ) : (
+          <form ref={formRef} noValidate className="space-y-6" onSubmit={e => void handleSubmit(e)}>
+            <Alert
+              description="Mengirim brief belum mengonfirmasi pemesanan dan belum mengunci jadwal kerja desainer. Kesepakatan baru berlaku setelah Anda menerima Proposal resmi."
+              title="Mengirim brief belum mengonfirmasi pemesanan"
+              variant="info"
+            />
+
+            {submitError ? (
+              <Alert
+                description={submitError.message}
+                title={submitError.title}
+                variant="danger"
+                onDismiss={() => setSubmitError(null)}
+              />
+            ) : null}
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Identitas Kontak</CardTitle>
+                <CardDescription>
+                  Email ini digunakan untuk mengirim tautan verifikasi portal komisi privat Anda.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <TextInput
+                  required
+                  autoComplete="name"
+                  disabled={!effectiveIntakeOpen || submitting}
+                  error={fieldErrors.clientName}
+                  label="Nama lengkap"
+                  name="clientName"
+                  placeholder="Contoh: Dina Maharani"
+                  value={values.clientName}
+                  onChange={event => updateField('clientName', event.target.value)}
+                />
+                <TextInput
+                  required
+                  autoComplete="email"
+                  disabled={!effectiveIntakeOpen || submitting}
+                  error={fieldErrors.clientEmail}
+                  inputMode="email"
+                  label="Alamat email"
+                  name="clientEmail"
+                  placeholder="nama@contoh.com"
+                  type="email"
+                  value={values.clientEmail}
+                  onChange={event => updateField('clientEmail', event.target.value)}
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Detail Kebutuhan Proyek</CardTitle>
+                <CardDescription>
+                  Jelaskan konsep, gaya visual, dimensi/format, serta penggunaan akhir yang
+                  diharapkan.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <Textarea
+                  required
+                  disabled={!effectiveIntakeOpen || submitting}
+                  error={fieldErrors.description}
+                  hint="Semakin jelas konteks penggunaan (pribadi/komersial) dan target hasilnya, semakin cepat desainer menyusun Proposal."
+                  label="Deskripsi proyek"
+                  name="description"
+                  placeholder="Contoh: Ilustrasi setengah badan satu karakter bergaya editorial dengan palet hangat untuk avatar kanal YouTube pribadi."
+                  rows={5}
+                  value={values.description}
+                  onChange={event => updateField('description', event.target.value)}
+                />
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <TextInput
+                    disabled={!effectiveIntakeOpen || submitting}
+                    error={fieldErrors.preferredDeadline}
+                    hint="Opsional. Bukan janji tanggal selesai tetap sebelum Proposal disepakati."
+                    label="Tenggat waktu pilihan (opsional)"
+                    name="preferredDeadline"
+                    type="date"
+                    value={values.preferredDeadline}
+                    onChange={event => updateField('preferredDeadline', event.target.value)}
+                    prefix={
+                      <Calendar aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+                    }
+                  />
+
+                  <TextInput
+                    disabled={!effectiveIntakeOpen || submitting}
+                    error={fieldErrors['budget.amount']}
+                    hint={formatBudgetHint(currency)}
+                    inputMode="decimal"
+                    label={`Anggaran pilihan (${currency}, opsional)`}
+                    name="budgetAmount"
+                    placeholder={currency === 'IDR' ? '500000' : '150'}
+                    prefix={<span className="font-mono text-xs font-medium">{currency}</span>}
+                    value={values.budgetInput}
+                    onChange={event => updateField('budgetInput', event.target.value)}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {service.briefQuestions.length > 0 ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Pertanyaan Khusus Layanan</CardTitle>
+                  <CardDescription>
+                    Pertanyaan tambahan dari desainer untuk memperjelas cakupan layanan ini.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {service.briefQuestions.map((question, index) => (
+                    <CustomBriefQuestionField
+                      key={question.key}
+                      disabled={!effectiveIntakeOpen || submitting}
+                      error={fieldErrors[`answers.${question.key}`]}
+                      index={index}
+                      question={question}
+                      value={values.answers[question.key] ?? ''}
+                      onChange={nextValue => updateAnswer(question.key, nextValue)}
+                    />
+                  ))}
+                </CardContent>
+              </Card>
+            ) : null}
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Lampiran Referensi (Opsional)</CardTitle>
+                <CardDescription>
+                  Unggah moodboard, sketsa kasar, atau panduan merek. Lampiran tetap bersifat privat
+                  dan hanya terlihat oleh Anda serta desainer.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <FileDropzone
+                  disabled={!effectiveIntakeOpen || submitting}
+                  error={fieldErrors.attachments}
+                  files={selectedFiles}
+                  label="Unggah referensi proyek"
+                  maxFiles={MAX_ATTACHMENT_COUNT}
+                  maxSizeBytes={MAX_ATTACHMENT_SIZE_BYTES}
+                  onFilesChange={nextFiles => {
+                    setSelectedFiles(nextFiles)
+                    const nextSet = new Set(nextFiles)
+                    for (const file of uploadedClaimsRef.current.keys()) {
+                      if (!nextSet.has(file)) {
+                        uploadedClaimsRef.current.delete(file)
+                      }
+                    }
+                  }}
+                />
+              </CardContent>
+            </Card>
+
+            <div className="border-border-subtle bg-surface-card flex flex-col gap-3 rounded-2xl border p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-ink-primary text-sm font-medium">
+                  {uploadProgressLabel ?? 'Siap mengirim brief Anda?'}
+                </p>
+                <p className="text-ink-muted text-xs text-pretty">
+                  Mengirim brief tidak langsung mengonfirmasi pemesanan atau mengenakan biaya.
+                </p>
+              </div>
+
+              <Button
+                className="shrink-0"
+                disabled={!effectiveIntakeOpen}
+                loading={submitting}
+                type="submit"
+                leftIcon={
+                  <Send aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+                }
+              >
+                {effectiveIntakeOpen ? 'Kirim brief' : 'Penerimaan sedang ditutup'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </PublicServiceShell>
+  )
+}

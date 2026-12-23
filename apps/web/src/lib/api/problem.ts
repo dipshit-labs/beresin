@@ -1,6 +1,18 @@
 import type { Problem, ProblemFieldError } from './types'
 
-export type ErrorDisplayContext = 'auth' | 'workspace' | 'service' | 'upload' | 'public' | 'general'
+export type ErrorDisplayContext =
+  | 'auth'
+  | 'brief'
+  | 'clarification'
+  | 'demo'
+  | 'general'
+  | 'guest_portal'
+  | 'guest_verify'
+  | 'proposal'
+  | 'public'
+  | 'service'
+  | 'upload'
+  | 'workspace'
 
 export interface ApiErrorOptions {
   readonly code: string
@@ -158,6 +170,8 @@ function defaultCodeForStatus(status: number): string {
       return 'not_found'
     case 409:
       return 'conflict'
+    case 410:
+      return 'gone'
     case 422:
       return 'validation_failed'
     case 429:
@@ -201,21 +215,49 @@ export function mapProblemFieldErrors(
 const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
   rate_limited: 'Terlalu banyak percobaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.',
   slug_conflict: 'Slug layanan sudah digunakan di ruang kerja ini. Pilih slug lain yang unik.',
-  upload_too_large: 'Ukuran berkas melebihi batas maksimal 10 MB. Kompres gambar lalu unggah lagi.',
+  upload_too_large: 'Ukuran berkas melebihi batas maksimal 10 MB. Kompres berkas lalu unggah lagi.',
+  brief_upload_claim_expired:
+    'Reservasi unggahan referensi telah kedaluwarsa. Unggah ulang berkas referensi lalu kirim kembali brief Anda.',
+  brief_upload_claim_invalid:
+    'Lampiran referensi tidak valid atau belum selesai diunggah. Periksa daftar berkas lalu coba kirim lagi.',
+  clarification_not_pending:
+    'Klarifikasi ini sudah dijawab atau dilewati oleh desainer. Muat ulang halaman untuk melihat status terbaru.',
+  commission_not_open:
+    'Komisi ini tidak lagi terbuka untuk tindakan tersebut. Muat ulang halaman untuk melihat status terbaru.',
+  demo_reset_in_progress:
+    'Lingkungan demo sedang direset otomatis. Tunggu beberapa saat lalu muat ulang halaman.',
+  demo_unavailable:
+    'Lingkungan demo sedang tidak tersedia sementara waktu. Coba lagi beberapa saat lagi.',
+  intake_closed:
+    'Penerimaan brief untuk layanan ini baru saja ditutup oleh desainer. Anda belum dapat mengirim permintaan baru saat ini.',
   invalid_credentials:
     'Email atau kata sandi tidak cocok. Periksa kembali kredensial Anda lalu coba masuk lagi.',
+  invalid_verification_token:
+    'Tautan verifikasi tidak valid, sudah pernah digunakan, atau telah kedaluwarsa. Minta tautan verifikasi baru untuk mengakses portal komisi.',
+  proposal_expired:
+    'Masa berlaku versi proposal ini sudah habis. Hubungi desainer untuk mendapatkan versi proposal terbaru.',
+  proposal_version_not_valid:
+    'Versi proposal ini tidak lagi berlaku (sudah digantikan, ditolak, atau kedaluwarsa). Muat ulang halaman untuk melihat penawaran terbaru.',
   service_archived:
     'Layanan yang sudah diarsipkan tidak dapat diubah. Buat layanan baru jika ingin menawarkan paket serupa.',
+  service_intake_closed:
+    'Penerimaan brief untuk layanan ini sedang ditutup oleh desainer. Coba lagi saat penerimaan dibuka kembali.',
   service_slug_conflict:
     'Slug layanan sudah digunakan di ruang kerja ini. Pilih slug lain yang unik.',
   storage_unavailable:
     'Layanan penyimpanan berkas sedang tidak tersedia. Coba unggah kembali beberapa saat lagi.',
+  token_expired:
+    'Tautan verifikasi ini telah kedaluwarsa (berlaku 15 menit). Minta tautan verifikasi baru untuk melanjutkan.',
+  token_used:
+    'Tautan verifikasi ini hanya dapat digunakan satu kali dan sudah dipakai. Minta tautan verifikasi baru jika sesi Anda belum aktif.',
   upload_incomplete:
-    'Unggahan berkas belum selesai diverifikasi. Coba unggah ulang berkas contoh karya.',
+    'Unggahan berkas belum selesai diverifikasi. Coba unggah ulang berkas lalu kirim kembali.',
   upload_invalid_media_type:
-    'Format berkas tidak didukung. Unggah gambar berformat PNG, JPG, atau WebP maksimal 10 MB.',
+    'Format berkas tidak didukung. Gunakan format yang diperbolehkan maksimal 10 MB.',
   upstream_unavailable:
     'Server Beresin sedang tidak dapat dijangkau. Periksa koneksi Anda lalu coba lagi.',
+  workspace_intake_closed:
+    'Desainer sedang menutup penerimaan brief di seluruh ruang kerjanya. Coba lagi saat penerimaan dibuka kembali.',
 }
 
 export interface NormalizedProblemMessage {
@@ -223,6 +265,65 @@ export interface NormalizedProblemMessage {
   readonly fieldErrors: Record<string, string>
   readonly message: string
   readonly title: string
+}
+
+const NOT_FOUND_MESSAGES: Partial<Readonly<Record<ErrorDisplayContext, string>>> = {
+  brief: 'Halaman layanan yang dicari tidak tersedia atau sudah diarsipkan.',
+  demo: 'Lingkungan demo tidak ditemukan atau sedang tidak aktif.',
+  guest_portal: 'Portal komisi yang diminta tidak ditemukan.',
+  public: 'Halaman layanan yang dicari tidak tersedia atau sudah diarsipkan.',
+}
+
+const CONFLICT_MESSAGES: Partial<Readonly<Record<ErrorDisplayContext, string>>> = {
+  brief:
+    'Penerimaan brief baru saja ditutup oleh desainer. Anda belum dapat mengirim permintaan baru saat ini.',
+  clarification:
+    'Klarifikasi ini sudah dijawab atau dilewati. Muat ulang halaman untuk melihat status terbaru.',
+  proposal:
+    'Versi proposal ini tidak lagi berlaku. Muat ulang halaman untuk melihat penawaran terbaru.',
+  service:
+    'Perubahan bertentangan dengan status layanan saat ini. Pastikan slug unik dan layanan belum diarsipkan.',
+}
+
+const UNAUTHORIZED_GUEST_CONTEXTS = new Set<ErrorDisplayContext>([
+  'clarification',
+  'guest_portal',
+  'proposal',
+])
+
+function normalizeUnauthorizedError(
+  error: ApiError,
+  context: ErrorDisplayContext,
+  fieldErrors: Record<string, string>,
+): NormalizedProblemMessage {
+  if (context === 'guest_verify') {
+    return {
+      code: error.code,
+      fieldErrors,
+      title: 'Verifikasi tautan gagal',
+      message:
+        KNOWN_CODE_MESSAGES[error.code] ??
+        'Tautan verifikasi tidak valid, sudah digunakan, atau telah kedaluwarsa. Minta tautan verifikasi baru untuk melanjutkan.',
+    }
+  }
+  if (UNAUTHORIZED_GUEST_CONTEXTS.has(context)) {
+    return {
+      code: error.code,
+      fieldErrors,
+      title: 'Verifikasi akses diperlukan',
+      message:
+        'Sesi tamu Anda tidak aktif atau telah berakhir. Verifikasi ulang melalui tautan email untuk membuka portal komisi ini.',
+    }
+  }
+  return {
+    code: error.code,
+    fieldErrors,
+    title: context === 'auth' ? 'Gagal masuk' : 'Sesi berakhir',
+    message:
+      context === 'auth'
+        ? 'Email atau kata sandi tidak cocok. Periksa kembali kredensial Anda lalu coba masuk lagi.'
+        : 'Sesi desainer Anda tidak aktif atau telah berakhir. Masuk kembali untuk melanjutkan.',
+  }
 }
 
 function normalizeHttpStatusError(
@@ -240,15 +341,36 @@ function normalizeHttpStatusError(
     }
   }
 
+  if (error.status === 403) {
+    return {
+      code: error.code,
+      fieldErrors,
+      title: 'Akses tidak diizinkan',
+      message: UNAUTHORIZED_GUEST_CONTEXTS.has(context)
+        ? 'Sesi verifikasi Anda tidak berlaku untuk komisi ini. Minta tautan verifikasi baru untuk mengakses portal komisi.'
+        : 'Anda tidak memiliki izin untuk melakukan tindakan ini.',
+    }
+  }
+
   if (error.status === 404) {
     return {
       code: error.code,
       fieldErrors,
       title: 'Data tidak ditemukan',
       message:
-        context === 'public'
-          ? 'Halaman layanan yang dicari tidak tersedia atau sudah diarsipkan.'
-          : 'Data yang diminta tidak ditemukan di ruang kerja ini.',
+        NOT_FOUND_MESSAGES[context] ?? 'Data yang diminta tidak ditemukan di ruang kerja ini.',
+    }
+  }
+
+  if (error.status === 410) {
+    return {
+      code: error.code,
+      fieldErrors,
+      title: 'Tautan tidak lagi berlaku',
+      message:
+        context === 'guest_verify'
+          ? 'Tautan verifikasi ini sudah kedaluwarsa atau telah digunakan. Minta tautan verifikasi baru untuk melanjutkan.'
+          : 'Sumber daya yang diminta sudah tidak berlaku lagi.',
     }
   }
 
@@ -258,21 +380,19 @@ function normalizeHttpStatusError(
       fieldErrors,
       title: 'Konflik data',
       message:
-        context === 'service'
-          ? 'Perubahan bertentangan dengan status layanan saat ini. Pastikan slug unik dan layanan belum diarsipkan.'
-          : 'Perubahan bertentangan dengan status data terbaru. Muat ulang halaman lalu coba lagi.',
+        CONFLICT_MESSAGES[context] ??
+        'Perubahan bertentangan dengan status data terbaru. Muat ulang halaman lalu coba lagi.',
     }
   }
 
   if (error.status === 400 || error.status === 422) {
-    const firstFieldError = error.errors[0]?.message
     return {
       code: error.code,
       fieldErrors,
       title: 'Periksa kembali isian Anda',
       message:
-        firstFieldError ??
-        'Beberapa isian belum memenuhi aturan. Periksa kolom yang ditandai lalu simpan kembali.',
+        error.errors[0]?.message ??
+        'Beberapa isian belum memenuhi aturan. Periksa kolom yang ditandai lalu coba kembali.',
     }
   }
 
@@ -282,6 +402,26 @@ function normalizeHttpStatusError(
     title: 'Terjadi kendala',
     message:
       'Terjadi kendala di server saat memproses permintaan. Coba kembali beberapa saat lagi.',
+  }
+}
+
+function normalizeServiceUnavailableError(
+  error: ApiError,
+  context: ErrorDisplayContext,
+  fieldErrors: Record<string, string>,
+): NormalizedProblemMessage {
+  const messages: Partial<Readonly<Record<ErrorDisplayContext, string>>> = {
+    demo: 'Lingkungan demo sedang tidak dapat dijangkau sementara waktu. Coba lagi beberapa saat lagi.',
+    upload:
+      'Layanan unggah sedang tidak dapat dijangkau. Periksa koneksi Anda lalu coba unggah lagi.',
+  }
+  return {
+    code: error.code,
+    fieldErrors,
+    title: 'Koneksi ke server terganggu',
+    message:
+      messages[context] ??
+      'Server Beresin sedang tidak dapat dijangkau. Periksa koneksi Anda lalu coba lagi.',
   }
 }
 
@@ -301,28 +441,11 @@ export function normalizeApiError(
   const fieldErrors = mapProblemFieldErrors(error.errors)
 
   if (error.isNetworkError || error.status === 503) {
-    return {
-      code: error.code,
-      fieldErrors,
-      title: 'Koneksi ke server terganggu',
-      message:
-        context === 'upload'
-          ? 'Layanan unggah sedang tidak dapat dijangkau. Periksa koneksi Anda lalu coba unggah lagi.'
-          : 'Server Beresin sedang tidak dapat dijangkau. Periksa koneksi Anda lalu coba lagi.',
-    }
+    return normalizeServiceUnavailableError(error, context, fieldErrors)
   }
 
   if (error.status === 401) {
-    const message =
-      context === 'auth'
-        ? 'Email atau kata sandi tidak cocok. Periksa kembali kredensial Anda lalu coba masuk lagi.'
-        : 'Sesi desainer Anda tidak aktif atau telah berakhir. Masuk kembali untuk melanjutkan.'
-    return {
-      code: error.code,
-      fieldErrors,
-      message,
-      title: context === 'auth' ? 'Gagal masuk' : 'Sesi berakhir',
-    }
+    return normalizeUnauthorizedError(error, context, fieldErrors)
   }
 
   if (error.status === 429) {
@@ -342,7 +465,16 @@ export function normalizeApiError(
 
 function titleForStatus(status: number, context: ErrorDisplayContext): string {
   if (status === 409) {
+    if (context === 'brief') {
+      return 'Penerimaan sedang ditutup'
+    }
+    if (context === 'proposal') {
+      return 'Proposal tidak lagi berlaku'
+    }
     return 'Konflik data'
+  }
+  if (status === 410) {
+    return 'Tautan tidak lagi berlaku'
   }
   if (status === 422 || status === 400) {
     return context === 'upload' ? 'Berkas tidak memenuhi syarat' : 'Periksa kembali isian Anda'

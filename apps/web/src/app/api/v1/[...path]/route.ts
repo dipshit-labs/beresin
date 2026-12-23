@@ -67,6 +67,24 @@ function createProblemResponse(
   })
 }
 
+function appendVaryCookie(headers: Headers): void {
+  const existingVary = headers.get('vary')
+  if (!existingVary) {
+    headers.set('vary', 'Cookie')
+    return
+  }
+
+  const tokens = existingVary
+    .split(',')
+    .map(token => token.trim())
+    .filter(Boolean)
+
+  if (!tokens.some(token => token.toLowerCase() === 'cookie')) {
+    tokens.push('Cookie')
+  }
+  headers.set('vary', tokens.join(', '))
+}
+
 function buildForwardedResponseHeaders(upstream: Response, isPrivateRequest: boolean): Headers {
   const responseHeaders = new Headers()
   for (const name of FORWARDED_RESPONSE_HEADERS) {
@@ -81,6 +99,7 @@ function buildForwardedResponseHeaders(upstream: Response, isPrivateRequest: boo
     if (!existingCacheControl.toLowerCase().includes('no-store')) {
       responseHeaders.set('cache-control', 'no-store')
     }
+    appendVaryCookie(responseHeaders)
   }
 
   const setCookies =
@@ -136,7 +155,11 @@ async function proxyToGoApi(
   }
 
   const isPrivateRequest =
-    path[0] === 'designer' || requestHeaders.has('cookie') || requestHeaders.has('authorization')
+    path[0] === 'designer' ||
+    path[0] === 'commissions' ||
+    path[0] === 'demo' ||
+    requestHeaders.has('cookie') ||
+    requestHeaders.has('authorization')
   const responseHeaders = buildForwardedResponseHeaders(upstream, isPrivateRequest)
 
   if (upstream.status === 204 || upstream.status === 304) {
