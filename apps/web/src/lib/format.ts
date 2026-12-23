@@ -91,13 +91,13 @@ function getDatePartsOptions(style: DateFormatStyle): Intl.DateTimeFormatOptions
  * kontrak `YYYY-MM-DD` maupun timestamp ISO 8601.
  */
 export function formatDateId(input: Date | string, options: FormatDateOptions = {}): string {
-  const { date } = parseDateInput(input)
+  const { date, isDateOnly } = parseDateInput(input)
   if (Number.isNaN(date.getTime())) {
     return '-'
   }
 
   const formatPreset = options.style ?? 'long'
-  const timeZone = options.timeZone ?? JAKARTA_TIME_ZONE
+  const timeZone = isDateOnly ? 'UTC' : (options.timeZone ?? JAKARTA_TIME_ZONE)
 
   return new Intl.DateTimeFormat(DEFAULT_LOCALE, {
     ...getDatePartsOptions(formatPreset),

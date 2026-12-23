@@ -2,14 +2,25 @@
 
 import type { KeyboardEvent, ReactNode } from 'react'
 
-import { createContext, useCallback, useContext, useId, useMemo, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { cn } from '@/lib/cn'
 
 interface TabsContextValue {
   activeValue: string
   baseId: string
+  fallbackTabStop: string | null
   setActiveValue: (value: string) => void
+  setFallbackTabStop: (value: string | null) => void
 }
 
 const TabsContext = createContext<TabsContextValue | null>(null)
@@ -33,6 +44,7 @@ export interface TabsProps {
 export function Tabs({ children, className, defaultValue, onValueChange, value }: TabsProps) {
   const baseId = useId()
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue)
+  const [fallbackTabStop, setFallbackTabStop] = useState<string | null>(null)
   const isControlled = value !== undefined
   const activeValue = isControlled ? value : uncontrolledValue
 
@@ -47,8 +59,8 @@ export function Tabs({ children, className, defaultValue, onValueChange, value }
   )
 
   const contextValue = useMemo(
-    () => ({ activeValue, baseId, setActiveValue }),
-    [activeValue, baseId, setActiveValue],
+    () => ({ activeValue, baseId, fallbackTabStop, setActiveValue, setFallbackTabStop }),
+    [activeValue, baseId, fallbackTabStop, setActiveValue],
   )
 
   return (
@@ -69,6 +81,25 @@ export function TabsList({
   children,
   className,
 }: TabsListProps) {
+  const { activeValue, setFallbackTabStop } = useTabsContext()
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) {
+      return
+    }
+    const enabledTabs = Array.from(
+      list.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])'),
+    )
+    const activeIsEnabled = enabledTabs.some(tab => tab.dataset.tabValue === activeValue)
+    if (activeIsEnabled) {
+      setFallbackTabStop(null)
+      return
+    }
+    setFallbackTabStop(enabledTabs[0]?.dataset.tabValue ?? null)
+  }, [activeValue, children, setFallbackTabStop])
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End']
     if (!keys.includes(event.key)) {
@@ -105,6 +136,7 @@ export function TabsList({
 
   return (
     <div
+      ref={listRef}
       aria-label={ariaLabel}
       role="tablist"
       onKeyDown={handleKeyDown}
@@ -133,17 +165,19 @@ export function TabsTrigger({
   disabled = false,
   value,
 }: TabsTriggerProps) {
-  const { activeValue, baseId, setActiveValue } = useTabsContext()
+  const { activeValue, baseId, fallbackTabStop, setActiveValue } = useTabsContext()
   const isSelected = activeValue === value
+  const isTabStop = !disabled && (isSelected || value === fallbackTabStop)
 
   return (
     <button
       aria-controls={`${baseId}-panel-${value}`}
       aria-selected={isSelected}
+      data-tab-value={value}
       disabled={disabled}
       id={`${baseId}-tab-${value}`}
       role="tab"
-      tabIndex={isSelected ? 0 : -1}
+      tabIndex={isTabStop ? 0 : -1}
       type="button"
       onClick={() => setActiveValue(value)}
       className={cn(

@@ -11,8 +11,8 @@ import {
   validateSelectedFiles,
 } from './file-validation.ts'
 
-function makeFile(name: string, type: string, size = 1024): FileCandidate {
-  return { name, type, size }
+function makeFile(name: string, type: string, size = 1024, lastModified?: number): FileCandidate {
+  return lastModified === undefined ? { name, type, size } : { name, type, lastModified, size }
 }
 
 describe('isSupportedAttachmentType', () => {
@@ -74,5 +74,19 @@ describe('validateSelectedFiles', () => {
     )
     assert.ok(result.errors[0]?.message.includes('PNG, JPG, WebP, atau PDF'))
     assert.ok(result.errors[4]?.message.includes(`Maksimal ${MAX_ATTACHMENT_COUNT} berkas`))
+  })
+
+  it('distinguishes files with the same name, size, and type when lastModified differs', () => {
+    const existing = [makeFile('referensi.png', 'image/png', 4096, 1_700_000_000_000)]
+    const incoming = [
+      makeFile('referensi.png', 'image/png', 4096, 1_700_000_000_000),
+      makeFile('referensi.png', 'image/png', 4096, 1_700_000_123_456),
+    ]
+
+    const result = validateSelectedFiles(existing, incoming)
+    assert.equal(result.accepted.length, 1)
+    assert.equal(result.accepted[0]?.lastModified, 1_700_000_123_456)
+    assert.equal(result.errors.length, 1)
+    assert.equal(result.errors[0]?.code, 'duplicate')
   })
 })

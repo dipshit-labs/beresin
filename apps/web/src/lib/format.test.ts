@@ -33,9 +33,19 @@ describe('formatCurrency', () => {
 })
 
 describe('formatDateId and formatDateTimeWib', () => {
-  it('formats YYYY-MM-DD contract dates without shifting day in Asia/Jakarta', () => {
+  it('formats YYYY-MM-DD contract dates without shifting day across time zones', () => {
     assert.equal(formatDateId('2026-12-23'), '23 Desember 2026')
+    assert.equal(formatDateId('2026-12-23', { timeZone: 'Pacific/Kiritimati' }), '23 Desember 2026')
+    assert.equal(formatDateId('2026-12-23', { timeZone: 'Pacific/Honolulu' }), '23 Desember 2026')
     assert.equal(formatDateId('2026-01-01', { style: 'short' }), '01/01/2026')
+  })
+
+  it('applies custom time zones to timestamp inputs', () => {
+    assert.equal(
+      formatDateId('2026-12-23T18:00:00Z', { timeZone: 'Asia/Jakarta' }),
+      '24 Desember 2026',
+    )
+    assert.equal(formatDateId('2026-12-23T18:00:00Z', { timeZone: 'UTC' }), '23 Desember 2026')
   })
 
   it('formats timestamps in WIB (UTC+7)', () => {

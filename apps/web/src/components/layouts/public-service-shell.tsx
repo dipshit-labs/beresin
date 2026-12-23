@@ -59,7 +59,7 @@ export function PublicServiceShell({
   return (
     <div className={cn('bg-surface-canvas text-ink-primary flex min-h-screen flex-col', className)}>
       <a
-        className="bg-brand-primary focus:outline-ring-focus fixed -top-16 left-3 z-50 rounded-lg px-4 py-2 text-sm font-medium text-white transition-[top] focus:top-3 focus:outline-2 focus:outline-offset-2"
+        className="bg-brand-primary text-brand-primary-foreground focus:outline-ring-focus fixed -top-16 left-3 z-50 rounded-lg px-4 py-2 text-sm font-medium transition-[top] focus:top-3 focus:outline-2 focus:outline-offset-2"
         href="#konten-utama"
       >
         Lewati ke konten utama

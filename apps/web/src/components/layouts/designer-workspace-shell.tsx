@@ -1,11 +1,11 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
 import type { DesignerNavItemConfig, DesignerNavSection } from './designer-nav'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { BrandMark } from '@/components/brand/brand-mark'
 import {
@@ -17,6 +17,7 @@ import {
   SettingsIcon,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/cn'
+import { getTabbableElements } from '@/lib/focus'
 
 import { DEFAULT_DESIGNER_NAV_ITEMS } from './designer-nav'
 
@@ -169,6 +170,7 @@ interface MobileNavDrawerProps {
   onClose: () => void
   onSelectSection?: (section: DesignerNavSection) => void
   resolvedFooter: ReactNode
+  triggerRef: RefObject<HTMLButtonElement | null>
   workspaceName: string
 }
 
@@ -180,8 +182,66 @@ function MobileNavDrawer({
   onClose,
   onSelectSection,
   resolvedFooter,
+  triggerRef,
   workspaceName,
 }: MobileNavDrawerProps) {
+  const drawerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const triggerElement = triggerRef.current
+    const previousActive =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousOverflow = contained ? '' : document.body.style.overflow
+    if (!contained) {
+      document.body.style.overflow = 'hidden'
+    }
+
+    const panel = drawerRef.current
+    const initialTabbables = panel ? getTabbableElements(panel) : []
+    ;(initialTabbables[0] ?? panel)?.focus()
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+        return
+      }
+
+      if (event.key !== 'Tab' || !drawerRef.current) {
+        return
+      }
+
+      const nodes = getTabbableElements(drawerRef.current)
+      if (nodes.length === 0) {
+        event.preventDefault()
+        drawerRef.current.focus()
+        return
+      }
+
+      const first = nodes[0]
+      const last = nodes[nodes.length - 1]
+      const active = document.activeElement
+
+      if (event.shiftKey && (active === first || active === drawerRef.current)) {
+        event.preventDefault()
+        last?.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first?.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      if (!contained) {
+        document.body.style.overflow = previousOverflow
+      }
+      const restoreTarget = triggerElement ?? previousActive
+      restoreTarget?.focus()
+    }
+  }, [contained, onClose, triggerRef])
+
   return (
     <div className={cn('inset-0 z-40 flex lg:hidden', contained ? 'absolute' : 'fixed')}>
       <div
@@ -189,9 +249,13 @@ function MobileNavDrawer({
         className="bg-surface-overlay absolute inset-0 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <aside
+      <div
+        ref={drawerRef}
         aria-label="Menu navigasi ruang kerja"
-        className="border-border-subtle bg-surface-card relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r shadow-lg"
+        aria-modal="true"
+        className="border-border-subtle bg-surface-card relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r shadow-lg focus:outline-none"
+        role="dialog"
+        tabIndex={-1}
       >
         <div className="border-border-subtle flex h-16 items-center justify-between border-b px-4">
           <BrandMark size="sm" />
@@ -223,7 +287,7 @@ function MobileNavDrawer({
             <div className="border-border-subtle border-t pt-4">{resolvedFooter}</div>
           ) : null}
         </div>
-      </aside>
+      </div>
     </div>
   )
 }
@@ -262,21 +326,7 @@ export function DesignerWorkspaceShell({
   workspaceName = 'Ruang Kerja Desainer',
 }: DesignerWorkspaceShellProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
-
-  useEffect(() => {
-    if (!mobileNavOpen) {
-      return
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setMobileNavOpen(false)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [mobileNavOpen])
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
 
   const resolvedFooter =
     sidebarFooter ??
@@ -299,7 +349,7 @@ export function DesignerWorkspaceShell({
     >
       {!contained ? (
         <a
-          className="bg-brand-primary focus:outline-ring-focus fixed -top-16 left-3 z-50 rounded-lg px-4 py-2 text-sm font-medium text-white transition-[top] focus:top-3 focus:outline-2 focus:outline-offset-2"
+          className="bg-brand-primary text-brand-primary-foreground focus:outline-ring-focus fixed -top-16 left-3 z-50 rounded-lg px-4 py-2 text-sm font-medium transition-[top] focus:top-3 focus:outline-2 focus:outline-offset-2"
           href="#konten-workspace"
         >
           Lewati ke konten ruang kerja
@@ -352,6 +402,7 @@ export function DesignerWorkspaceShell({
           intakeOpen={intakeOpen}
           navItems={navItems}
           resolvedFooter={resolvedFooter}
+          triggerRef={menuTriggerRef}
           workspaceName={workspaceName}
           onClose={() => setMobileNavOpen(false)}
           onSelectSection={onSelectSection}
@@ -362,7 +413,9 @@ export function DesignerWorkspaceShell({
         <header className="border-border-subtle bg-surface-card flex h-15 items-center justify-between gap-3 border-b px-4 lg:hidden">
           <div className="flex items-center gap-2.5">
             <button
+              ref={menuTriggerRef}
               aria-expanded={mobileNavOpen}
+              aria-haspopup="dialog"
               aria-label="Buka menu navigasi"
               className="border-border-subtle text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2"
               type="button"

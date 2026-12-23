@@ -78,13 +78,9 @@ export function AgentStatusBadge({
   status,
 }: AgentStatusBadgeProps) {
   const meta = AGENT_RUN_STATUS_META[status]
-  const accessibleLabel = invalidated
-    ? `Status ${meta.familyLabel.toLowerCase()}: ${meta.label} (tidak lagi berlaku)`
-    : `Status ${meta.familyLabel.toLowerCase()}: ${meta.label}`
 
   return (
     <span
-      aria-label={accessibleLabel}
       data-status-family="agent"
       data-status-value={status}
       title={meta.description}
@@ -97,12 +93,16 @@ export function AgentStatusBadge({
       )}
     >
       <AgentStatusIcon status={status} />
+      <span className="sr-only">
+        {showCategory ? 'Status ' : `Status ${meta.familyLabel.toLowerCase()}: `}
+      </span>
       {showCategory ? (
         <span className="font-mono text-[10px] font-semibold tracking-wider uppercase opacity-75">
           {meta.familyLabel}
         </span>
       ) : null}
       <span className={cn(invalidated && 'line-through')}>{meta.label}</span>
+      {invalidated ? <span className="sr-only"> (tidak lagi berlaku)</span> : null}
     </span>
   )
 }
@@ -145,7 +145,6 @@ export function CommissionStatusBadge({
 
   return (
     <span
-      aria-label={`Status ${meta.familyLabel.toLowerCase()}: ${meta.label}`}
       data-status-family="commission"
       data-status-value={status}
       title={meta.description}
@@ -157,6 +156,9 @@ export function CommissionStatusBadge({
       )}
     >
       <CommissionIndicator status={status} />
+      <span className="sr-only">
+        {showCategory ? 'Status ' : `Status ${meta.familyLabel.toLowerCase()}: `}
+      </span>
       {showCategory ? <span className="opacity-70">{meta.familyLabel}:</span> : null}
       <span>{meta.label}</span>
     </span>
@@ -212,7 +214,6 @@ export function ProposalStatusBadge({
 
   return (
     <span
-      aria-label={`Status ${meta.familyLabel.toLowerCase()}${versionSuffix}: ${meta.label}`}
       data-status-family="proposal"
       data-status-value={status}
       title={meta.description}
@@ -224,6 +225,9 @@ export function ProposalStatusBadge({
       )}
     >
       <ProposalStatusIcon status={status} />
+      <span className="sr-only">
+        {showCategory ? 'Status ' : `Status ${meta.familyLabel.toLowerCase()}: `}
+      </span>
       {showCategory ? (
         <span className="font-normal opacity-80">
           {meta.familyLabel}
@@ -291,7 +295,6 @@ export function ProjectStatusBadge({
 
   return (
     <span
-      aria-label={`Status ${meta.familyLabel.toLowerCase()}: ${meta.label}`}
       data-status-family="project"
       data-status-value={status}
       title={meta.description}
@@ -303,6 +306,9 @@ export function ProjectStatusBadge({
       )}
     >
       <ProjectProgressIcon status={status} />
+      <span className="sr-only">
+        {showCategory ? 'Status ' : `Status ${meta.familyLabel.toLowerCase()}: `}
+      </span>
       {showCategory ? <span className="opacity-70">{meta.familyLabel}:</span> : null}
       <span>{meta.label}</span>
     </span>

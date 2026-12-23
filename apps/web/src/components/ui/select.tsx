@@ -27,14 +27,17 @@ export function Select({
   children,
   className,
   containerClassName,
+  defaultValue,
   disabled = false,
   error,
   hint,
   id,
   label,
+  multiple,
   options,
   placeholder,
   required = false,
+  value,
   'aria-describedby': ariaDescribedBy,
   ...props
 }: SelectProps) {
@@ -43,6 +46,10 @@ export function Select({
   const hintId = hint ? `${selectId}-hint` : undefined
   const errorId = error ? `${selectId}-error` : undefined
   const describedBy = [ariaDescribedBy, errorId, hintId].filter(Boolean).join(' ') || undefined
+  const resolvedDefaultValue =
+    value === undefined && defaultValue === undefined && !multiple && placeholder
+      ? ''
+      : defaultValue
 
   return (
     <div className={cn('flex flex-col gap-1.5', containerClassName)}>
@@ -61,9 +68,12 @@ export function Select({
         <select
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
+          defaultValue={resolvedDefaultValue}
           disabled={disabled}
           id={selectId}
+          multiple={multiple}
           required={required}
+          value={value}
           className={cn(
             'bg-surface-card text-ink-primary h-10 w-full cursor-pointer appearance-none rounded-lg border pr-10 pl-3 text-sm transition-colors duration-150',
             'focus:border-ring-focus focus:ring-ring-focus/20 focus:ring-2 focus:outline-none',

@@ -52,6 +52,12 @@
   --feedback-danger-fg: #9f1239;
   --feedback-danger-icon: #e11d48;
 
+  /* Action danger button pair (WCAG AA >= 4.5:1 on both themes) */
+  --action-danger-bg: #e11d48;
+  --action-danger-hover: #be123c;
+  --action-danger-active: #9f1239;
+  --action-danger-fg: #ffffff;
+
   /* Status family 1: Agent execution (technical dashed pill) */
   --status-agent-queued-bg: #f5f3ff;
   --status-agent-queued-border: #c4b5fd;
@@ -142,12 +148,12 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --brand-navy: #dbeafe;
-    --brand-primary: #3b82f6;
-    --brand-primary-hover: #60a5fa;
-    --brand-primary-active: #2563eb;
+    --brand-primary: #60a5fa;
+    --brand-primary-hover: #93c5fd;
+    --brand-primary-active: #3b82f6;
     --brand-primary-soft: rgb(37 99 235 / 0.16);
     --brand-primary-border: rgb(96 165 250 / 0.38);
-    --brand-primary-foreground: #ffffff;
+    --brand-primary-foreground: #090d16;
     --brand-accent: #2dd4bf;
     --brand-accent-soft: rgb(20 184 166 / 0.16);
     --brand-accent-foreground: #5eead4;
@@ -186,6 +192,11 @@
     --feedback-danger-border: rgb(251 113 133 / 0.38);
     --feedback-danger-fg: #fecdd3;
     --feedback-danger-icon: #fb7185;
+
+    --action-danger-bg: #e11d48;
+    --action-danger-hover: #be123c;
+    --action-danger-active: #9f1239;
+    --action-danger-fg: #ffffff;
 
     --status-agent-queued-bg: rgb(124 58 237 / 0.18);
     --status-agent-queued-border: rgb(167 139 250 / 0.45);
@@ -342,6 +353,12 @@
   --color-feedback-danger-border: var(--feedback-danger-border);
   --color-feedback-danger-fg: var(--feedback-danger-fg);
   --color-feedback-danger-icon: var(--feedback-danger-icon);
+
+  /* Action danger button */
+  --color-action-danger-bg: var(--action-danger-bg);
+  --color-action-danger-hover: var(--action-danger-hover);
+  --color-action-danger-active: var(--action-danger-active);
+  --color-action-danger-fg: var(--action-danger-fg);
 
   /* Status family 1: Agent execution */
   --color-status-agent-queued-bg: var(--status-agent-queued-bg);

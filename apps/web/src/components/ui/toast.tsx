@@ -58,7 +58,9 @@ interface ToastItemProps {
 }
 
 function ToastItem({ onDismiss, toast }: ToastItemProps) {
-  const [paused, setPaused] = useState(false)
+  const [isHovered, setIsHovered] = useState(false)
+  const [isFocused, setIsFocused] = useState(false)
+  const paused = isHovered || isFocused
   const durationMs = toast.durationMs ?? DEFAULT_DURATION_MS
 
   useEffect(() => {
@@ -80,10 +82,14 @@ function ToastItem({ onDismiss, toast }: ToastItemProps) {
     <div
       aria-live={liveMode}
       role={toast.variant === 'danger' ? 'alert' : 'status'}
-      onBlur={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setIsFocused(false)
+        }
+      }}
+      onFocus={() => setIsFocused(true)}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       className={cn(
         'bg-surface-card text-ink-primary pointer-events-auto flex w-full items-start gap-3 rounded-xl border p-4 shadow-md',
         variantStyle.accent,

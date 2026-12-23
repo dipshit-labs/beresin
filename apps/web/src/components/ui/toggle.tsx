@@ -69,7 +69,9 @@ export function Toggle({
         ) : null}
       </div>
 
-      {name ? <input name={name} type="hidden" value={isChecked ? 'true' : 'false'} /> : null}
+      {name ? (
+        <input disabled={disabled} name={name} type="hidden" value={isChecked ? 'true' : 'false'} />
+      ) : null}
 
       <button
         aria-checked={isChecked}

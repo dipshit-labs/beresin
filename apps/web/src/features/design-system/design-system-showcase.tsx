@@ -120,9 +120,6 @@ export function DesignSystemShowcase() {
   const [detailDialogOpen, setDetailDialogOpen] = useState(false)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [workspaceSection, setWorkspaceSection] = useState<DesignerNavSection>('inbox')
-  const [activeLayoutPreview, setActiveLayoutPreview] = useState<'designer' | 'public' | 'guest'>(
-    'designer',
-  )
 
   const currentSectionCopy = SECTION_COPY[workspaceSection]
 
@@ -533,168 +530,154 @@ export function DesignSystemShowcase() {
 
         {/* 4. Responsive Layout Shells */}
         <section className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="text-ink-primary text-xl font-semibold tracking-tight">
-                4. Kerangka Tata Letak Responsif
-              </h2>
-              <p className="text-ink-secondary mt-1 text-sm">
-                Tiga layout shell utama untuk halaman publik layanan (QR), portal klien tamu privat,
-                dan ruang kerja desainer.
-              </p>
+          <Tabs defaultValue="designer">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-ink-primary text-xl font-semibold tracking-tight">
+                  4. Kerangka Tata Letak Responsif
+                </h2>
+                <p className="text-ink-secondary mt-1 text-sm">
+                  Tiga layout shell utama untuk halaman publik layanan (QR), portal klien tamu
+                  privat, dan ruang kerja desainer.
+                </p>
+              </div>
+
+              <TabsList aria-label="Pilih pratinjau kerangka tata letak">
+                <TabsTrigger value="designer">Ruang Kerja Desainer</TabsTrigger>
+                <TabsTrigger value="public">Halaman Layanan Publik</TabsTrigger>
+                <TabsTrigger value="guest">Portal Klien Privat</TabsTrigger>
+              </TabsList>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant={activeLayoutPreview === 'designer' ? 'primary' : 'outline'}
-                onClick={() => setActiveLayoutPreview('designer')}
-              >
-                Ruang Kerja Desainer
-              </Button>
-              <Button
-                size="sm"
-                variant={activeLayoutPreview === 'public' ? 'primary' : 'outline'}
-                onClick={() => setActiveLayoutPreview('public')}
-              >
-                Halaman Layanan Publik
-              </Button>
-              <Button
-                size="sm"
-                variant={activeLayoutPreview === 'guest' ? 'primary' : 'outline'}
-                onClick={() => setActiveLayoutPreview('guest')}
-              >
-                Portal Klien Privat
-              </Button>
-            </div>
-          </div>
-
-          {activeLayoutPreview === 'designer' ? (
-            <DesignerWorkspaceShell
-              contained
-              activeSection={workspaceSection}
-              designerEmail="desainer-demo@beresin.example"
-              intakeOpen={intakeOpen}
-              navItems={SAMPLE_NAV_ITEMS}
-              pageDescription={currentSectionCopy.description}
-              pageTitle={currentSectionCopy.title}
-              workspaceName="Studio Nala Visual"
-              onSelectSection={setWorkspaceSection}
-              headerActions={
-                <Button size="sm" variant="primary">
-                  Aksi utama
-                </Button>
-              }
-            >
-              <Card>
-                <CardHeader>
-                  <CardTitle>Area Konten: {currentSectionCopy.title}</CardTitle>
-                  <CardDescription>
-                    Klik menu sidebar (desktop) atau bar navigasi atas/drawer (mobile) untuk
-                    berpindah antar Kotak Masuk, Pelacak Proyek, Layanan, dan Pengaturan.
-                  </CardDescription>
-                </CardHeader>
-                <CardFooter>
-                  <AgentStatusBadge status="WaitingClarification" />
-                  <CommissionStatusBadge status="Open" />
-                </CardFooter>
-              </Card>
-            </DesignerWorkspaceShell>
-          ) : null}
-
-          {activeLayoutPreview === 'public' ? (
-            <div className="border-border-subtle overflow-hidden rounded-2xl border">
-              <PublicServiceShell
-                className="min-h-[480px]"
-                designerHandle="nalavisual"
-                designerName="Nala Visual"
+            <TabsContent value="designer">
+              <DesignerWorkspaceShell
+                contained
+                activeSection={workspaceSection}
+                designerEmail="desainer-demo@beresin.example"
                 intakeOpen={intakeOpen}
-                subtitle="Halaman tujuan QR yang menampilkan katalog layanan, harga mulai, dan aturan layanan sebelum klien mengajukan brief."
-                title="Ilustrasi Karakter & Maskot"
-                aside={
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Ringkasan Layanan</CardTitle>
-                      <CardDescription>Estimasi pengerjaan 5 hari kerja</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      <p className="text-ink-primary font-mono text-2xl font-semibold">
-                        {formatIdr(750_000)}
-                      </p>
-                      <Button fullWidth variant="primary">
-                        Ajukan brief layanan ini
-                      </Button>
-                    </CardContent>
-                  </Card>
+                navItems={SAMPLE_NAV_ITEMS}
+                pageDescription={currentSectionCopy.description}
+                pageTitle={currentSectionCopy.title}
+                workspaceName="Studio Nala Visual"
+                onSelectSection={setWorkspaceSection}
+                headerActions={
+                  <Button size="sm" variant="primary">
+                    Aksi utama
+                  </Button>
                 }
               >
                 <Card>
                   <CardHeader>
-                    <CardTitle>Contoh Sampel &amp; Aturan Layanan</CardTitle>
+                    <CardTitle>Area Konten: {currentSectionCopy.title}</CardTitle>
                     <CardDescription>
-                      Slot utama dua kolom pada desktop dan satu kolom rapi di layar ponsel.
+                      Klik menu sidebar (desktop) atau bar navigasi atas/drawer (mobile) untuk
+                      berpindah antar Kotak Masuk, Pelacak Proyek, Layanan, dan Pengaturan.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent>
-                    <SkeletonText lines={4} />
-                  </CardContent>
-                </Card>
-              </PublicServiceShell>
-            </div>
-          ) : null}
-
-          {activeLayoutPreview === 'guest' ? (
-            <div className="border-border-subtle overflow-hidden rounded-2xl border">
-              <GuestPortalShell
-                className="min-h-[480px]"
-                designerName="Nala Visual"
-                referenceLabel="KOMISI #DEMO-01"
-                serviceTitle="Ilustrasi Karakter Maskot Kampanye"
-                banner={
-                  <Alert
-                    description="Tautan verifikasi sekali pakai berlaku 15 menit dan tidak memerlukan akun klien."
-                    title="Mode pratinjau portal klien tamu"
-                    variant="info"
-                  />
-                }
-                statusBar={
-                  <>
+                  <CardFooter>
+                    <AgentStatusBadge status="WaitingClarification" />
                     <CommissionStatusBadge status="Open" />
-                    <ProposalStatusBadge status="Valid" version={1} />
-                  </>
-                }
-                summary={
+                  </CardFooter>
+                </Card>
+              </DesignerWorkspaceShell>
+            </TabsContent>
+
+            <TabsContent value="public">
+              <div className="border-border-subtle overflow-hidden rounded-2xl border">
+                <PublicServiceShell
+                  className="min-h-[480px]"
+                  designerHandle="nalavisual"
+                  designerName="Nala Visual"
+                  intakeOpen={intakeOpen}
+                  subtitle="Halaman tujuan QR yang menampilkan katalog layanan, harga mulai, dan aturan layanan sebelum klien mengajukan brief."
+                  title="Ilustrasi Karakter & Maskot"
+                  aside={
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Ringkasan Layanan</CardTitle>
+                        <CardDescription>Estimasi pengerjaan 5 hari kerja</CardDescription>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <p className="text-ink-primary font-mono text-2xl font-semibold">
+                          {formatIdr(750_000)}
+                        </p>
+                        <Button fullWidth variant="primary">
+                          Ajukan brief layanan ini
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  }
+                >
                   <Card>
                     <CardHeader>
-                      <CardTitle>Ringkasan Penawaran</CardTitle>
-                      <CardDescription>Berlaku hingga 26 Desember 2026, 17.00 WIB</CardDescription>
+                      <CardTitle>Contoh Sampel &amp; Aturan Layanan</CardTitle>
+                      <CardDescription>
+                        Slot utama dua kolom pada desktop dan satu kolom rapi di layar ponsel.
+                      </CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-3">
-                      <p className="text-ink-primary font-mono text-xl font-semibold">
-                        {formatIdr(1_125_000)}
-                      </p>
-                      <Button fullWidth variant="primary">
-                        Setujui proposal
-                      </Button>
+                    <CardContent>
+                      <SkeletonText lines={4} />
                     </CardContent>
                   </Card>
-                }
-              >
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Konten Portal Privat</CardTitle>
-                    <CardDescription>
-                      Menampung pertanyaan klarifikasi, penawaran proposal aktif, hingga pelacakan
-                      milestone proyek pada satu URL yang stabil.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <SkeletonText lines={4} />
-                  </CardContent>
-                </Card>
-              </GuestPortalShell>
-            </div>
-          ) : null}
+                </PublicServiceShell>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="guest">
+              <div className="border-border-subtle overflow-hidden rounded-2xl border">
+                <GuestPortalShell
+                  className="min-h-[480px]"
+                  designerName="Nala Visual"
+                  referenceLabel="KOMISI #DEMO-01"
+                  serviceTitle="Ilustrasi Karakter Maskot Kampanye"
+                  banner={
+                    <Alert
+                      description="Tautan verifikasi sekali pakai berlaku 15 menit dan tidak memerlukan akun klien."
+                      title="Mode pratinjau portal klien tamu"
+                      variant="info"
+                    />
+                  }
+                  statusBar={
+                    <>
+                      <CommissionStatusBadge status="Open" />
+                      <ProposalStatusBadge status="Valid" version={1} />
+                    </>
+                  }
+                  summary={
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Ringkasan Penawaran</CardTitle>
+                        <CardDescription>
+                          Berlaku hingga 26 Desember 2026, 17.00 WIB
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <p className="text-ink-primary font-mono text-xl font-semibold">
+                          {formatIdr(1_125_000)}
+                        </p>
+                        <Button fullWidth variant="primary">
+                          Setujui proposal
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  }
+                >
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Konten Portal Privat</CardTitle>
+                      <CardDescription>
+                        Menampung pertanyaan klarifikasi, penawaran proposal aktif, hingga pelacakan
+                        milestone proyek pada satu URL yang stabil.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <SkeletonText lines={4} />
+                    </CardContent>
+                  </Card>
+                </GuestPortalShell>
+              </div>
+            </TabsContent>
+          </Tabs>
         </section>
       </main>
 

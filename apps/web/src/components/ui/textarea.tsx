@@ -1,8 +1,8 @@
 'use client'
 
-import type { TextareaHTMLAttributes } from 'react'
+import type { ChangeEvent, TextareaHTMLAttributes } from 'react'
 
-import { useId } from 'react'
+import { useId, useState } from 'react'
 
 import { cn } from '@/lib/cn'
 
@@ -14,15 +14,30 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
   showCount?: boolean
 }
 
+function getTextLength(value: TextareaHTMLAttributes<HTMLTextAreaElement>['value']): number {
+  if (typeof value === 'string') {
+    return value.length
+  }
+  if (typeof value === 'number') {
+    return String(value).length
+  }
+  if (Array.isArray(value)) {
+    return value.join('').length
+  }
+  return 0
+}
+
 export function Textarea({
   className,
   containerClassName,
+  defaultValue,
   disabled = false,
   error,
   hint,
   id,
   label,
   maxLength,
+  onChange,
   required = false,
   rows = 4,
   showCount = false,
@@ -36,7 +51,16 @@ export function Textarea({
   const errorId = error ? `${textareaId}-error` : undefined
   const describedBy = [ariaDescribedBy, errorId, hintId].filter(Boolean).join(' ') || undefined
 
-  const currentLength = typeof value === 'string' ? value.length : undefined
+  const isControlled = value !== undefined
+  const [uncontrolledLength, setUncontrolledLength] = useState(() => getTextLength(defaultValue))
+  const currentLength = isControlled ? getTextLength(value) : uncontrolledLength
+
+  function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    if (!isControlled) {
+      setUncontrolledLength(event.currentTarget.value.length)
+    }
+    onChange?.(event)
+  }
 
   return (
     <div className={cn('flex flex-col gap-1.5', containerClassName)}>
@@ -54,12 +78,14 @@ export function Textarea({
       <textarea
         aria-describedby={describedBy}
         aria-invalid={error ? true : undefined}
+        defaultValue={defaultValue}
         disabled={disabled}
         id={textareaId}
         maxLength={maxLength}
         required={required}
         rows={rows}
         value={value}
+        onChange={handleChange}
         className={cn(
           'bg-surface-card text-ink-primary placeholder:text-ink-muted w-full rounded-lg border px-3 py-2.5 text-sm leading-relaxed transition-colors duration-150',
           'focus:border-ring-focus focus:ring-ring-focus/20 focus:ring-2 focus:outline-none',
@@ -84,7 +110,7 @@ export function Textarea({
             </p>
           ) : null}
         </div>
-        {showCount && typeof maxLength === 'number' && typeof currentLength === 'number' ? (
+        {showCount && typeof maxLength === 'number' ? (
           <span
             aria-live="polite"
             className="text-ink-muted shrink-0 font-mono text-xs tabular-nums"

@@ -19,7 +19,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   danger:
-    'border-transparent bg-feedback-danger-icon text-white shadow-xs hover:brightness-95 active:brightness-90',
+    'border-transparent bg-action-danger-bg text-action-danger-fg shadow-xs hover:bg-action-danger-hover active:bg-action-danger-active',
   ghost:
     'border-transparent bg-transparent text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary active:bg-surface-muted',
   outline:

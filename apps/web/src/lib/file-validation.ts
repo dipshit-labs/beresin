@@ -25,6 +25,7 @@ export const ATTACHMENT_ACCEPT_ATTRIBUTE = [
 ].join(',')
 
 export interface FileCandidate {
+  readonly lastModified?: number
   readonly name: string
   readonly size: number
   readonly type: string
@@ -78,7 +79,8 @@ export function isSupportedAttachmentType(
 }
 
 function getFileSignature(file: FileCandidate): string {
-  return `${file.name.toLowerCase()}::${file.size}::${file.type.toLowerCase()}`
+  const modifiedPart = typeof file.lastModified === 'number' ? String(file.lastModified) : ''
+  return `${file.name.toLowerCase()}::${file.size}::${file.type.toLowerCase()}::${modifiedPart}`
 }
 
 /**

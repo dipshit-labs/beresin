@@ -6,6 +6,7 @@ import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
 import { cn } from '@/lib/cn'
+import { getTabbableElements } from '@/lib/focus'
 
 import { Button } from './button'
 import { CloseIcon } from './icons'
@@ -14,6 +15,7 @@ export type DialogSize = 'sm' | 'md' | 'lg'
 
 export interface DialogProps {
   children: ReactNode
+  closeDisabled?: boolean
   closeOnBackdropClick?: boolean
   closeOnEscape?: boolean
   description?: string
@@ -30,17 +32,9 @@ const SIZE_CLASSES: Record<DialogSize, string> = {
   sm: 'max-w-md',
 }
 
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'textarea:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ')
-
 export function Dialog({
   children,
+  closeDisabled = false,
   closeOnBackdropClick = true,
   closeOnEscape = true,
   description,
@@ -66,14 +60,12 @@ export function Dialog({
     document.body.style.overflow = 'hidden'
 
     const panel = dialogRef.current
-    const focusables = panel
-      ? Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-      : []
+    const focusables = panel ? getTabbableElements(panel) : []
     const firstFocusable = focusables[0] ?? panel
     firstFocusable?.focus()
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && closeOnEscape) {
+      if (event.key === 'Escape' && closeOnEscape && !closeDisabled) {
         event.preventDefault()
         onClose()
         return
@@ -83,7 +75,7 @@ export function Dialog({
         return
       }
 
-      const nodes = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+      const nodes = getTabbableElements(dialogRef.current)
       if (nodes.length === 0) {
         event.preventDefault()
         dialogRef.current.focus()
@@ -109,7 +101,7 @@ export function Dialog({
       document.body.style.overflow = previousOverflow
       previousActiveRef.current?.focus()
     }
-  }, [closeOnEscape, onClose, open])
+  }, [closeDisabled, closeOnEscape, onClose, open])
 
   if (!open || typeof document === 'undefined') {
     return null
@@ -119,7 +111,7 @@ export function Dialog({
     <div
       className="bg-surface-overlay fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]"
       onMouseDown={event => {
-        if (closeOnBackdropClick && event.target === event.currentTarget) {
+        if (closeOnBackdropClick && !closeDisabled && event.target === event.currentTarget) {
           onClose()
         }
       }}
@@ -150,9 +142,14 @@ export function Dialog({
 
           <button
             aria-label="Tutup dialog"
-            className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
+            disabled={closeDisabled}
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              if (!closeDisabled) {
+                onClose()
+              }
+            }}
           >
             <CloseIcon className="size-4" />
           </button>
@@ -200,6 +197,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Dialog
+      closeDisabled={loading}
       closeOnBackdropClick={!loading}
       closeOnEscape={!loading}
       description={description}
