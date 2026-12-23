@@ -21,7 +21,6 @@ export type {
   WorkingPeriod,
   WorkingSchedule,
 } from './calculators/working-hours.ts'
-export const serviceName = 'agent'
 export {
   addCalendarDays,
   compareLocalDates,
@@ -47,13 +46,15 @@ export {
   claimNextCommand,
   completeCommandTransaction,
   failCommandTransaction,
+  getProcessedCommandStatus,
   insertAgentEvent,
-  isCommandProcessed,
+  LeaseLostError,
 } from './queue/command-queue.ts'
 export type { CommissionReadPort } from './tools/commission-tools.ts'
 export { createCommissionTools } from './tools/commission-tools.ts'
 export type { CommissionWorkerOptions, ProcessResult } from './worker.ts'
 export { CommissionWorker } from './worker.ts'
+export const serviceName = 'agent'
 
 async function main(): Promise<void> {
   const config = loadWorkerConfig()

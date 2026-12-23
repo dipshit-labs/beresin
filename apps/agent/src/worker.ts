@@ -20,8 +20,8 @@ import {
   claimNextCommand,
   completeCommandTransaction,
   failCommandTransaction,
+  getProcessedCommandStatus,
   insertAgentEvent,
-  isCommandProcessed,
 } from './queue/command-queue.ts'
 import { createCommissionTools } from './tools/commission-tools.ts'
 
@@ -69,8 +69,22 @@ function verifyCommandEnvelopeMatchesRow(
   }
 }
 
+function buildClarificationReplyFields(command: {
+  clarificationId?: string
+  replyRevision?: number
+}): { clarificationId: string; replyRevision: number } | Record<string, never> {
+  if (command.clarificationId !== undefined && command.replyRevision !== undefined) {
+    return {
+      clarificationId: command.clarificationId,
+      replyRevision: command.replyRevision,
+    }
+  }
+  return {}
+}
+
 export class CommissionWorker {
   readonly #pool: pg.Pool
+  readonly #db: ReturnType<typeof createAgentDb>
   readonly #modelAdapter: CommissionModelAdapter
   readonly #workerId: string
   readonly #pollIntervalMs: number
@@ -81,6 +95,7 @@ export class CommissionWorker {
 
   constructor(options: CommissionWorkerOptions) {
     this.#pool = options.pool
+    this.#db = createAgentDb(options.pool)
     this.#modelAdapter = options.modelAdapter
     this.#workerId = options.workerId
     this.#pollIntervalMs = options.pollIntervalMs ?? 1000
@@ -100,10 +115,12 @@ export class CommissionWorker {
       return { claimed: false }
     }
 
-    if (await isCommandProcessed(this.#pool, row.id)) {
+    const processedStatus = await getProcessedCommandStatus(this.#pool, row.id)
+    if (processedStatus !== null) {
       await completeCommandTransaction(this.#pool, {
         checkpointState: {},
-        checkpointStatus: 'Completed',
+        checkpointStatus: processedStatus,
+        claimedBy: this.#workerId,
         commandId: row.id,
         commandType: row.command_type,
         commissionId: row.commission_id,
@@ -115,17 +132,30 @@ export class CommissionWorker {
         alreadyProcessed: true,
         claimed: true,
         commandId: row.id,
-        status: 'Completed',
+        status: processedStatus,
       }
     }
 
     const occurredAt = this.#now().toISOString()
     let briefVersion = 1
+    let replyFields: { clarificationId: string; replyRevision: number } | Record<string, never> = {}
 
     try {
       const command = validateAnalyzeCommission(row.payload)
       verifyCommandEnvelopeMatchesRow(row, command)
       briefVersion = command.briefVersion
+      replyFields = buildClarificationReplyFields(command)
+
+      const scope: CommissionScope = {
+        briefVersion: command.briefVersion,
+        commissionId: command.commissionId,
+        runId: command.runId,
+        workspaceId: command.workspaceId,
+        ...replyFields,
+      }
+
+      const repo = new ScopedCommissionRepository(this.#db, scope)
+      await repo.verifyRunInput()
 
       const startedEvent: CommissionAnalysisStartedEvent = {
         type: 'CommissionAnalysisStarted',
@@ -137,29 +167,11 @@ export class CommissionWorker {
         runId: command.runId,
         schemaVersion: 1,
         workspaceId: command.workspaceId,
-        ...(command.clarificationId !== undefined && command.replyRevision !== undefined
-          ? {
-              clarificationId: command.clarificationId,
-              replyRevision: command.replyRevision,
-            }
-          : {}),
+        ...replyFields,
         occurredAt,
       }
       await insertAgentEvent(this.#pool, startedEvent)
 
-      const scope: CommissionScope = {
-        briefVersion: command.briefVersion,
-        commissionId: command.commissionId,
-        runId: command.runId,
-        workspaceId: command.workspaceId,
-        ...(command.clarificationId !== undefined
-          ? { clarificationId: command.clarificationId }
-          : {}),
-        ...(command.replyRevision !== undefined ? { replyRevision: command.replyRevision } : {}),
-      }
-
-      const db = createAgentDb(this.#pool)
-      const repo = new ScopedCommissionRepository(db, scope)
       const referenceTime = this.#now()
       const tools = createCommissionTools({ referenceTime, repo })
 
@@ -179,18 +191,14 @@ export class CommissionWorker {
         runId: command.runId,
         schemaVersion: 1,
         workspaceId: command.workspaceId,
-        ...(command.clarificationId !== undefined && command.replyRevision !== undefined
-          ? {
-              clarificationId: command.clarificationId,
-              replyRevision: command.replyRevision,
-            }
-          : {}),
+        ...replyFields,
         occurredAt: this.#now().toISOString(),
         ...result,
       }
 
       const { alreadyProcessed } = await completeCommandTransaction(this.#pool, {
         checkpointStatus: 'Completed',
+        claimedBy: this.#workerId,
         commandId: command.commandId,
         commandType: 'AnalyzeCommission',
         commissionId: command.commissionId,
@@ -224,6 +232,7 @@ export class CommissionWorker {
         runId: row.run_id,
         schemaVersion: 1,
         workspaceId: row.workspace_id,
+        ...replyFields,
         failure: {
           attempts: row.attempts,
           code,
@@ -232,6 +241,7 @@ export class CommissionWorker {
       }
 
       await failCommandTransaction(this.#pool, {
+        claimedBy: this.#workerId,
         commandId: row.id,
         commandType: 'AnalyzeCommission',
         commissionId: row.commission_id,

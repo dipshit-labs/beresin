@@ -202,4 +202,57 @@ describe.skipIf(!hasPostgres)('CommissionWorker command/event integration harnes
     )
     expect(Number(completedCount.rows[0]?.count)).toBe(1)
   })
+
+  it('dead-letters invalid commands with CommissionAnalysisFailed and keeps Failed status on replay', async () => {
+    await env.adminPool.query(
+      `INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload)
+       VALUES ($1, 'AnalyzeCommission', 1, $2, $3, $4, '{"type":"AnalyzeCommission","schemaVersion":1}'::jsonb)`,
+      [
+        WORKSPACE_A.clearCommandId,
+        WORKSPACE_A.clearRunId,
+        WORKSPACE_A.clearCommissionId,
+        WORKSPACE_A.workspaceId,
+      ],
+    )
+
+    const worker = new CommissionWorker({
+      modelAdapter: createStubCommissionModelAdapter(),
+      pool: env.agentPool,
+      workerId: 'test-worker-1',
+      now: () => FIXTURE_REFERENCE_TIME,
+    })
+
+    const first = await worker.processNextCommand()
+    expect(first.status).toBe('Failed')
+
+    const cmdRow = await env.adminPool.query<{ status: string }>(
+      'SELECT status FROM agent_commands WHERE id = $1',
+      [WORKSPACE_A.clearCommandId],
+    )
+    expect(cmdRow.rows[0]?.status).toBe('DeadLettered')
+
+    const failedRows = await env.adminPool.query<{ payload: Record<string, unknown> }>(
+      `SELECT payload FROM agent_events WHERE event_type = 'CommissionAnalysisFailed'`,
+    )
+    expect(failedRows.rows).toHaveLength(1)
+    expect(validateEvent(failedRows.rows[0]!.payload).type).toBe('CommissionAnalysisFailed')
+
+    await env.adminPool.query(
+      `UPDATE agent_commands SET status = 'Pending', attempts = 0 WHERE id = $1`,
+      [WORKSPACE_A.clearCommandId],
+    )
+    const replay = await worker.processNextCommand()
+    expect(replay).toEqual({
+      alreadyProcessed: true,
+      claimed: true,
+      commandId: WORKSPACE_A.clearCommandId,
+      status: 'Failed',
+    })
+
+    const replayedCmdRow = await env.adminPool.query<{ status: string }>(
+      'SELECT status FROM agent_commands WHERE id = $1',
+      [WORKSPACE_A.clearCommandId],
+    )
+    expect(replayedCmdRow.rows[0]?.status).toBe('DeadLettered')
+  })
 })

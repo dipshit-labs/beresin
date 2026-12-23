@@ -37,12 +37,19 @@ function findOverlappingCommitments(
   currentCommissionId: string,
   commitments: ActiveCommitment[],
 ): ActiveCommitment[] {
-  return commitments.filter(
-    c =>
-      c.commissionId !== currentCommissionId &&
+  const seen = new Set<string>()
+  const overlapping: ActiveCommitment[] = []
+  for (const c of commitments) {
+    if (c.commissionId === currentCommissionId || seen.has(c.commissionId)) continue
+    if (
       compareLocalDates(c.startDate, windowEnd) <= 0 &&
-      compareLocalDates(c.endDate, windowStart) >= 0,
-  )
+      compareLocalDates(c.endDate, windowStart) >= 0
+    ) {
+      seen.add(c.commissionId)
+      overlapping.push(c)
+    }
+  }
+  return overlapping
 }
 
 function findEarliestFeasibleDeliveryDate(

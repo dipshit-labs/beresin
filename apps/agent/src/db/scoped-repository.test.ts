@@ -41,6 +41,7 @@ describe.skipIf(!hasPostgres)('beresin_agent database isolation and scoped repos
     })
 
     expect(await crossScopeRepo.readBrief()).toBeNull()
+    expect(await crossScopeRepo.readClarificationReply()).toBeNull()
     expect(await crossScopeRepo.readServicePolicy()).toBeNull()
     expect(await crossScopeRepo.readStructuredPricing()).toBeNull()
     expect(await crossScopeRepo.readWorkingHours()).toBeNull()
@@ -130,6 +131,36 @@ describe.skipIf(!hasPostgres)('beresin_agent database isolation and scoped repos
         '{}',
         WORKSPACE_A.clearCommandId,
       ]),
+    ).rejects.toMatchObject({ code: '42501' })
+    await expect(
+      env.agentPool.query(
+        `INSERT INTO public.agent_commands (id, command_type, run_id, commission_id, workspace_id, payload)
+         VALUES ($1, 'AnalyzeCommission', $2, $3, $4, '{}'::jsonb)`,
+        [
+          '49999999-0000-4000-8000-000000000001',
+          WORKSPACE_A.clearRunId,
+          WORKSPACE_A.clearCommissionId,
+          WORKSPACE_A.workspaceId,
+        ],
+      ),
+    ).rejects.toMatchObject({ code: '42501' })
+    await expect(
+      env.agentPool.query('DELETE FROM public.agent_commands WHERE id = $1', [
+        WORKSPACE_A.clearCommandId,
+      ]),
+    ).rejects.toMatchObject({ code: '42501' })
+    await expect(
+      env.agentPool.query(
+        `INSERT INTO public.agent_events (id, event_type, schema_version, command_id, run_id, commission_id, workspace_id, payload, occurred_at, status)
+         VALUES ($1, 'CommissionAnalysisStarted', 1, $2, $3, $4, $5, '{}'::jsonb, now(), 'Completed')`,
+        [
+          '59999999-0000-4000-8000-000000000001',
+          WORKSPACE_A.clearCommandId,
+          WORKSPACE_A.clearRunId,
+          WORKSPACE_A.clearCommissionId,
+          WORKSPACE_A.workspaceId,
+        ],
+      ),
     ).rejects.toMatchObject({ code: '42501' })
     await expect(
       env.agentPool.query('UPDATE public.agent_events SET status = $1', ['Completed']),

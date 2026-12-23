@@ -226,4 +226,31 @@ describe('deterministic capacity and feasibility calculator', () => {
     expect(schedule.earliestFeasibleDeliveryDate).toBe('2027-01-15')
     expect(schedule.capacity.exceedsSoftLimit).toBe(true)
   })
+
+  it('deduplicates multiple commitments sharing the same commissionId', () => {
+    const schedule = calculateCapacity({
+      currentCommissionId: '20000000-0000-4000-8000-000000000002',
+      referenceDate: '2027-01-05',
+      softLimit: 1,
+      turnaroundWorkingDays: 5,
+      workingSchedule: monToFriJakarta,
+      commitments: [
+        {
+          commissionId: '20000000-0000-4000-8000-000000000011',
+          endDate: '2027-01-12',
+          kind: 'Project',
+          startDate: '2027-01-05',
+        },
+        {
+          commissionId: '20000000-0000-4000-8000-000000000011',
+          endDate: '2027-01-12',
+          kind: 'Hold',
+          startDate: '2027-01-05',
+        },
+      ],
+    })
+
+    expect(schedule.capacity.overlappingCommitments).toHaveLength(1)
+    expect(schedule.capacity.exceedsSoftLimit).toBe(false)
+  })
 })

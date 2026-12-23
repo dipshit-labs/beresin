@@ -22,18 +22,27 @@ export interface ClaimCommandOptions {
   commandTypes?: CommandType[]
 }
 
+export class LeaseLostError extends Error {
+  constructor(commandId: string, workerId: string) {
+    super(`Claim lease lost for command ${commandId} held by ${workerId}`)
+    this.name = 'LeaseLostError'
+  }
+}
+
 export interface CompleteCommandParams {
+  claimedBy: string
   commandId: string
   commandType: CommandType
   runId: string
   commissionId: string
   workspaceId: string
-  checkpointStatus: string
+  checkpointStatus: 'Completed' | 'Failed'
   checkpointState: Record<string, unknown>
   events: AgentEvent[]
 }
 
 export interface FailCommandParams {
+  claimedBy: string
   commandId: string
   commandType: CommandType
   runId: string
@@ -97,15 +106,100 @@ export async function claimNextCommand(
 }
 
 /**
- * Checks whether a command ID has already been durably recorded in
- * agent_workflow.processed_commands so replayed deliveries can short-circuit.
+ * Returns the durable checkpoint status ('Completed' | 'Failed') if commandId has already been
+ * recorded in agent_workflow.processed_commands, or null if it has not been processed yet.
  */
-export async function isCommandProcessed(pool: pg.Pool, commandId: string): Promise<boolean> {
-  const result = await pool.query(
-    'SELECT 1 FROM agent_workflow.processed_commands WHERE command_id = $1 LIMIT 1',
+export async function getProcessedCommandStatus(
+  pool: pg.Pool,
+  commandId: string,
+): Promise<'Completed' | 'Failed' | null> {
+  const result = await pool.query<{ status: string | null }>(
+    `
+    SELECT wc.status
+    FROM agent_workflow.processed_commands AS pc
+    LEFT JOIN agent_workflow.workflow_checkpoints AS wc ON wc.run_id = pc.run_id
+    WHERE pc.command_id = $1
+    LIMIT 1
+    `,
     [commandId],
   )
-  return (result.rowCount ?? 0) > 0
+  if ((result.rowCount ?? 0) === 0) {
+    return null
+  }
+  return result.rows[0]?.status === 'Failed' ? 'Failed' : 'Completed'
+}
+
+async function recordProcessedAndCheckpoint(
+  client: pg.PoolClient,
+  params: {
+    checkpointState: Record<string, unknown>
+    checkpointStatus: 'Completed' | 'Failed'
+    commandId: string
+    commandType: CommandType
+    commissionId: string
+    runId: string
+    workspaceId: string
+  },
+): Promise<boolean> {
+  const processed = await client.query(
+    `
+    INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
+    VALUES ($1, $2, $3)
+    ON CONFLICT (command_id) DO NOTHING
+    RETURNING command_id
+    `,
+    [params.commandId, params.commandType, params.runId],
+  )
+
+  const alreadyProcessed = processed.rowCount === 0
+  if (!alreadyProcessed) {
+    await client.query(
+      `
+      INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
+      VALUES ($1, $2, $3, $4, $5::jsonb, now())
+      ON CONFLICT (run_id) DO UPDATE
+      SET status = EXCLUDED.status,
+          state = EXCLUDED.state,
+          updated_at = now()
+      `,
+      [
+        params.runId,
+        params.commissionId,
+        params.workspaceId,
+        params.checkpointStatus,
+        JSON.stringify(params.checkpointState),
+      ],
+    )
+  }
+  return alreadyProcessed
+}
+
+async function finalizeCommandStatus(
+  client: pg.PoolClient,
+  params: {
+    claimedBy: string
+    commandId: string
+    errorSummary: string | null
+    status: 'Completed' | 'DeadLettered'
+  },
+): Promise<void> {
+  const updated = await client.query(
+    `
+    UPDATE public.agent_commands
+    SET status = $2,
+        lease_expires_at = NULL,
+        last_error = $3,
+        updated_at = now(),
+        completed_at = now()
+    WHERE id = $1
+      AND status = 'Claimed'
+      AND claimed_by = $4
+    `,
+    [params.commandId, params.status, params.errorSummary, params.claimedBy],
+  )
+  if ((updated.rowCount ?? 0) !== 1) {
+    throw new LeaseLostError(params.commandId, params.claimedBy)
+  }
 }
 
 /**
@@ -141,7 +235,7 @@ export async function insertAgentEvent(
 /**
  * Atomically marks a command processed in agent_workflow.processed_commands, upserts its workflow
  * checkpoint, inserts outgoing events (only on first processing), and marks public.agent_commands
- * Completed.
+ * Completed (fenced by claimed_by).
  */
 export async function completeCommandTransaction(
   pool: pg.Pool,
@@ -151,53 +245,19 @@ export async function completeCommandTransaction(
   try {
     await client.query('BEGIN')
 
-    const processed = await client.query(
-      `
-      INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
-      VALUES ($1, $2, $3)
-      ON CONFLICT (command_id) DO NOTHING
-      RETURNING command_id
-      `,
-      [params.commandId, params.commandType, params.runId],
-    )
-
-    const alreadyProcessed = processed.rowCount === 0
+    const alreadyProcessed = await recordProcessedAndCheckpoint(client, params)
     if (!alreadyProcessed) {
-      await client.query(
-        `
-        INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
-        VALUES ($1, $2, $3, $4, $5::jsonb, now())
-        ON CONFLICT (run_id) DO UPDATE
-        SET status = EXCLUDED.status,
-            state = EXCLUDED.state,
-            updated_at = now()
-        `,
-        [
-          params.runId,
-          params.commissionId,
-          params.workspaceId,
-          params.checkpointStatus,
-          JSON.stringify(params.checkpointState),
-        ],
-      )
-
       for (const event of params.events) {
         await insertAgentEvent(client, event)
       }
     }
 
-    await client.query(
-      `
-      UPDATE public.agent_commands
-      SET status = 'Completed',
-          lease_expires_at = NULL,
-          last_error = NULL,
-          updated_at = now(),
-          completed_at = now()
-      WHERE id = $1
-      `,
-      [params.commandId],
-    )
+    await finalizeCommandStatus(client, {
+      claimedBy: params.claimedBy,
+      commandId: params.commandId,
+      errorSummary: null,
+      status: params.checkpointStatus === 'Failed' ? 'DeadLettered' : 'Completed',
+    })
 
     await client.query('COMMIT')
     return { alreadyProcessed }
@@ -210,8 +270,8 @@ export async function completeCommandTransaction(
 }
 
 /**
- * Transitions a failed command to either Pending (with backoff) or DeadLettered, recording the
- * terminal failure checkpoint and event atomically when exhausted.
+ * Transitions a failed command to either Pending (with backoff) or DeadLettered (fenced by
+ * claimed_by), recording the terminal failure checkpoint and event atomically when exhausted.
  */
 export async function failCommandTransaction(
   pool: pg.Pool,
@@ -223,7 +283,7 @@ export async function failCommandTransaction(
 
     if (params.retryable) {
       const delaySeconds = Math.max(1, Math.ceil((params.retryDelayMs ?? 5000) / 1000))
-      await client.query(
+      const updated = await client.query(
         `
         UPDATE public.agent_commands
         SET status = 'Pending',
@@ -233,55 +293,35 @@ export async function failCommandTransaction(
             last_error = $3,
             updated_at = now()
         WHERE id = $1
+          AND status = 'Claimed'
+          AND claimed_by = $4
         `,
-        [params.commandId, delaySeconds, params.errorSummary],
+        [params.commandId, delaySeconds, params.errorSummary, params.claimedBy],
       )
+      if ((updated.rowCount ?? 0) !== 1) {
+        throw new LeaseLostError(params.commandId, params.claimedBy)
+      }
     } else {
-      const processed = await client.query(
-        `
-        INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
-        VALUES ($1, $2, $3)
-        ON CONFLICT (command_id) DO NOTHING
-        RETURNING command_id
-        `,
-        [params.commandId, params.commandType, params.runId],
-      )
+      const alreadyProcessed = await recordProcessedAndCheckpoint(client, {
+        checkpointState: { error: params.errorSummary },
+        checkpointStatus: 'Failed',
+        commandId: params.commandId,
+        commandType: params.commandType,
+        commissionId: params.commissionId,
+        runId: params.runId,
+        workspaceId: params.workspaceId,
+      })
 
-      if (processed.rowCount !== 0) {
-        await client.query(
-          `
-          INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
-          VALUES ($1, $2, $3, 'Failed', $4::jsonb, now())
-          ON CONFLICT (run_id) DO UPDATE
-          SET status = 'Failed',
-              state = EXCLUDED.state,
-              updated_at = now()
-          `,
-          [
-            params.runId,
-            params.commissionId,
-            params.workspaceId,
-            JSON.stringify({ error: params.errorSummary }),
-          ],
-        )
-
-        if (params.failureEvent) {
-          await insertAgentEvent(client, params.failureEvent)
-        }
+      if (!alreadyProcessed && params.failureEvent) {
+        await insertAgentEvent(client, params.failureEvent)
       }
 
-      await client.query(
-        `
-        UPDATE public.agent_commands
-        SET status = 'DeadLettered',
-            lease_expires_at = NULL,
-            last_error = $2,
-            updated_at = now(),
-            completed_at = now()
-        WHERE id = $1
-        `,
-        [params.commandId, params.errorSummary],
-      )
+      await finalizeCommandStatus(client, {
+        claimedBy: params.claimedBy,
+        commandId: params.commandId,
+        errorSummary: params.errorSummary,
+        status: 'DeadLettered',
+      })
     }
 
     await client.query('COMMIT')

@@ -73,7 +73,7 @@ export interface ScopedWorkingHours extends WorkingSchedule {
   capacitySoftLimit: number | null
 }
 
-function parseSafeBigInt(raw: string | number, label: string): number {
+function parseSafeNonNegativeInt(raw: string | number, label: string): number {
   const num = typeof raw === 'number' ? raw : Number(raw)
   if (!Number.isSafeInteger(num) || num < 0) {
     throw new Error(`${label} must be a non-negative safe integer, got ${String(raw)}`)
@@ -91,7 +91,7 @@ function toFeeRule(
     if (amount === null) {
       throw new Error(`${label} fixed fee is missing amount`)
     }
-    return { type: 'fixed', amount: parseSafeBigInt(amount, `${label}.amount`) }
+    return { type: 'fixed', amount: parseSafeNonNegativeInt(amount, `${label}.amount`) }
   }
   if (basisPoints === null) {
     throw new Error(`${label} percentage fee is missing basisPoints`)
@@ -124,6 +124,41 @@ export class ScopedCommissionRepository {
       .where('id', '=', this.#scope.commissionId)
       .where('workspace_id', '=', this.#scope.workspaceId)
       .executeTakeFirst()
+  }
+
+  async verifyRunInput(): Promise<void> {
+    const run = await this.#db
+      .selectFrom('agent_runs')
+      .select(['id'])
+      .where('id', '=', this.#scope.runId)
+      .where('commission_id', '=', this.#scope.commissionId)
+      .where('workspace_id', '=', this.#scope.workspaceId)
+      .where('brief_version', '=', this.#scope.briefVersion)
+      .executeTakeFirst()
+
+    if (!run) {
+      throw new Error(
+        `Referenced agent run ${this.#scope.runId} does not match Commission/Workspace/Brief revision`,
+      )
+    }
+
+    if (this.#scope.clarificationId !== undefined && this.#scope.replyRevision !== undefined) {
+      const clarification = await this.#db
+        .selectFrom('clarifications as cl')
+        .innerJoin('commissions as c', 'c.id', 'cl.commission_id')
+        .select(['cl.id'])
+        .where('cl.id', '=', this.#scope.clarificationId)
+        .where('cl.commission_id', '=', this.#scope.commissionId)
+        .where('c.workspace_id', '=', this.#scope.workspaceId)
+        .where('cl.reply_revision', '=', this.#scope.replyRevision)
+        .executeTakeFirst()
+
+      if (!clarification) {
+        throw new Error(
+          `Referenced Clarification reply ${this.#scope.clarificationId} rev ${this.#scope.replyRevision} does not belong to Commission`,
+        )
+      }
+    }
   }
 
   async readBrief(): Promise<ScopedBrief | null> {
@@ -182,7 +217,7 @@ export class ScopedCommissionRepository {
       budgetAmount:
         brief.budget_amount === null
           ? null
-          : parseSafeBigInt(brief.budget_amount, 'brief.budget_amount'),
+          : parseSafeNonNegativeInt(brief.budget_amount, 'brief.budget_amount'),
     }
   }
 
@@ -253,7 +288,10 @@ export class ScopedCommissionRepository {
         extraRevisionPrice:
           row.policy_extra_revision_price === null
             ? null
-            : parseSafeBigInt(row.policy_extra_revision_price, 'policy_extra_revision_price'),
+            : parseSafeNonNegativeInt(
+                row.policy_extra_revision_price,
+                'policy_extra_revision_price',
+              ),
       }
     }
 
@@ -265,7 +303,7 @@ export class ScopedCommissionRepository {
       extraRevisionPrice:
         row.default_policy_extra_revision_price === null
           ? null
-          : parseSafeBigInt(
+          : parseSafeNonNegativeInt(
               row.default_policy_extra_revision_price,
               'default_policy_extra_revision_price',
             ),
@@ -305,13 +343,13 @@ export class ScopedCommissionRepository {
       .execute()
 
     return {
-      basePrice: parseSafeBigInt(row.base_price, 'service.base_price'),
+      basePrice: parseSafeNonNegativeInt(row.base_price, 'service.base_price'),
       currency: row.currency,
       estimatedTurnaroundDays: row.estimated_turnaround_days,
       addOns: addOnRows.map(a => ({
         id: a.id,
         label: a.label,
-        price: parseSafeBigInt(a.price, `addOn.${a.id}.price`),
+        price: parseSafeNonNegativeInt(a.price, `addOn.${a.id}.price`),
       })),
       commercialUsageFee: toFeeRule(
         row.commercial_usage_fee_type,
