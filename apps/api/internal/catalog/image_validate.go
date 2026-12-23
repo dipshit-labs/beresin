@@ -121,13 +121,23 @@ func validateCompleteWebP(data []byte) error {
 	if err != nil {
 		return invalidImageFormat("invalid WebP RIFF container")
 	}
+	seenImageChunk := false
 	for {
-		_, _, _, err := chunks.Next()
+		id, _, _, err := chunks.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
 			return invalidImageFormat("invalid WebP RIFF chunk")
+		}
+		switch string(id[:]) {
+		case "VP8 ", "VP8L":
+			if seenImageChunk {
+				return invalidImageFormat("WebP contains multiple image chunks")
+			}
+			seenImageChunk = true
+		case "ANIM", "ANMF":
+			return invalidImageFormat("animated WebP samples are not supported")
 		}
 	}
 
