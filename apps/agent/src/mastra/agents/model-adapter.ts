@@ -1,3 +1,5 @@
+import type { ValidationError } from '@mastra/core/tools'
+
 import type {
   AnalysisResult,
   Quote,
@@ -5,20 +7,19 @@ import type {
   UnknownItem,
   UsageRightsKind,
   WarningItem,
-} from '../contracts/messages.ts'
-import type {
-  CommissionScope,
-  ScopedBrief,
-  ScopedServicePolicy,
-  ScopedStructuredPricing,
-} from '../db/scoped-repository.ts'
+} from '../../contracts/messages.ts'
+import type { CommissionScope, ScopedBrief } from '../../db/scoped-repository.ts'
+import type { CommissionRequestContext } from '../request-context.ts'
 import type { CommissionTools } from '../tools/commission-tools.ts'
 
-import { compareLocalDates } from '../calculators/working-hours.ts'
+import { isValidationError } from '@mastra/core/tools'
+
+import { compareLocalDates } from '../../lib/date.ts'
 
 export interface AnalyzeCommissionContext {
   scope: CommissionScope
   tools: CommissionTools
+  requestContext: CommissionRequestContext
   referenceTime: Date
 }
 
@@ -35,6 +36,17 @@ export interface StubModelOverrides {
 
 export interface StubModelAdapterOptions {
   overridesByCommissionId?: Record<string, StubModelOverrides>
+}
+
+async function executeToolOrThrow<T>(
+  toolName: string,
+  promise: Promise<T | ValidationError<unknown> | void>,
+): Promise<Exclude<T, ValidationError<unknown> | void>> {
+  const result = await promise
+  if (isValidationError(result)) {
+    throw new Error(`Tool ${toolName} validation failed: ${result.message}`)
+  }
+  return result as Exclude<T, ValidationError<unknown> | void>
 }
 
 function inferUsageRights(brief: ScopedBrief): UsageRightsKind {
@@ -111,21 +123,23 @@ function buildWarnings(
 
 /**
  * Deterministic stubbed Claude adapter for independent local development and tests. Executes the
- * real scoped Mastra tools without calling Anthropic.
+ * real scoped Mastra tools via RequestContext without calling Anthropic.
  */
 export function createStubCommissionModelAdapter(
   options: StubModelAdapterOptions = {},
 ): CommissionModelAdapter {
   return {
-    async analyze({ scope, tools }) {
-      const toolContext = {} as never
+    async analyze({ requestContext, scope, tools }) {
       const [brief, policy, pricing] = await Promise.all([
-        tools.ReadBrief.execute!({}, toolContext) as Promise<ScopedBrief | null>,
-        tools.ReadServicePolicy.execute!({}, toolContext) as Promise<ScopedServicePolicy | null>,
-        tools.ReadStructuredPricing.execute!(
-          {},
-          toolContext,
-        ) as Promise<ScopedStructuredPricing | null>,
+        executeToolOrThrow('ReadBrief', tools.ReadBrief.execute!({}, { requestContext })),
+        executeToolOrThrow(
+          'ReadServicePolicy',
+          tools.ReadServicePolicy.execute!({}, { requestContext }),
+        ),
+        executeToolOrThrow(
+          'ReadStructuredPricing',
+          tools.ReadStructuredPricing.execute!({}, { requestContext }),
+        ),
       ])
 
       if (!brief) {
@@ -144,20 +158,26 @@ export function createStubCommissionModelAdapter(
       const preferredDeadline = brief.preferredDeadline ?? undefined
 
       const [quote, schedule] = await Promise.all([
-        tools.CalculateQuote.execute!(
-          {
-            preferredDeadline,
-            selectedAddOnIds,
-            usageRights,
-          },
-          toolContext,
-        ) as Promise<Quote>,
-        tools.CheckCapacity.execute!(
-          {
-            preferredDeadline,
-          },
-          toolContext,
-        ) as Promise<Schedule>,
+        executeToolOrThrow(
+          'CalculateQuote',
+          tools.CalculateQuote.execute!(
+            {
+              preferredDeadline,
+              selectedAddOnIds,
+              usageRights,
+            },
+            { requestContext },
+          ),
+        ),
+        executeToolOrThrow(
+          'CheckCapacity',
+          tools.CheckCapacity.execute!(
+            {
+              preferredDeadline,
+            },
+            { requestContext },
+          ),
+        ),
       ])
 
       const unknowns: UnknownItem[] = override?.unknowns ? [...override.unknowns] : []

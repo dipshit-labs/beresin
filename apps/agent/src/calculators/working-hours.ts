@@ -1,11 +1,8 @@
-export type DayOfWeek =
-  | 'monday'
-  | 'tuesday'
-  | 'wednesday'
-  | 'thursday'
-  | 'friday'
-  | 'saturday'
-  | 'sunday'
+import type { DayOfWeek } from '../lib/date.ts'
+
+import { isAfter, isValid, parseISO } from 'date-fns'
+
+import { addCalendarDays, getDayOfWeek, localDateTimeToUtcMs, parseLocalDate } from '../lib/date.ts'
 
 export interface WorkingPeriod {
   dayOfWeek: DayOfWeek
@@ -24,125 +21,18 @@ export interface WorkingSchedule {
   calendarExceptions: CalendarException[]
 }
 
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const TIME_RE = /^(\d{2}):(\d{2})$/
-const DAY_NAMES: DayOfWeek[] = [
-  'sunday',
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-]
-
 const MAX_TURNAROUND_SCAN_DAYS = 3650
-
-interface DateParts {
-  year: number
-  month: number
-  day: number
-}
+const MINUTES_PER_DAY = 24 * 60
 
 interface EpochInterval {
   startMs: number
   endMs: number
 }
 
-export function parseLocalDate(isoDate: string): DateParts {
-  const match = ISO_DATE_RE.exec(isoDate)
-  if (!match) {
-    throw new Error(`Invalid local date format (expected YYYY-MM-DD): ${isoDate}`)
-  }
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  const utc = new Date(Date.UTC(year, month - 1, day))
-  if (
-    utc.getUTCFullYear() !== year ||
-    utc.getUTCMonth() !== month - 1 ||
-    utc.getUTCDate() !== day
-  ) {
-    throw new Error(`Invalid calendar date: ${isoDate}`)
-  }
-  return { day, month, year }
-}
-
-export function formatLocalDate(parts: DateParts): string {
-  const year = String(parts.year).padStart(4, '0')
-  const month = String(parts.month).padStart(2, '0')
-  const day = String(parts.day).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-export function addCalendarDays(isoDate: string, days: number): string {
-  const { year, month, day } = parseLocalDate(isoDate)
-  const utc = new Date(Date.UTC(year, month - 1, day + days))
-  return formatLocalDate({
-    day: utc.getUTCDate(),
-    month: utc.getUTCMonth() + 1,
-    year: utc.getUTCFullYear(),
-  })
-}
-
-export function compareLocalDates(left: string, right: string): number {
-  parseLocalDate(left)
-  parseLocalDate(right)
-  if (left < right) return -1
-  if (left > right) return 1
-  return 0
-}
-
-export function getDayOfWeek(isoDate: string): DayOfWeek {
-  const { year, month, day } = parseLocalDate(isoDate)
-  const utc = new Date(Date.UTC(year, month - 1, day))
-  return DAY_NAMES[utc.getUTCDay()] as DayOfWeek
-}
-
-function getTimeZoneFormatter(timeZone: string): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat('en-US', {
-    day: '2-digit',
-    hour: '2-digit',
-    hour12: false,
-    minute: '2-digit',
-    month: '2-digit',
-    second: '2-digit',
-    timeZone,
-    year: 'numeric',
-  })
-}
-
-function extractWallClockParts(
-  epochMs: number,
-  formatter: Intl.DateTimeFormat,
-): { day: number; hour: number; minute: number; month: number; second: number; year: number } {
-  const parts = formatter.formatToParts(new Date(epochMs))
-  const values: Record<string, number> = {}
-  for (const part of parts) {
-    if (part.type !== 'literal') {
-      values[part.type] = Number(part.value)
-    }
-  }
-  const hour = values.hour === 24 ? 0 : (values.hour ?? 0)
-  return {
-    day: values.day ?? 0,
-    hour,
-    minute: values.minute ?? 0,
-    month: values.month ?? 0,
-    second: values.second ?? 0,
-    year: values.year ?? 0,
-  }
-}
-
-export function getLocalDateInTimeZone(instant: Date, timeZone: string): string {
-  const formatter = getTimeZoneFormatter(timeZone)
-  const parts = extractWallClockParts(instant.getTime(), formatter)
-  return formatLocalDate({ day: parts.day, month: parts.month, year: parts.year })
-}
-
 function parseTimeMinutes(time: string, allow24Hour: boolean): number {
   if (allow24Hour && time === '24:00') {
-    return 24 * 60
+    return MINUTES_PER_DAY
   }
   const match = TIME_RE.exec(time)
   if (!match) {
@@ -156,52 +46,14 @@ function parseTimeMinutes(time: string, allow24Hour: boolean): number {
   return hours * 60 + minutes
 }
 
-/**
- * Converts a local calendar date + minutes-since-midnight in an IANA time zone into a UTC epoch
- * millisecond timestamp without relying on the host time zone.
- */
-export function localDateTimeToUtcMs(
-  isoDate: string,
-  totalMinutes: number,
-  timeZone: string,
-): number {
-  const dateParts = parseLocalDate(isoDate)
-  const targetUtcAsIfLocal = Date.UTC(
-    dateParts.year,
-    dateParts.month - 1,
-    dateParts.day,
-    0,
-    totalMinutes,
-    0,
-  )
-  const formatter = getTimeZoneFormatter(timeZone)
-
-  let estimate = targetUtcAsIfLocal
-  for (let i = 0; i < 3; i++) {
-    const observed = extractWallClockParts(estimate, formatter)
-    const observedAsUtc = Date.UTC(
-      observed.year,
-      observed.month - 1,
-      observed.day,
-      observed.hour,
-      observed.minute,
-      observed.second,
-    )
-    const diff = targetUtcAsIfLocal - observedAsUtc
-    estimate += diff
-    if (diff === 0) break
-  }
-  return estimate
-}
-
 function parseExceptionIntervals(exceptions: CalendarException[]): EpochInterval[] {
   return exceptions.map(ex => {
-    const startMs = Date.parse(ex.startsAt)
-    const endMs = Date.parse(ex.endsAt)
-    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
+    const start = parseISO(ex.startsAt)
+    const end = parseISO(ex.endsAt)
+    if (!isValid(start) || !isValid(end) || !isAfter(end, start)) {
       throw new Error(`Invalid calendar exception interval: ${ex.startsAt}..${ex.endsAt}`)
     }
-    return { endMs, startMs }
+    return { endMs: end.getTime(), startMs: start.getTime() }
   })
 }
 

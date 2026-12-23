@@ -1,12 +1,10 @@
 import type { OverlappingCommitment, Schedule } from '../contracts/messages.ts'
 import type { WorkingSchedule } from './working-hours.ts'
 
-import {
-  addCalendarDays,
-  compareLocalDates,
-  parseLocalDate,
-  projectTurnaroundDate,
-} from './working-hours.ts'
+import { areIntervalsOverlapping } from 'date-fns'
+
+import { addCalendarDays, compareLocalDates, parseLocalDate } from '../lib/date.ts'
+import { projectTurnaroundDate } from './working-hours.ts'
 
 export const DEFAULT_CAPACITY_SOFT_LIMIT = 2
 
@@ -39,11 +37,20 @@ function findOverlappingCommitments(
 ): ActiveCommitment[] {
   const seen = new Set<string>()
   const overlapping: ActiveCommitment[] = []
+  const windowInterval = {
+    end: parseLocalDate(windowEnd),
+    start: parseLocalDate(windowStart),
+  }
   for (const c of commitments) {
     if (c.commissionId === currentCommissionId || seen.has(c.commissionId)) continue
+    const commitmentInterval = {
+      end: parseLocalDate(c.endDate),
+      start: parseLocalDate(c.startDate),
+    }
     if (
-      compareLocalDates(c.startDate, windowEnd) <= 0 &&
-      compareLocalDates(c.endDate, windowStart) >= 0
+      areIntervalsOverlapping(commitmentInterval, windowInterval, {
+        inclusive: true,
+      })
     ) {
       seen.add(c.commissionId)
       overlapping.push(c)

@@ -55,9 +55,11 @@ catalogs:
     vitest: ^5.1.2
 
   agent:
-    '@ai-sdk/anthropic': 3.0.150
+    '@date-fns/tz': 1.5.0
     '@mastra/core': 1.91.0
     '@mastra/pg': 1.41.1
+    '@t3-oss/env-core': 0.13.11
+    date-fns: 4.4.0
     kysely: 0.28.21
     pg: 8.23.1
     zod: 4.6.7

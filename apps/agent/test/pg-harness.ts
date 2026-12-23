@@ -4,11 +4,11 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 
-import { AGENT_ROLE_NAME, createAgentPool } from '../db/client.ts'
+import { AGENT_ROLE_NAME, createAgentPool } from '../src/db/client.ts'
 
 const AGENT_ROLE_PROVISION_LOCK_ID = '7492816350123456'
 
-const migrationsDir = fileURLToPath(new URL('../../../../database/migrations', import.meta.url))
+const migrationsDir = fileURLToPath(new URL('../../../database/migrations', import.meta.url))
 
 export interface IsolatedAgentTestEnv {
   databaseUrl: string

@@ -1,16 +1,16 @@
-import type { IsolatedAgentTestEnv } from '../test/pg-harness.ts'
+import type { IsolatedAgentTestEnv } from '../../test/pg-harness.ts'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { assertAgentRole, createAgentDb } from '../db/client.ts'
-import { ScopedCommissionRepository } from '../db/scoped-repository.ts'
 import {
   FIXTURE_REFERENCE_TIME,
   seedSyntheticWorkspaces,
   WORKSPACE_A,
   WORKSPACE_B,
-} from '../test/fixtures.ts'
-import { createIsolatedAgentTestEnv, resolveTestAdminDatabaseUrl } from '../test/pg-harness.ts'
+} from '../../test/fixtures.ts'
+import { createIsolatedAgentTestEnv, resolveTestAdminDatabaseUrl } from '../../test/pg-harness.ts'
+import { assertAgentRole, createAgentDb } from '../db/client.ts'
+import { ScopedCommissionRepository } from '../db/scoped-repository.ts'
 
 const hasPostgres = Boolean(resolveTestAdminDatabaseUrl())
 

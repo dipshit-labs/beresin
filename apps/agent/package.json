@@ -11,11 +11,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "catalog:agent",
+    "@date-fns/tz": "catalog:agent",
     "@mastra/core": "catalog:agent",
     "@mastra/pg": "catalog:agent",
+    "@t3-oss/env-core": "catalog:agent",
     "ajv": "catalog:contracts",
     "ajv-formats": "catalog:contracts",
+    "date-fns": "catalog:agent",
     "kysely": "catalog:agent",
     "pg": "catalog:agent",
     "zod": "catalog:agent"

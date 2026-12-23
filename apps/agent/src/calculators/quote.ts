@@ -1,6 +1,6 @@
 import type { FeeRule, Quote, QuotedAddOn, UsageRightsKind } from '../contracts/messages.ts'
 
-import { compareLocalDates } from './working-hours.ts'
+import { compareLocalDates } from '../lib/date.ts'
 
 export interface CatalogAddOn {
   id: string

@@ -1,18 +1,18 @@
+import type { IsolatedAgentTestEnv } from '../test/pg-harness.ts'
 import type { CommissionAnalysisCompletedEvent } from './contracts/messages.ts'
-import type { IsolatedAgentTestEnv } from './test/pg-harness.ts'
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { createStubCommissionModelAdapter } from './agent/model-adapter.ts'
-import { validateEvent } from './contracts/messages.ts'
-import { claimNextCommand } from './queue/command-queue.ts'
 import {
   enqueueAnalyzeCommand,
   FIXTURE_REFERENCE_TIME,
   seedSyntheticWorkspaces,
   WORKSPACE_A,
-} from './test/fixtures.ts'
-import { createIsolatedAgentTestEnv, resolveTestAdminDatabaseUrl } from './test/pg-harness.ts'
+} from '../test/fixtures.ts'
+import { createIsolatedAgentTestEnv, resolveTestAdminDatabaseUrl } from '../test/pg-harness.ts'
+import { validateEvent } from './contracts/messages.ts'
+import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter.ts'
+import { claimNextCommand } from './queue/command-queue.ts'
 import { CommissionWorker } from './worker.ts'
 
 const hasPostgres = Boolean(resolveTestAdminDatabaseUrl())

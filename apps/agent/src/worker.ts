@@ -1,6 +1,5 @@
 import type pg from 'pg'
 
-import type { CommissionModelAdapter } from './agent/model-adapter.ts'
 import type {
   CommissionAnalysisCompletedEvent,
   CommissionAnalysisFailedEvent,
@@ -9,6 +8,8 @@ import type {
   FailureStage,
 } from './contracts/messages.ts'
 import type { CommissionScope } from './db/scoped-repository.ts'
+import type { CommissionModelAdapter } from './mastra/agents/model-adapter.ts'
+import type { CommissionTools } from './mastra/tools/commission-tools.ts'
 import type { ClaimedCommandRow } from './queue/command-queue.ts'
 
 import { randomUUID } from 'node:crypto'
@@ -16,6 +17,8 @@ import { randomUUID } from 'node:crypto'
 import { ContractValidationError, validateAnalyzeCommission } from './contracts/messages.ts'
 import { createAgentDb } from './db/client.ts'
 import { ScopedCommissionRepository } from './db/scoped-repository.ts'
+import { createCommissionRequestContext } from './mastra/request-context.ts'
+import { createCommissionTools } from './mastra/tools/commission-tools.ts'
 import {
   claimNextCommand,
   completeCommandTransaction,
@@ -23,12 +26,12 @@ import {
   getProcessedCommandStatus,
   insertAgentEvent,
 } from './queue/command-queue.ts'
-import { createCommissionTools } from './tools/commission-tools.ts'
 
 export interface CommissionWorkerOptions {
   pool: pg.Pool
   modelAdapter: CommissionModelAdapter
   workerId: string
+  tools?: CommissionTools
   pollIntervalMs?: number
   leaseDurationMs?: number
   now?: () => Date
@@ -86,6 +89,7 @@ export class CommissionWorker {
   readonly #pool: pg.Pool
   readonly #db: ReturnType<typeof createAgentDb>
   readonly #modelAdapter: CommissionModelAdapter
+  readonly #tools: CommissionTools
   readonly #workerId: string
   readonly #pollIntervalMs: number
   readonly #leaseDurationMs: number
@@ -97,6 +101,11 @@ export class CommissionWorker {
     this.#pool = options.pool
     this.#db = createAgentDb(options.pool)
     this.#modelAdapter = options.modelAdapter
+    this.#tools =
+      options.tools ??
+      createCommissionTools({
+        createRepository: scope => new ScopedCommissionRepository(this.#db, scope),
+      })
     this.#workerId = options.workerId
     this.#pollIntervalMs = options.pollIntervalMs ?? 1000
     this.#leaseDurationMs = options.leaseDurationMs ?? 60_000
@@ -173,12 +182,13 @@ export class CommissionWorker {
       await insertAgentEvent(this.#pool, startedEvent)
 
       const referenceTime = this.#now()
-      const tools = createCommissionTools({ referenceTime, repo })
+      const requestContext = createCommissionRequestContext(scope, referenceTime)
 
       const result = await this.#modelAdapter.analyze({
         referenceTime,
+        requestContext,
         scope,
-        tools,
+        tools: this.#tools,
       })
 
       const completedEvent: CommissionAnalysisCompletedEvent = {

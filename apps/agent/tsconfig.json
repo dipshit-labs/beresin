@@ -1,9 +1,6 @@
 {
   "extends": ["../../tsconfig.base.json"],
   "compilerOptions": {
-    "paths": {
-      "@/*": ["./src/*"]
-    },
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },

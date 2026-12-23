@@ -78,4 +78,9 @@ describe('working hours and calendar exceptions calculator', () => {
     expect(isWorkingDay('2027-01-09', tueToSat)).toBe(true)
     expect(projectTurnaroundDate('2027-01-05', 3, tueToSat)).toBe('2027-01-12')
   })
+
+  it('rejects invalid start dates and allows leap-day turnaround projection', () => {
+    expect(() => projectTurnaroundDate('2027-02-30', 1, monToFriJakarta)).toThrow()
+    expect(projectTurnaroundDate('2028-02-28', 1, monToFriJakarta)).toBe('2028-02-29')
+  })
 })
