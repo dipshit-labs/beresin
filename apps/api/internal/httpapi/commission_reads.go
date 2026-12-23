@@ -51,7 +51,7 @@ func (h *commissionHandlers) guestCommissionID(r *http.Request) (uuid.UUID, erro
 	if err != nil || cookie.Value == "" {
 		return uuid.Nil, auth.ErrUnauthorized
 	}
-	return h.store.AuthenticateGuest(r.Context(), cookie.Value)
+	return h.auth.AuthenticateGuest(r.Context(), cookie.Value)
 }
 
 func (h *commissionHandlers) getGuestCommission(w http.ResponseWriter, r *http.Request) {

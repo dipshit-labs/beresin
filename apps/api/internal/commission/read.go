@@ -2,6 +2,7 @@ package commission
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -40,18 +41,26 @@ type Brief struct {
 	Attachments       []File                `json:"attachments"`
 }
 
-type GuestCommission struct {
+type commissionBrief struct {
 	ID           uuid.UUID `json:"id"`
 	Status       string    `json:"status"`
 	ServiceTitle string    `json:"serviceTitle"`
 	Brief        Brief     `json:"brief"`
 }
 
+type GuestCommission struct {
+	commissionBrief
+	Agreement json.RawMessage `json:"agreement,omitempty"`
+	Project   json.RawMessage `json:"project,omitempty"`
+}
+
 type DesignerCommission struct {
-	GuestCommission
-	ServiceID        uuid.UUID  `json:"serviceId"`
-	Analysis         RunSummary `json:"analysis"`
-	ProposalVersions []any      `json:"proposalVersions"`
+	commissionBrief
+	ServiceID        uuid.UUID       `json:"serviceId"`
+	Analysis         RunSummary      `json:"analysis"`
+	ProposalVersions json.RawMessage `json:"proposalVersions"`
+	Agreement        json.RawMessage `json:"agreement,omitempty"`
+	ProjectID        *uuid.UUID      `json:"projectId,omitempty"`
 }
 
 const latestRunJoin = `
@@ -95,7 +104,7 @@ const briefReadColumns = `
 `
 
 type briefRead struct {
-	GuestCommission
+	commissionBrief
 	briefID        uuid.UUID
 	budgetAmount   *int64
 	budgetCurrency *string
@@ -109,11 +118,11 @@ func (r *briefRead) scanTargets() []any {
 	}
 }
 
-func (s *Store) completeBrief(ctx context.Context, result *briefRead) error {
+func completeBrief(ctx context.Context, tx pgx.Tx, result *briefRead) error {
 	if result.budgetAmount != nil && result.budgetCurrency != nil {
 		result.Brief.Budget = &catalog.PricedAmount{Amount: *result.budgetAmount, Currency: *result.budgetCurrency}
 	}
-	rows, err := s.pool.Query(ctx, `
+	rows, err := tx.Query(ctx, `
 		SELECT f.id, f.file_name, f.content_type, f.size_bytes
 		FROM brief_attachments a JOIN file_uploads f ON f.id = a.file_id
 		WHERE a.brief_id = $1 ORDER BY a.position
@@ -133,11 +142,17 @@ func (s *Store) completeBrief(ctx context.Context, result *briefRead) error {
 }
 
 func (s *Store) ReadDesignerCommission(ctx context.Context, workspaceID, id uuid.UUID) (DesignerCommission, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return DesignerCommission{}, fmt.Errorf("starting Designer Commission read: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var brief briefRead
 	var result DesignerCommission
 	destinations := append(brief.scanTargets(), &result.ServiceID, &result.Analysis.ID,
 		&result.Analysis.Status, &result.Analysis.Invalidated)
-	err := s.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		SELECT `+briefReadColumns+`, c.service_id, run.id, run.status, run.invalidated
 		FROM commissions c JOIN briefs b ON b.commission_id = c.id
 	`+latestRunJoin+`
@@ -149,17 +164,40 @@ func (s *Store) ReadDesignerCommission(ctx context.Context, workspaceID, id uuid
 	if err != nil {
 		return DesignerCommission{}, fmt.Errorf("reading Designer Commission: %w", err)
 	}
-	if err := s.completeBrief(ctx, &brief); err != nil {
+	if err := completeBrief(ctx, tx, &brief); err != nil {
 		return DesignerCommission{}, err
 	}
-	result.GuestCommission = brief.GuestCommission
-	result.ProposalVersions = []any{}
+	result.commissionBrief = brief.commissionBrief
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+			'id', id, 'version', version, 'status', status, 'terms', terms,
+			'sentAt', sent_at, 'expiresAt', expires_at,
+			'decline', CASE WHEN decline_decision IS NOT NULL THEN jsonb_build_object(
+			    'decision', decline_decision, 'note', decline_note, 'declinedAt', declined_at) END
+		)) ORDER BY version DESC), '[]'::jsonb)
+		FROM proposal_versions WHERE commission_id = $1
+	`, id).Scan(&result.ProposalVersions); err != nil {
+		return DesignerCommission{}, fmt.Errorf("reading Commission Proposal Versions: %w", err)
+	}
+	if hasAgreement(brief.Status) {
+		projectID, agreement, _, err := readAgreedCommission(ctx, tx, id)
+		if err != nil {
+			return DesignerCommission{}, err
+		}
+		result.ProjectID, result.Agreement = &projectID, agreement
+	}
 	return result, nil
 }
 
 func (s *Store) ReadGuestCommission(ctx context.Context, id uuid.UUID) (GuestCommission, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return GuestCommission{}, fmt.Errorf("starting Guest Client Commission read: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var brief briefRead
-	err := s.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		SELECT `+briefReadColumns+`
 		FROM commissions c JOIN briefs b ON b.commission_id = c.id
 		WHERE c.id = $1
@@ -170,8 +208,63 @@ func (s *Store) ReadGuestCommission(ctx context.Context, id uuid.UUID) (GuestCom
 	if err != nil {
 		return GuestCommission{}, fmt.Errorf("reading Guest Client Commission: %w", err)
 	}
-	if err := s.completeBrief(ctx, &brief); err != nil {
+	if err := completeBrief(ctx, tx, &brief); err != nil {
 		return GuestCommission{}, err
 	}
-	return brief.GuestCommission, nil
+	result := GuestCommission{commissionBrief: brief.commissionBrief}
+	if hasAgreement(brief.Status) {
+		_, result.Agreement, result.Project, err = readAgreedCommission(ctx, tx, id)
+		if err != nil {
+			return GuestCommission{}, err
+		}
+	}
+	return result, nil
+}
+
+func hasAgreement(status string) bool {
+	return status == "Agreed" || status == "Completed"
+}
+
+// readAgreedCommission reads the existing Agreement and client-visible Project. Proposal
+// and Project writes live in their own modules and never change the saved original Brief.
+func readAgreedCommission(ctx context.Context, tx pgx.Tx, id uuid.UUID) (uuid.UUID, json.RawMessage, json.RawMessage, error) {
+	var projectID uuid.UUID
+	var agreement, project json.RawMessage
+	err := tx.QueryRow(ctx, `
+		SELECT p.id,
+			jsonb_build_object(
+				'id', a.id, 'commissionId', a.commission_id, 'proposalVersionId', a.proposal_version_id,
+				'terms', a.terms, 'acceptedAt', a.accepted_at
+			),
+			jsonb_strip_nulls(jsonb_build_object(
+				'id', p.id, 'commissionId', p.commission_id, 'status', p.status, 'currentTerms', p.current_terms,
+				'usedRevisions', p.used_revisions,
+				'revisionLimitReached', p.used_revisions >= (p.current_terms->>'includedRevisions')::int,
+				'milestones', COALESCE((
+					SELECT jsonb_agg(jsonb_build_object('id', m.id, 'label', m.label, 'status', m.status) ORDER BY m.position)
+					FROM milestones m WHERE m.project_id = p.id
+				), '[]'::jsonb),
+				'workVersions', '[]'::jsonb, 'changeOffers', '[]'::jsonb,
+				'finalDelivery', (
+					SELECT jsonb_build_object(
+						'id', d.id, 'status', d.status, 'note', d.note, 'submittedAt', d.submitted_at,
+						'acceptedAt', d.accepted_at, 'files', (
+							SELECT jsonb_agg(jsonb_build_object(
+								'id', f.id, 'fileName', f.file_name, 'contentType', f.content_type, 'sizeBytes', f.size_bytes
+							) ORDER BY df.position)
+							FROM final_delivery_files df JOIN file_uploads f ON f.id = df.file_id
+							WHERE df.final_delivery_id = d.id AND f.project_id = p.id AND f.workspace_id = p.workspace_id
+							  AND f.scope = 'project_file' AND f.status = 'Claimed' AND NOT f.is_public
+						)
+					)
+					FROM final_deliveries d WHERE d.project_id = p.id ORDER BY d.submitted_at DESC, d.id DESC LIMIT 1
+				)
+			))
+		FROM agreements a JOIN projects p ON p.agreement_id = a.id AND p.commission_id = a.commission_id
+		WHERE a.commission_id = $1
+	`, id).Scan(&projectID, &agreement, &project)
+	if err != nil {
+		return uuid.Nil, nil, nil, fmt.Errorf("reading existing Agreement and Project: %w", err)
+	}
+	return projectID, agreement, project, nil
 }

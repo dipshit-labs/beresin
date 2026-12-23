@@ -293,11 +293,17 @@ func (s *StubObjectStorage) DeletedPrefixes() []string {
 	return out
 }
 
+// IsAllowedUploadContentType reports the supported MIME types for private files.
+func IsAllowedUploadContentType(contentType string) bool {
+	_, ok := allowedContentTypes[contentType]
+	return ok
+}
+
 func validatePresignUploadRequest(req UploadPresignRequest) error {
 	if req.Key == "" {
 		return fmt.Errorf("storage key is required")
 	}
-	if _, ok := allowedContentTypes[req.ContentType]; !ok {
+	if !IsAllowedUploadContentType(req.ContentType) {
 		return fmt.Errorf("unsupported content type %q", req.ContentType)
 	}
 	if req.SizeBytes < 1 || req.SizeBytes > MaxUploadSizeBytes {

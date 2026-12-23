@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -104,11 +105,13 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("configuring Guest Client email: %w", err)
 	}
 
+	var emailPending sync.WaitGroup
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB:             pool,
 		Storage:        storage,
 		PrivateStorage: privateStorage,
 		Email:          email,
+		EmailPending:   &emailPending,
 		WebBaseURL:     cfg.WebBaseURL,
 		Logger:         logger,
 		AllowedOrigins: cfg.AllowedOrigins,
@@ -135,7 +138,20 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		logger.Info("shutting down Beresin API server")
-		return srv.Shutdown(shutdownCtx)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+		emailDone := make(chan struct{})
+		go func() {
+			emailPending.Wait()
+			close(emailDone)
+		}()
+		select {
+		case <-emailDone:
+			return nil
+		case <-shutdownCtx.Done():
+			return shutdownCtx.Err()
+		}
 	case listenErr := <-errCh:
 		return listenErr
 	}

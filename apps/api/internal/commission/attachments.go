@@ -74,8 +74,7 @@ func (s *Store) ReserveUpload(ctx context.Context, slugs ServiceSlugs, file Uplo
 	case strings.TrimSpace(file.FileName) == "" || utf8.RuneCountInString(file.FileName) > 255 ||
 		strings.ContainsAny(file.FileName, "/\\") || strings.ContainsFunc(file.FileName, unicode.IsControl):
 		return UploadReservation{}, &InvalidField{"/fileName", "must be a file name between 1 and 255 characters"}
-	case file.ContentType != "image/png" && file.ContentType != "image/jpeg" &&
-		file.ContentType != "image/webp" && file.ContentType != "application/pdf":
+	case !boundaries.IsAllowedUploadContentType(file.ContentType):
 		return UploadReservation{}, &InvalidField{"/contentType", "must be PNG, JPEG, WebP, or PDF"}
 	case file.SizeBytes < 1 || file.SizeBytes > boundaries.MaxUploadSizeBytes:
 		return UploadReservation{}, &InvalidField{"/sizeBytes", "must be between 1 byte and 10 MB"}

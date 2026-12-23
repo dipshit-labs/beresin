@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -37,6 +38,7 @@ type commissionHandlers struct {
 	verifyLimit    *rateLimiter
 	resendLimit    *rateLimiter
 	emailSlots     chan struct{}
+	emailPending   *sync.WaitGroup
 }
 
 type budgetRequest struct {
@@ -118,7 +120,12 @@ func (h *commissionHandlers) submitBrief(w http.ResponseWriter, r *http.Request)
 		h.writeError(w, r, err)
 		return
 	}
-	out, err := h.store.SubmitBrief(r.Context(), serviceSlugs(r), in)
+	dispatch, ok := h.reserveEmail(w)
+	if !ok {
+		return
+	}
+	defer dispatch(nil)
+	out, err := h.store.SubmitBrief(r.Context(), serviceSlugs(r), in, h.email != nil)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -130,7 +137,7 @@ func (h *commissionHandlers) submitBrief(w http.ResponseWriter, r *http.Request)
 	}{
 		CommissionID:        out.CommissionID,
 		CommissionURL:       commissionPage(out.CommissionID),
-		DemoVerificationURL: h.deliverVerification(out.CommissionID, out.Verification),
+		DemoVerificationURL: h.deliverVerification(out.CommissionID, out.Verification, dispatch),
 	}
 	writeJSONResponse(w, h.logger, http.StatusCreated, receipt)
 }
@@ -167,17 +174,17 @@ func (h *commissionHandlers) verifyGuest(w http.ResponseWriter, r *http.Request)
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "commissionId"))
 	if err != nil {
-		h.writeError(w, r, commission.ErrInvalidVerification)
+		h.writeError(w, r, auth.ErrInvalidGuestVerification)
 		return
 	}
-	token, err := h.store.RedeemVerification(r.Context(), id, req.Token)
+	token, err := h.auth.RedeemGuestVerification(r.Context(), id, req.Token)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: guestSessionCookieName, Value: token, Path: apiCookiePath,
-		MaxAge: int(commission.GuestSessionTTL.Seconds()), HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+		MaxAge: int(auth.GuestSessionTTL.Seconds()), HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
@@ -187,21 +194,61 @@ func (h *commissionHandlers) resendVerification(w http.ResponseWriter, r *http.R
 	if !h.available(w) || !h.allow(w, r, h.resendLimit) {
 		return
 	}
+	dispatch, ok := h.reserveEmail(w)
+	if !ok {
+		return
+	}
+	defer dispatch(nil)
 	var response struct {
 		DemoVerificationURL string `json:"demoVerificationUrl,omitempty"`
 	}
 	if id, err := uuid.Parse(chi.URLParam(r, "commissionId")); err == nil {
-		verification, err := h.store.ResendVerification(r.Context(), id)
+		verification, err := h.auth.ResendGuestVerification(r.Context(), id, h.email != nil)
 		if err != nil {
 			h.writeError(w, r, err)
 			return
 		}
-		response.DemoVerificationURL = h.deliverVerification(id, verification)
+		response.DemoVerificationURL = h.deliverVerification(id, verification, dispatch)
 	}
 	writeJSONResponse(w, h.logger, http.StatusAccepted, response)
 }
 
-func (h *commissionHandlers) deliverVerification(id uuid.UUID, verification commission.Verification) string {
+// Reserve capacity before committing a request with an email side effect. The
+// caller releases it with nil on all exits that don't dispatch a message.
+func (h *commissionHandlers) reserveEmail(w http.ResponseWriter) (func(*boundaries.MagicLinkEmail), bool) {
+	if h.email == nil {
+		return func(*boundaries.MagicLinkEmail) {}, true
+	}
+	select {
+	case h.emailSlots <- struct{}{}:
+	default:
+		w.Header().Set("Retry-After", "1")
+		writeProblem(w, h.logger, http.StatusTooManyRequests, "rate_limited", "Too Many Requests", "Verification email is busy. Wait before retrying.")
+		return nil, false
+	}
+
+	reserved := true
+	return func(msg *boundaries.MagicLinkEmail) {
+		if !reserved {
+			return
+		}
+		reserved = false
+		if msg == nil {
+			<-h.emailSlots
+			return
+		}
+		h.emailPending.Go(func() {
+			defer func() { <-h.emailSlots }()
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			if err := h.email.SendMagicLink(ctx, *msg); err != nil {
+				h.logger.Warn("Guest Client verification email failed", "commission_id", msg.CommissionID)
+			}
+		})
+	}, true
+}
+
+func (h *commissionHandlers) deliverVerification(id uuid.UUID, verification auth.GuestVerification, dispatch func(*boundaries.MagicLinkEmail)) string {
 	if verification.Token == "" {
 		return ""
 	}
@@ -209,28 +256,10 @@ func (h *commissionHandlers) deliverVerification(id uuid.UUID, verification comm
 	if verification.Demo {
 		return link
 	}
-	if h.email == nil {
-		h.logger.Warn("Guest Client verification email provider is unavailable", "commission_id", id)
-		return ""
-	}
-
-	select {
-	case h.emailSlots <- struct{}{}:
-		go func() {
-			defer func() { <-h.emailSlots }()
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-			defer cancel()
-			err := h.email.SendMagicLink(ctx, boundaries.MagicLinkEmail{
-				To: verification.Email, CommissionID: id, Token: verification.Token,
-				VerifyURL: h.webBaseURL + link, ExpiresAt: verification.ExpiresAt,
-			})
-			if err != nil {
-				h.logger.Warn("Guest Client verification email failed", "commission_id", id)
-			}
-		}()
-	default:
-		h.logger.Warn("Guest Client verification email sender is busy", "commission_id", id)
-	}
+	dispatch(&boundaries.MagicLinkEmail{
+		To: verification.Email, CommissionID: id, Token: verification.Token,
+		VerifyURL: h.webBaseURL + link, ExpiresAt: verification.ExpiresAt,
+	})
 	return ""
 }
 
@@ -273,8 +302,10 @@ func (h *commissionHandlers) writeError(w http.ResponseWriter, r *http.Request, 
 		writeProblem(w, h.logger, http.StatusNotFound, "not_found", "Not Found", "The requested resource was not found.")
 	case errors.Is(err, commission.ErrIntakeClosed):
 		writeProblem(w, h.logger, http.StatusConflict, "intake_closed", "Conflict", "This Service is not accepting Briefs.")
-	case errors.Is(err, commission.ErrInvalidVerification), errors.Is(err, auth.ErrUnauthorized):
+	case errors.Is(err, auth.ErrInvalidGuestVerification), errors.Is(err, auth.ErrUnauthorized):
 		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid session or verification token is required.")
+	case errors.Is(err, commission.ErrEmailUnavailable):
+		writeProblem(w, h.logger, http.StatusServiceUnavailable, "verification_unavailable", "Service Unavailable", "Guest Client verification email is unavailable.")
 	case errors.Is(err, commission.ErrStorageUnavailable):
 		writeProblem(w, h.logger, http.StatusServiceUnavailable, "storage_unavailable", "Service Unavailable", "Private file storage is unavailable.")
 	default:

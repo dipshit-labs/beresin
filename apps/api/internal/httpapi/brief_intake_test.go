@@ -2,8 +2,14 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,7 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
+	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
+	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
+	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
 	"github.com/dipshit-labs/beresin/apps/api/internal/testutil"
 )
 
@@ -406,4 +415,114 @@ func verifyTestGuest(t *testing.T, env *testutil.TestEnv, receipt briefReceipt, 
 	require.Equal(t, "/api/v1", cookie.Path)
 	require.NotEqual(t, token, cookie.Value)
 	return cookie
+}
+
+func TestSeededAgreedCommissionRetainsGuestAndDesignerViews(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnv(t)
+	require.NoError(t, seed.SeedDemo(t.Context(), env.Pool, seed.Options{}))
+	id := seed.DemoProject1CommissionID
+	receipt := briefReceipt{CommissionID: id, CommissionURL: "/commissions/" + id.String()}
+	api := env.Server.URL + "/api/v1"
+
+	resend := doJSONRequest(t, env.Client, http.MethodPost, api+receipt.CommissionURL+"/verification-resend", nil)
+	require.Equal(t, http.StatusAccepted, resend.StatusCode)
+	var verification struct{ DemoVerificationURL string }
+	require.NoError(t, json.NewDecoder(resend.Body).Decode(&verification))
+	require.NoError(t, resend.Body.Close())
+	link, err := url.Parse(verification.DemoVerificationURL)
+	require.NoError(t, err)
+	require.Equal(t, receipt.CommissionURL, link.Path)
+	query, err := url.ParseQuery(link.Fragment)
+	require.NoError(t, err)
+	require.NotEmpty(t, query.Get("token"))
+	guest := verifyTestGuest(t, env, receipt, query.Get("token"))
+
+	resp := doJSONRequest(t, env.Client, http.MethodGet, api+receipt.CommissionURL, nil, guest)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var view struct {
+		Status    string
+		Agreement struct{ ID uuid.UUID }
+		Project   struct {
+			ID           uuid.UUID
+			Milestones   []struct{ Label string }
+			WorkVersions []json.RawMessage
+			ChangeOffers []json.RawMessage
+		}
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&view))
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, "Agreed", view.Status)
+	require.Equal(t, seed.DemoProject1AgreementID, view.Agreement.ID)
+	require.Equal(t, seed.DemoProject1ID, view.Project.ID)
+	require.Len(t, view.Project.Milestones, 3)
+	require.NotNil(t, view.Project.WorkVersions)
+	require.NotNil(t, view.Project.ChangeOffers)
+	require.Empty(t, env.Email.Sent())
+
+	designer := signInDesigner(t, env, seed.DemoDesignerEmail, seed.DemoDesignerPassword)
+	detail := doJSONRequest(t, env.Client, http.MethodGet, api+"/designer"+receipt.CommissionURL, nil, designer)
+	require.Equal(t, http.StatusOK, detail.StatusCode)
+	var result struct {
+		ProjectID        uuid.UUID
+		ProposalVersions []struct {
+			ID     uuid.UUID
+			Status string
+		}
+	}
+	require.NoError(t, json.NewDecoder(detail.Body).Decode(&result))
+	require.NoError(t, detail.Body.Close())
+	require.Equal(t, seed.DemoProject1ID, result.ProjectID)
+	require.Len(t, result.ProposalVersions, 1)
+	require.Equal(t, seed.DemoProject1ProposalID, result.ProposalVersions[0].ID)
+	require.Equal(t, "Accepted", result.ProposalVersions[0].Status)
+}
+
+type blockedVerificationEmail struct{ release <-chan struct{} }
+
+func (b blockedVerificationEmail) SendMagicLink(ctx context.Context, _ boundaries.MagicLinkEmail) error {
+	select {
+	case <-b.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestBriefIntakeReservesEmailDeliveryBeforeAcceptingRequest(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnv(t)
+	_, _, intakeURL := createIntakeService(t, env, "busy-designer")
+	payload, err := json.Marshal(validBrief())
+	require.NoError(t, err)
+
+	post := func(router http.Handler, sender string, status int) {
+		t.Helper()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, intakeURL+"/briefs", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = sender + ":32000"
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		require.Equal(t, status, resp.Code)
+	}
+	logger := slog.New(slog.DiscardHandler)
+	post(httpapi.NewRouter(httpapi.Dependencies{DB: env.Pool, Logger: logger}), "127.0.0.1", http.StatusServiceUnavailable)
+
+	release := make(chan struct{})
+	var pending sync.WaitGroup
+	defer pending.Wait()
+	defer close(release)
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		DB:           env.Pool,
+		Email:        blockedVerificationEmail{release: release},
+		EmailPending: &pending,
+		Logger:       logger,
+	})
+	for i := 1; i <= 16; i++ {
+		post(router, fmt.Sprintf("127.0.0.%d", i), http.StatusCreated)
+	}
+	post(router, "127.0.0.17", http.StatusTooManyRequests)
+	var count int
+	require.NoError(t, env.Pool.QueryRow(t.Context(), "SELECT count(*) FROM commissions").Scan(&count))
+	require.Equal(t, 16, count)
 }

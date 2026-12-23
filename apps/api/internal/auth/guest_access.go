@@ -1,4 +1,4 @@
-package commission
+package auth
 
 import (
 	"context"
@@ -8,8 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
-	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 )
 
 const (
@@ -18,19 +16,24 @@ const (
 	GuestSessionTTL = 7 * 24 * time.Hour
 )
 
-type Verification struct {
+// ErrInvalidGuestVerification covers expired, consumed, and mismatched tokens.
+var ErrInvalidGuestVerification = errors.New("invalid guest verification")
+
+// GuestVerification is a newly issued link for one Commission.
+type GuestVerification struct {
 	Email     string
 	Token     string
 	ExpiresAt time.Time
 	Demo      bool
 }
 
-func issueVerification(ctx context.Context, tx pgx.Tx, id uuid.UUID, email string, demo bool) (Verification, error) {
-	token, hash, err := auth.GenerateToken()
+// IssueGuestVerification issues a link inside the caller's Commission intake transaction.
+func IssueGuestVerification(ctx context.Context, tx pgx.Tx, id uuid.UUID, email string, demo bool) (GuestVerification, error) {
+	token, hash, err := GenerateToken()
 	if err != nil {
-		return Verification{}, err
+		return GuestVerification{}, err
 	}
-	out := Verification{Email: email, Token: token, Demo: demo}
+	out := GuestVerification{Email: email, Token: token, Demo: demo}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO guest_verification_tokens (id, commission_id, token_hash, created_at, expires_at)
 		SELECT $1, $2, $3, issued_at, issued_at + make_interval(secs => $4)
@@ -38,17 +41,17 @@ func issueVerification(ctx context.Context, tx pgx.Tx, id uuid.UUID, email strin
 		RETURNING expires_at
 	`, uuid.New(), id, hash, verificationTTL.Seconds()).Scan(&out.ExpiresAt)
 	if err != nil {
-		return Verification{}, fmt.Errorf("issuing Guest Client verification: %w", err)
+		return GuestVerification{}, fmt.Errorf("issuing Guest Client verification: %w", err)
 	}
 	return out, nil
 }
 
-// ResendVerification serializes issuance per Commission. Unknown or throttled IDs
+// ResendGuestVerification serializes issuance per Commission. Unknown or throttled IDs
 // return no verification so the caller can send the same response in either case.
-func (s *Store) ResendVerification(ctx context.Context, id uuid.UUID) (Verification, error) {
+func (s *Service) ResendGuestVerification(ctx context.Context, id uuid.UUID, emailAvailable bool) (GuestVerification, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return Verification{}, fmt.Errorf("starting verification resend: %w", err)
+		return GuestVerification{}, fmt.Errorf("starting verification resend: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -63,10 +66,10 @@ func (s *Store) ResendVerification(ctx context.Context, id uuid.UUID) (Verificat
 		FOR NO KEY UPDATE OF c
 	`, id).Scan(&email, &demo)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Verification{}, nil
+		return GuestVerification{}, nil
 	}
 	if err != nil {
-		return Verification{}, fmt.Errorf("locking Commission for verification resend: %w", err)
+		return GuestVerification{}, fmt.Errorf("locking Commission for verification resend: %w", err)
 	}
 	var coolingDown bool
 	err = tx.QueryRow(ctx, `
@@ -76,31 +79,26 @@ func (s *Store) ResendVerification(ctx context.Context, id uuid.UUID) (Verificat
 		)
 	`, id, resendCooldown.Seconds()).Scan(&coolingDown)
 	if err != nil {
-		return Verification{}, fmt.Errorf("checking verification resend cooldown: %w", err)
+		return GuestVerification{}, fmt.Errorf("checking verification resend cooldown: %w", err)
 	}
-	if coolingDown {
-		return Verification{}, nil
+	if coolingDown || (!demo && !emailAvailable) {
+		return GuestVerification{}, nil
 	}
 
-	if _, err := tx.Exec(ctx, `
-		UPDATE guest_verification_tokens SET consumed_at = clock_timestamp()
-		WHERE commission_id = $1 AND consumed_at IS NULL AND expires_at > clock_timestamp()
-	`, id); err != nil {
-		return Verification{}, fmt.Errorf("invalidating previous verification: %w", err)
-	}
-	out, err := issueVerification(ctx, tx, id, email, demo)
+	// Existing links keep their remaining lifetime if delivery of the replacement fails.
+	out, err := IssueGuestVerification(ctx, tx, id, email, demo)
 	if err != nil {
-		return Verification{}, err
+		return GuestVerification{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return Verification{}, fmt.Errorf("committing verification resend: %w", err)
+		return GuestVerification{}, fmt.Errorf("committing verification resend: %w", err)
 	}
 	return out, nil
 }
 
-// RedeemVerification consumes a token and issues a server-side Commission session atomically.
-func (s *Store) RedeemVerification(ctx context.Context, id uuid.UUID, token string) (string, error) {
-	session, hash, err := auth.GenerateToken()
+// RedeemGuestVerification consumes a token and issues a server-side Commission session atomically.
+func (s *Service) RedeemGuestVerification(ctx context.Context, id uuid.UUID, token string) (string, error) {
+	session, hash, err := GenerateToken()
 	if err != nil {
 		return "", err
 	}
@@ -113,24 +111,24 @@ func (s *Store) RedeemVerification(ctx context.Context, id uuid.UUID, token stri
 		)
 		INSERT INTO guest_sessions (id, commission_id, token_hash, expires_at)
 		SELECT $3, commission_id, $4, clock_timestamp() + make_interval(secs => $5) FROM redeemed
-	`, id, auth.HashToken(token), uuid.New(), hash, GuestSessionTTL.Seconds())
+	`, id, HashToken(token), uuid.New(), hash, GuestSessionTTL.Seconds())
 	if err != nil {
 		return "", fmt.Errorf("redeeming Guest Client verification: %w", err)
 	}
 	if tag.RowsAffected() != 1 {
-		return "", ErrInvalidVerification
+		return "", ErrInvalidGuestVerification
 	}
 	return session, nil
 }
 
-func (s *Store) AuthenticateGuest(ctx context.Context, token string) (uuid.UUID, error) {
+func (s *Service) AuthenticateGuest(ctx context.Context, token string) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := s.pool.QueryRow(ctx, `
 		SELECT commission_id FROM guest_sessions
 		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > clock_timestamp()
-	`, auth.HashToken(token)).Scan(&id)
+	`, HashToken(token)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, auth.ErrUnauthorized
+		return uuid.Nil, ErrUnauthorized
 	}
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("authenticating Guest Client session: %w", err)

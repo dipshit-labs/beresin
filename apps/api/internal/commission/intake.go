@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 )
@@ -19,10 +20,10 @@ import (
 const originalBriefVersion = 1
 
 var (
-	ErrNotFound            = errors.New("resource not found")
-	ErrIntakeClosed        = errors.New("intake is closed")
-	ErrInvalidVerification = errors.New("invalid guest verification")
-	ErrStorageUnavailable  = errors.New("private storage unavailable")
+	ErrNotFound           = errors.New("resource not found")
+	ErrIntakeClosed       = errors.New("intake is closed")
+	ErrEmailUnavailable   = errors.New("guest verification email unavailable")
+	ErrStorageUnavailable = errors.New("private storage unavailable")
 )
 
 // InvalidField identifies a Brief submission or upload field that failed validation.
@@ -110,11 +111,11 @@ type BriefSubmission struct {
 
 type Submission struct {
 	CommissionID uuid.UUID
-	Verification Verification
+	Verification auth.GuestVerification
 }
 
 // SubmitBrief records the Request, Brief, attachment claims, and analysis command together.
-func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSubmission) (Submission, error) {
+func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSubmission, emailAvailable bool) (Submission, error) {
 	id := uuid.New()
 
 	// Stage validated, immutable copies before the transaction. Recheck every claim
@@ -141,6 +142,9 @@ func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSub
 	current, err := openService(ctx, tx, slugs, true)
 	if err != nil {
 		return Submission{}, err
+	}
+	if !current.demo && !emailAvailable {
+		return Submission{}, ErrEmailUnavailable
 	}
 	var amount *int64
 	var currency *string
@@ -179,7 +183,7 @@ func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSub
 	if err := claimAttachments(ctx, tx, current, briefID, prepared); err != nil {
 		return Submission{}, err
 	}
-	verification, err := issueVerification(ctx, tx, id, in.ClientEmail, current.demo)
+	verification, err := auth.IssueGuestVerification(ctx, tx, id, in.ClientEmail, current.demo)
 	if err != nil {
 		return Submission{}, err
 	}
