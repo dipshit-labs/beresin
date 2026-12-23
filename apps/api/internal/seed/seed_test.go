@@ -154,3 +154,63 @@ func TestSeedDemoDeterministicAndIsolated(t *testing.T) {
 		require.False(t, ambDeadline.After(p.deliveryDate), "ambiguous request deadline should overlap project %s", p.id)
 	}
 }
+
+func TestSeedDemoRejectsNonDemoCollisions(t *testing.T) {
+	t.Parallel()
+
+	t.Run("rejects non-demo workspace at DemoWorkspaceID without deleting its data", func(t *testing.T) {
+		t.Parallel()
+		ctx := t.Context()
+		pool := testutil.NewMigratedDB(t).Pool
+
+		ownerID := uuid.New()
+		serviceID := uuid.New()
+		_, err := pool.Exec(ctx, `INSERT INTO designers (id, email, password_hash, is_demo_locked) VALUES ($1, 'owner@example.com', 'real-hash', FALSE)`, ownerID)
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, `
+			INSERT INTO workspaces (id, designer_id, designer_slug, is_demo, working_hours)
+			VALUES ($1, $2, 'real-studio', FALSE, '[{"dayOfWeek":"monday","startTime":"09:00","endTime":"17:00"}]'::jsonb)
+		`, seed.DemoWorkspaceID, ownerID)
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, `
+			INSERT INTO services (
+				id, workspace_id, slug, title, description, base_price,
+				estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount,
+				policy_source
+			) VALUES ($1, $2, 'real-service', 'Real Service', 'Desc', 500000, 5, 'fixed', 100000, 'workspaceDefault')
+		`, serviceID, seed.DemoWorkspaceID)
+		require.NoError(t, err)
+
+		err = seed.SeedDemo(ctx, pool, seed.Options{})
+		require.Error(t, err)
+
+		var slug string
+		var isDemo bool
+		require.NoError(t, pool.QueryRow(ctx, `SELECT designer_slug, is_demo FROM workspaces WHERE id = $1`, seed.DemoWorkspaceID).Scan(&slug, &isDemo))
+		require.Equal(t, "real-studio", slug)
+		require.False(t, isDemo)
+
+		var serviceCount int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM services WHERE id = $1`, serviceID).Scan(&serviceCount))
+		require.Equal(t, 1, serviceCount)
+	})
+
+	t.Run("rejects non-demo designer at DemoDesignerID without overwriting credentials", func(t *testing.T) {
+		t.Parallel()
+		ctx := t.Context()
+		pool := testutil.NewMigratedDB(t).Pool
+
+		_, err := pool.Exec(ctx, `INSERT INTO designers (id, email, password_hash, is_demo_locked) VALUES ($1, 'real@example.com', 'real-hash', FALSE)`, seed.DemoDesignerID)
+		require.NoError(t, err)
+
+		err = seed.SeedDemo(ctx, pool, seed.Options{})
+		require.Error(t, err)
+
+		var email, passwordHash string
+		var isDemoLocked bool
+		require.NoError(t, pool.QueryRow(ctx, `SELECT email, password_hash, is_demo_locked FROM designers WHERE id = $1`, seed.DemoDesignerID).Scan(&email, &passwordHash, &isDemoLocked))
+		require.Equal(t, "real@example.com", email)
+		require.Equal(t, "real-hash", passwordHash)
+		require.False(t, isDemoLocked)
+	})
+}

@@ -21,11 +21,9 @@ END
 $$;
 -- +goose StatementEnd
 
--- Lock down public schema: worker can never create objects or write business tables.
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+-- Lock down public schema for beresin_agent without altering unrelated PUBLIC privileges.
 REVOKE CREATE ON SCHEMA public FROM beresin_agent;
 GRANT USAGE ON SCHEMA public TO beresin_agent;
-REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM beresin_agent;
 
 -- Approved read-only business tables and PII-filtered views (ADR 0004).
@@ -44,9 +42,13 @@ GRANT SELECT ON
 TO beresin_agent;
 
 -- Scoped PostgreSQL queue grants (ADR 0005):
--- Worker claims/updates commands and inserts events; never creates/deletes commands or mutates events.
-GRANT SELECT, UPDATE ON public.agent_commands TO beresin_agent;
-GRANT SELECT, INSERT ON public.agent_events TO beresin_agent;
+-- Worker claims/updates only claim and status columns on commands, and inserts only producer-owned columns on events.
+GRANT SELECT ON public.agent_commands TO beresin_agent;
+GRANT UPDATE (status, attempts, available_at, claimed_by, lease_expires_at, last_error, updated_at, completed_at)
+    ON public.agent_commands TO beresin_agent;
+GRANT SELECT ON public.agent_events TO beresin_agent;
+GRANT INSERT (id, event_type, schema_version, command_id, run_id, commission_id, workspace_id, payload, occurred_at)
+    ON public.agent_events TO beresin_agent;
 
 -- Worker-owned workflow state schema (checkpoints, command deduplication, Mastra storage).
 GRANT USAGE, CREATE ON SCHEMA agent_workflow TO beresin_agent;

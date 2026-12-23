@@ -32,7 +32,7 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 	`, cmdID, g.runID, g.commissionID, g.workspaceID)
 	require.NoError(t, err)
 
-	agentPool := testutil.OpenAgentPool(t, adminPool, iso.DatabaseURL)
+	agentPool := testutil.OpenAgentPool(t, iso.DatabaseURL)
 
 	t.Run("can read approved business tables and views", func(t *testing.T) {
 		approvedQueries := []string{
@@ -118,16 +118,55 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 	})
 
 	t.Run("scoped queue privileges per ADR 0005", func(t *testing.T) {
-		// Can claim/update agent_commands.
+		// Can claim/update claim and status columns on agent_commands.
 		var claimedID uuid.UUID
 		err := agentPool.QueryRow(ctx, `
 			UPDATE agent_commands
-			SET status = 'Claimed', attempts = attempts + 1, claimed_by = 'worker-1', lease_expires_at = now() + interval '5 minutes'
+			SET status = 'Claimed',
+			    attempts = attempts + 1,
+			    available_at = now(),
+			    claimed_by = 'worker-1',
+			    lease_expires_at = now() + interval '5 minutes',
+			    last_error = NULL,
+			    updated_at = now(),
+			    completed_at = NULL
 			WHERE id = $1
 			RETURNING id
 		`, cmdID).Scan(&claimedID)
 		require.NoError(t, err)
 		require.Equal(t, cmdID, claimedID)
+
+		// Cannot update Go-owned command columns on agent_commands.
+		deniedCommandUpdates := []struct {
+			name string
+			sql  string
+			args []any
+		}{
+			{
+				name: "update payload",
+				sql:  `UPDATE agent_commands SET payload = '{"tampered":true}'::jsonb WHERE id = $1`,
+				args: []any{cmdID},
+			},
+			{
+				name: "update command_type",
+				sql:  `UPDATE agent_commands SET command_type = 'ResumeCommissionAnalysis' WHERE id = $1`,
+				args: []any{cmdID},
+			},
+			{
+				name: "update max_attempts",
+				sql:  `UPDATE agent_commands SET max_attempts = 99 WHERE id = $1`,
+				args: []any{cmdID},
+			},
+			{
+				name: "update run_id",
+				sql:  `UPDATE agent_commands SET run_id = $2 WHERE id = $1`,
+				args: []any{cmdID, g.runID},
+			},
+		}
+		for _, tc := range deniedCommandUpdates {
+			_, err = agentPool.Exec(ctx, tc.sql, tc.args...)
+			requirePgErrorCode(t, err, "42501")
+		}
 
 		// Cannot insert or delete agent_commands.
 		_, err = agentPool.Exec(ctx, `
@@ -139,13 +178,48 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 		_, err = agentPool.Exec(ctx, `DELETE FROM agent_commands WHERE id = $1`, cmdID)
 		requirePgErrorCode(t, err, "42501")
 
-		// Can insert agent_events.
+		// Can insert agent_events with producer-owned columns; status defaults to Pending.
 		eventID := uuid.New()
-		_, err = agentPool.Exec(ctx, `
-			INSERT INTO agent_events (id, event_type, command_id, run_id, commission_id, workspace_id, payload, occurred_at)
-			VALUES ($1, 'CommissionAnalysisStarted', $2, $3, $4, $5, '{}'::jsonb, now())
-		`, eventID, cmdID, g.runID, g.commissionID, g.workspaceID)
+		var insertedStatus string
+		err = agentPool.QueryRow(ctx, `
+			INSERT INTO agent_events (id, event_type, schema_version, command_id, run_id, commission_id, workspace_id, payload, occurred_at)
+			VALUES ($1, 'CommissionAnalysisStarted', 1, $2, $3, $4, $5, '{}'::jsonb, now())
+			RETURNING status
+		`, eventID, cmdID, g.runID, g.commissionID, g.workspaceID).Scan(&insertedStatus)
 		require.NoError(t, err)
+		require.Equal(t, "Pending", insertedStatus)
+
+		// Cannot insert agent_events with explicit Go-owned queue state columns.
+		deniedEventInserts := []struct {
+			name string
+			sql  string
+		}{
+			{
+				name: "explicit Completed status",
+				sql: `
+					INSERT INTO agent_events (id, event_type, command_id, run_id, commission_id, workspace_id, payload, occurred_at, status)
+					VALUES ($1, 'CommissionAnalysisStarted', $2, $3, $4, $5, '{}'::jsonb, now(), 'Completed')
+				`,
+			},
+			{
+				name: "explicit DeadLettered status",
+				sql: `
+					INSERT INTO agent_events (id, event_type, command_id, run_id, commission_id, workspace_id, payload, occurred_at, status)
+					VALUES ($1, 'CommissionAnalysisStarted', $2, $3, $4, $5, '{}'::jsonb, now(), 'DeadLettered')
+				`,
+			},
+			{
+				name: "explicit attempts",
+				sql: `
+					INSERT INTO agent_events (id, event_type, command_id, run_id, commission_id, workspace_id, payload, occurred_at, attempts)
+					VALUES ($1, 'CommissionAnalysisStarted', $2, $3, $4, $5, '{}'::jsonb, now(), 5)
+				`,
+			},
+		}
+		for _, tc := range deniedEventInserts {
+			_, err = agentPool.Exec(ctx, tc.sql, uuid.New(), cmdID, g.runID, g.commissionID, g.workspaceID)
+			requirePgErrorCode(t, err, "42501")
+		}
 
 		// Cannot update or delete agent_events.
 		_, err = agentPool.Exec(ctx, `UPDATE agent_events SET status = 'Completed' WHERE id = $1`, eventID)

@@ -10,9 +10,10 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 )
 
-// DefaultMigrationsDir locates the shared db/migrations directory.
+// DefaultMigrationsDir locates the shared database/migrations directory.
 // It checks MIGRATIONS_DIR first, then walks upward from the current working
 // directory and finally from this source file's repository path.
 func DefaultMigrationsDir() (string, error) {
@@ -39,13 +40,13 @@ func DefaultMigrationsDir() (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("could not locate db/migrations directory")
+	return "", fmt.Errorf("could not locate database/migrations directory")
 }
 
 func findMigrationsUpward(startDir string) (string, bool) {
 	dir := startDir
 	for {
-		candidate := filepath.Join(dir, "db", "migrations")
+		candidate := filepath.Join(dir, "database", "migrations")
 		if isDir(candidate) {
 			return candidate, true
 		}
@@ -79,7 +80,18 @@ func openMigrationProvider(ctx context.Context, databaseURL, migrationsDir strin
 		return nil, nil, fmt.Errorf("pinging database for migrations: %w", err)
 	}
 
-	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS(migrationsDir))
+	sessionLocker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		_ = sqlDB.Close()
+		return nil, nil, fmt.Errorf("creating postgres session locker: %w", err)
+	}
+
+	provider, err := goose.NewProvider(
+		goose.DialectPostgres,
+		sqlDB,
+		os.DirFS(migrationsDir),
+		goose.WithSessionLocker(sessionLocker),
+	)
 	if err != nil {
 		_ = sqlDB.Close()
 		return nil, nil, fmt.Errorf("creating goose provider: %w", err)

@@ -100,11 +100,11 @@ CREATE TABLE services (
         (commercial_usage_fee_type = 'fixed' AND commercial_usage_fee_amount IS NOT NULL AND commercial_usage_fee_basis_points IS NULL)
         OR (commercial_usage_fee_type = 'percentage' AND commercial_usage_fee_basis_points IS NOT NULL AND commercial_usage_fee_amount IS NULL)
     ),
-    CHECK (
+    CHECK ((
         (rush_fee_type IS NULL AND rush_fee_amount IS NULL AND rush_fee_basis_points IS NULL)
         OR (rush_fee_type = 'fixed' AND rush_fee_amount IS NOT NULL AND rush_fee_basis_points IS NULL)
         OR (rush_fee_type = 'percentage' AND rush_fee_basis_points IS NOT NULL AND rush_fee_amount IS NULL)
-    ),
+    ) IS TRUE),
     CHECK (
         (policy_source = 'workspaceDefault' AND policy_included_revisions IS NULL AND policy_extra_revision_price IS NULL AND policy_terms IS NULL)
         OR (policy_source = 'serviceSpecific' AND policy_included_revisions IS NOT NULL AND policy_terms IS NOT NULL)

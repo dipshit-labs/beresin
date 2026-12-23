@@ -12,7 +12,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"sync"
 	"testing"
 	"time"
 
@@ -26,8 +25,9 @@ import (
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
 )
 
-// agentRoleMu serializes the cluster-wide ALTER ROLE fallback across parallel tests.
-var agentRoleMu sync.Mutex
+// agentRoleProvisionLockID is a shared PostgreSQL advisory lock ID used across
+// test processes when initializing a passwordless beresin_agent role on a fresh cluster.
+const agentRoleProvisionLockID int64 = 7492816350123456
 
 // IsolatedDB holds a temporary PostgreSQL database and owner pool cleaned up with t.
 type IsolatedDB struct {
@@ -53,10 +53,7 @@ type TestEnv struct {
 func NewIsolatedDB(t *testing.T) *IsolatedDB {
 	t.Helper()
 
-	adminURL := os.Getenv("TEST_DATABASE_URL")
-	if adminURL == "" {
-		adminURL = os.Getenv("DATABASE_URL")
-	}
+	adminURL := resolveAdminURL()
 	if adminURL == "" {
 		t.Skip("TEST_DATABASE_URL or DATABASE_URL must be set to run PostgreSQL integration tests")
 	}
@@ -76,16 +73,9 @@ func NewIsolatedDB(t *testing.T) *IsolatedDB {
 	_, err = adminConn.Exec(ctx, fmt.Sprintf("CREATE DATABASE %s", pgx.Identifier{dbName}.Sanitize()))
 	require.NoError(t, err)
 
-	dbURL := replaceDatabaseName(t, adminURL, dbName)
-	migrationsDir, err := db.DefaultMigrationsDir()
-	require.NoError(t, err)
-
-	pool, err := db.NewPool(ctx, dbURL)
-	require.NoError(t, err)
-
+	// Register database cleanup immediately so failures during migration discovery
+	// or pool initialization never leak temporary databases.
 	t.Cleanup(func() {
-		pool.Close()
-
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanupCancel()
 		c, cErr := pgx.Connect(cleanupCtx, adminURL)
@@ -96,6 +86,15 @@ func NewIsolatedDB(t *testing.T) *IsolatedDB {
 		_, _ = c.Exec(cleanupCtx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", dbName)
 		_, _ = c.Exec(cleanupCtx, fmt.Sprintf("DROP DATABASE IF EXISTS %s", pgx.Identifier{dbName}.Sanitize()))
 	})
+
+	dbURL := replaceDatabaseName(t, adminURL, dbName)
+	migrationsDir, err := db.DefaultMigrationsDir()
+	require.NoError(t, err)
+
+	pool, err := db.NewPool(ctx, dbURL)
+	require.NoError(t, err)
+	// t.Cleanup runs LIFO, so pool.Close runs before DROP DATABASE above.
+	t.Cleanup(pool.Close)
 
 	return &IsolatedDB{
 		DatabaseURL:   dbURL,
@@ -116,7 +115,7 @@ func NewMigratedDB(t *testing.T) *IsolatedDB {
 }
 
 // OpenAgentPool connects to dbURL as the fixed restricted Commission Agent worker role (beresin_agent).
-func OpenAgentPool(t *testing.T, adminPool *pgxpool.Pool, dbURL string) *pgxpool.Pool {
+func OpenAgentPool(t *testing.T, dbURL string) *pgxpool.Pool {
 	t.Helper()
 
 	agentPassword := os.Getenv("AGENT_DB_PASSWORD")
@@ -134,24 +133,78 @@ func OpenAgentPool(t *testing.T, adminPool *pgxpool.Pool, dbURL string) *pgxpool
 
 	pool, err := db.NewPool(ctx, agentURL)
 	if err != nil {
-		// If password auth is active on a fresh PostgreSQL instance (e.g. CI service container)
-		// where the Docker init script did not run, assign the configured password and retry once.
+		// On a fresh cluster where 01-agent-role.sh did not run (e.g. CI service container),
+		// migration 00002 creates beresin_agent without a password. Under a cross-process
+		// PostgreSQL advisory lock on the shared admin database, assign the password ONLY
+		// if rolpassword IS NULL so existing developer cluster credentials are never overwritten.
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "28P01" {
-			agentRoleMu.Lock()
-			_, alterErr := adminPool.Exec(ctx, fmt.Sprintf("ALTER ROLE %s WITH LOGIN PASSWORD %s",
-				pgx.Identifier{db.AgentRoleName}.Sanitize(),
-				quoteLiteral(agentPassword),
-			))
-			agentRoleMu.Unlock()
-			require.NoError(t, alterErr)
-
-			pool, err = db.NewPool(ctx, agentURL)
+			retry, provisionErr := provisionPasswordlessAgentRole(ctx, resolveAdminURL(), agentPassword)
+			require.NoError(t, provisionErr)
+			if retry {
+				pool, err = db.NewPool(ctx, agentURL)
+			}
 		}
 	}
-	require.NoError(t, err)
+	require.NoError(t, err, "connecting as %s failed (if this cluster already configured a password, set AGENT_DB_PASSWORD)", db.AgentRoleName)
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+func resolveAdminURL() string {
+	if u := os.Getenv("TEST_DATABASE_URL"); u != "" {
+		return u
+	}
+	return os.Getenv("DATABASE_URL")
+}
+
+func provisionPasswordlessAgentRole(ctx context.Context, adminURL, agentPassword string) (bool, error) {
+	if adminURL == "" {
+		return false, nil
+	}
+
+	conn, err := pgx.Connect(ctx, adminURL)
+	if err != nil {
+		return false, fmt.Errorf("connecting to admin database to provision %s: %w", db.AgentRoleName, err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("starting transaction to provision %s: %w", db.AgentRoleName, err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, agentRoleProvisionLockID); err != nil {
+		return false, fmt.Errorf("acquiring advisory lock to provision %s: %w", db.AgentRoleName, err)
+	}
+
+	var passwordIsNull bool
+	err = tx.QueryRow(ctx, `SELECT rolpassword IS NULL FROM pg_authid WHERE rolname = $1`, db.AgentRoleName).Scan(&passwordIsNull)
+	if err != nil {
+		// Non-superuser admin roles cannot inspect pg_authid; do not blindly overwrite credentials.
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "42501" {
+			return false, nil
+		}
+		return false, fmt.Errorf("checking password state for %s: %w", db.AgentRoleName, err)
+	}
+
+	if passwordIsNull {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER ROLE %s WITH LOGIN PASSWORD %s",
+			pgx.Identifier{db.AgentRoleName}.Sanitize(),
+			quoteLiteral(agentPassword),
+		)); err != nil {
+			return false, fmt.Errorf("setting initial password for %s: %w", db.AgentRoleName, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("committing %s provisioning transaction: %w", db.AgentRoleName, err)
+	}
+
+	// Retry once whether we set the password or a concurrent test process just set it.
+	return true, nil
 }
 
 // NewTestEnv provisions an isolated PostgreSQL database, runs all shared goose
@@ -161,7 +214,7 @@ func NewTestEnv(t *testing.T) *TestEnv {
 	t.Helper()
 
 	iso := NewMigratedDB(t)
-	agentPool := OpenAgentPool(t, iso.Pool, iso.DatabaseURL)
+	agentPool := OpenAgentPool(t, iso.DatabaseURL)
 
 	emailStub := boundaries.NewStubEmailSender()
 	storageStub := boundaries.NewStubObjectStorage("https://storage.test.local")

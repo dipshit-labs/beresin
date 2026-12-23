@@ -3,11 +3,16 @@ package db_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/pressly/goose/v3/lock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/db"
@@ -76,6 +81,7 @@ func TestMigrationsUpDownAndConstraints(t *testing.T) {
 	iso := testutil.NewIsolatedDB(t)
 
 	// Clean up from empty database, roll down, and re-apply cleanly.
+	require.Equal(t, filepath.Join("database", "migrations"), filepath.Join(filepath.Base(filepath.Dir(iso.MigrationsDir)), filepath.Base(iso.MigrationsDir)))
 	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
 	require.NoError(t, db.MigrateDownToZero(ctx, iso.DatabaseURL, iso.MigrationsDir))
 	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
@@ -87,8 +93,27 @@ func TestMigrationsUpDownAndConstraints(t *testing.T) {
 	agreementID := uuid.New()
 	projectID := uuid.New()
 
-	// Invalid Commission lifecycle status must be rejected.
+	// Rush fee CHECK must reject NULL-evaluated combinations (fee value without rush_fee_type).
 	_, err := pool.Exec(ctx, `
+		INSERT INTO services (
+			id, workspace_id, slug, title, description, base_price,
+			estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount,
+			rush_fee_type, rush_fee_amount, rush_fee_basis_points, policy_source
+		) VALUES ($1, $2, 'bad-rush-amount', 'Bad Rush', 'Desc', 100000, 3, 'fixed', 50000, NULL, 10, NULL, 'workspaceDefault')
+	`, uuid.New(), g.workspaceID)
+	requirePgErrorCode(t, err, "23514")
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO services (
+			id, workspace_id, slug, title, description, base_price,
+			estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount,
+			rush_fee_type, rush_fee_amount, rush_fee_basis_points, policy_source
+		) VALUES ($1, $2, 'bad-rush-bps', 'Bad Rush BPS', 'Desc', 100000, 3, 'fixed', 50000, NULL, NULL, 500, 'workspaceDefault')
+	`, uuid.New(), g.workspaceID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Invalid Commission lifecycle status must be rejected.
+	_, err = pool.Exec(ctx, `
 		INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot, status)
 		VALUES ($1, $2, $3, 'Avatar', 'In Progress')
 	`, uuid.New(), g.workspaceID, g.serviceID)
@@ -297,6 +322,61 @@ func TestPostgresQueueSkipLockedAndProcessedDeduplication(t *testing.T) {
 		VALUES ($1, 'AnalyzeCommission', $2)
 	`, cmd1ID, g.runID)
 	requirePgErrorCode(t, err, "23505")
+}
+
+func TestMigrationsSessionAdvisoryLockAndPublicPrivilegePreservation(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+
+	// Unrelated PUBLIC grants on pre-existing tables must survive migration Up and Down.
+	_, err := iso.Pool.Exec(ctx, `CREATE TABLE public.preexisting_public_check (id INT)`)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `GRANT SELECT ON public.preexisting_public_check TO PUBLIC`)
+	require.NoError(t, err)
+
+	// Hold goose's PostgreSQL session advisory lock on a separate connection; MigrateUp must block until canceled.
+	lockConn, err := pgx.Connect(ctx, iso.DatabaseURL)
+	require.NoError(t, err)
+	defer func() { _ = lockConn.Close(context.Background()) }()
+
+	var acquired bool
+	require.NoError(t, lockConn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, lock.DefaultLockID).Scan(&acquired))
+	require.True(t, acquired)
+
+	blockedCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	err = db.MigrateUp(blockedCtx, iso.DatabaseURL, iso.MigrationsDir)
+	require.Error(t, err, "MigrateUp should wait on PostgreSQL session advisory lock")
+
+	// Release lock and confirm concurrent MigrateUp callers serialize cleanly.
+	var unlocked bool
+	require.NoError(t, lockConn.QueryRow(ctx, `SELECT pg_advisory_unlock($1)`, lock.DefaultLockID).Scan(&unlocked))
+	require.True(t, unlocked)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for runErr := range errs {
+		require.NoError(t, runErr)
+	}
+
+	var hasPublicSelect bool
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT has_table_privilege('public', 'public.preexisting_public_check', 'SELECT')`).Scan(&hasPublicSelect))
+	require.True(t, hasPublicSelect, "migration Up must not strip unrelated PUBLIC grants")
+
+	require.NoError(t, db.MigrateDownToZero(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT has_table_privilege('public', 'public.preexisting_public_check', 'SELECT')`).Scan(&hasPublicSelect))
+	require.True(t, hasPublicSelect, "migration Down must preserve unrelated PUBLIC grants")
 }
 
 func requirePgErrorCode(t *testing.T, err error, wantCode string) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -104,6 +105,9 @@ func SeedDemo(ctx context.Context, pool *pgxpool.Pool, opts Options) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := verifyDemoOwnership(ctx, tx); err != nil {
+		return err
+	}
 	if err := clearDemoWorkspaceData(ctx, tx); err != nil {
 		return err
 	}
@@ -148,6 +152,44 @@ func deterministicDemoPasswordHash() string {
 		base64.RawStdEncoding.EncodeToString(salt),
 		base64.RawStdEncoding.EncodeToString(hash),
 	)
+}
+
+func verifyDemoOwnership(ctx context.Context, tx pgx.Tx) error {
+	var existingIsDemo bool
+	var existingDesignerID uuid.UUID
+	err := tx.QueryRow(ctx, `
+		SELECT is_demo, designer_id
+		FROM workspaces
+		WHERE id = $1
+		FOR UPDATE
+	`, DemoWorkspaceID).Scan(&existingIsDemo, &existingDesignerID)
+	if err == nil {
+		if !existingIsDemo {
+			return fmt.Errorf("workspace %s exists and is not a demo workspace", DemoWorkspaceID)
+		}
+		if existingDesignerID != DemoDesignerID {
+			return fmt.Errorf("demo workspace %s belongs to unexpected designer %s", DemoWorkspaceID, existingDesignerID)
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("checking demo workspace ownership: %w", err)
+	}
+
+	var existingDemoLocked bool
+	err = tx.QueryRow(ctx, `
+		SELECT is_demo_locked
+		FROM designers
+		WHERE id = $1
+		FOR UPDATE
+	`, DemoDesignerID).Scan(&existingDemoLocked)
+	if err == nil {
+		if !existingDemoLocked {
+			return fmt.Errorf("designer %s exists and is not demo-locked", DemoDesignerID)
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("checking demo designer ownership: %w", err)
+	}
+
+	return nil
 }
 
 func clearDemoWorkspaceData(ctx context.Context, tx pgx.Tx) error {

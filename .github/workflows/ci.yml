@@ -48,7 +48,8 @@ jobs:
               - '.github/workflows/ci.yml'
             api_go:
               - 'apps/api/**'
-              - 'db/**'
+              - 'database/**'
+              - 'infra/**'
               - 'docker-compose.yml'
               - 'contracts/**'
               - '.github/workflows/ci.yml'
