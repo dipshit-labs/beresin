@@ -136,7 +136,7 @@ export function DemoLauncherView({
         title: 'Masuk sebagai Desainer demo',
         variant: 'success',
       })
-      const destination = '/workspace/services'
+      const destination = '/workspace/inbox'
       if (onDesignerEntered) {
         onDesignerEntered(destination)
       } else {
