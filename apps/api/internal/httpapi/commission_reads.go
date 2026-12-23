@@ -29,21 +29,12 @@ func (h *commissionHandlers) listInbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *commissionHandlers) getDesignerCommission(w http.ResponseWriter, r *http.Request) {
-	identity, ok := designerFromRequest(w, r, h.logger)
-	if !ok || !h.available(w) {
+	workspace, id, ok := h.designerCommissionIDs(w, r)
+	if !ok {
 		return
 	}
-	id, err := uuid.Parse(chi.URLParam(r, "commissionId"))
-	if err != nil {
-		h.writeError(w, r, commission.ErrNotFound)
-		return
-	}
-	result, err := h.store.ReadDesignerCommission(r.Context(), identity.WorkspaceID, id)
-	if err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	writeJSONResponse(w, h.logger, http.StatusOK, result)
+	result, err := h.store.ReadDesignerCommission(r.Context(), workspace, id)
+	h.respond(w, r, http.StatusOK, result, err)
 }
 
 func (h *commissionHandlers) guestCommissionID(r *http.Request) (uuid.UUID, error) {
@@ -55,29 +46,12 @@ func (h *commissionHandlers) guestCommissionID(r *http.Request) (uuid.UUID, erro
 }
 
 func (h *commissionHandlers) getGuestCommission(w http.ResponseWriter, r *http.Request) {
-	if !h.available(w) {
+	id, ok := h.verifiedCommissionID(w, r)
+	if !ok {
 		return
 	}
-	verifiedID, err := h.guestCommissionID(r)
-	if err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	id, err := uuid.Parse(chi.URLParam(r, "commissionId"))
-	if err != nil {
-		h.writeError(w, r, commission.ErrNotFound)
-		return
-	}
-	if id != verifiedID {
-		writeProblem(w, h.logger, http.StatusForbidden, "forbidden", "Forbidden", "This session does not authorize access to this Commission.")
-		return
-	}
-	result, err := h.store.ReadGuestCommission(r.Context(), verifiedID)
-	if err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	writeJSONResponse(w, h.logger, http.StatusOK, result)
+	result, err := h.store.ReadGuestCommission(r.Context(), id)
+	h.respond(w, r, http.StatusOK, result, err)
 }
 
 func (h *commissionHandlers) downloadCommissionFile(w http.ResponseWriter, r *http.Request) {

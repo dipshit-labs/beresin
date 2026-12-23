@@ -119,6 +119,9 @@ func NewRouter(deps Dependencies) http.Handler {
 		api.Post("/commissions/{commissionId}/verify", commissionH.verifyGuest)
 		api.Post("/commissions/{commissionId}/verification-resend", commissionH.resendVerification)
 		api.Get("/commissions/{commissionId}", commissionH.getGuestCommission)
+		api.Post("/commissions/{commissionId}/clarification-reply", commissionH.replyToClarification)
+		api.Post("/commissions/{commissionId}/proposal-versions/{proposalVersionId}/decline", commissionH.declineProposal)
+		api.Post("/commissions/{commissionId}/proposal-versions/{proposalVersionId}/accept", commissionH.acceptProposal)
 		api.Get("/commissions/{commissionId}/files/{fileId}/download", commissionH.downloadCommissionFile)
 
 		api.Group(func(designer chi.Router) {
@@ -127,6 +130,13 @@ func NewRouter(deps Dependencies) http.Handler {
 			designer.Delete("/designer/session", authH.handleSignOut)
 			designer.Get("/designer/inbox", commissionH.listInbox)
 			designer.Get("/designer/commissions/{commissionId}", commissionH.getDesignerCommission)
+			designer.Get("/designer/commissions/{commissionId}/analysis", commissionH.getAnalysis)
+			designer.Post("/designer/commissions/{commissionId}/analysis", commissionH.rerunAnalysis)
+			designer.Put("/designer/commissions/{commissionId}/draft", commissionH.saveDraft)
+			designer.Post("/designer/commissions/{commissionId}/draft/apply-recommendation", commissionH.applyRecommendation)
+			designer.Post("/designer/commissions/{commissionId}/clarifications/bypass", commissionH.bypassClarification)
+			designer.Post("/designer/commissions/{commissionId}/close", commissionH.closeCommission)
+			designer.Post("/designer/commissions/{commissionId}/proposal-versions", commissionH.sendProposal)
 			designer.Get("/designer/workspace", catalogH.handleGetWorkspace)
 			designer.Patch("/designer/workspace", catalogH.handleUpdateWorkspace)
 			designer.Get("/designer/services", catalogH.handleListServices)
@@ -203,7 +213,7 @@ func corsMiddleware(allowedOrigins map[string]struct{}) func(http.Handler) http.
 					if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 						w.Header().Add("Vary", "Access-Control-Request-Method")
 						w.Header().Add("Vary", "Access-Control-Request-Headers")
-						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 						w.Header().Set("Access-Control-Allow-Headers", "Content-Type, "+briefSubmissionKeyHeader)
 						w.Header().Set("Access-Control-Max-Age", "600")
 						w.WriteHeader(http.StatusNoContent)

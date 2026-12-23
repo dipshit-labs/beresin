@@ -68,6 +68,8 @@ A manual re-run starts a new run. If it uses a saved Clarification reply, the co
 
 Because the queue lives in PostgreSQL, each producer inserts outgoing messages in the same transaction as the state changes that require them, without a separate outbox publisher process. Consumers mark deliveries processed only in the same transaction that commits their durable effects.
 
+The Go API polls the event queue and sweeps expired Proposal Versions while serving HTTP. Package the canonical schemas at `contracts/messaging/v1/schemas` alongside the repository database directory. Set `AGENT_EVENT_SCHEMAS_DIR` when deploying the schemas elsewhere.
+
 ## Human approval lifecycle
 
 Analysis completion means the Draft is ready for review, not that anyone has accepted its terms. [Designer authority](docs/adr/0003-agent-decision-authority.md) applies even when the Client and Designer have already negotiated by direct message.
