@@ -1,0 +1,101 @@
+import type { ReactNode } from 'react'
+
+import { cn } from '@/lib/cn'
+
+import {
+  AlertCircleIcon,
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  CloseIcon,
+  InfoCircleIcon,
+} from './icons'
+
+export type AlertVariant = 'info' | 'success' | 'warning' | 'danger'
+
+export interface AlertProps {
+  action?: ReactNode
+  children?: ReactNode
+  className?: string
+  description?: string
+  dismissLabel?: string
+  onDismiss?: () => void
+  title?: string
+  variant?: AlertVariant
+}
+
+const VARIANT_CLASSES: Record<AlertVariant, { container: string; icon: string }> = {
+  danger: {
+    container: 'border-feedback-danger-border bg-feedback-danger-bg text-feedback-danger-fg',
+    icon: 'text-feedback-danger-icon',
+  },
+  info: {
+    container: 'border-feedback-info-border bg-feedback-info-bg text-feedback-info-fg',
+    icon: 'text-feedback-info-icon',
+  },
+  success: {
+    container: 'border-feedback-success-border bg-feedback-success-bg text-feedback-success-fg',
+    icon: 'text-feedback-success-icon',
+  },
+  warning: {
+    container: 'border-feedback-warning-border bg-feedback-warning-bg text-feedback-warning-fg',
+    icon: 'text-feedback-warning-icon',
+  },
+}
+
+function AlertIcon({ className, variant }: { className: string; variant: AlertVariant }) {
+  switch (variant) {
+    case 'info':
+      return <InfoCircleIcon className={className} />
+    case 'success':
+      return <CheckCircleIcon className={className} />
+    case 'warning':
+      return <AlertTriangleIcon className={className} />
+    case 'danger':
+      return <AlertCircleIcon className={className} />
+  }
+}
+
+export function Alert({
+  action,
+  children,
+  className,
+  description,
+  dismissLabel = 'Tutup pemberitahuan',
+  onDismiss,
+  title,
+  variant = 'info',
+}: AlertProps) {
+  const styles = VARIANT_CLASSES[variant]
+  const role = variant === 'danger' || variant === 'warning' ? 'alert' : 'status'
+
+  return (
+    <div
+      role={role}
+      className={cn(
+        'flex items-start gap-3 rounded-xl border px-4 py-3.5 text-sm',
+        styles.container,
+        className,
+      )}
+    >
+      <AlertIcon className={cn('mt-0.5 size-4.5 shrink-0', styles.icon)} variant={variant} />
+
+      <div className="min-w-0 flex-1 space-y-1">
+        {title ? <p className="leading-snug font-semibold">{title}</p> : null}
+        {description ? <p className="leading-relaxed opacity-90">{description}</p> : null}
+        {children}
+        {action ? <div className="pt-1.5">{action}</div> : null}
+      </div>
+
+      {onDismiss ? (
+        <button
+          aria-label={dismissLabel}
+          className="focus-visible:outline-ring-focus inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-75 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2"
+          type="button"
+          onClick={onDismiss}
+        >
+          <CloseIcon className="size-4" />
+        </button>
+      ) : null}
+    </div>
+  )
+}

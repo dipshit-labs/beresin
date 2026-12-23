@@ -1,68 +1,62 @@
-import Image from 'next/image'
+import Link from 'next/link'
 
-export default function Home() {
+import { BrandMark } from '@/components/brand/brand-mark'
+import {
+  AgentStatusBadge,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CommissionStatusBadge,
+  ProjectStatusBadge,
+  ProposalStatusBadge,
+} from '@/components/ui'
+
+export default function HomePage() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex w-full max-w-3xl flex-1 flex-col items-center justify-between bg-white px-16 py-32 sm:items-start dark:bg-black">
-        <Image
-          priority
-          alt="Next.js logo"
-          className="h-5 w-[100px] dark:invert"
-          height={20}
-          src="/next.svg"
-          width={100}
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl leading-10 font-semibold tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{' '}
-            <code className="rounded bg-black/6 px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/8">
-              page.tsx
-            </code>{' '}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{' '}
-            <a
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            >
-              Templates
-            </a>{' '}
-            or the{' '}
-            <a
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            >
-              Learning
-            </a>{' '}
-            center.
-          </p>
+    <div className="bg-surface-canvas flex flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6">
+      <main className="w-full max-w-2xl space-y-6">
+        <div className="flex flex-col items-start gap-4">
+          <BrandMark priority size="lg" />
+          <div className="space-y-2">
+            <h1 className="text-ink-primary text-3xl font-semibold tracking-tight sm:text-4xl">
+              Urusannya beres. Fokusmu berkarya.
+            </h1>
+            <p className="text-ink-secondary text-base leading-relaxed">
+              Satu tempat bagi desainer lepas untuk menerima brief, menyepakati proposal secara
+              eksplisit, dan memantau progres proyek hingga penyerahan akhir.
+            </p>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="bg-foreground text-background flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 transition-colors hover:bg-zinc-700 md:w-[158px] dark:hover:bg-zinc-300"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            <Image
-              alt="Vercel logomark"
-              className="h-[14px] w-4 dark:invert"
-              height={14}
-              src="/vercel.svg"
-              width={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/8 px-5 transition-colors hover:border-transparent hover:bg-black/4 md:w-[158px] dark:border-white/[.145] dark:hover:bg-zinc-900"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            Documentation
-          </a>
-        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Fondasi Sistem Desain Beresin (D0)</CardTitle>
+            <CardDescription>
+              Token visual, pemisahan empat keluarga status, komponen UI aksesibel, serta kerangka
+              tata letak responsif untuk pengembangan modul berikutnya.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <AgentStatusBadge status="Completed" />
+              <CommissionStatusBadge status="Open" />
+              <ProposalStatusBadge status="Valid" version={1} />
+              <ProjectStatusBadge showCategory status="In Progress" />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                className="bg-brand-primary text-brand-primary-foreground hover:bg-brand-primary-hover focus-visible:outline-ring-focus inline-flex h-10 items-center justify-center rounded-lg px-4 text-sm font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                href="/design-system"
+              >
+                Buka pratinjau sistem desain
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
       </main>
     </div>
   )
