@@ -48,6 +48,8 @@ jobs:
               - '.github/workflows/ci.yml'
             api_go:
               - 'apps/api/**'
+              - 'db/**'
+              - 'docker-compose.yml'
               - 'contracts/**'
               - '.github/workflows/ci.yml'
 
@@ -99,6 +101,20 @@ jobs:
     if: needs.changes.outputs.api_go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: beresin
+          POSTGRES_PASSWORD: beresin
+          POSTGRES_DB: beresin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U beresin -d beresin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: apps/api
@@ -131,6 +147,8 @@ jobs:
           version: v2.16.0
 
       - name: Run Go tests with race detection
+        env:
+          TEST_DATABASE_URL: postgres://beresin:beresin@localhost:5432/postgres?sslmode=disable
         run: go test -race ./...
 
   ci:

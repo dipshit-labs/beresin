@@ -1,4 +1,170 @@
 package cmd
 
-// Execute runs the root API command.
-func Execute() {}
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
+	"github.com/dipshit-labs/beresin/apps/api/internal/config"
+	"github.com/dipshit-labs/beresin/apps/api/internal/db"
+	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
+	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
+)
+
+const (
+	readHeaderTimeout = 5 * time.Second
+	shutdownTimeout   = 10 * time.Second
+)
+
+// Execute runs the root API command (serve, migrate, or seed).
+func Execute() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(os.Args[1:], logger); err != nil {
+		logger.Error("command failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, logger *slog.Logger) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("loading config: %w", err)
+	}
+
+	subcommand := "serve"
+	if len(args) > 0 {
+		subcommand = args[0]
+	}
+
+	switch subcommand {
+	case "serve":
+		return runServe(cfg, logger)
+	case "migrate":
+		action := "up"
+		if len(args) > 1 {
+			action = args[1]
+		}
+		return runMigrate(cfg, action, logger)
+	case "seed":
+		return runSeed(cfg, logger)
+	default:
+		return fmt.Errorf("unknown command %q (expected serve, migrate, or seed)", subcommand)
+	}
+}
+
+func runServe(cfg config.Config, logger *slog.Logger) error {
+	dbURL, err := cfg.RequireDatabaseURL()
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.NewPool(ctx, dbURL)
+	if err != nil {
+		return fmt.Errorf("connecting to PostgreSQL: %w", err)
+	}
+	defer pool.Close()
+
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		DB:      pool,
+		Email:   boundaries.NewStubEmailSender(),
+		Storage: boundaries.NewStubObjectStorage(""),
+		Logger:  logger,
+	})
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           router,
+		ReadHeaderTimeout: readHeaderTimeout,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("starting Beresin API server", "addr", cfg.Addr)
+		if listenErr := srv.ListenAndServe(); listenErr != nil && !errors.Is(listenErr, http.ErrServerClosed) {
+			errCh <- listenErr
+		}
+		close(errCh)
+	}()
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		logger.Info("shutting down Beresin API server")
+		return srv.Shutdown(shutdownCtx)
+	case listenErr := <-errCh:
+		return listenErr
+	}
+}
+
+func runMigrate(cfg config.Config, action string, logger *slog.Logger) error {
+	dbURL, err := cfg.RequireDatabaseURL()
+	if err != nil {
+		return err
+	}
+	if cfg.MigrationsDir == "" {
+		return fmt.Errorf("migrations directory could not be located; set MIGRATIONS_DIR")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	switch action {
+	case "up":
+		if err := db.MigrateUp(ctx, dbURL, cfg.MigrationsDir); err != nil {
+			return err
+		}
+		logger.Info("migrations applied", "dir", cfg.MigrationsDir)
+		return nil
+	case "down":
+		if err := db.MigrateDown(ctx, dbURL, cfg.MigrationsDir); err != nil {
+			return err
+		}
+		logger.Info("last migration rolled back", "dir", cfg.MigrationsDir)
+		return nil
+	case "status":
+		statuses, err := db.MigrateStatus(ctx, dbURL, cfg.MigrationsDir)
+		if err != nil {
+			return err
+		}
+		for _, s := range statuses {
+			logger.Info("migration status", "version", s.Source.Version, "state", s.State, "applied_at", s.AppliedAt)
+		}
+		return nil
+	default:
+		return fmt.Errorf("unknown migrate action %q (expected up, down, or status)", action)
+	}
+}
+
+func runSeed(cfg config.Config, logger *slog.Logger) error {
+	dbURL, err := cfg.RequireDatabaseURL()
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := db.NewPool(ctx, dbURL)
+	if err != nil {
+		return fmt.Errorf("connecting to PostgreSQL: %w", err)
+	}
+	defer pool.Close()
+
+	if err := seed.SeedDemo(ctx, pool, seed.Options{}); err != nil {
+		return fmt.Errorf("seeding demo workspace: %w", err)
+	}
+
+	logger.Info("demo workspace seeded", "workspace_id", seed.DemoWorkspaceID.String(), "designer_email", seed.DemoDesignerEmail)
+	return nil
+}
