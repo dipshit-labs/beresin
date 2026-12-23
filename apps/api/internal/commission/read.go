@@ -58,6 +58,8 @@ type DesignerCommission struct {
 	commissionBrief
 	ServiceID        uuid.UUID       `json:"serviceId"`
 	Analysis         RunSummary      `json:"analysis"`
+	Clarification    json.RawMessage `json:"clarification,omitempty"`
+	Draft            json.RawMessage `json:"draft,omitempty"`
 	ProposalVersions json.RawMessage `json:"proposalVersions"`
 	Agreement        json.RawMessage `json:"agreement,omitempty"`
 	ProjectID        *uuid.UUID      `json:"projectId,omitempty"`
@@ -151,11 +153,22 @@ func (s *Store) ReadDesignerCommission(ctx context.Context, workspaceID, id uuid
 	var brief briefRead
 	var result DesignerCommission
 	destinations := append(brief.scanTargets(), &result.ServiceID, &result.Analysis.ID,
-		&result.Analysis.Status, &result.Analysis.Invalidated)
+		&result.Analysis.Status, &result.Analysis.Invalidated, &result.Clarification, &result.Draft)
 	err = tx.QueryRow(ctx, `
-		SELECT `+briefReadColumns+`, c.service_id, run.id, run.status, run.invalidated
+		SELECT `+briefReadColumns+`, c.service_id, run.id, run.status, run.invalidated,
+			CASE WHEN cl.id IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object(
+				'id', cl.id, 'status', cl.status, 'askedAt', cl.asked_at, 'questions', cl.questions,
+				'answeredAt', cl.answered_at, 'answers', cl.answers
+			)) END,
+			CASE WHEN d.commission_id IS NOT NULL THEN jsonb_build_object(
+				'revision', d.revision, 'terms', d.terms, 'validityHours', d.validity_hours
+			) || CASE WHEN d.ai_snapshot IS NOT NULL THEN jsonb_build_object(
+				'aiSnapshot', d.ai_snapshot || jsonb_build_object('runId', d.ai_snapshot_run_id)
+			) ELSE '{}'::jsonb END END
 		FROM commissions c JOIN briefs b ON b.commission_id = c.id
 	`+latestRunJoin+`
+		LEFT JOIN clarifications cl ON cl.commission_id = c.id
+		LEFT JOIN drafts d ON d.commission_id = c.id
 		WHERE c.workspace_id = $1 AND c.id = $2
 	`, workspaceID, id).Scan(destinations...)
 	if errors.Is(err, pgx.ErrNoRows) {
