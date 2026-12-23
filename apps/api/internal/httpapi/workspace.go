@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 )
 
@@ -26,14 +25,13 @@ type workspacePatchRequest struct {
 }
 
 type catalogHandlers struct {
-	catalog *catalog.Service
+	catalog *catalog.Store
 	logger  *slog.Logger
 }
 
 func (h *catalogHandlers) handleGetWorkspace(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -47,9 +45,8 @@ func (h *catalogHandlers) handleGetWorkspace(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *catalogHandlers) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -72,45 +69,12 @@ func (h *catalogHandlers) handleUpdateWorkspace(w http.ResponseWriter, r *http.R
 	}
 
 	var patch catalog.WorkspacePatch
-	if req.Currency.Present {
-		if req.Currency.Null {
-			writeNullFieldError(w, h.logger, "/currency")
-			return
-		}
-		v := req.Currency.Value
-		patch.Currency = &v
-	}
-	if req.IntakeOpen.Present {
-		if req.IntakeOpen.Null {
-			writeNullFieldError(w, h.logger, "/intakeOpen")
-			return
-		}
-		v := req.IntakeOpen.Value
-		patch.IntakeOpen = &v
-	}
-	if req.TimeZone.Present {
-		if req.TimeZone.Null {
-			writeNullFieldError(w, h.logger, "/timeZone")
-			return
-		}
-		v := req.TimeZone.Value
-		patch.TimeZone = &v
-	}
-	if req.WorkingHours.Present {
-		if req.WorkingHours.Null {
-			writeNullFieldError(w, h.logger, "/workingHours")
-			return
-		}
-		v := req.WorkingHours.Value
-		patch.WorkingHours = &v
-	}
-	if req.CalendarExceptions.Present {
-		if req.CalendarExceptions.Null {
-			writeNullFieldError(w, h.logger, "/calendarExceptions")
-			return
-		}
-		v := req.CalendarExceptions.Value
-		patch.CalendarExceptions = &v
+	if !assignOptional(w, h.logger, req.Currency, "/currency", &patch.Currency) ||
+		!assignOptional(w, h.logger, req.IntakeOpen, "/intakeOpen", &patch.IntakeOpen) ||
+		!assignOptional(w, h.logger, req.TimeZone, "/timeZone", &patch.TimeZone) ||
+		!assignOptional(w, h.logger, req.WorkingHours, "/workingHours", &patch.WorkingHours) ||
+		!assignOptional(w, h.logger, req.CalendarExceptions, "/calendarExceptions", &patch.CalendarExceptions) {
+		return
 	}
 	if req.CapacitySoftLimit.Present {
 		patch.CapacitySoftLimitSet = true
@@ -156,13 +120,8 @@ func parseServicePolicyInput(w http.ResponseWriter, logger *slog.Logger, in serv
 		return catalog.ServicePolicy{}, false
 	}
 	var extra *int64
-	if in.ExtraRevisionPrice.Present {
-		if in.ExtraRevisionPrice.Null {
-			writeNullFieldError(w, logger, basePointer+"/extraRevisionPrice")
-			return catalog.ServicePolicy{}, false
-		}
-		v := in.ExtraRevisionPrice.Value
-		extra = &v
+	if !assignOptional(w, logger, in.ExtraRevisionPrice, basePointer+"/extraRevisionPrice", &extra) {
+		return catalog.ServicePolicy{}, false
 	}
 	return catalog.ServicePolicy{
 		IncludedRevisions:  in.IncludedRevisions.Value,

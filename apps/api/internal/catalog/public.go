@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -48,7 +47,7 @@ type PublicService struct {
 }
 
 // ListPublicServices lists unarchived public Services and live global/per-Service Intake status by designer slug.
-func (s *Service) ListPublicServices(ctx context.Context, designerSlug string) (PublicServiceList, error) {
+func (s *Store) ListPublicServices(ctx context.Context, designerSlug string) (PublicServiceList, error) {
 	var workspaceID uuid.UUID
 	var currency string
 	var workspaceIntakeOpen bool
@@ -96,12 +95,16 @@ func (s *Service) ListPublicServices(ctx context.Context, designerSlug string) (
 	}
 
 	if len(serviceIDs) > 0 {
-		sampleURLsByService, err := s.loadPublicSampleURLs(ctx, serviceIDs)
+		samplesByService, err := s.loadServiceSamplesByService(ctx, s.pool, serviceIDs)
 		if err != nil {
 			return PublicServiceList{}, err
 		}
-		for sid, urls := range sampleURLsByService {
+		for sid, samples := range samplesByService {
 			if idx, ok := idxByID[sid]; ok {
+				urls := make([]string, 0, len(samples))
+				for _, sample := range samples {
+					urls = append(urls, sample.URL)
+				}
 				summaries[idx].SampleURLs = urls
 			}
 		}
@@ -114,7 +117,7 @@ func (s *Service) ListPublicServices(ctx context.Context, designerSlug string) (
 }
 
 // GetPublicService returns an unarchived public Service, its public samples, effective Service Policy, and Brief questions.
-func (s *Service) GetPublicService(ctx context.Context, designerSlug, serviceSlug string) (PublicService, error) {
+func (s *Store) GetPublicService(ctx context.Context, designerSlug, serviceSlug string) (PublicService, error) {
 	var serviceID uuid.UUID
 	var out PublicService
 	var currency string
@@ -190,76 +193,23 @@ func (s *Service) GetPublicService(ctx context.Context, designerSlug, serviceSlu
 		}
 	}
 
-	sampleURLsByService, err := s.loadPublicSampleURLs(ctx, []uuid.UUID{serviceID})
+	samplesByService, err := s.loadServiceSamplesByService(ctx, s.pool, []uuid.UUID{serviceID})
 	if err != nil {
 		return PublicService{}, err
 	}
-	if urls, ok := sampleURLsByService[serviceID]; ok {
-		out.SampleURLs = urls
-	} else {
-		out.SampleURLs = []string{}
+	out.SampleURLs = []string{}
+	for _, sample := range samplesByService[serviceID] {
+		out.SampleURLs = append(out.SampleURLs, sample.URL)
 	}
 
-	qRows, err := s.pool.Query(ctx, `
-		SELECT key, prompt, question_type, required, options
-		FROM service_brief_questions
-		WHERE service_id = $1
-		ORDER BY position ASC
-	`, serviceID)
+	questionsByService, err := loadBriefQuestionsByService(ctx, s.pool, []uuid.UUID{serviceID})
 	if err != nil {
-		return PublicService{}, fmt.Errorf("loading public brief questions: %w", err)
+		return PublicService{}, err
 	}
-	defer qRows.Close()
-
-	out.BriefQuestions = []BriefQuestion{}
-	for qRows.Next() {
-		var bq BriefQuestion
-		var optionsRaw []byte
-		if err := qRows.Scan(&bq.Key, &bq.Prompt, &bq.Type, &bq.Required, &optionsRaw); err != nil {
-			return PublicService{}, fmt.Errorf("scanning public brief question: %w", err)
-		}
-		if len(optionsRaw) > 0 {
-			if err := json.Unmarshal(optionsRaw, &bq.Options); err != nil {
-				return PublicService{}, fmt.Errorf("decoding public brief question options: %w", err)
-			}
-		}
-		out.BriefQuestions = append(out.BriefQuestions, bq)
-	}
-	if err := qRows.Err(); err != nil {
-		return PublicService{}, fmt.Errorf("iterating public brief questions: %w", err)
+	out.BriefQuestions = questionsByService[serviceID]
+	if out.BriefQuestions == nil {
+		out.BriefQuestions = []BriefQuestion{}
 	}
 
-	return out, nil
-}
-
-func (s *Service) loadPublicSampleURLs(ctx context.Context, serviceIDs []uuid.UUID) (map[uuid.UUID][]string, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT ss.service_id, f.storage_key
-		FROM service_samples ss
-		JOIN file_uploads f ON f.id = ss.file_id
-		WHERE ss.service_id = ANY($1)
-		  AND f.is_public = TRUE
-		  AND f.status = 'Claimed'
-		ORDER BY ss.service_id, ss.position ASC
-	`, serviceIDs)
-	if err != nil {
-		return nil, fmt.Errorf("loading public sample URLs: %w", err)
-	}
-	defer rows.Close()
-
-	out := make(map[uuid.UUID][]string)
-	for rows.Next() {
-		var sid uuid.UUID
-		var storageKey string
-		if err := rows.Scan(&sid, &storageKey); err != nil {
-			return nil, fmt.Errorf("scanning public sample URL: %w", err)
-		}
-		if s.storage != nil {
-			out[sid] = append(out[sid], s.storage.PublicURL(storageKey))
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating public sample URLs: %w", err)
-	}
 	return out, nil
 }

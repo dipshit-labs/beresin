@@ -20,10 +20,11 @@ const healthCheckTimeout = 2 * time.Second
 
 // Dependencies holds the runtime boundaries wired into the HTTP router.
 type Dependencies struct {
-	DB      *pgxpool.Pool
-	Email   boundaries.EmailSender
-	Storage boundaries.ObjectStorage
-	Logger  *slog.Logger
+	DB              *pgxpool.Pool
+	Email           boundaries.EmailSender
+	Storage         boundaries.ObjectStorage
+	Logger          *slog.Logger
+	SignInRateLimit int
 }
 
 type healthResponse struct {
@@ -39,18 +40,22 @@ func NewRouter(deps Dependencies) http.Handler {
 	}
 
 	var authSvc *auth.Service
-	var catalogSvc *catalog.Service
+	var catalogStore *catalog.Store
 	if deps.DB != nil {
 		authSvc = auth.NewService(deps.DB)
-		catalogSvc = catalog.NewService(deps.DB, deps.Storage)
+		catalogStore = catalog.NewStore(deps.DB, deps.Storage)
+	}
+	signInLimit := deps.SignInRateLimit
+	if signInLimit <= 0 {
+		signInLimit = defaultSignInRateLimit
 	}
 	authH := &authHandlers{
 		auth:    authSvc,
 		logger:  logger,
-		limiter: newRateLimiter(defaultSignInRateLimit, defaultSignInRateWindow),
+		limiter: newRateLimiter(signInLimit, defaultSignInRateWindow),
 	}
 	catalogH := &catalogHandlers{
-		catalog: catalogSvc,
+		catalog: catalogStore,
 		logger:  logger,
 	}
 

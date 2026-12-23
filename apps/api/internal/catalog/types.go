@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -211,10 +212,10 @@ func ValidateCalendarExceptions(exceptions []CalendarException) error {
 
 // ValidateServicePolicy validates includedRevisions and optional extraRevisionPrice.
 func ValidateServicePolicy(policy ServicePolicy, basePointer string) error {
-	if policy.IncludedRevisions < 0 {
-		return validationErr("invalid_policy", "Included revisions cannot be negative.", FieldViolation{
+	if policy.IncludedRevisions < 0 || policy.IncludedRevisions > math.MaxInt32 {
+		return validationErr("invalid_policy", "Included revisions must be a non-negative 32-bit integer.", FieldViolation{
 			Pointer: basePointer + "/includedRevisions",
-			Message: "must be >= 0",
+			Message: "must be between 0 and 2147483647",
 		})
 	}
 	if policy.ExtraRevisionPrice != nil {

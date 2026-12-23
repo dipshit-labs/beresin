@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,44 +15,44 @@ import (
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 )
 
-// Service implements Workspace settings, Service catalog, sample uploads, and public Service discovery.
-type Service struct {
+const workspaceSelectColumns = `
+	id,
+	designer_slug,
+	currency,
+	intake_open,
+	time_zone,
+	working_hours,
+	calendar_exceptions,
+	capacity_soft_limit,
+	default_policy_included_revisions,
+	default_policy_extra_revision_price,
+	default_policy_terms
+`
+
+// Store implements Workspace settings, Service catalog, sample uploads, and public Service discovery.
+type Store struct {
 	pool    *pgxpool.Pool
 	storage boundaries.ObjectStorage
-	now     func() time.Time
 }
 
-// NewService constructs a catalog Service backed by PostgreSQL and object storage.
-func NewService(pool *pgxpool.Pool, storage boundaries.ObjectStorage) *Service {
-	return &Service{
+// NewStore constructs a catalog Store backed by PostgreSQL and object storage.
+func NewStore(pool *pgxpool.Pool, storage boundaries.ObjectStorage) *Store {
+	return &Store{
 		pool:    pool,
 		storage: storage,
-		now:     func() time.Time { return time.Now().UTC() },
 	}
 }
 
 // GetWorkspace returns the personal Workspace owned by workspaceID.
-func (s *Service) GetWorkspace(ctx context.Context, workspaceID uuid.UUID) (Workspace, error) {
-	return scanWorkspace(s.pool.QueryRow(ctx, `
-		SELECT
-			id,
-			designer_slug,
-			currency,
-			intake_open,
-			time_zone,
-			working_hours,
-			calendar_exceptions,
-			capacity_soft_limit,
-			default_policy_included_revisions,
-			default_policy_extra_revision_price,
-			default_policy_terms
-		FROM workspaces
-		WHERE id = $1
-	`, workspaceID))
+func (s *Store) GetWorkspace(ctx context.Context, workspaceID uuid.UUID) (Workspace, error) {
+	return scanWorkspace(s.pool.QueryRow(ctx,
+		`SELECT `+workspaceSelectColumns+` FROM workspaces WHERE id = $1`,
+		workspaceID,
+	))
 }
 
 // UpdateWorkspace applies validated partial updates to the authenticated Designer's Workspace.
-func (s *Service) UpdateWorkspace(ctx context.Context, workspaceID uuid.UUID, patch WorkspacePatch) (Workspace, error) {
+func (s *Store) UpdateWorkspace(ctx context.Context, workspaceID uuid.UUID, patch WorkspacePatch) (Workspace, error) {
 	if patch.Currency != nil {
 		if err := ValidateCurrency(*patch.Currency); err != nil {
 			return Workspace{}, err
@@ -72,10 +73,10 @@ func (s *Service) UpdateWorkspace(ctx context.Context, workspaceID uuid.UUID, pa
 			return Workspace{}, err
 		}
 	}
-	if patch.CapacitySoftLimitSet && patch.CapacitySoftLimit != nil && *patch.CapacitySoftLimit < 1 {
-		return Workspace{}, validationErr("invalid_capacity_soft_limit", "Capacity soft limit must be at least 1 or null.", FieldViolation{
+	if patch.CapacitySoftLimitSet && patch.CapacitySoftLimit != nil && (*patch.CapacitySoftLimit < 1 || *patch.CapacitySoftLimit > math.MaxInt32) {
+		return Workspace{}, validationErr("invalid_capacity_soft_limit", "Capacity soft limit must be between 1 and 2147483647, or null.", FieldViolation{
 			Pointer: "/capacitySoftLimit",
-			Message: "must be >= 1 or null",
+			Message: "must be between 1 and 2147483647, or null",
 		})
 	}
 	if patch.DefaultServicePolicy != nil {
@@ -90,23 +91,10 @@ func (s *Service) UpdateWorkspace(ctx context.Context, workspaceID uuid.UUID, pa
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	current, err := scanWorkspace(tx.QueryRow(ctx, `
-		SELECT
-			id,
-			designer_slug,
-			currency,
-			intake_open,
-			time_zone,
-			working_hours,
-			calendar_exceptions,
-			capacity_soft_limit,
-			default_policy_included_revisions,
-			default_policy_extra_revision_price,
-			default_policy_terms
-		FROM workspaces
-		WHERE id = $1
-		FOR UPDATE
-	`, workspaceID))
+	current, err := scanWorkspace(tx.QueryRow(ctx,
+		`SELECT `+workspaceSelectColumns+` FROM workspaces WHERE id = $1 FOR UPDATE`,
+		workspaceID,
+	))
 	if err != nil {
 		return Workspace{}, err
 	}
@@ -170,7 +158,7 @@ func (s *Service) UpdateWorkspace(ctx context.Context, workspaceID uuid.UUID, pa
 		current.DefaultServicePolicy.IncludedRevisions,
 		current.DefaultServicePolicy.ExtraRevisionPrice,
 		current.DefaultServicePolicy.Terms,
-		s.now(),
+		time.Now().UTC(),
 	)
 	if err != nil {
 		return Workspace{}, fmt.Errorf("updating workspace: %w", err)

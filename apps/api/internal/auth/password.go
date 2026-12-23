@@ -13,12 +13,16 @@ import (
 )
 
 const (
-	argonMemory      uint32 = 64 * 1024
-	argonIterations  uint32 = 3
-	argonParallelism uint8  = 2
-	argonSaltLen            = 16
-	argonKeyLen      uint32 = 32
+	argonMemory         uint32 = 64 * 1024
+	argonIterations     uint32 = 3
+	argonParallelism    uint8  = 2
+	argonSaltLen               = 16
+	argonKeyLen         uint32 = 32
+	maxConcurrentArgon2        = 4
 )
+
+// argon2Sem bounds concurrent 64 MiB Argon2id derivations to prevent memory exhaustion under sign-in bursts.
+var argon2Sem = make(chan struct{}, maxConcurrentArgon2)
 
 // dummyPasswordHash is verified when an email is not found so unknown-email
 // requests spend comparable CPU time to wrong-password requests.
@@ -41,7 +45,9 @@ func HashPassword(password string) (string, error) {
 		return "", fmt.Errorf("generating password salt: %w", err)
 	}
 
+	argon2Sem <- struct{}{}
 	hash := argon2.IDKey([]byte(password), salt, argonIterations, argonMemory, argonParallelism, argonKeyLen)
+	<-argon2Sem
 	return formatArgon2idHash(argonMemory, argonIterations, argonParallelism, salt, hash), nil
 }
 
@@ -52,6 +58,7 @@ func VerifyPassword(password, encodedHash string) (bool, error) {
 		return false, err
 	}
 
+	argon2Sem <- struct{}{}
 	actualHash := argon2.IDKey(
 		[]byte(password),
 		salt,
@@ -60,6 +67,7 @@ func VerifyPassword(password, encodedHash string) (bool, error) {
 		params.parallelism,
 		params.keyLen,
 	)
+	<-argon2Sem
 
 	if subtle.ConstantTimeCompare(actualHash, expectedHash) == 1 {
 		return true, nil

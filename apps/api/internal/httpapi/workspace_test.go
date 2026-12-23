@@ -164,9 +164,12 @@ func TestWorkspaceSettingsEndpoints(t *testing.T) {
 			{name: "calendar exception ends before start", body: `{"calendarExceptions":[{"startsAt":"2027-01-11T00:00:00Z","endsAt":"2027-01-10T00:00:00Z"}]}`, wantStatus: http.StatusUnprocessableEntity},
 			{name: "calendar exception zero duration", body: `{"calendarExceptions":[{"startsAt":"2027-01-10T00:00:00Z","endsAt":"2027-01-10T00:00:00Z"}]}`, wantStatus: http.StatusUnprocessableEntity},
 			{name: "capacitySoftLimit zero", body: `{"capacitySoftLimit":0}`, wantStatus: http.StatusUnprocessableEntity},
+			{name: "capacitySoftLimit overflows int32", body: `{"capacitySoftLimit":3000000000}`, wantStatus: http.StatusUnprocessableEntity},
 			{name: "negative includedRevisions", body: `{"defaultServicePolicy":{"includedRevisions":-1,"terms":"x"}}`, wantStatus: http.StatusUnprocessableEntity},
+			{name: "includedRevisions overflows int32", body: `{"defaultServicePolicy":{"includedRevisions":3000000000,"terms":"x"}}`, wantStatus: http.StatusUnprocessableEntity},
 			{name: "negative extraRevisionPrice", body: `{"defaultServicePolicy":{"includedRevisions":1,"extraRevisionPrice":-10,"terms":"x"}}`, wantStatus: http.StatusUnprocessableEntity},
 			{name: "null non-nullable currency", body: `{"currency":null}`, wantStatus: http.StatusUnprocessableEntity},
+			{name: "top-level null body", body: `null`, wantStatus: http.StatusBadRequest},
 		}
 
 		for _, tc := range cases {

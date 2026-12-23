@@ -16,6 +16,8 @@ import (
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
+const s3HTTPTimeout = 15 * time.Second
+
 // S3Config holds generic S3-compatible object storage configuration (e.g. Cloudflare R2).
 type S3Config struct {
 	Endpoint        string
@@ -28,7 +30,7 @@ type S3Config struct {
 
 // IsConfigured reports whether the required S3/R2 storage fields are present.
 func (c S3Config) IsConfigured() bool {
-	return c.Endpoint != "" && c.Bucket != "" && c.AccessKeyID != "" && c.SecretAccessKey != ""
+	return c.Endpoint != "" && c.Bucket != "" && c.AccessKeyID != "" && c.SecretAccessKey != "" && c.PublicBaseURL != ""
 }
 
 // S3ObjectStorage implements ObjectStorage against Cloudflare R2 or any S3-compatible endpoint.
@@ -42,7 +44,7 @@ type S3ObjectStorage struct {
 // NewS3ObjectStorage builds an S3-compatible ObjectStorage adapter configured via generic STORAGE_* values.
 func NewS3ObjectStorage(cfg S3Config) (*S3ObjectStorage, error) {
 	if !cfg.IsConfigured() {
-		return nil, errors.New("storage endpoint, bucket, access key ID, and secret access key are required")
+		return nil, errors.New("storage endpoint, bucket, access key ID, secret access key, and public base URL are required")
 	}
 
 	region := cfg.Region
@@ -53,6 +55,7 @@ func NewS3ObjectStorage(cfg S3Config) (*S3ObjectStorage, error) {
 	awsCfg := aws.Config{
 		Region:      region,
 		Credentials: credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, ""),
+		HTTPClient:  &http.Client{Timeout: s3HTTPTimeout},
 	}
 
 	client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
@@ -60,16 +63,11 @@ func NewS3ObjectStorage(cfg S3Config) (*S3ObjectStorage, error) {
 		o.UsePathStyle = true
 	})
 
-	publicBase := strings.TrimRight(cfg.PublicBaseURL, "/")
-	if publicBase == "" {
-		publicBase = strings.TrimRight(cfg.Endpoint, "/") + "/" + cfg.Bucket
-	}
-
 	return &S3ObjectStorage{
 		client:        client,
 		presignClient: s3.NewPresignClient(client),
 		bucket:        cfg.Bucket,
-		publicBaseURL: publicBase,
+		publicBaseURL: strings.TrimRight(cfg.PublicBaseURL, "/"),
 	}, nil
 }
 
@@ -94,12 +92,7 @@ func (s *S3ObjectStorage) PresignUpload(ctx context.Context, req UploadPresignRe
 		return PresignedURL{}, fmt.Errorf("presigning upload for %s: %w", key, err)
 	}
 
-	headers := make(map[string]string, len(signed.SignedHeader)+1)
-	for k, vals := range signed.SignedHeader {
-		if len(vals) > 0 && !strings.EqualFold(k, "Host") {
-			headers[k] = vals[0]
-		}
-	}
+	headers := flattenSignedHeaders(signed.SignedHeader)
 	headers["Content-Type"] = req.ContentType
 
 	return PresignedURL{
@@ -127,17 +120,10 @@ func (s *S3ObjectStorage) PresignDownload(ctx context.Context, key string, ttl t
 		return PresignedURL{}, fmt.Errorf("presigning download for %s: %w", trimmed, err)
 	}
 
-	headers := make(map[string]string, len(signed.SignedHeader))
-	for k, vals := range signed.SignedHeader {
-		if len(vals) > 0 && !strings.EqualFold(k, "Host") {
-			headers[k] = vals[0]
-		}
-	}
-
 	return PresignedURL{
 		URL:       signed.URL,
 		ExpiresAt: time.Now().UTC().Add(ttl),
-		Headers:   headers,
+		Headers:   flattenSignedHeaders(signed.SignedHeader),
 	}, nil
 }
 
@@ -174,9 +160,13 @@ func (s *S3ObjectStorage) PublicURL(key string) string {
 	return fmt.Sprintf("%s/%s", s.publicBaseURL, escapeKey(key))
 }
 
-// DeletePrefix deletes all objects sharing the given key prefix.
+// DeletePrefix deletes all objects sharing the given non-empty key prefix.
 func (s *S3ObjectStorage) DeletePrefix(ctx context.Context, prefix string) error {
 	trimmed := strings.TrimLeft(prefix, "/")
+	if trimmed == "" {
+		return errors.New("storage delete prefix must not be empty")
+	}
+
 	paginator := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
 		Bucket: aws.String(s.bucket),
 		Prefix: aws.String(trimmed),
@@ -199,14 +189,33 @@ func (s *S3ObjectStorage) DeletePrefix(ctx context.Context, prefix string) error
 		if len(ids) == 0 {
 			continue
 		}
-		if _, err := s.client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
+		delOut, err := s.client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
 			Bucket: aws.String(s.bucket),
 			Delete: &types.Delete{Objects: ids, Quiet: aws.Bool(true)},
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("deleting objects under prefix %s: %w", trimmed, err)
+		}
+		if len(delOut.Errors) > 0 {
+			return fmt.Errorf("partial failure deleting objects under prefix %s (%d errors, first key=%q code=%q)",
+				trimmed,
+				len(delOut.Errors),
+				aws.ToString(delOut.Errors[0].Key),
+				aws.ToString(delOut.Errors[0].Code),
+			)
 		}
 	}
 	return nil
+}
+
+func flattenSignedHeaders(signed http.Header) map[string]string {
+	headers := make(map[string]string, len(signed))
+	for k, vals := range signed {
+		if len(vals) > 0 && !strings.EqualFold(k, "Host") {
+			headers[k] = vals[0]
+		}
+	}
+	return headers
 }
 
 func isS3NotFound(err error) bool {

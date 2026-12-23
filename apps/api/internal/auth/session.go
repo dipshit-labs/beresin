@@ -69,7 +69,6 @@ func HashToken(rawToken string) string {
 type Service struct {
 	pool       *pgxpool.Pool
 	sessionTTL time.Duration
-	now        func() time.Time
 }
 
 // NewService constructs a Designer authentication service backed by PostgreSQL.
@@ -77,7 +76,6 @@ func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{
 		pool:       pool,
 		sessionTTL: DefaultSessionTTL,
-		now:        func() time.Time { return time.Now().UTC() },
 	}
 }
 
@@ -108,7 +106,10 @@ func (s *Service) SignIn(ctx context.Context, email, password string) (DesignerI
 	}
 
 	ok, err := VerifyPassword(password, passwordHash)
-	if err != nil || !ok {
+	if err != nil {
+		return DesignerIdentity{}, "", fmt.Errorf("verifying stored password hash: %w", err)
+	}
+	if !ok {
 		return DesignerIdentity{}, "", ErrInvalidCredentials
 	}
 
@@ -118,7 +119,7 @@ func (s *Service) SignIn(ctx context.Context, email, password string) (DesignerI
 	}
 
 	sessionID := uuid.New()
-	now := s.now()
+	now := time.Now().UTC()
 	expiresAt := now.Add(s.sessionTTL)
 
 	if _, err := s.pool.Exec(ctx, `
@@ -152,7 +153,7 @@ func (s *Service) AuthenticateDesigner(ctx context.Context, rawToken string) (De
 		WHERE s.token_hash = $1
 		  AND s.revoked_at IS NULL
 		  AND s.expires_at > $2
-	`, tokenHash, s.now()).Scan(&identity.SessionID, &identity.DesignerID, &identity.WorkspaceID, &identity.Email)
+	`, tokenHash, time.Now().UTC()).Scan(&identity.SessionID, &identity.DesignerID, &identity.WorkspaceID, &identity.Email)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return DesignerIdentity{}, ErrUnauthorized
@@ -169,7 +170,7 @@ func (s *Service) SignOut(ctx context.Context, sessionID uuid.UUID) error {
 		UPDATE designer_sessions
 		SET revoked_at = COALESCE(revoked_at, $2)
 		WHERE id = $1
-	`, sessionID, s.now()); err != nil {
+	`, sessionID, time.Now().UTC()); err != nil {
 		return fmt.Errorf("revoking designer session: %w", err)
 	}
 	return nil

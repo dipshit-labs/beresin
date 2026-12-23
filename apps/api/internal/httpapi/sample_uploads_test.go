@@ -215,5 +215,11 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 		defer func() { _ = archivedUpload.Body.Close() }()
 		require.Equal(t, http.StatusConflict, archivedUpload.StatusCode)
 		decodeProblem(t, archivedUpload)
+
+		// Top-level null JSON body must return 400 Bad Request.
+		nullUpload := doRawJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v1/designer/services/"+svc1B+"/sample-uploads", `null`, cookie1)
+		defer func() { _ = nullUpload.Body.Close() }()
+		require.Equal(t, http.StatusBadRequest, nullUpload.StatusCode)
+		decodeProblem(t, nullUpload)
 	})
 }

@@ -5,16 +5,25 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 )
 
 const maxJSONBodyBytes = 1 << 20 // 1 MiB
 
-// decodeStrictJSON decodes a single JSON value while rejecting unknown fields and trailing data.
+// decodeStrictJSON decodes a single JSON object while rejecting null, non-objects,
+// unknown fields, and trailing data.
 func decodeStrictJSON(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJSONBodyBytes))
+	if err != nil {
+		return err
+	}
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return errors.New("request body must be a JSON object")
+	}
 
-	dec := json.NewDecoder(r.Body)
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.DisallowUnknownFields()
 
 	if err := dec.Decode(dst); err != nil {
@@ -57,4 +66,28 @@ func (o *OptionalField[T]) UnmarshalJSON(data []byte) error {
 		return errors.New("unexpected trailing JSON value")
 	}
 	return nil
+}
+
+func requireField[T any](w http.ResponseWriter, logger *slog.Logger, field OptionalField[T], pointer string) bool {
+	if !field.Present || field.Null {
+		writeProblem(w, logger, http.StatusUnprocessableEntity, "validation_error", "Unprocessable Entity", "Required field is missing or null.", FieldError{
+			Pointer: pointer,
+			Message: "is required and must not be null",
+		})
+		return false
+	}
+	return true
+}
+
+func assignOptional[T any](w http.ResponseWriter, logger *slog.Logger, field OptionalField[T], pointer string, dst **T) bool {
+	if !field.Present {
+		return true
+	}
+	if field.Null {
+		writeNullFieldError(w, logger, pointer)
+		return false
+	}
+	v := field.Value
+	*dst = &v
+	return true
 }

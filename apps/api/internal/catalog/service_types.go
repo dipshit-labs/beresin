@@ -46,8 +46,8 @@ type ServiceSample struct {
 	URL         string    `json:"url"`
 }
 
-// ServiceItem matches contracts/http/v1/schemas/catalog.yaml#/Service.
-type ServiceItem struct {
+// Service matches contracts/http/v1/schemas/catalog.yaml#/Service.
+type Service struct {
 	ID                      uuid.UUID       `json:"id"`
 	Slug                    string          `json:"slug"`
 	Title                   string          `json:"title"`

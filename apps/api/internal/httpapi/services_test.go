@@ -435,5 +435,46 @@ func TestServiceCatalogCRUDEndpoints(t *testing.T) {
 				decodeProblem(t, resp)
 			})
 		}
+
+		// workspaceDefault with empty policy object must point at /policySelection/policy, not nested fields.
+		wsDefaultWithEmptyPolicy := base()
+		wsDefaultWithEmptyPolicy["policySelection"] = map[string]any{"source": "workspaceDefault", "policy": map[string]any{}}
+		pResp := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v1/designer/services", wsDefaultWithEmptyPolicy, cookie)
+		defer func() { _ = pResp.Body.Close() }()
+		require.Equal(t, http.StatusUnprocessableEntity, pResp.StatusCode)
+		p := decodeProblem(t, pResp)
+		assert.Equal(t, "invalid_policy_selection", p.Code)
+		require.NotEmpty(t, p.Errors)
+		assert.Equal(t, "/policySelection/policy", p.Errors[0].Pointer)
+
+		// Top-level null body on create, and malformed/empty/invalid-UUID requests on patch return 400.
+		nullCreate := doRawJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v1/designer/services", `null`, cookie)
+		defer func() { _ = nullCreate.Body.Close() }()
+		require.Equal(t, http.StatusBadRequest, nullCreate.StatusCode)
+		decodeProblem(t, nullCreate)
+
+		created := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v1/designer/services", base(), cookie)
+		defer func() { _ = created.Body.Close() }()
+		require.Equal(t, http.StatusCreated, created.StatusCode)
+		var svc serviceResponse
+		require.NoError(t, json.NewDecoder(created.Body).Decode(&svc))
+
+		for _, bad := range []struct {
+			name string
+			path string
+			body string
+		}{
+			{name: "invalid UUID path param", path: "/api/v1/designer/services/not-a-uuid", body: `{"title":"x"}`},
+			{name: "empty patch object", path: "/api/v1/designer/services/" + svc.ID, body: `{}`},
+			{name: "malformed patch JSON", path: "/api/v1/designer/services/" + svc.ID, body: `{`},
+			{name: "top-level null patch", path: "/api/v1/designer/services/" + svc.ID, body: `null`},
+		} {
+			t.Run(bad.name, func(t *testing.T) {
+				resp := doRawJSONRequest(t, env.Client, http.MethodPatch, env.Server.URL+bad.path, bad.body, cookie)
+				defer func() { _ = resp.Body.Close() }()
+				require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+				decodeProblem(t, resp)
+			})
+		}
 	})
 }

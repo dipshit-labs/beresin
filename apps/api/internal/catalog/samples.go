@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,7 +14,11 @@ import (
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 )
 
-const sampleUploadPresignTTL = 10 * time.Minute
+const (
+	sampleUploadPresignTTL = 10 * time.Minute
+	sampleHeadTimeout      = 10 * time.Second
+	maxSamplesPerService   = 50
+)
 
 var allowedSampleContentTypes = map[string]string{
 	"image/png":  ".png",
@@ -37,8 +42,9 @@ type PresignedUpload struct {
 }
 
 // ReserveServiceSampleUpload validates image type/size and reserves a short-lived upload URL for an unarchived Service.
-func (s *Service) ReserveServiceSampleUpload(ctx context.Context, workspaceID, serviceID uuid.UUID, in SampleUploadRequest) (PresignedUpload, error) {
-	if len(in.FileName) == 0 || len(in.FileName) > 255 {
+func (s *Store) ReserveServiceSampleUpload(ctx context.Context, workspaceID, serviceID uuid.UUID, in SampleUploadRequest) (PresignedUpload, error) {
+	nameLen := utf8.RuneCountInString(in.FileName)
+	if nameLen == 0 || nameLen > 255 {
 		return PresignedUpload{}, validationErr("invalid_file_name", "File name must be between 1 and 255 characters.", FieldViolation{
 			Pointer: "/fileName",
 			Message: "must be between 1 and 255 characters",
@@ -103,7 +109,7 @@ func (s *Service) ReserveServiceSampleUpload(ctx context.Context, workspaceID, s
 			$1, $2, 'service_sample', $3, FALSE,
 			$4, $5, $6, $7, 'Pending', $8
 		)
-	`, fileID, workspaceID, serviceID, in.FileName, in.ContentType, in.SizeBytes, storageKey, s.now()); err != nil {
+	`, fileID, workspaceID, serviceID, in.FileName, in.ContentType, in.SizeBytes, storageKey, time.Now().UTC()); err != nil {
 		return PresignedUpload{}, fmt.Errorf("recording sample upload reservation: %w", err)
 	}
 
@@ -129,12 +135,26 @@ type sampleFileRecord struct {
 	isPublic    bool
 }
 
-func (s *Service) replaceServiceSamples(ctx context.Context, tx pgx.Tx, workspaceID, serviceID uuid.UUID, sampleFileIDs []uuid.UUID) error {
-	// Reject duplicate file IDs.
+type verifiedSampleObject struct {
+	storageKey  string
+	contentType string
+	sizeBytes   int64
+}
+
+// verifySampleUploadsBeforeTx checks candidate sample IDs and verifies unattached uploads
+// via HeadObject outside any PostgreSQL transaction so row locks are never held across network I/O.
+func (s *Store) verifySampleUploadsBeforeTx(ctx context.Context, workspaceID, serviceID uuid.UUID, sampleFileIDs []uuid.UUID) (map[uuid.UUID]verifiedSampleObject, error) {
+	if len(sampleFileIDs) > maxSamplesPerService {
+		return nil, validationErr("too_many_samples", "Too many sample files specified.", FieldViolation{
+			Pointer: "/sampleFileIds",
+			Message: fmt.Sprintf("must contain at most %d items", maxSamplesPerService),
+		})
+	}
+
 	seen := make(map[uuid.UUID]struct{}, len(sampleFileIDs))
 	for i, id := range sampleFileIDs {
 		if _, dup := seen[id]; dup {
-			return validationErr("duplicate_sample_file_id", "sampleFileIds must not contain duplicates.", FieldViolation{
+			return nil, validationErr("duplicate_sample_file_id", "sampleFileIds must not contain duplicates.", FieldViolation{
 				Pointer: "/sampleFileIds/" + strconv.Itoa(i),
 				Message: "duplicate file ID",
 			})
@@ -142,59 +162,46 @@ func (s *Service) replaceServiceSamples(ctx context.Context, tx pgx.Tx, workspac
 		seen[id] = struct{}{}
 	}
 
-	// Load existing attached sample IDs for this Service.
-	existingAttached := make(map[uuid.UUID]struct{})
-	attRows, err := tx.Query(ctx, `SELECT file_id FROM service_samples WHERE service_id = $1`, serviceID)
+	// Verify Service exists and is not archived before running remote storage HEAD checks.
+	var archivedAt *time.Time
+	err := s.pool.QueryRow(ctx, `
+		SELECT archived_at
+		FROM services
+		WHERE workspace_id = $1 AND id = $2
+	`, workspaceID, serviceID).Scan(&archivedAt)
 	if err != nil {
-		return fmt.Errorf("loading existing service samples: %w", err)
-	}
-	for attRows.Next() {
-		var fid uuid.UUID
-		if err := attRows.Scan(&fid); err != nil {
-			attRows.Close()
-			return fmt.Errorf("scanning existing sample id: %w", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
 		}
-		existingAttached[fid] = struct{}{}
+		return nil, fmt.Errorf("checking service before sample verification: %w", err)
 	}
-	attRows.Close()
-	if err := attRows.Err(); err != nil {
-		return fmt.Errorf("iterating existing sample ids: %w", err)
-	}
-
-	// Load and lock requested file_uploads scoped strictly to this Workspace and Service.
-	records := make(map[uuid.UUID]sampleFileRecord, len(sampleFileIDs))
-	if len(sampleFileIDs) > 0 {
-		fRows, err := tx.Query(ctx, `
-			SELECT id, content_type, size_bytes, storage_key, status, is_public
-			FROM file_uploads
-			WHERE id = ANY($1)
-			  AND workspace_id = $2
-			  AND service_id = $3
-			  AND scope = 'service_sample'
-			FOR UPDATE
-		`, sampleFileIDs, workspaceID, serviceID)
-		if err != nil {
-			return fmt.Errorf("loading candidate sample uploads: %w", err)
-		}
-		for fRows.Next() {
-			var rec sampleFileRecord
-			if err := fRows.Scan(&rec.id, &rec.contentType, &rec.sizeBytes, &rec.storageKey, &rec.status, &rec.isPublic); err != nil {
-				fRows.Close()
-				return fmt.Errorf("scanning candidate sample upload: %w", err)
-			}
-			records[rec.id] = rec
-		}
-		fRows.Close()
-		if err := fRows.Err(); err != nil {
-			return fmt.Errorf("iterating candidate sample uploads: %w", err)
+	if archivedAt != nil {
+		return nil, &ConflictError{
+			Code:    "service_archived",
+			Message: "Archived Services cannot be modified.",
 		}
 	}
 
+	if len(sampleFileIDs) == 0 {
+		return nil, nil
+	}
+
+	existingAttached, err := loadAttachedSampleIDs(ctx, s.pool, serviceID)
+	if err != nil {
+		return nil, err
+	}
+
+	records, err := loadCandidateSampleRecords(ctx, s.pool, workspaceID, serviceID, sampleFileIDs, false)
+	if err != nil {
+		return nil, err
+	}
+
+	verified := make(map[uuid.UUID]verifiedSampleObject, len(sampleFileIDs))
 	for i, fid := range sampleFileIDs {
 		ptr := "/sampleFileIds/" + strconv.Itoa(i)
 		rec, ok := records[fid]
 		if !ok {
-			return validationErr("invalid_sample_file_id", "Sample file must be an upload reserved for this Service.", FieldViolation{
+			return nil, validationErr("invalid_sample_file_id", "Sample file must be an upload reserved for this Service.", FieldViolation{
 				Pointer: ptr,
 				Message: "file not found or not reserved for this Service",
 			})
@@ -206,30 +213,78 @@ func (s *Service) replaceServiceSamples(ctx context.Context, tx pgx.Tx, workspac
 		}
 
 		if s.storage == nil {
-			return ErrStorageUnavailable
+			return nil, ErrStorageUnavailable
 		}
 
-		meta, err := s.storage.HeadObject(ctx, rec.storageKey)
+		headCtx, cancel := context.WithTimeout(ctx, sampleHeadTimeout)
+		meta, err := s.storage.HeadObject(headCtx, rec.storageKey)
+		cancel()
 		if err != nil {
 			if errors.Is(err, boundaries.ErrObjectNotFound) {
-				return validationErr("upload_not_completed", "Sample upload has not been uploaded to storage.", FieldViolation{
+				return nil, validationErr("upload_not_completed", "Sample upload has not been uploaded to storage.", FieldViolation{
 					Pointer: ptr,
 					Message: "upload is not completed",
 				})
 			}
-			return fmt.Errorf("%w: %w", ErrStorageUnavailable, err)
+			return nil, fmt.Errorf("%w: %w", ErrStorageUnavailable, err)
 		}
 
 		if _, allowed := allowedSampleContentTypes[meta.ContentType]; !allowed || meta.ContentType != rec.contentType {
-			return validationErr("invalid_uploaded_file", "Uploaded file content type does not match allowed image type.", FieldViolation{
+			return nil, validationErr("invalid_uploaded_file", "Uploaded file content type does not match allowed image type.", FieldViolation{
 				Pointer: ptr,
 				Message: "uploaded content type mismatch",
 			})
 		}
 		if meta.SizeBytes < 1 || meta.SizeBytes > boundaries.MaxUploadSizeBytes || meta.SizeBytes != rec.sizeBytes {
-			return validationErr("invalid_uploaded_file", "Uploaded file size is invalid or does not match reservation.", FieldViolation{
+			return nil, validationErr("invalid_uploaded_file", "Uploaded file size is invalid or does not match reservation.", FieldViolation{
 				Pointer: ptr,
 				Message: "uploaded file size invalid or mismatched",
+			})
+		}
+
+		verified[fid] = verifiedSampleObject{
+			storageKey:  rec.storageKey,
+			contentType: meta.ContentType,
+			sizeBytes:   meta.SizeBytes,
+		}
+	}
+
+	return verified, nil
+}
+
+func (s *Store) replaceServiceSamplesInTx(ctx context.Context, tx pgx.Tx, workspaceID, serviceID uuid.UUID, sampleFileIDs []uuid.UUID, verified map[uuid.UUID]verifiedSampleObject) error {
+	seen := make(map[uuid.UUID]struct{}, len(sampleFileIDs))
+	for _, id := range sampleFileIDs {
+		seen[id] = struct{}{}
+	}
+
+	existingAttached, err := loadAttachedSampleIDs(ctx, tx, serviceID)
+	if err != nil {
+		return err
+	}
+
+	records, err := loadCandidateSampleRecords(ctx, tx, workspaceID, serviceID, sampleFileIDs, true)
+	if err != nil {
+		return err
+	}
+
+	for i, fid := range sampleFileIDs {
+		ptr := "/sampleFileIds/" + strconv.Itoa(i)
+		rec, ok := records[fid]
+		if !ok {
+			return validationErr("invalid_sample_file_id", "Sample file must be an upload reserved for this Service.", FieldViolation{
+				Pointer: ptr,
+				Message: "file not found or not reserved for this Service",
+			})
+		}
+		if _, alreadyAttached := existingAttached[fid]; alreadyAttached && rec.status == "Claimed" && rec.isPublic {
+			continue
+		}
+		v, ok := verified[fid]
+		if !ok || v.storageKey != rec.storageKey || v.contentType != rec.contentType || v.sizeBytes != rec.sizeBytes {
+			return validationErr("upload_not_completed", "Sample upload verification state changed; retry update.", FieldViolation{
+				Pointer: ptr,
+				Message: "upload was not verified",
 			})
 		}
 	}
@@ -254,7 +309,7 @@ func (s *Service) replaceServiceSamples(ctx context.Context, tx pgx.Tx, workspac
 		}
 	}
 
-	now := s.now()
+	now := time.Now().UTC()
 	for pos, fid := range sampleFileIDs {
 		if _, err := tx.Exec(ctx, `
 			UPDATE file_uploads
@@ -274,4 +329,62 @@ func (s *Service) replaceServiceSamples(ctx context.Context, tx pgx.Tx, workspac
 	}
 
 	return nil
+}
+
+func loadAttachedSampleIDs(ctx context.Context, q dbQuerier, serviceID uuid.UUID) (map[uuid.UUID]struct{}, error) {
+	rows, err := q.Query(ctx, `SELECT file_id FROM service_samples WHERE service_id = $1`, serviceID)
+	if err != nil {
+		return nil, fmt.Errorf("loading existing service samples: %w", err)
+	}
+	defer rows.Close()
+
+	attached := make(map[uuid.UUID]struct{})
+	for rows.Next() {
+		var fid uuid.UUID
+		if err := rows.Scan(&fid); err != nil {
+			return nil, fmt.Errorf("scanning existing sample id: %w", err)
+		}
+		attached[fid] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating existing sample ids: %w", err)
+	}
+	return attached, nil
+}
+
+func loadCandidateSampleRecords(ctx context.Context, q dbQuerier, workspaceID, serviceID uuid.UUID, sampleFileIDs []uuid.UUID, forUpdate bool) (map[uuid.UUID]sampleFileRecord, error) {
+	records := make(map[uuid.UUID]sampleFileRecord, len(sampleFileIDs))
+	if len(sampleFileIDs) == 0 {
+		return records, nil
+	}
+
+	query := `
+		SELECT id, content_type, size_bytes, storage_key, status, is_public
+		FROM file_uploads
+		WHERE id = ANY($1)
+		  AND workspace_id = $2
+		  AND service_id = $3
+		  AND scope = 'service_sample'
+	`
+	if forUpdate {
+		query += ` FOR UPDATE`
+	}
+
+	rows, err := q.Query(ctx, query, sampleFileIDs, workspaceID, serviceID)
+	if err != nil {
+		return nil, fmt.Errorf("loading candidate sample uploads: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var rec sampleFileRecord
+		if err := rows.Scan(&rec.id, &rec.contentType, &rec.sizeBytes, &rec.storageKey, &rec.status, &rec.isPublic); err != nil {
+			return nil, fmt.Errorf("scanning candidate sample upload: %w", err)
+		}
+		records[rec.id] = rec
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating candidate sample uploads: %w", err)
+	}
+	return records, nil
 }

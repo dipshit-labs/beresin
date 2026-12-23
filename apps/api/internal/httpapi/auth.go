@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"net/mail"
@@ -20,6 +21,7 @@ const (
 
 	defaultSignInRateLimit  = 30
 	defaultSignInRateWindow = time.Minute
+	rateLimiterSweepEvery   = 128
 )
 
 type designerCredentialsRequest struct {
@@ -37,6 +39,15 @@ type authHandlers struct {
 	auth    *auth.Service
 	logger  *slog.Logger
 	limiter *rateLimiter
+}
+
+func designerFromRequest(w http.ResponseWriter, r *http.Request, logger *slog.Logger) (auth.DesignerIdentity, bool) {
+	identity, ok := auth.DesignerFromContext(r.Context())
+	if !ok {
+		writeProblem(w, logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
+		return auth.DesignerIdentity{}, false
+	}
+	return identity, true
 }
 
 func (h *authHandlers) requireDesignerSession(next http.Handler) http.Handler {
@@ -68,9 +79,8 @@ func (h *authHandlers) requireDesignerSession(next http.Handler) http.Handler {
 }
 
 func (h *authHandlers) handleGetSession(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -90,7 +100,7 @@ func (h *authHandlers) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	if h.limiter != nil {
 		key := clientIPKey(r.RemoteAddr)
 		if allowed, retryAfter := h.limiter.Allow(key, time.Now()); !allowed {
-			seconds := max(int(retryAfter.Seconds()), 1)
+			seconds := max(int(math.Ceil(retryAfter.Seconds())), 1)
 			w.Header().Set("Retry-After", strconv.Itoa(seconds))
 			writeProblem(w, h.logger, http.StatusTooManyRequests, "rate_limited", "Too Many Requests", "Too many sign-in attempts. Wait before retrying.")
 			return
@@ -137,9 +147,8 @@ func (h *authHandlers) handleSignIn(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *authHandlers) handleSignOut(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -186,6 +195,7 @@ type rateLimiter struct {
 	mu      sync.Mutex
 	limit   int
 	window  time.Duration
+	calls   int
 	entries map[string][]time.Time
 }
 
@@ -202,14 +212,12 @@ func (l *rateLimiter) Allow(key string, now time.Time) (bool, time.Duration) {
 	defer l.mu.Unlock()
 
 	cutoff := now.Add(-l.window)
-	history := l.entries[key]
-	kept := history[:0]
-	for _, ts := range history {
-		if ts.After(cutoff) {
-			kept = append(kept, ts)
-		}
+	l.calls++
+	if l.calls%rateLimiterSweepEvery == 0 {
+		l.pruneExpiredLocked(cutoff)
 	}
 
+	kept := pruneTimestamps(l.entries[key], cutoff)
 	if len(kept) >= l.limit {
 		l.entries[key] = kept
 		retryAfter := kept[0].Add(l.window).Sub(now)
@@ -222,4 +230,25 @@ func (l *rateLimiter) Allow(key string, now time.Time) (bool, time.Duration) {
 	kept = append(kept, now)
 	l.entries[key] = kept
 	return true, 0
+}
+
+func (l *rateLimiter) pruneExpiredLocked(cutoff time.Time) {
+	for k, history := range l.entries {
+		kept := pruneTimestamps(history, cutoff)
+		if len(kept) == 0 {
+			delete(l.entries, k)
+		} else {
+			l.entries[k] = kept
+		}
+	}
+}
+
+func pruneTimestamps(history []time.Time, cutoff time.Time) []time.Time {
+	kept := history[:0]
+	for _, ts := range history {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	return kept
 }

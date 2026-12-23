@@ -8,7 +8,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 )
 
@@ -68,14 +67,19 @@ type servicePatchRequest struct {
 	SampleFileIDs           OptionalField[[]string]             `json:"sampleFileIds"`
 }
 
+type serviceSampleUploadRequest struct {
+	FileName    OptionalField[string] `json:"fileName"`
+	ContentType OptionalField[string] `json:"contentType"`
+	SizeBytes   OptionalField[int64]  `json:"sizeBytes"`
+}
+
 type serviceListResponse struct {
-	Services []catalog.ServiceItem `json:"services"`
+	Services []catalog.Service `json:"services"`
 }
 
 func (h *catalogHandlers) handleListServices(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -89,9 +93,8 @@ func (h *catalogHandlers) handleListServices(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *catalogHandlers) handleCreateService(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -101,14 +104,14 @@ func (h *catalogHandlers) handleCreateService(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if !requireNonNull(w, h.logger, req.Slug.Present, req.Slug.Null, "/slug") ||
-		!requireNonNull(w, h.logger, req.Title.Present, req.Title.Null, "/title") ||
-		!requireNonNull(w, h.logger, req.Description.Present, req.Description.Null, "/description") ||
-		!requireNonNull(w, h.logger, req.IntakeOpen.Present, req.IntakeOpen.Null, "/intakeOpen") ||
-		!requireNonNull(w, h.logger, req.BasePrice.Present, req.BasePrice.Null, "/basePrice") ||
-		!requireNonNull(w, h.logger, req.EstimatedTurnaroundDays.Present, req.EstimatedTurnaroundDays.Null, "/estimatedTurnaroundDays") ||
-		!requireNonNull(w, h.logger, req.CommercialUsageFee.Present, req.CommercialUsageFee.Null, "/commercialUsageFee") ||
-		!requireNonNull(w, h.logger, req.PolicySelection.Present, req.PolicySelection.Null, "/policySelection") {
+	if !requireField(w, h.logger, req.Slug, "/slug") ||
+		!requireField(w, h.logger, req.Title, "/title") ||
+		!requireField(w, h.logger, req.Description, "/description") ||
+		!requireField(w, h.logger, req.IntakeOpen, "/intakeOpen") ||
+		!requireField(w, h.logger, req.BasePrice, "/basePrice") ||
+		!requireField(w, h.logger, req.EstimatedTurnaroundDays, "/estimatedTurnaroundDays") ||
+		!requireField(w, h.logger, req.CommercialUsageFee, "/commercialUsageFee") ||
+		!requireField(w, h.logger, req.PolicySelection, "/policySelection") {
 		return
 	}
 
@@ -187,9 +190,8 @@ func (h *catalogHandlers) handleCreateService(w http.ResponseWriter, r *http.Req
 }
 
 func (h *catalogHandlers) handleGetService(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -208,9 +210,8 @@ func (h *catalogHandlers) handleGetService(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *catalogHandlers) handleUpdateService(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -244,53 +245,14 @@ func (h *catalogHandlers) handleUpdateService(w http.ResponseWriter, r *http.Req
 	}
 
 	var patch catalog.ServicePatch
-	if req.Slug.Present {
-		if req.Slug.Null {
-			writeNullFieldError(w, h.logger, "/slug")
-			return
-		}
-		v := req.Slug.Value
-		patch.Slug = &v
-	}
-	if req.Title.Present {
-		if req.Title.Null {
-			writeNullFieldError(w, h.logger, "/title")
-			return
-		}
-		v := req.Title.Value
-		patch.Title = &v
-	}
-	if req.Description.Present {
-		if req.Description.Null {
-			writeNullFieldError(w, h.logger, "/description")
-			return
-		}
-		v := req.Description.Value
-		patch.Description = &v
-	}
-	if req.IntakeOpen.Present {
-		if req.IntakeOpen.Null {
-			writeNullFieldError(w, h.logger, "/intakeOpen")
-			return
-		}
-		v := req.IntakeOpen.Value
-		patch.IntakeOpen = &v
-	}
-	if req.BasePrice.Present {
-		if req.BasePrice.Null {
-			writeNullFieldError(w, h.logger, "/basePrice")
-			return
-		}
-		v := req.BasePrice.Value
-		patch.BasePrice = &v
-	}
-	if req.EstimatedTurnaroundDays.Present {
-		if req.EstimatedTurnaroundDays.Null {
-			writeNullFieldError(w, h.logger, "/estimatedTurnaroundDays")
-			return
-		}
-		v := req.EstimatedTurnaroundDays.Value
-		patch.EstimatedTurnaroundDays = &v
+	if !assignOptional(w, h.logger, req.Slug, "/slug", &patch.Slug) ||
+		!assignOptional(w, h.logger, req.Title, "/title", &patch.Title) ||
+		!assignOptional(w, h.logger, req.Description, "/description", &patch.Description) ||
+		!assignOptional(w, h.logger, req.IntakeOpen, "/intakeOpen", &patch.IntakeOpen) ||
+		!assignOptional(w, h.logger, req.BasePrice, "/basePrice", &patch.BasePrice) ||
+		!assignOptional(w, h.logger, req.EstimatedTurnaroundDays, "/estimatedTurnaroundDays", &patch.EstimatedTurnaroundDays) ||
+		!assignOptional(w, h.logger, req.DefaultMilestoneLabels, "/defaultMilestoneLabels", &patch.DefaultMilestoneLabels) {
+		return
 	}
 	if req.AddOns.Present {
 		if req.AddOns.Null {
@@ -335,14 +297,6 @@ func (h *catalogHandlers) handleUpdateService(w http.ResponseWriter, r *http.Req
 		}
 		patch.PolicySelection = &parsed
 	}
-	if req.DefaultMilestoneLabels.Present {
-		if req.DefaultMilestoneLabels.Null {
-			writeNullFieldError(w, h.logger, "/defaultMilestoneLabels")
-			return
-		}
-		v := req.DefaultMilestoneLabels.Value
-		patch.DefaultMilestoneLabels = &v
-	}
 	if req.BriefQuestions.Present {
 		if req.BriefQuestions.Null {
 			writeNullFieldError(w, h.logger, "/briefQuestions")
@@ -383,16 +337,9 @@ func (h *catalogHandlers) handleUpdateService(w http.ResponseWriter, r *http.Req
 	writeJSONResponse(w, h.logger, http.StatusOK, updated)
 }
 
-type serviceSampleUploadRequest struct {
-	FileName    OptionalField[string] `json:"fileName"`
-	ContentType OptionalField[string] `json:"contentType"`
-	SizeBytes   OptionalField[int64]  `json:"sizeBytes"`
-}
-
 func (h *catalogHandlers) handleCreateServiceSampleUpload(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -407,9 +354,9 @@ func (h *catalogHandlers) handleCreateServiceSampleUpload(w http.ResponseWriter,
 		return
 	}
 
-	if !requireNonNull(w, h.logger, req.FileName.Present, req.FileName.Null, "/fileName") ||
-		!requireNonNull(w, h.logger, req.ContentType.Present, req.ContentType.Null, "/contentType") ||
-		!requireNonNull(w, h.logger, req.SizeBytes.Present, req.SizeBytes.Null, "/sizeBytes") {
+	if !requireField(w, h.logger, req.FileName, "/fileName") ||
+		!requireField(w, h.logger, req.ContentType, "/contentType") ||
+		!requireField(w, h.logger, req.SizeBytes, "/sizeBytes") {
 		return
 	}
 
@@ -427,9 +374,8 @@ func (h *catalogHandlers) handleCreateServiceSampleUpload(w http.ResponseWriter,
 }
 
 func (h *catalogHandlers) handleArchiveService(w http.ResponseWriter, r *http.Request) {
-	identity, ok := auth.DesignerFromContext(r.Context())
+	identity, ok := designerFromRequest(w, r, h.logger)
 	if !ok {
-		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid Designer session is required.")
 		return
 	}
 
@@ -457,17 +403,6 @@ func parseUUIDParam(w http.ResponseWriter, logger *slog.Logger, r *http.Request,
 	return id, true
 }
 
-func requireNonNull(w http.ResponseWriter, logger *slog.Logger, present, isNull bool, pointer string) bool {
-	if !present || isNull {
-		writeProblem(w, logger, http.StatusUnprocessableEntity, "validation_error", "Unprocessable Entity", "Required field is missing or null.", FieldError{
-			Pointer: pointer,
-			Message: "is required and must not be null",
-		})
-		return false
-	}
-	return true
-}
-
 func parseFeeInput(w http.ResponseWriter, logger *slog.Logger, in feeInput, basePointer string) (catalog.Fee, bool) {
 	if !in.Type.Present || in.Type.Null {
 		writeProblem(w, logger, http.StatusUnprocessableEntity, "invalid_fee", "Unprocessable Entity", "Fee type is required.", FieldError{
@@ -477,22 +412,12 @@ func parseFeeInput(w http.ResponseWriter, logger *slog.Logger, in feeInput, base
 		return catalog.Fee{}, false
 	}
 	var amount *int64
-	if in.Amount.Present {
-		if in.Amount.Null {
-			writeNullFieldError(w, logger, basePointer+"/amount")
-			return catalog.Fee{}, false
-		}
-		v := in.Amount.Value
-		amount = &v
+	if !assignOptional(w, logger, in.Amount, basePointer+"/amount", &amount) {
+		return catalog.Fee{}, false
 	}
 	var bps *int
-	if in.BasisPoints.Present {
-		if in.BasisPoints.Null {
-			writeNullFieldError(w, logger, basePointer+"/basisPoints")
-			return catalog.Fee{}, false
-		}
-		v := in.BasisPoints.Value
-		bps = &v
+	if !assignOptional(w, logger, in.BasisPoints, basePointer+"/basisPoints", &bps) {
+		return catalog.Fee{}, false
 	}
 	return catalog.Fee{
 		Type:        in.Type.Value,
@@ -508,6 +433,16 @@ func parsePolicySelectionInput(w http.ResponseWriter, logger *slog.Logger, in po
 			Message: "is required",
 		})
 		return catalog.PolicySelection{}, false
+	}
+	if in.Source.Value == "workspaceDefault" {
+		if in.Policy.Present {
+			writeProblem(w, logger, http.StatusUnprocessableEntity, "invalid_policy_selection", "Unprocessable Entity", "workspaceDefault must not include a policy object.", FieldError{
+				Pointer: basePointer + "/policy",
+				Message: "must be omitted when source is workspaceDefault",
+			})
+			return catalog.PolicySelection{}, false
+		}
+		return catalog.PolicySelection{Source: "workspaceDefault"}, true
 	}
 	var policy *catalog.ServicePolicy
 	if in.Policy.Present {
@@ -531,9 +466,9 @@ func parseAddOnsInput(w http.ResponseWriter, logger *slog.Logger, items []addOnI
 	out := make([]catalog.AddOn, 0, len(items))
 	for i, item := range items {
 		ptr := "/addOns/" + strconv.Itoa(i)
-		if !requireNonNull(w, logger, item.Key.Present, item.Key.Null, ptr+"/key") ||
-			!requireNonNull(w, logger, item.Label.Present, item.Label.Null, ptr+"/label") ||
-			!requireNonNull(w, logger, item.Price.Present, item.Price.Null, ptr+"/price") {
+		if !requireField(w, logger, item.Key, ptr+"/key") ||
+			!requireField(w, logger, item.Label, ptr+"/label") ||
+			!requireField(w, logger, item.Price, ptr+"/price") {
 			return nil, false
 		}
 		out = append(out, catalog.AddOn{
@@ -549,10 +484,10 @@ func parseBriefQuestionsInput(w http.ResponseWriter, logger *slog.Logger, items 
 	out := make([]catalog.BriefQuestion, 0, len(items))
 	for i, item := range items {
 		ptr := "/briefQuestions/" + strconv.Itoa(i)
-		if !requireNonNull(w, logger, item.Key.Present, item.Key.Null, ptr+"/key") ||
-			!requireNonNull(w, logger, item.Prompt.Present, item.Prompt.Null, ptr+"/prompt") ||
-			!requireNonNull(w, logger, item.Type.Present, item.Type.Null, ptr+"/type") ||
-			!requireNonNull(w, logger, item.Required.Present, item.Required.Null, ptr+"/required") {
+		if !requireField(w, logger, item.Key, ptr+"/key") ||
+			!requireField(w, logger, item.Prompt, ptr+"/prompt") ||
+			!requireField(w, logger, item.Type, ptr+"/type") ||
+			!requireField(w, logger, item.Required, ptr+"/required") {
 			return nil, false
 		}
 		var opts []string
