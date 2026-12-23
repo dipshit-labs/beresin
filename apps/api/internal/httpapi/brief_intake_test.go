@@ -93,6 +93,76 @@ func submitTestBrief(t *testing.T, env *testutil.TestEnv, intakeURL string, body
 	return receipt
 }
 
+func TestBriefSubmissionKeyRecoversReceipt(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnv(t)
+	workspaceID, _, intakeURL := createIntakeService(t, env, "retry-designer")
+	body := validBrief()
+	png := makeValidPNG(t)
+	claim := reserveTestAttachment(t, env, intakeURL, map[string]any{
+		"fileName": "reference.png", "contentType": "image/png", "sizeBytes": len(png),
+	})
+	env.PrivateStorage.PutObject(env.PrivateStorage.Uploads()[0].Key, "image/png", png)
+	body["attachments"] = []commission.AttachmentClaim{claim}
+	key := uuid.NewString()
+	post := func(t *testing.T, key string, body map[string]any, wantStatus int) briefReceipt {
+		t.Helper()
+		payload, err := json.Marshal(body)
+		require.NoError(t, err)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, intakeURL+"/briefs", bytes.NewReader(payload))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", key)
+		resp, err := env.Client.Do(req)
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+		require.Equal(t, wantStatus, resp.StatusCode)
+		var receipt briefReceipt
+		if wantStatus == http.StatusCreated {
+			require.NoError(t, json.NewDecoder(resp.Body).Decode(&receipt))
+			require.Empty(t, resp.Cookies())
+		}
+		return receipt
+	}
+	post(t, "malformed", body, http.StatusBadRequest)
+	_, err := env.Pool.Exec(t.Context(), "ALTER TABLE agent_commands ADD CONSTRAINT reject_keyed_analysis_for_test CHECK (command_type <> 'AnalyzeCommission')")
+	require.NoError(t, err)
+	post(t, key, body, http.StatusInternalServerError)
+	_, err = env.Pool.Exec(t.Context(), "ALTER TABLE agent_commands DROP CONSTRAINT reject_keyed_analysis_for_test")
+	require.NoError(t, err)
+
+	var first, concurrent briefReceipt
+	t.Run("concurrent submissions", func(t *testing.T) {
+		t.Run("original", func(t *testing.T) {
+			t.Parallel()
+			first = post(t, key, body, http.StatusCreated)
+		})
+		t.Run("retry", func(t *testing.T) {
+			t.Parallel()
+			concurrent = post(t, key, body, http.StatusCreated)
+		})
+	})
+	require.NotEqual(t, uuid.Nil, first.CommissionID)
+	require.Equal(t, first, concurrent)
+
+	_, err = env.Pool.Exec(t.Context(), "UPDATE workspaces SET intake_open = false WHERE id = $1", workspaceID)
+	require.NoError(t, err)
+	require.Equal(t, first, post(t, key, body, http.StatusCreated))
+	post(t, uuid.NewString(), body, http.StatusConflict)
+	body["description"] = "A different Brief"
+	post(t, key, body, http.StatusConflict)
+
+	var commissions, attachments, commands int
+	require.NoError(t, env.Pool.QueryRow(t.Context(), `
+		SELECT (SELECT count(*) FROM requests), (SELECT count(*) FROM brief_attachments),
+		       (SELECT count(*) FROM public.agent_commands WHERE command_type = 'AnalyzeCommission')
+	`).Scan(&commissions, &attachments, &commands))
+	require.Equal(t, 1, commissions)
+	require.Equal(t, 1, attachments)
+	require.Equal(t, 1, commands)
+	require.Eventually(t, func() bool { return len(env.Email.Sent()) == 1 }, time.Second, 10*time.Millisecond)
+}
+
 func validBrief() map[string]any {
 	return map[string]any{
 		"clientName": "Fictional Client", "clientEmail": "guest@example.com",
@@ -496,17 +566,23 @@ func TestBriefIntakeReservesEmailDeliveryBeforeAcceptingRequest(t *testing.T) {
 	payload, err := json.Marshal(validBrief())
 	require.NoError(t, err)
 
-	post := func(router http.Handler, sender string, status int) {
+	post := func(router http.Handler, sender, key string, status int) briefReceipt {
 		t.Helper()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, intakeURL+"/briefs", bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", key)
 		req.RemoteAddr = sender + ":32000"
 		resp := httptest.NewRecorder()
 		router.ServeHTTP(resp, req)
 		require.Equal(t, status, resp.Code)
+		var receipt briefReceipt
+		if status == http.StatusCreated {
+			require.NoError(t, json.NewDecoder(resp.Body).Decode(&receipt))
+		}
+		return receipt
 	}
 	logger := slog.New(slog.DiscardHandler)
-	post(httpapi.NewRouter(httpapi.Dependencies{DB: env.Pool, Logger: logger}), "127.0.0.1", http.StatusServiceUnavailable)
+	post(httpapi.NewRouter(httpapi.Dependencies{DB: env.Pool, Logger: logger}), "127.0.0.1", uuid.NewString(), http.StatusServiceUnavailable)
 
 	release := make(chan struct{})
 	var pending sync.WaitGroup
@@ -518,10 +594,13 @@ func TestBriefIntakeReservesEmailDeliveryBeforeAcceptingRequest(t *testing.T) {
 		EmailPending: &pending,
 		Logger:       logger,
 	})
-	for i := 1; i <= 16; i++ {
-		post(router, fmt.Sprintf("127.0.0.%d", i), http.StatusCreated)
+	key := uuid.NewString()
+	first := post(router, "127.0.0.1", key, http.StatusCreated)
+	for i := 2; i <= 16; i++ {
+		post(router, fmt.Sprintf("127.0.0.%d", i), uuid.NewString(), http.StatusCreated)
 	}
-	post(router, "127.0.0.17", http.StatusTooManyRequests)
+	post(router, "127.0.0.17", uuid.NewString(), http.StatusTooManyRequests)
+	require.Equal(t, first, post(router, "127.0.0.1", key, http.StatusCreated))
 	var count int
 	require.NoError(t, env.Pool.QueryRow(t.Context(), "SELECT count(*) FROM commissions").Scan(&count))
 	require.Equal(t, 16, count)

@@ -204,7 +204,7 @@ func corsMiddleware(allowedOrigins map[string]struct{}) func(http.Handler) http.
 						w.Header().Add("Vary", "Access-Control-Request-Method")
 						w.Header().Add("Vary", "Access-Control-Request-Headers")
 						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-						w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+						w.Header().Set("Access-Control-Allow-Headers", "Content-Type, "+briefSubmissionKeyHeader)
 						w.Header().Set("Access-Control-Max-Age", "600")
 						w.WriteHeader(http.StatusNoContent)
 						return

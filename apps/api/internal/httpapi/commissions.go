@@ -22,8 +22,9 @@ import (
 )
 
 const (
-	guestSessionCookieName = "guest_session"
-	maxMoneyAmount         = 9_007_199_254_740_991
+	guestSessionCookieName   = "guest_session"
+	briefSubmissionKeyHeader = "Idempotency-Key"
+	maxMoneyAmount           = 9_007_199_254_740_991
 )
 
 type commissionHandlers struct {
@@ -110,6 +111,15 @@ func (h *commissionHandlers) submitBrief(w http.ResponseWriter, r *http.Request)
 	if !h.available(w) || !h.allow(w, r, h.submitLimit) {
 		return
 	}
+	var key uuid.UUID
+	if values := r.Header.Values(briefSubmissionKeyHeader); len(values) != 0 {
+		parsed, err := uuid.Parse(values[0])
+		if len(values) != 1 || err != nil || len(values[0]) != 36 || parsed.Version() != 4 || parsed.Variant() != uuid.RFC4122 {
+			writeProblem(w, h.logger, http.StatusBadRequest, "invalid_idempotency_key", "Bad Request", "Idempotency-Key must be a randomly generated UUIDv4.")
+			return
+		}
+		key = parsed
+	}
 	var req briefSubmissionRequest
 	if err := decodeStrictJSON(w, r, &req); err != nil {
 		h.badJSON(w)
@@ -120,12 +130,20 @@ func (h *commissionHandlers) submitBrief(w http.ResponseWriter, r *http.Request)
 		h.writeError(w, r, err)
 		return
 	}
-	dispatch, ok := h.reserveEmail(w)
-	if !ok {
-		return
-	}
-	defer dispatch(nil)
-	out, err := h.store.SubmitBrief(r.Context(), serviceSlugs(r), in, h.email != nil)
+	var dispatch func(*boundaries.MagicLinkEmail)
+	defer func() {
+		if dispatch != nil {
+			dispatch(nil)
+		}
+	}()
+	out, err := h.store.SubmitBrief(r.Context(), serviceSlugs(r), in, key, func() error {
+		if h.email == nil {
+			return commission.ErrEmailUnavailable
+		}
+		var err error
+		dispatch, err = h.reserveEmail()
+		return err
+	})
 	if err != nil {
 		h.writeError(w, r, err)
 		return
@@ -194,8 +212,9 @@ func (h *commissionHandlers) resendVerification(w http.ResponseWriter, r *http.R
 	if !h.available(w) || !h.allow(w, r, h.resendLimit) {
 		return
 	}
-	dispatch, ok := h.reserveEmail(w)
-	if !ok {
+	dispatch, err := h.reserveEmail()
+	if err != nil {
+		h.writeError(w, r, err)
 		return
 	}
 	defer dispatch(nil)
@@ -215,16 +234,14 @@ func (h *commissionHandlers) resendVerification(w http.ResponseWriter, r *http.R
 
 // Reserve capacity before committing a request with an email side effect. The
 // caller releases it with nil on all exits that don't dispatch a message.
-func (h *commissionHandlers) reserveEmail(w http.ResponseWriter) (func(*boundaries.MagicLinkEmail), bool) {
+func (h *commissionHandlers) reserveEmail() (func(*boundaries.MagicLinkEmail), error) {
 	if h.email == nil {
-		return func(*boundaries.MagicLinkEmail) {}, true
+		return func(*boundaries.MagicLinkEmail) {}, nil
 	}
 	select {
 	case h.emailSlots <- struct{}{}:
 	default:
-		w.Header().Set("Retry-After", "1")
-		writeProblem(w, h.logger, http.StatusTooManyRequests, "rate_limited", "Too Many Requests", "Verification email is busy. Wait before retrying.")
-		return nil, false
+		return nil, commission.ErrEmailBusy
 	}
 
 	reserved := true
@@ -245,7 +262,7 @@ func (h *commissionHandlers) reserveEmail(w http.ResponseWriter) (func(*boundari
 				h.logger.Warn("Guest Client verification email failed", "commission_id", msg.CommissionID)
 			}
 		})
-	}, true
+	}, nil
 }
 
 func (h *commissionHandlers) deliverVerification(id uuid.UUID, verification auth.GuestVerification, dispatch func(*boundaries.MagicLinkEmail)) string {
@@ -302,10 +319,15 @@ func (h *commissionHandlers) writeError(w http.ResponseWriter, r *http.Request, 
 		writeProblem(w, h.logger, http.StatusNotFound, "not_found", "Not Found", "The requested resource was not found.")
 	case errors.Is(err, commission.ErrIntakeClosed):
 		writeProblem(w, h.logger, http.StatusConflict, "intake_closed", "Conflict", "This Service is not accepting Briefs.")
+	case errors.Is(err, commission.ErrSubmissionKeyConflict):
+		writeProblem(w, h.logger, http.StatusConflict, "idempotency_key_conflict", "Conflict", "This Idempotency-Key was already used for a different Brief submission.")
 	case errors.Is(err, auth.ErrInvalidGuestVerification), errors.Is(err, auth.ErrUnauthorized):
 		writeProblem(w, h.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid session or verification token is required.")
 	case errors.Is(err, commission.ErrEmailUnavailable):
 		writeProblem(w, h.logger, http.StatusServiceUnavailable, "verification_unavailable", "Service Unavailable", "Guest Client verification email is unavailable.")
+	case errors.Is(err, commission.ErrEmailBusy):
+		w.Header().Set("Retry-After", "1")
+		writeProblem(w, h.logger, http.StatusTooManyRequests, "rate_limited", "Too Many Requests", "Verification email is busy. Wait before retrying.")
 	case errors.Is(err, commission.ErrStorageUnavailable):
 		writeProblem(w, h.logger, http.StatusServiceUnavailable, "storage_unavailable", "Service Unavailable", "Private file storage is unavailable.")
 	default:

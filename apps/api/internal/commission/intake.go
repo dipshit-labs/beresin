@@ -23,6 +23,7 @@ var (
 	ErrNotFound           = errors.New("resource not found")
 	ErrIntakeClosed       = errors.New("intake is closed")
 	ErrEmailUnavailable   = errors.New("guest verification email unavailable")
+	ErrEmailBusy          = errors.New("guest verification delivery is busy")
 	ErrStorageUnavailable = errors.New("private storage unavailable")
 )
 
@@ -115,16 +116,24 @@ type Submission struct {
 }
 
 // SubmitBrief records the Request, Brief, attachment claims, and analysis command together.
-func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSubmission, emailAvailable bool) (Submission, error) {
+// Only a new live submission reserves email delivery capacity before committing.
+func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSubmission, keyID uuid.UUID, reserveEmail func() error) (Submission, error) {
+	key, err := newSubmissionKey(keyID, slugs, in)
+	if err != nil {
+		return Submission{}, err
+	}
+	if existing, err := key.receipt(ctx, s.pool); existing != uuid.Nil || err != nil {
+		return Submission{CommissionID: existing}, err
+	}
 	id := uuid.New()
 
 	// Stage validated, immutable copies before the transaction. Recheck every claim
 	// and Intake after opening the transaction, before linking any copied object.
 	storageCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	prepared, err := s.prepareAttachments(storageCtx, slugs, id, in.Attachments)
+	prepared, prepareErr := s.prepareAttachments(storageCtx, slugs, id, in.Attachments)
 	cancel()
-	if err != nil {
-		return Submission{}, err
+	if prepareErr != nil && keyID == uuid.Nil {
+		return Submission{}, prepareErr
 	}
 	cleanupPromoted := true
 	defer func() {
@@ -138,13 +147,23 @@ func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSub
 		return Submission{}, fmt.Errorf("starting Brief transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if existing, err := key.reserve(ctx, tx, id); existing != uuid.Nil || err != nil {
+		return Submission{CommissionID: existing}, err
+	}
+	// If promotion failed, the reservation still lets a concurrent submission
+	// that has already claimed these attachments finish and provide its receipt.
+	if prepareErr != nil {
+		return Submission{}, prepareErr
+	}
 
 	current, err := openService(ctx, tx, slugs, true)
 	if err != nil {
 		return Submission{}, err
 	}
-	if !current.demo && !emailAvailable {
-		return Submission{}, ErrEmailUnavailable
+	if !current.demo {
+		if err := reserveEmail(); err != nil {
+			return Submission{}, err
+		}
 	}
 	var amount *int64
 	var currency *string
@@ -191,16 +210,26 @@ func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSub
 		return Submission{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		// A transport failure during COMMIT can leave its outcome unknown. Keep
-		// private copies in that case so a committed Brief never points to deleted files.
 		cleanupPromoted = errors.Is(err, pgx.ErrTxCommitRollback)
-		return Submission{}, fmt.Errorf("committing Brief submission: %w", err)
+		// Check for the saved Request on a fresh connection after a lost COMMIT
+		// acknowledgement. Keep private copies if the outcome remains uncertain.
+		if cleanupPromoted || !s.requestCommitted(ctx, id) {
+			return Submission{}, fmt.Errorf("committing Brief submission: %w", err)
+		}
 	}
 	cleanupPromoted = false
 
 	// Staging is expired by the bucket lifecycle. A still-valid PUT only targets
 	// staging, while the saved Brief points to the immutable promoted object.
 	return Submission{CommissionID: id, Verification: verification}, nil
+}
+
+func (s *Store) requestCommitted(ctx context.Context, id uuid.UUID) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	var committed bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.requests WHERE commission_id = $1)`, id).Scan(&committed)
+	return err == nil && committed
 }
 
 func snapshotAnswers(ctx context.Context, tx pgx.Tx, serviceID uuid.UUID, inputs []AnswerInput) ([]Answer, error) {
