@@ -1,0 +1,398 @@
+package db_test
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/pressly/goose/v3/lock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dipshit-labs/beresin/apps/api/internal/db"
+	"github.com/dipshit-labs/beresin/apps/api/internal/testutil"
+)
+
+type minimalGraph struct {
+	designerID   uuid.UUID
+	workspaceID  uuid.UUID
+	serviceID    uuid.UUID
+	commissionID uuid.UUID
+	runID        uuid.UUID
+}
+
+func seedMinimalCommission(t *testing.T, ctx context.Context, pool *pgxpool.Pool, slugPrefix string) minimalGraph {
+	t.Helper()
+
+	g := minimalGraph{
+		designerID:   uuid.New(),
+		workspaceID:  uuid.New(),
+		serviceID:    uuid.New(),
+		commissionID: uuid.New(),
+		runID:        uuid.New(),
+	}
+
+	_, err := pool.Exec(ctx, `
+		INSERT INTO designers (id, email, password_hash)
+		VALUES ($1, $2, 'argon2id$stub')
+	`, g.designerID, slugPrefix+"@example.com")
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO workspaces (id, designer_id, designer_slug, working_hours)
+		VALUES ($1, $2, $3, '[{"dayOfWeek":"monday","startTime":"09:00","endTime":"17:00"}]'::jsonb)
+	`, g.workspaceID, g.designerID, slugPrefix+"-studio")
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO services (
+			id, workspace_id, slug, title, description, base_price,
+			estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount,
+			policy_source
+		) VALUES ($1, $2, 'avatar', 'Avatar', 'Desc', 350000, 5, 'fixed', 200000, 'workspaceDefault')
+	`, g.serviceID, g.workspaceID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot, status)
+		VALUES ($1, $2, $3, 'Avatar', 'Open')
+	`, g.commissionID, g.workspaceID, g.serviceID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+		VALUES ($1, $2, $3, 1, 'Queued')
+	`, g.runID, g.commissionID, g.workspaceID)
+	require.NoError(t, err)
+
+	return g
+}
+
+func TestMigrationsUpDownAndConstraints(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+
+	// Clean up from empty database, roll down, and re-apply cleanly.
+	require.Equal(t, filepath.Join("database", "migrations"), filepath.Join(filepath.Base(filepath.Dir(iso.MigrationsDir)), filepath.Base(iso.MigrationsDir)))
+	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	require.NoError(t, db.MigrateDownToZero(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+
+	pool := iso.Pool
+	g := seedMinimalCommission(t, ctx, pool, "constraints")
+	proposal1ID := uuid.New()
+	proposal2ID := uuid.New()
+	agreementID := uuid.New()
+	projectID := uuid.New()
+
+	// Rush fee CHECK must reject NULL-evaluated combinations (fee value without rush_fee_type).
+	badRushCases := []struct {
+		slug        string
+		amount      any
+		basisPoints any
+	}{
+		{slug: "bad-rush-amount", amount: 10, basisPoints: nil},
+		{slug: "bad-rush-bps", amount: nil, basisPoints: 500},
+	}
+	for _, tc := range badRushCases {
+		_, err := pool.Exec(ctx, `
+			INSERT INTO services (
+				id, workspace_id, slug, title, description, base_price,
+				estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount,
+				rush_fee_type, rush_fee_amount, rush_fee_basis_points, policy_source
+			) VALUES ($1, $2, $3, 'Bad Rush', 'Desc', 100000, 3, 'fixed', 50000, NULL, $4, $5, 'workspaceDefault')
+		`, uuid.New(), g.workspaceID, tc.slug, tc.amount, tc.basisPoints)
+		requirePgErrorCode(t, err, "23514")
+	}
+
+	// Invalid Commission lifecycle status must be rejected.
+	_, err := pool.Exec(ctx, `
+		INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot, status)
+		VALUES ($1, $2, $3, 'Avatar', 'In Progress')
+	`, uuid.New(), g.workspaceID, g.serviceID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Invalid Agent run status must be rejected.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+		VALUES ($1, $2, $3, 1, 'Open')
+	`, uuid.New(), g.commissionID, g.workspaceID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Non-sample file uploads cannot be marked public.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO file_uploads (id, workspace_id, scope, is_public, file_name, content_type, size_bytes, storage_key)
+		VALUES ($1, $2, 'brief_attachment', TRUE, 'ref.png', 'image/png', 1024, 'briefs/public-illegal.png')
+	`, uuid.New(), g.workspaceID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Bypassed Clarification cannot also contain Client answers.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO clarifications (id, commission_id, run_id, status, questions, answers, answered_at, bypassed_at)
+		VALUES ($1, $2, $3, 'Bypassed', '[{"questionId":"70000000-0000-4000-8000-000000000001","topic":"UsageRights","question":"Q?"}]'::jsonb, '[{"questionId":"70000000-0000-4000-8000-000000000001","answer":"A"}]'::jsonb, now(), now())
+	`, uuid.New(), g.commissionID, g.runID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Single Clarification round per Commission.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO clarifications (id, commission_id, run_id, status, questions)
+		VALUES ($1, $2, $3, 'Pending', '[{"questionId":"70000000-0000-4000-8000-000000000001","topic":"UsageRights","question":"Personal atau komersial?"}]'::jsonb)
+	`, uuid.New(), g.commissionID, g.runID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO clarifications (id, commission_id, run_id, status, questions)
+		VALUES ($1, $2, $3, 'Pending', '[{"questionId":"70000000-0000-4000-8000-000000000002","topic":"Scope","question":"Berapa karakter?"}]'::jsonb)
+	`, uuid.New(), g.commissionID, g.runID)
+	requirePgErrorCode(t, err, "23505")
+
+	// At most one Valid Proposal Version per Commission.
+	termsJSON := `{"amount":350000,"currency":"IDR","scope":"Avatar","usageRights":"Personal","includedRevisions":2,"deliverables":["PNG"],"milestoneLabels":["Sketsa"],"terms":"Standar","startDate":"2027-01-05","deliveryDate":"2027-01-12"}`
+	_, err = pool.Exec(ctx, `
+		INSERT INTO proposal_versions (id, commission_id, version, status, terms, expires_at)
+		VALUES ($1, $2, 1, 'Valid', $3::jsonb, now() + interval '72 hours')
+	`, proposal1ID, g.commissionID, termsJSON)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO proposal_versions (id, commission_id, version, status, terms, expires_at)
+		VALUES ($1, $2, 2, 'Valid', $3::jsonb, now() + interval '72 hours')
+	`, proposal2ID, g.commissionID, termsJSON)
+	requirePgErrorCode(t, err, "23505")
+
+	// Single Hold per Commission.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO holds (id, commission_id, workspace_id, proposal_version_id, status, start_date, delivery_date, expires_at)
+		VALUES ($1, $2, $3, $4, 'Active', '2027-01-05', '2027-01-12', now() + interval '72 hours')
+	`, uuid.New(), g.commissionID, g.workspaceID, proposal1ID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO holds (id, commission_id, workspace_id, proposal_version_id, status, start_date, delivery_date, expires_at)
+		VALUES ($1, $2, $3, $4, 'Active', '2027-01-06', '2027-01-13', now() + interval '72 hours')
+	`, uuid.New(), g.commissionID, g.workspaceID, proposal1ID)
+	requirePgErrorCode(t, err, "23505")
+
+	// Accept proposal -> create Agreement -> create Project -> test constraints.
+	_, err = pool.Exec(ctx, `UPDATE proposal_versions SET status = 'Accepted' WHERE id = $1`, proposal1ID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO agreements (id, commission_id, proposal_version_id, terms)
+		VALUES ($1, $2, $3, $4::jsonb)
+	`, agreementID, g.commissionID, proposal1ID, termsJSON)
+	require.NoError(t, err)
+
+	// Invalid Project status must be rejected.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO projects (id, commission_id, workspace_id, agreement_id, status, current_terms)
+		VALUES ($1, $2, $3, $4, 'Open', $5::jsonb)
+	`, uuid.New(), g.commissionID, g.workspaceID, agreementID, termsJSON)
+	requirePgErrorCode(t, err, "23514")
+
+	// Project with start_date but NULL delivery_date must be rejected (OfferTerms dependentRequired).
+	_, err = pool.Exec(ctx, `
+		INSERT INTO projects (id, commission_id, workspace_id, agreement_id, status, current_terms, start_date, delivery_date)
+		VALUES ($1, $2, $3, $4, 'To Do', $5::jsonb, '2027-01-05', NULL)
+	`, uuid.New(), g.commissionID, g.workspaceID, agreementID, termsJSON)
+	requirePgErrorCode(t, err, "23514")
+
+	// Valid Project status ('To Do').
+	_, err = pool.Exec(ctx, `
+		INSERT INTO projects (id, commission_id, workspace_id, agreement_id, status, current_terms, start_date, delivery_date)
+		VALUES ($1, $2, $3, $4, 'To Do', $5::jsonb, '2027-01-05', '2027-01-12')
+	`, projectID, g.commissionID, g.workspaceID, agreementID, termsJSON)
+	require.NoError(t, err)
+
+	// Partial unique index: at most one Pending Change Offer per Project.
+	changeOffer1ID := uuid.New()
+	_, err = pool.Exec(ctx, `
+		INSERT INTO change_offers (id, project_id, status, proposed_terms)
+		VALUES ($1, $2, 'Pending', '{"amount":450000}'::jsonb)
+	`, changeOffer1ID, projectID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO change_offers (id, project_id, status, proposed_terms)
+		VALUES ($1, $2, 'Pending', '{"amount":500000}'::jsonb)
+	`, uuid.New(), projectID)
+	requirePgErrorCode(t, err, "23505")
+
+	// Once first Change Offer is Declined, a new Pending Change Offer succeeds.
+	_, err = pool.Exec(ctx, `
+		UPDATE change_offers SET status = 'Declined', decided_at = now() WHERE id = $1
+	`, changeOffer1ID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO change_offers (id, project_id, status, proposed_terms)
+		VALUES ($1, $2, 'Pending', '{"amount":500000}'::jsonb)
+	`, uuid.New(), projectID)
+	require.NoError(t, err)
+
+	// Invalid Milestone status must be rejected.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO milestones (id, project_id, label, status, position)
+		VALUES ($1, $2, 'Sketsa', 'To Do', 0)
+	`, uuid.New(), projectID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Valid Milestone status.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO milestones (id, project_id, label, status, position)
+		VALUES ($1, $2, 'Sketsa', 'Pending', 0)
+	`, uuid.New(), projectID)
+	require.NoError(t, err)
+}
+
+func TestPostgresQueueSkipLockedAndProcessedDeduplication(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewMigratedDB(t)
+	pool := iso.Pool
+
+	g := seedMinimalCommission(t, ctx, pool, "queue")
+	cmd1ID := uuid.New()
+	cmd2ID := uuid.New()
+	eventID := uuid.New()
+
+	// Enqueue two commands.
+	for _, cmdID := range []uuid.UUID{cmd1ID, cmd2ID} {
+		_, err := pool.Exec(ctx, `
+			INSERT INTO agent_commands (id, command_type, run_id, commission_id, workspace_id, payload)
+			VALUES ($1, 'AnalyzeCommission', $2, $3, $4, '{}'::jsonb)
+		`, cmdID, g.runID, g.commissionID, g.workspaceID)
+		require.NoError(t, err)
+	}
+
+	// Two concurrent transactions claiming with FOR UPDATE SKIP LOCKED must receive distinct rows.
+	tx1, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx1.Rollback(ctx) }()
+
+	tx2, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx2.Rollback(ctx) }()
+
+	const claimQuery = `
+		SELECT id FROM agent_commands
+		WHERE status = 'Pending' AND available_at <= now()
+		ORDER BY created_at, id
+		FOR UPDATE SKIP LOCKED
+		LIMIT 1
+	`
+
+	var claimed1, claimed2 uuid.UUID
+	require.NoError(t, tx1.QueryRow(ctx, claimQuery).Scan(&claimed1))
+	require.NoError(t, tx2.QueryRow(ctx, claimQuery).Scan(&claimed2))
+	require.NotEqual(t, claimed1, claimed2)
+
+	require.NoError(t, tx1.Commit(ctx))
+	require.NoError(t, tx2.Commit(ctx))
+
+	// Processed message deduplication rejects duplicate event IDs and command IDs.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO processed_events (event_id, event_type, commission_id, run_id)
+		VALUES ($1, 'CommissionAnalysisStarted', $2, $3)
+	`, eventID, g.commissionID, g.runID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO processed_events (event_id, event_type, commission_id, run_id)
+		VALUES ($1, 'CommissionAnalysisStarted', $2, $3)
+	`, eventID, g.commissionID, g.runID)
+	requirePgErrorCode(t, err, "23505")
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
+		VALUES ($1, 'AnalyzeCommission', $2)
+	`, cmd1ID, g.runID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
+		VALUES ($1, 'AnalyzeCommission', $2)
+	`, cmd1ID, g.runID)
+	requirePgErrorCode(t, err, "23505")
+}
+
+func TestMigrationsSessionAdvisoryLock(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+
+	// Hold goose's PostgreSQL session advisory lock on a separate connection; MigrateUp must block until canceled.
+	lockConn, err := pgx.Connect(ctx, iso.DatabaseURL)
+	require.NoError(t, err)
+	defer func() { _ = lockConn.Close(context.Background()) }()
+
+	var acquired bool
+	require.NoError(t, lockConn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, lock.DefaultLockID).Scan(&acquired))
+	require.True(t, acquired)
+
+	blockedCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	err = db.MigrateUp(blockedCtx, iso.DatabaseURL, iso.MigrationsDir)
+	require.Error(t, err, "MigrateUp should wait on PostgreSQL session advisory lock")
+
+	// Release lock and confirm concurrent MigrateUp callers serialize cleanly.
+	var unlocked bool
+	require.NoError(t, lockConn.QueryRow(ctx, `SELECT pg_advisory_unlock($1)`, lock.DefaultLockID).Scan(&unlocked))
+	require.True(t, unlocked)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for runErr := range errs {
+		require.NoError(t, runErr)
+	}
+}
+
+func TestMigrationsPreservePublicPrivileges(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+
+	// Unrelated PUBLIC grants on pre-existing tables must survive migration Up and Down.
+	_, err := iso.Pool.Exec(ctx, `CREATE TABLE public.preexisting_public_check (id INT)`)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `GRANT SELECT ON public.preexisting_public_check TO PUBLIC`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+
+	var hasPublicSelect bool
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT has_table_privilege('public', 'public.preexisting_public_check', 'SELECT')`).Scan(&hasPublicSelect))
+	require.True(t, hasPublicSelect, "migration Up must not strip unrelated PUBLIC grants")
+
+	require.NoError(t, db.MigrateDownToZero(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT has_table_privilege('public', 'public.preexisting_public_check', 'SELECT')`).Scan(&hasPublicSelect))
+	require.True(t, hasPublicSelect, "migration Down must preserve unrelated PUBLIC grants")
+}
+
+func requirePgErrorCode(t *testing.T, err error, wantCode string) {
+	t.Helper()
+	require.Error(t, err)
+	var pgErr *pgconn.PgError
+	require.True(t, errors.As(err, &pgErr), "expected *pgconn.PgError, got %T: %v", err, err)
+	require.Equal(t, wantCode, pgErr.Code, "unexpected PostgreSQL error code (%s): %s", pgErr.Code, pgErr.Message)
+}

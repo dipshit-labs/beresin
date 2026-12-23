@@ -1,3 +1,4 @@
+set dotenv-load
 set windows-shell := ["pwsh", "-NoLogo", "-NoProfile", "-Command"]
 
 # List available commands
@@ -30,7 +31,23 @@ dev-web:
 
 # Run the Go entry point
 dev-api:
-    go -C apps/api run .
+    go -C apps/api run . serve
+
+# Start local PostgreSQL and Mailpit services
+stack-up:
+    docker compose up -d
+
+# Stop local PostgreSQL and Mailpit services
+stack-down:
+    docker compose down
+
+# Apply shared PostgreSQL migrations
+db-migrate:
+    go -C apps/api run . migrate up
+
+# Seed the isolated demo Workspace deterministically
+db-seed:
+    go -C apps/api run . seed
 
 # Watch the TypeScript agent for changes
 dev-agent:
