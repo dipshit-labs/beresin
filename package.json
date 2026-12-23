@@ -23,7 +23,7 @@
     "fmt:check": "oxfmt --check --no-error-on-unmatched-pattern",
     "lint": "oxlint --type-aware",
     "lint:fix": "oxlint --type-aware --fix",
-    "prepare": "lefthook install",
+    "prepare": "is-ci || (lefthook install && skills install)",
     "typecheck": "pnpm -r --if-present typecheck"
   },
   "devDependencies": {
