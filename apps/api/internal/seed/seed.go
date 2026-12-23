@@ -86,10 +86,10 @@ type Options struct {
 // SeedDemo idempotently resets and populates the isolated shared demo Workspace.
 // Non-demo Workspaces and their records are never modified.
 func SeedDemo(ctx context.Context, pool *pgxpool.Pool, opts Options) error {
-	return NewResetter(pool, nil, nil).seed(ctx, opts, initialSeed)
+	return NewResetter(pool, nil, nil).run(ctx, opts, initialSeed)
 }
 
-func (s *Resetter) seed(ctx context.Context, opts Options, mode resetMode) error {
+func (s *Resetter) seed(ctx context.Context, conn *pgxpool.Conn, opts Options, mode resetMode) error {
 	jakarta, err := time.LoadLocation(DemoTimeZone)
 	if err != nil {
 		return fmt.Errorf("loading timezone %s: %w", DemoTimeZone, err)
@@ -103,7 +103,7 @@ func (s *Resetter) seed(ctx context.Context, opts Options, mode resetMode) error
 	}
 	refDate := time.Date(ref.Year(), ref.Month(), ref.Day(), 0, 0, 0, 0, jakarta)
 
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
+	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("starting demo seed transaction: %w", err)
 	}
@@ -113,10 +113,8 @@ func (s *Resetter) seed(ctx context.Context, opts Options, mode resetMode) error
 	if err != nil || !proceed {
 		return err
 	}
-	if mode != initialSeed {
-		if err := s.checkStorage(ctx, tx); err != nil {
-			return err
-		}
+	if err := s.scheduleStorageCleanup(ctx, tx); err != nil {
+		return err
 	}
 	if err := clearDemoWorkspaceData(ctx, tx); err != nil {
 		return err
@@ -146,16 +144,6 @@ func (s *Resetter) seed(ctx context.Context, opts Options, mode resetMode) error
 		return fmt.Errorf("seeding demo Requests: %w", err)
 	}
 
-	if mode != initialSeed {
-		// Validate all seed writes before touching external storage so a database
-		// constraint failure cannot remove objects belonging to the previous seed.
-		if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
-			return err
-		}
-		if err := s.clearStorage(ctx); err != nil {
-			return err
-		}
-	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("committing demo seed transaction: %w", err)
 	}
@@ -289,14 +277,14 @@ func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref time.Time) error {
 			id, designer_id, designer_slug, is_demo, currency, intake_open,
 			time_zone, working_hours, calendar_exceptions, capacity_soft_limit,
 			default_policy_included_revisions, default_policy_extra_revision_price,
-			default_policy_terms, demo_last_reset_at, created_at, updated_at
+			default_policy_terms, demo_last_reset_at, created_at, updated_at, demo_storage_generation
 		)
 		VALUES (
 			$1, $2, $3, TRUE, $4, TRUE,
 			$5, $6::jsonb, '[]'::jsonb, 2,
 			2, 75000,
 			'Harga mencakup revisi minor sesuai kuota. Waktu pengerjaan dihitung sejak Proposal diterima oleh klien.',
-			$7, $7, $7
+			$7, $7, $7, $8
 		)
 		ON CONFLICT (id) DO UPDATE
 		SET designer_slug = EXCLUDED.designer_slug,
@@ -311,8 +299,9 @@ func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref time.Time) error {
 		    default_policy_extra_revision_price = EXCLUDED.default_policy_extra_revision_price,
 		    default_policy_terms = EXCLUDED.default_policy_terms,
 		    demo_last_reset_at = EXCLUDED.demo_last_reset_at,
+		    demo_storage_generation = EXCLUDED.demo_storage_generation,
 		    updated_at = EXCLUDED.updated_at
-	`, DemoWorkspaceID, DemoDesignerID, DemoDesignerSlug, DemoCurrency, DemoTimeZone, workingHours, ref); err != nil {
+	`, DemoWorkspaceID, DemoDesignerID, DemoDesignerSlug, DemoCurrency, DemoTimeZone, workingHours, ref, uuid.New()); err != nil {
 		return fmt.Errorf("upserting demo workspace: %w", err)
 	}
 

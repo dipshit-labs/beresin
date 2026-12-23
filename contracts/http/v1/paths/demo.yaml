@@ -55,7 +55,7 @@ reset:
   post:
     operationId: resetDemoWorkspace
     summary: Trigger a manual reset of the demo Workspace
-    description: Uses the same reset lock and demo-only cleanup as the scheduled 24-hour reset. Clears demo Commissions, Projects, agent state, guest sessions, and storage before reseeding. Never touches live Workspaces or uploads.
+    description: Uses the same reset lock and demo-only cleanup as the scheduled 24-hour reset. Clears demo Commissions, Projects, agent state, and Guest sessions in one database transaction that reseeds the Workspace and retires its storage generation. Cleans only retired demo prefixes and retries storage failures. Live Workspaces and uploads remain isolated.
     tags: [Demo]
     security:
       - demoOperator: []

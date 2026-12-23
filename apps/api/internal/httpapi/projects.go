@@ -10,7 +10,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
 )
 
@@ -89,12 +88,8 @@ func (h *commissionHandlers) setMilestoneStatus(w http.ResponseWriter, r *http.R
 }
 
 func (h *commissionHandlers) guestProject(w http.ResponseWriter, r *http.Request) (commission.ProjectAccess, bool) {
-	id, ok := h.verifiedCommissionID(w, r)
-	if !ok {
-		return commission.ProjectAccess{}, false
-	}
-	cookie, _ := r.Cookie(guestSessionCookieName) // verifiedCommissionID requires this cookie.
-	return commission.ProjectAccess{CommissionID: id, GuestSessionHash: auth.HashToken(cookie.Value)}, true
+	guest, ok := h.verifiedGuest(w, r)
+	return commission.ProjectAccess{GuestAccess: guest}, ok
 }
 
 func (h *commissionHandlers) reserveProjectUpload(w http.ResponseWriter, r *http.Request) {

@@ -53,7 +53,7 @@ func (h *commissionHandlers) bypassClarification(w http.ResponseWriter, r *http.
 }
 
 func (h *commissionHandlers) replyToClarification(w http.ResponseWriter, r *http.Request) {
-	id, ok := h.verifiedCommissionID(w, r)
+	guest, ok := h.verifiedGuest(w, r)
 	if !ok {
 		return
 	}
@@ -65,6 +65,6 @@ func (h *commissionHandlers) replyToClarification(w http.ResponseWriter, r *http
 		h.badJSON(w)
 		return
 	}
-	clarification, err := h.store.ReplyToClarification(r.Context(), id, input.ClarificationID, input.Answers)
+	clarification, err := h.store.ReplyToClarification(r.Context(), guest, input.ClarificationID, input.Answers)
 	h.respond(w, r, http.StatusAccepted, clarification, err)
 }

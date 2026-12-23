@@ -41,7 +41,7 @@ func TestDemoResetIsolatedFromLiveWorkspace(t *testing.T) {
 		NextResetAt            time.Time
 	}](t, env, http.MethodGet, "/demo", nil, 200, nil)
 	require.Contains(t, launcher.ClientURL, "demo-studio")
-	require.NotEmpty(t, launcher.DesignerURL)
+	require.Equal(t, "/login?demo=1", launcher.DesignerURL)
 	require.WithinDuration(t, time.Now().Add(24*time.Hour), launcher.NextResetAt, time.Minute)
 	session := doJSONRequest(t, env.Client, http.MethodPost, server.URL+"/api/v1/demo/designer-session", nil)
 	require.NoError(t, session.Body.Close())
@@ -89,7 +89,9 @@ func TestDemoResetIsolatedFromLiveWorkspace(t *testing.T) {
 		liveDesignerCommission+"/proposal-versions", map[string]int{"draftRevision": 1}, 201, liveDesigner)
 	liveProject := projectRequest[struct{ Project struct{ ID uuid.UUID } }](t, env, http.MethodPost,
 		live.CommissionURL+"/proposal-versions/"+liveOffer.ID.String()+"/accept", nil, 200, liveGuest)
-	demoSample := "public/workspaces/" + seed.DemoWorkspaceID.String() + "/sample.png"
+	var generation uuid.UUID
+	require.NoError(t, env.Pool.QueryRow(t.Context(), `SELECT demo_storage_generation FROM workspaces WHERE id = $1`, seed.DemoWorkspaceID).Scan(&generation))
+	demoSample := boundaries.DemoStoragePrefix("public", seed.DemoWorkspaceID, generation) + "sample.png"
 	liveSample := "public/workspaces/" + liveWorkspace.String() + "/sample.png"
 	env.Storage.PutObject(demoSample, "image/png", file)
 	env.Storage.PutObject(liveSample, "image/png", file)
@@ -182,7 +184,7 @@ type blockingDemoStorage struct {
 }
 
 func (s *blockingDemoStorage) DeletePrefix(ctx context.Context, prefix string) error {
-	if strings.HasPrefix(prefix, "staging/briefs/") {
+	if strings.HasPrefix(prefix, "staging/") {
 		close(s.started)
 		select {
 		case <-s.release:
@@ -225,4 +227,112 @@ func TestScheduledDemoResetUsesPersistedDeadlineAndProtectsDesigner(t *testing.T
 	count := len(env.PrivateStorage.DeletedPrefixes())
 	require.NoError(t, resetter.ResetIfDue(t.Context()))
 	require.Len(t, env.PrivateStorage.DeletedPrefixes(), count)
+}
+
+func TestDemoStorageCleanupRetriesWithoutDeletingNewUploads(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnv(t)
+	require.NoError(t, seed.SeedDemo(t.Context(), env.Pool, seed.Options{}))
+	designer := signInDesigner(t, env, seed.DemoDesignerEmail, seed.DemoDesignerPassword)
+	projectPath := "/designer/projects/" + seed.DemoProject1ID.String()
+	file := makeValidPNG(t)
+	upload := func() string {
+		projectRequest[any](t, env, http.MethodPost, projectPath+"/uploads",
+			map[string]any{"fileName": "preview.png", "contentType": "image/png", "sizeBytes": len(file)}, 201, designer)
+		uploads := env.PrivateStorage.Uploads()
+		key := uploads[len(uploads)-1].Key
+		env.PrivateStorage.PutObject(key, "image/png", file)
+		return key
+	}
+	oldKey := upload()
+	var oldGeneration uuid.UUID
+	require.NoError(t, env.Pool.QueryRow(t.Context(), `SELECT demo_storage_generation FROM workspaces WHERE id = $1`,
+		seed.DemoWorkspaceID).Scan(&oldGeneration))
+	oldSample := boundaries.DemoStoragePrefix("public", seed.DemoWorkspaceID, oldGeneration) + "sample.png"
+	env.Storage.PutObject(oldSample, "image/png", file)
+
+	failing := &failingDemoStorage{ObjectStorage: env.PrivateStorage}
+	resetter := seed.NewResetter(env.Pool, env.Storage, failing)
+	require.ErrorIs(t, resetter.Reset(t.Context()), seed.ErrResetStorage)
+	require.False(t, env.Storage.HasObject(oldSample), "the public bucket was already processed")
+	require.True(t, env.PrivateStorage.HasObject(oldKey))
+
+	newKey := upload()
+	failing.recovered = true
+	require.NoError(t, resetter.ResetIfDue(t.Context()))
+	require.False(t, env.PrivateStorage.HasObject(oldKey))
+	require.True(t, env.PrivateStorage.HasObject(newKey))
+
+	// Simulate a presigned PUT issued before reset and finished after the first sweep.
+	env.PrivateStorage.PutObject(oldKey, "image/png", file)
+	_, err := env.Pool.Exec(t.Context(), `UPDATE demo_storage_cleanup SET available_at = clock_timestamp() WHERE workspace_id = $1`,
+		seed.DemoWorkspaceID)
+	require.NoError(t, err)
+	require.NoError(t, resetter.ResetIfDue(t.Context()))
+	require.False(t, env.PrivateStorage.HasObject(oldKey))
+	require.True(t, env.PrivateStorage.HasObject(newKey))
+	var pending int
+	require.NoError(t, env.Pool.QueryRow(t.Context(), `SELECT count(*) FROM demo_storage_cleanup WHERE workspace_id = $1`,
+		seed.DemoWorkspaceID).Scan(&pending))
+	require.Zero(t, pending)
+}
+
+type failingDemoStorage struct {
+	boundaries.ObjectStorage
+	recovered bool
+}
+
+func (s *failingDemoStorage) DeletePrefix(ctx context.Context, prefix string) error {
+	if !s.recovered {
+		return errors.New("storage unavailable")
+	}
+	return s.ObjectStorage.DeletePrefix(ctx, prefix)
+}
+
+func TestGuestCommissionReadRechecksSessionAfterLock(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnv(t)
+	require.NoError(t, seed.SeedDemo(t.Context(), env.Pool, seed.Options{}))
+	id := seed.DemoProject1CommissionID
+	guest := demoGuest(t, env, id)
+	tx, err := env.Pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	_, err = tx.Exec(t.Context(), `SELECT id FROM commissions WHERE id = $1 FOR UPDATE`, id)
+	require.NoError(t, err)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, env.Server.URL+"/api/v1/commissions/"+id.String(), nil)
+	require.NoError(t, err)
+	req.AddCookie(guest)
+	done := make(chan error, 1)
+	go func() {
+		resp, err := env.Client.Do(req)
+		if err != nil {
+			done <- err
+			return
+		}
+		if resp.StatusCode != http.StatusUnauthorized {
+			done <- errors.Join(errors.New(resp.Status), resp.Body.Close())
+			return
+		}
+		done <- resp.Body.Close()
+	}()
+
+	require.Eventually(t, func() bool {
+		var blocked bool
+		err := env.Pool.QueryRow(t.Context(), `SELECT EXISTS (
+			SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM commissions%'
+		)`).Scan(&blocked)
+		return err == nil && blocked
+	}, 3*time.Second, 10*time.Millisecond)
+	_, err = tx.Exec(t.Context(), `DELETE FROM guest_sessions WHERE commission_id = $1`, id)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(t.Context()))
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("private Commission read did not finish after releasing its lock")
+	}
 }

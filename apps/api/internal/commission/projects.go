@@ -7,21 +7,19 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
-	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 )
 
 // ProjectAccess scopes a Project to its Designer's Workspace or a verified Guest session.
 type ProjectAccess struct {
 	WorkspaceID, ProjectID uuid.UUID
-	CommissionID           uuid.UUID
-	GuestSessionHash       string
-	lockCapacity           bool
+	GuestAccess
+	lockCapacity bool
 }
 
 type lockedProject struct {
 	id, commissionID, workspaceID uuid.UUID
 	status, commissionStatus      string
+	generation                    *uuid.UUID
 }
 
 var (
@@ -42,7 +40,7 @@ func projectMissing(err error) error {
 func editProject[T any](ctx context.Context, s *Store, access ProjectAccess, edit func(pgx.Tx, lockedProject) (T, error)) (T, error) {
 	var result T
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		args := []any{access.WorkspaceID, access.ProjectID, access.CommissionID, access.GuestSessionHash}
+		args := []any{access.WorkspaceID, access.ProjectID, access.CommissionID, access.SessionHash}
 		// Follow Workspace -> Commission lock order. The Commission lock also
 		// serializes completion, review decisions, and version number allocation.
 		workspaceLock := " FOR KEY SHARE OF w"
@@ -50,9 +48,9 @@ func editProject[T any](ctx context.Context, s *Store, access ProjectAccess, edi
 			workspaceLock = " FOR NO KEY UPDATE OF w"
 		}
 		var p lockedProject
-		if err := tx.QueryRow(ctx, `SELECT w.id, p.id, p.commission_id FROM projects p
+		if err := tx.QueryRow(ctx, `SELECT w.id, p.id, p.commission_id, w.demo_storage_generation FROM projects p
 			JOIN workspaces w ON w.id = p.workspace_id WHERE `+projectScopeSQL+workspaceLock,
-			args...).Scan(&p.workspaceID, &p.id, &p.commissionID); err != nil {
+			args...).Scan(&p.workspaceID, &p.id, &p.commissionID, &p.generation); err != nil {
 			return projectMissing(err)
 		}
 		c, err := lockCommission(ctx, tx, p.commissionID, &p.workspaceID)
@@ -66,17 +64,10 @@ func editProject[T any](ctx context.Context, s *Store, access ProjectAccess, edi
 			p.id, p.commissionID, p.workspaceID).Scan(&p.status); err != nil {
 			return projectMissing(err)
 		}
-		if access.GuestSessionHash != "" {
-			// Recheck after taking the lock. Reset can recreate deterministic
-			// demo Commission IDs, but its cascades invalidate old Guest sessions.
-			var valid bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM guest_sessions
-				WHERE commission_id = $1 AND token_hash = $2 AND revoked_at IS NULL
-				  AND expires_at > clock_timestamp())`, p.commissionID, access.GuestSessionHash).Scan(&valid); err != nil {
+		if access.SessionHash != "" {
+			// A reset can recreate fixture Commission IDs after invalidating their Guest sessions.
+			if err := access.verify(ctx, tx); err != nil {
 				return err
-			}
-			if !valid {
-				return auth.ErrUnauthorized
 			}
 		}
 		result, err = edit(tx, p)

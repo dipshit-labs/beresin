@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -120,6 +121,7 @@ func TestProjectReviewsAndFinalDelivery(t *testing.T) {
 	projectRequest[any](t, env, http.MethodGet, download, nil, 404, guest)
 	submitted := projectRequest[state](t, env, http.MethodPost, path+"/final-delivery", final, 201, designer)
 	require.Equal(t, "In Review", submitted.Status)
+	require.Equal(t, "In Review", decide("approve").Status)
 	projectRequest[any](t, env, http.MethodGet, download, nil, 404, otherGuest)
 	projectRequest[any](t, env, http.MethodGet, download, nil, 200, guest)
 	require.NotEqual(t, key, env.PrivateStorage.Downloads()[0])
@@ -163,8 +165,26 @@ func TestProjectChangeOffersKeepAgreementAndApplyOnlyAcceptedTerms(t *testing.T)
 	type state struct{ CurrentTerms terms }
 	original := projectRequest[state](t, env, http.MethodGet, path, nil, 200, designer).CurrentTerms
 	type offer struct{ ID uuid.UUID }
-	first := projectRequest[offer](t, env, http.MethodPost, offers, map[string]any{"amount": 1}, 201, designer)
-	projectRequest[any](t, env, http.MethodPost, offers, map[string]any{"scope": "Another pending offer"}, 409, designer)
+	var outcomes [2]*http.Response
+	t.Run("concurrent offers", func(t *testing.T) {
+		for i := range outcomes {
+			t.Run(strconv.Itoa(i+1), func(t *testing.T) {
+				t.Parallel()
+				outcomes[i] = doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v1"+offers, map[string]int{"amount": i + 1}, designer)
+			})
+		}
+	})
+	var first offer
+	var statuses []int
+	for _, outcome := range outcomes {
+		require.NotNil(t, outcome)
+		statuses = append(statuses, outcome.StatusCode)
+		if outcome.StatusCode == http.StatusCreated {
+			require.NoError(t, json.NewDecoder(outcome.Body).Decode(&first))
+		}
+		require.NoError(t, outcome.Body.Close())
+	}
+	require.ElementsMatch(t, []int{201, 409}, statuses)
 	require.Equal(t, original, projectRequest[state](t, env, http.MethodGet, path, nil, 200, designer).CurrentTerms)
 	decide := func(id uuid.UUID, decision string) terms {
 		target := portal + "/change-offers/" + id.String() + "/decision"

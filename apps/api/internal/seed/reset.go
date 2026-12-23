@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -14,7 +15,7 @@ import (
 
 const (
 	ResetInterval = 24 * time.Hour
-	// Shared by API replicas and the seed command. PostgreSQL releases it at transaction end.
+	// Shared by API replicas and the seed command. It spans the reseed and storage cleanup.
 	demoResetLock int64 = 6744218815926350
 )
 
@@ -43,12 +44,12 @@ func NewResetter(pool *pgxpool.Pool, public, private boundaries.ObjectStorage) *
 }
 
 func (s *Resetter) Reset(ctx context.Context) error {
-	return s.seed(ctx, Options{}, manualReset)
+	return s.run(ctx, Options{}, manualReset)
 }
 
 // ResetIfDue checks the persisted deadline while holding the same lock as a manual reset.
 func (s *Resetter) ResetIfDue(ctx context.Context) error {
-	err := s.seed(ctx, Options{}, scheduledReset)
+	err := s.run(ctx, Options{}, scheduledReset)
 	if errors.Is(err, ErrDemoNotFound) || errors.Is(err, ErrResetInFlight) {
 		return nil
 	}
@@ -81,14 +82,39 @@ func (s *Resetter) Launcher(ctx context.Context) (DemoLauncher, error) {
 	}, err
 }
 
+func (s *Resetter) run(ctx context.Context, opts Options, mode resetMode) error {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+
+	var locked bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, demoResetLock).Scan(&locked); err != nil {
+		// On a lost acknowledgement the lock may have been acquired.
+		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
+		return err
+	}
+	if !locked {
+		return ErrResetInFlight
+	}
+	defer func() {
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		var released bool
+		if err := conn.QueryRow(releaseCtx, `SELECT pg_advisory_unlock($1)`, demoResetLock).Scan(&released); err != nil || !released {
+			// Never return a connection with a potentially held session lock.
+			_ = conn.Hijack().Close(releaseCtx)
+		}
+	}()
+
+	if err := s.seed(ctx, conn, opts, mode); err != nil || mode == initialSeed {
+		return err
+	}
+	return s.cleanRetiredStorage(ctx, conn)
+}
+
 func (s *Resetter) prepareReset(ctx context.Context, tx pgx.Tx, ref time.Time, mode resetMode) (bool, error) {
-	var acquired bool
-	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, demoResetLock).Scan(&acquired); err != nil {
-		return false, err
-	}
-	if !acquired {
-		return false, ErrResetInFlight
-	}
 	if err := verifyDemoOwnership(ctx, tx); err != nil {
 		return false, err
 	}
@@ -108,35 +134,99 @@ func (s *Resetter) prepareReset(ctx context.Context, tx pgx.Tx, ref time.Time, m
 	return mode == manualReset || !ref.Before(lastReset.Add(ResetInterval)), nil
 }
 
-func (s *Resetter) checkStorage(ctx context.Context, tx pgx.Tx) error {
-	var publicFiles, privateFiles bool
-	if err := tx.QueryRow(ctx, `
-		SELECT COALESCE(bool_or(scope = 'service_sample'), FALSE),
-		       COALESCE(bool_or(scope <> 'service_sample'), FALSE)
-		FROM file_uploads WHERE workspace_id = $1
-	`, DemoWorkspaceID).Scan(&publicFiles, &privateFiles); err != nil {
-		return err
-	}
-	if (publicFiles && s.public == nil) || (privateFiles && s.private == nil) {
-		return ErrResetStorage
-	}
-	return nil
+// Record the retired generation in the same commit that removes its file
+// references. Cloudflare can fail partway through deletion without leaving
+// the active demo database pointing at deleted objects.
+func (s *Resetter) scheduleStorageCleanup(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `
+		WITH retired AS (
+			SELECT w.id, COALESCE(w.demo_storage_generation, $2) AS generation,
+			       ($3 OR EXISTS (SELECT 1 FROM file_uploads f WHERE f.workspace_id = w.id AND f.scope = 'service_sample')) AS public_bucket,
+			       ($4 OR EXISTS (SELECT 1 FROM file_uploads f WHERE f.workspace_id = w.id AND f.scope <> 'service_sample')) AS private_bucket
+			FROM workspaces w WHERE w.id = $1 AND w.is_demo
+		)
+		INSERT INTO demo_storage_cleanup (workspace_id, generation, public_bucket, private_bucket)
+		SELECT id, generation, public_bucket, private_bucket FROM retired WHERE public_bucket OR private_bucket
+		ON CONFLICT DO NOTHING
+	`, DemoWorkspaceID, uuid.Nil, s.public != nil, s.private != nil)
+	return err
 }
 
-func (s *Resetter) clearStorage(ctx context.Context) error {
+type storageCleanup struct {
+	generation                   uuid.UUID
+	public, private, repeatSweep bool
+}
+
+func (s *Resetter) cleanRetiredStorage(ctx context.Context, conn *pgxpool.Conn) error {
+	rows, err := conn.Query(ctx, `
+		SELECT c.generation, c.public_bucket, c.private_bucket, c.repeat_sweep
+		FROM demo_storage_cleanup c JOIN workspaces w ON w.id = c.workspace_id
+		WHERE w.id = $1 AND w.is_demo AND c.available_at <= clock_timestamp()
+		  AND c.generation <> COALESCE(w.demo_storage_generation, $2)
+		ORDER BY c.available_at, c.generation
+	`, DemoWorkspaceID, uuid.Nil)
+	if err != nil {
+		return err
+	}
+	jobs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (storageCleanup, error) {
+		var job storageCleanup
+		err := row.Scan(&job.generation, &job.public, &job.private, &job.repeatSweep)
+		return job, err
+	})
+	if err != nil {
+		return err
+	}
+
+	var cleanupErr error
+	for _, job := range jobs {
+		if err := s.clearStorage(ctx, job); err != nil {
+			cleanupErr = errors.Join(cleanupErr, err)
+			continue
+		}
+		if job.repeatSweep {
+			_, err = conn.Exec(ctx, `DELETE FROM demo_storage_cleanup WHERE workspace_id = $1 AND generation = $2`,
+				DemoWorkspaceID, job.generation)
+		} else {
+			// Recheck retired prefixes after the longest upload URL TTL (10 min)
+			// to remove any late PUT or copy issued against the previous generation.
+			_, err = conn.Exec(ctx, `UPDATE demo_storage_cleanup SET repeat_sweep = TRUE, available_at = clock_timestamp() + interval '15 minutes'
+				WHERE workspace_id = $1 AND generation = $2`, DemoWorkspaceID, job.generation)
+		}
+		if err != nil {
+			return errors.Join(cleanupErr, err)
+		}
+	}
+	return cleanupErr
+}
+
+func (s *Resetter) clearStorage(ctx context.Context, job storageCleanup) error {
 	workspace := DemoWorkspaceID.String() + "/"
+	publicPrefixes := []string{"staging/workspaces/" + workspace, "public/workspaces/" + workspace}
+	privatePrefixes := []string{
+		"staging/briefs/" + workspace, "private/commissions/" + workspace,
+		"staging/projects/" + workspace, "private/projects/" + workspace,
+	}
+	if job.generation != uuid.Nil {
+		staging := boundaries.DemoStoragePrefix("staging", DemoWorkspaceID, job.generation)
+		publicPrefixes = []string{staging, boundaries.DemoStoragePrefix("public", DemoWorkspaceID, job.generation)}
+		privatePrefixes = []string{staging, boundaries.DemoStoragePrefix("private", DemoWorkspaceID, job.generation)}
+	}
 	for _, bucket := range []struct {
+		enabled  bool
 		storage  boundaries.ObjectStorage
 		prefixes []string
 	}{
-		{s.public, []string{"staging/workspaces/", "public/workspaces/"}},
-		{s.private, []string{"staging/briefs/", "private/commissions/", "staging/projects/", "private/projects/"}},
+		{job.public, s.public, publicPrefixes},
+		{job.private, s.private, privatePrefixes},
 	} {
-		if bucket.storage == nil {
+		if !bucket.enabled {
 			continue
 		}
+		if bucket.storage == nil {
+			return ErrResetStorage
+		}
 		for _, prefix := range bucket.prefixes {
-			if err := bucket.storage.DeletePrefix(ctx, prefix+workspace); err != nil {
+			if err := bucket.storage.DeletePrefix(ctx, prefix); err != nil {
 				return fmt.Errorf("%w: %w", ErrResetStorage, err)
 			}
 		}

@@ -46,7 +46,7 @@ func (s *Store) SendChangeOffer(ctx context.Context, access ProjectAccess, terms
 			}
 		}
 		var result json.RawMessage
-		err := tx.QueryRow(ctx, `INSERT INTO change_offers AS o (id, project_id, proposed_terms) VALUES ($1, $2, $3)
+		err := tx.QueryRow(ctx, `INSERT INTO change_offers AS o (id, project_id, proposed_terms, sent_at) VALUES ($1, $2, $3, clock_timestamp())
 			ON CONFLICT (project_id) WHERE status = 'Pending' DO NOTHING
 			RETURNING `+changeOfferJSON, uuid.New(), p.id, terms).Scan(&result)
 		if errors.Is(err, pgx.ErrNoRows) {

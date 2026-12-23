@@ -38,7 +38,7 @@ func (s *Store) ReserveProjectUpload(ctx context.Context, access ProjectAccess, 
 			return Upload{}, ErrStorageUnavailable
 		}
 		id := uuid.New()
-		key := fmt.Sprintf("staging/projects/%s/%s/%s", p.workspaceID, p.id, id)
+		key := boundaries.WorkspaceStorageKey("staging", "projects", p.workspaceID, p.generation, p.id.String()+"/"+id.String())
 		signed, err := s.storage.PresignUpload(ctx, boundaries.UploadPresignRequest{
 			Key: key, ContentType: file.ContentType, SizeBytes: file.SizeBytes, TTL: uploadTTL,
 		})
@@ -82,7 +82,7 @@ func (s *Store) postProjectSubmission(ctx context.Context, access ProjectAccess,
 		id := uuid.New()
 		if use == deliveryFile {
 			tag, err := tx.Exec(ctx, `
-				INSERT INTO final_deliveries (id, project_id, note) VALUES ($1, $2, $3)
+				INSERT INTO final_deliveries (id, project_id, note, submitted_at) VALUES ($1, $2, $3, clock_timestamp())
 				ON CONFLICT (project_id) WHERE status = 'Pending' DO NOTHING
 			`, id, p.id, in.Note)
 			if err != nil {
@@ -92,8 +92,8 @@ func (s *Store) postProjectSubmission(ctx context.Context, access ProjectAccess,
 				return nil, errFinalPending
 			}
 		} else if _, err := tx.Exec(ctx, `
-			INSERT INTO work_versions (id, project_id, version_number, note)
-			SELECT $1, $2, COALESCE(max(version_number), 0) + 1, $3
+			INSERT INTO work_versions (id, project_id, version_number, note, created_at)
+			SELECT $1, $2, COALESCE(max(version_number), 0) + 1, $3, clock_timestamp()
 			FROM work_versions WHERE project_id = $2
 		`, id, p.id, in.Note); err != nil {
 			return nil, err
@@ -140,7 +140,7 @@ func (s *Store) readProjectUpload(ctx context.Context, tx pgx.Tx, p lockedProjec
 	}
 	file := preparedAttachment{
 		id: id, position: position,
-		privateKey: fmt.Sprintf("private/projects/%s/%s/%s/%s", p.workspaceID, p.id, submissionID, id),
+		privateKey: boundaries.WorkspaceStorageKey("private", "projects", p.workspaceID, p.generation, p.id.String()+"/"+submissionID.String()+"/"+id.String()),
 	}
 	err := tx.QueryRow(ctx, `
 		SELECT storage_key, file_name, content_type, size_bytes FROM file_uploads

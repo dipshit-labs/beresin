@@ -95,7 +95,7 @@ Go checks ownership and access separately from authentication. A Commission belo
 
 The poster QR preview opens the public demo Service page without login. The demo launcher offers Designer and Client entry points backed by one shared pre-seeded demo Workspace isolated from live Commissions and files. Demo account credentials cannot be changed or deleted. The demo Workspace resets automatically every 24 hours (with a manual reset option), and demo mode shows a helper banner for Guest Client verification links.
 
-The API checks the persisted demo reset deadline at startup and every minute. Set `DEMO_OPERATOR_TOKEN` to enable an operator to call `POST /api/v1/demo/reset` with a bearer credential. The same PostgreSQL lock protects manual and scheduled resets across replicas. Uploaded objects are deleted from the dedicated demo Workspace's key prefixes in the public and private buckets. Keep the expiry rule for `staging/` on both buckets so objects written by still-valid upload URLs after a reset expire automatically.
+The API checks the persisted demo reset deadline at startup and every minute. Set `DEMO_OPERATOR_TOKEN` to enable an operator to call `POST /api/v1/demo/reset` with a bearer credential. The same PostgreSQL lock protects manual and scheduled resets across replicas. Reseeding atomically assigns a fresh storage generation and queues the retired generation for deletion. Cleanup retries durably on storage failure and sweeps retired prefixes again after the signed upload URLs expire. Keep the expiry rule for `staging/` on both buckets to expire abandoned uploads.
 
 ## File storage
 

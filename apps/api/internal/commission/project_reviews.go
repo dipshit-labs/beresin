@@ -16,12 +16,12 @@ func (s *Store) CommentOnVersion(ctx context.Context, access ProjectAccess, vers
 			return nil, err
 		}
 		role := "designer"
-		if access.GuestSessionHash != "" {
+		if access.SessionHash != "" {
 			role = "client"
 		}
 		var result json.RawMessage
-		err := tx.QueryRow(ctx, `INSERT INTO work_version_comments AS wc (id, work_version_id, author_role, body)
-			SELECT $1, v.id, $4, $5 FROM work_versions v WHERE v.id = $2 AND v.project_id = $3
+		err := tx.QueryRow(ctx, `INSERT INTO work_version_comments AS wc (id, work_version_id, author_role, body, created_at)
+			SELECT $1, v.id, $4, $5, clock_timestamp() FROM work_versions v WHERE v.id = $2 AND v.project_id = $3
 			RETURNING `+commentJSON, uuid.New(), versionID, p.id, role, body).Scan(&result)
 		return result, projectMissing(err)
 	})
@@ -33,8 +33,8 @@ func (s *Store) RequestProjectReview(ctx context.Context, access ProjectAccess, 
 			return nil, err
 		}
 		var result json.RawMessage
-		err := tx.QueryRow(ctx, `INSERT INTO reviews AS r (id, work_version_id)
-			SELECT $1, v.id FROM work_versions v WHERE v.id = $2 AND v.project_id = $3
+		err := tx.QueryRow(ctx, `INSERT INTO reviews AS r (id, work_version_id, requested_at)
+			SELECT $1, v.id, clock_timestamp() FROM work_versions v WHERE v.id = $2 AND v.project_id = $3
 			RETURNING `+reviewJSON, uuid.New(), versionID, p.id).Scan(&result)
 		return result, projectMissing(err)
 	})

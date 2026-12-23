@@ -100,7 +100,7 @@ func (s *Store) ReserveUpload(ctx context.Context, slugs ServiceSlugs, file Uplo
 	if err != nil {
 		return UploadReservation{}, err
 	}
-	key := fmt.Sprintf("staging/briefs/%s/%s/%s", current.workspaceID, current.id, id)
+	key := boundaries.WorkspaceStorageKey("staging", "briefs", current.workspaceID, current.generation, current.id.String()+"/"+id.String())
 	signed, err := s.storage.PresignUpload(ctx, boundaries.UploadPresignRequest{
 		Key: key, ContentType: file.ContentType, SizeBytes: file.SizeBytes, TTL: uploadTTL,
 	})
@@ -118,9 +118,11 @@ func (s *Store) ReserveUpload(ctx context.Context, slugs ServiceSlugs, file Uplo
 		FROM workspaces w JOIN services s ON s.workspace_id = w.id
 		WHERE w.id = $2 AND s.id = $3 AND w.intake_open AND s.intake_open
 		  AND s.archived_at IS NULL AND w.designer_slug = $10 AND s.slug = $11
+		  AND w.demo_storage_generation IS NOT DISTINCT FROM $12
+		FOR SHARE OF w, s
 		RETURNING claim_expires_at
 	`, id, current.workspaceID, current.id, file.FileName, file.ContentType, file.SizeBytes,
-		key, hash, claimTTL.Seconds(), slugs.Designer, slugs.Service).Scan(&expiresAt)
+		key, hash, claimTTL.Seconds(), slugs.Designer, slugs.Service, current.generation).Scan(&expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return UploadReservation{}, ErrIntakeClosed
 	}
@@ -171,7 +173,7 @@ func (s *Store) readAttachmentClaim(ctx context.Context, current service, commis
 		id:         claim.FileID,
 		position:   position,
 		claimHash:  auth.HashToken(claim.ClaimToken),
-		privateKey: fmt.Sprintf("private/commissions/%s/%s/%s", current.workspaceID, commissionID, claim.FileID),
+		privateKey: boundaries.WorkspaceStorageKey("private", "commissions", current.workspaceID, current.generation, commissionID.String()+"/"+claim.FileID.String()),
 	}
 	err := s.pool.QueryRow(ctx, `
 		SELECT storage_key, file_name, content_type, size_bytes FROM file_uploads
@@ -268,13 +270,16 @@ type Download struct {
 }
 
 // Download signs an attached file after checking the Designer's Workspace or the verified Guest Commission.
-func (s *Store) Download(ctx context.Context, commissionID, fileID, designerWorkspaceID, guestCommissionID uuid.UUID) (Download, error) {
+func (s *Store) Download(ctx context.Context, commissionID, fileID, designerWorkspaceID uuid.UUID, guest GuestAccess) (Download, error) {
 	var key string
 	err := s.pool.QueryRow(ctx, `
 		SELECT f.storage_key
 		FROM commissions c JOIN file_uploads f ON f.workspace_id = c.workspace_id
 		WHERE c.id = $1 AND f.id = $2 AND f.status = 'Claimed' AND NOT f.is_public
-		  AND (c.workspace_id = $3 OR c.id = $4)
+		  AND (c.workspace_id = $3 OR (c.id = $4 AND EXISTS (
+		    SELECT 1 FROM guest_sessions g WHERE g.commission_id = c.id AND g.token_hash = $5
+		      AND g.revoked_at IS NULL AND g.expires_at > clock_timestamp()
+		  )))
 		  AND (
 		    (f.scope = 'brief_attachment' AND f.service_id = c.service_id AND EXISTS (
 		      SELECT 1 FROM briefs b JOIN brief_attachments a ON a.brief_id = b.id
@@ -291,7 +296,7 @@ func (s *Store) Download(ctx context.Context, commissionID, fileID, designerWork
 		        )
 		    ))
 		  )
-	`, commissionID, fileID, designerWorkspaceID, guestCommissionID).Scan(&key)
+	`, commissionID, fileID, designerWorkspaceID, guest.CommissionID, guest.SessionHash).Scan(&key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Download{}, ErrNotFound
 	}
