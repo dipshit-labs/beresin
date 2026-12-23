@@ -31,11 +31,13 @@
     "@redocly/cli": "catalog:contracts",
     "ajv": "catalog:contracts",
     "ajv-formats": "catalog:contracts",
+    "is-ci": "catalog:dev",
     "lefthook": "catalog:lint",
     "oxfmt": "catalog:lint",
     "oxlint": "catalog:lint",
     "oxlint-tailwindcss": "catalog:lint",
     "oxlint-tsgolint": "catalog:lint",
+    "skills": "catalog:dev",
     "typescript": "catalog:types"
   },
   "devEngines": {
