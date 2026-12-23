@@ -49,6 +49,7 @@ export interface ProposalVersionCardProps {
   readonly onAccepted: (acceptance: ProposalAcceptance) => void
   readonly onConflictReload: () => Promise<void>
   readonly onDeclined: (declined: ProposalVersion) => void
+  readonly onExpired?: (proposalId: string) => void
   readonly proposal: ActiveProposalVersion
 }
 
@@ -332,6 +333,7 @@ export function ProposalVersionCard({
   onAccepted,
   onConflictReload,
   onDeclined,
+  onExpired,
   proposal,
 }: ProposalVersionCardProps) {
   const { toast } = useToast()
@@ -361,6 +363,7 @@ export function ProposalVersionCard({
 
   useEffect(() => {
     if (countdown.expired) {
+      onExpired?.(proposal.id)
       return
     }
     const timerId = globalThis.setInterval(() => {
@@ -370,7 +373,7 @@ export function ProposalVersionCard({
     return () => {
       globalThis.clearInterval(timerId)
     }
-  }, [countdown.expired, proposal.expiresAt])
+  }, [countdown.expired, onExpired, proposal.expiresAt, proposal.id])
 
   const { terms } = proposal
   const priceText = formatMoneyAmount(terms.amount, terms.currency)

@@ -86,22 +86,23 @@ function validateBriefCustomAnswers(
 ): BriefAnswerInput[] {
   const submittedAnswers: BriefAnswerInput[] = []
   for (const question of questions) {
-    const rawAnswer = (rawAnswers[question.key] ?? '').trim()
+    const rawValue = rawAnswers[question.key] ?? ''
+    const normalizedAnswer = question.type === 'single_choice' ? rawValue : rawValue.trim()
     const errorKey = `answers.${question.key}`
-    if (question.required && !rawAnswer) {
+    if (question.required && normalizedAnswer.length === 0) {
       errors[errorKey] = 'Pertanyaan ini wajib dijawab sebelum mengirim brief.'
       continue
     }
-    if (!rawAnswer) {
+    if (normalizedAnswer.length === 0) {
       continue
     }
-    if (question.type === 'single_choice' && !question.options.includes(rawAnswer)) {
+    if (question.type === 'single_choice' && !question.options.includes(normalizedAnswer)) {
       errors[errorKey] = 'Pilih salah satu opsi yang tersedia.'
       continue
     }
     submittedAnswers.push({
       questionKey: question.key,
-      value: rawAnswer,
+      value: normalizedAnswer,
     })
   }
   return submittedAnswers

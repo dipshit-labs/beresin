@@ -218,4 +218,115 @@ describe('PublicBriefFormView', () => {
       screen.getByText('Penerimaan brief untuk layanan ini sedang ditutup'),
     ).toBeInTheDocument()
   })
+
+  it('preserves exact single_choice option whitespace and uploads octet-stream PDF via resolved MIME type', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({ initiallyAuthenticated: true })
+    await api.createService({
+      basePrice: 300_000,
+      commercialUsageFee: { type: 'fixed', amount: 100_000 },
+      description: 'Layanan uji opsi spasi dan unggahan octet-stream.',
+      estimatedTurnaroundDays: 3,
+      intakeOpen: true,
+      policySelection: { source: 'workspaceDefault' },
+      rushFee: null,
+      slug: 'uji-spasi-mime',
+      title: 'Layanan Uji Spasi & MIME',
+      briefQuestions: [
+        {
+          key: 'pilihan-spasi',
+          type: 'single_choice',
+          options: [' Pribadi ', 'Komersial'],
+          prompt: 'Pilih lisensi',
+          required: true,
+        },
+      ],
+    })
+    const submitSpy = vi.spyOn(api, 'submitBrief')
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="uji-spasi-mime"
+      />,
+    )
+
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Nadia')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'nadia@example.com')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Ilustrasi karakter sederhana')
+    await user.click(screen.getByRole('combobox', { name: /Pilih lisensi/i }))
+    await user.click(await screen.findByRole('option', { name: /Pribadi/i }))
+
+    const fileInput = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    const octetPdf = new File(['%PDF-1.7 fallback'], 'referensi.pdf', {
+      type: 'application/octet-stream',
+    })
+    await user.upload(fileInput, [octetPdf])
+    expect(screen.getByText('referensi.pdf')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    expect(await screen.findByText('Brief Anda telah diterima')).toBeInTheDocument()
+    expect(submitSpy).toHaveBeenCalledWith(
+      MOCK_DESIGNER_SLUG,
+      'uji-spasi-mime',
+      expect.objectContaining({
+        answers: [{ questionKey: 'pilihan-spasi', value: ' Pribadi ' }],
+      }),
+    )
+  })
+
+  it('rechecks cached attachment claims against current time and refreshes claims that expire mid-upload', async () => {
+    const user = userEvent.setup()
+    let currentNow = Date.parse('2026-12-24T00:00:00Z')
+    vi.spyOn(Date, 'now').mockImplementation(() => currentNow)
+
+    const api = createMockApiTransport({ now: () => currentNow })
+    const origCreateUpload = api.createBriefUpload.bind(api)
+    let reserveCount = 0
+    const createUploadSpy = vi
+      .spyOn(api, 'createBriefUpload')
+      .mockImplementation(async (designer, service, payload) => {
+        reserveCount += 1
+        const res = await origCreateUpload(designer, service, payload)
+        if (reserveCount === 1) {
+          // First upload claim expires in 20s (valid initially, expires after 25s advance)
+          return { ...res, claimExpiresAt: new Date(currentNow + 20_000).toISOString() }
+        }
+        if (reserveCount === 2) {
+          // Second file upload takes 25s, aging out file 1's claim before submit
+          currentNow += 25_000
+          return { ...res, claimExpiresAt: new Date(currentNow + 600_000).toISOString() }
+        }
+        return { ...res, claimExpiresAt: new Date(currentNow + 600_000).toISOString() }
+      })
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Tono')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'tono@example.com')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Maskot untuk kafe')
+
+    const fileInput = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    const fileA = new File(['aaa'], 'a.png', { type: 'image/png' })
+    const fileB = new File(['bbb'], 'b.png', { type: 'image/png' })
+    await user.upload(fileInput, [fileA, fileB])
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    expect(await screen.findByText('Brief Anda telah diterima')).toBeInTheDocument()
+    // File A (1st), File B (2nd, advances clock +25s), File A refreshed before submit (3rd)
+    expect(createUploadSpy).toHaveBeenCalledTimes(3)
+  })
 })

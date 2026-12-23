@@ -31,6 +31,7 @@ import {
 } from '@/components/ui'
 import {
   getApiClient,
+  isMockApiMode,
   MOCK_CLARIFICATION_COMMISSION_ID,
   MOCK_PROPOSAL_COMMISSION_ID,
   normalizeApiError,
@@ -43,6 +44,7 @@ import { resolveSafeAppUrl } from './url-safety'
 export interface DemoLauncherViewProps {
   readonly api?: ApiTransport
   readonly onDesignerEntered?: (destination: string) => void
+  readonly showMockShortcuts?: boolean
 }
 
 type LauncherState =
@@ -55,7 +57,11 @@ type LauncherState =
     }
   | { readonly data: DemoLauncher; readonly status: 'ready' }
 
-export function DemoLauncherView({ api, onDesignerEntered }: DemoLauncherViewProps) {
+export function DemoLauncherView({
+  api,
+  onDesignerEntered,
+  showMockShortcuts = isMockApiMode(),
+}: DemoLauncherViewProps) {
   const client = api ?? getApiClient()
   const router = useRouter()
   const { toast } = useToast()
@@ -321,68 +327,84 @@ export function DemoLauncherView({ api, onDesignerEntered }: DemoLauncherViewPro
             </Card>
           </div>
 
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Sparkles
-                  aria-hidden="true"
-                  className="text-brand-accent-foreground size-4 shrink-0"
-                  strokeWidth={1.75}
-                />
-                <CardTitle>Pintasan Portal Klien Demo</CardTitle>
-              </div>
-              <CardDescription>
-                Buat tautan verifikasi sekali pakai (15 menit) untuk langsung mencoba portal komisi
-                demo yang sudah memiliki Proposal aktif atau Klarifikasi tertunda.
-              </CardDescription>
-            </CardHeader>
+          {showMockShortcuts ? (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <Sparkles
+                    aria-hidden="true"
+                    className="text-brand-accent-foreground size-4 shrink-0"
+                    strokeWidth={1.75}
+                  />
+                  <CardTitle>Pintasan Portal Klien Demo (Mode Mock)</CardTitle>
+                </div>
+                <CardDescription>
+                  Buat tautan verifikasi sekali pakai (15 menit) untuk langsung mencoba portal
+                  komisi simulasi yang sudah memiliki Proposal aktif atau Klarifikasi tertunda.
+                </CardDescription>
+              </CardHeader>
 
-            <CardContent className="space-y-4">
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  loading={generatingScenario === 'proposal'}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleGenerateDemoPortalLink('proposal')}
-                  leftIcon={
-                    <FileCheck2 aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-                  }
-                >
-                  Buat tautan demo Proposal aktif
-                </Button>
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    loading={generatingScenario === 'proposal'}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleGenerateDemoPortalLink('proposal')}
+                    leftIcon={
+                      <FileCheck2
+                        aria-hidden="true"
+                        className="size-4 shrink-0"
+                        strokeWidth={1.75}
+                      />
+                    }
+                  >
+                    Buat tautan demo Proposal aktif
+                  </Button>
 
-                <Button
-                  loading={generatingScenario === 'clarification'}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleGenerateDemoPortalLink('clarification')}
-                  leftIcon={
-                    <MessageSquare
-                      aria-hidden="true"
-                      className="size-4 shrink-0"
-                      strokeWidth={1.75}
-                    />
-                  }
-                >
-                  Buat tautan demo Klarifikasi
-                </Button>
-              </div>
+                  <Button
+                    loading={generatingScenario === 'clarification'}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleGenerateDemoPortalLink('clarification')}
+                    leftIcon={
+                      <MessageSquare
+                        aria-hidden="true"
+                        className="size-4 shrink-0"
+                        strokeWidth={1.75}
+                      />
+                    }
+                  >
+                    Buat tautan demo Klarifikasi
+                  </Button>
+                </div>
 
-              {demoMagicLink ? (
-                <DemoMagicLinkBanner title={demoMagicLink.label} url={demoMagicLink.url} />
-              ) : null}
+                {demoMagicLink ? (
+                  <DemoMagicLinkBanner title={demoMagicLink.label} url={demoMagicLink.url} />
+                ) : null}
 
-              <p className="text-ink-muted flex items-center gap-1.5 text-xs">
-                <Clock aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-                <span>
-                  Jadwal reset otomatis ruang kerja demo berikutnya:{' '}
-                  <strong className="text-ink-secondary font-medium tabular-nums">
-                    {formatDateTimeWib(state.data.nextResetAt)}
-                  </strong>
-                </span>
-              </p>
-            </CardContent>
-          </Card>
+                <p className="text-ink-muted flex items-center gap-1.5 text-xs">
+                  <Clock aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>
+                    Jadwal reset otomatis ruang kerja demo berikutnya:{' '}
+                    <strong className="text-ink-secondary font-medium tabular-nums">
+                      {formatDateTimeWib(state.data.nextResetAt)}
+                    </strong>
+                  </span>
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <p className="text-ink-muted flex items-center gap-1.5 text-xs">
+              <Clock aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+              <span>
+                Jadwal reset otomatis ruang kerja demo berikutnya:{' '}
+                <strong className="text-ink-secondary font-medium tabular-nums">
+                  {formatDateTimeWib(state.data.nextResetAt)}
+                </strong>
+              </span>
+            </p>
+          )}
         </div>
       )}
     </PublicServiceShell>

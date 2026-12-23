@@ -52,11 +52,13 @@ import {
   createInitialMockTokens,
   createMockSvgDataUrl,
   expireActiveProposalIfNeeded,
+  loadPersistedMockGuestState,
   MAGIC_LINK_TTL_MS,
   MOCK_EXPIRED_TOKEN,
   MOCK_RATE_LIMIT_COMMISSION_ID,
   MOCK_RATE_LIMIT_TOKEN,
   MOCK_USED_TOKEN,
+  savePersistedMockGuestState,
   validateBriefSubmissionPayload,
   validateBriefUploadRequest,
 } from './mock-guest-state'
@@ -68,7 +70,6 @@ export const MOCK_RATE_LIMIT_EMAIL = 'ratelimit@beresin.app'
 export const MOCK_DESIGNER_SLUG = 'demo-studio'
 
 const MOCK_SESSION_STORAGE_KEY = 'beresin.mock.designer_session'
-const MOCK_GUEST_SESSIONS_STORAGE_KEY = 'beresin.mock.guest_sessions'
 
 function createSampleSvgDataUrl(title: string, subtitle: string, accentHex: string): string {
   return createMockSvgDataUrl(title, subtitle, accentHex)
@@ -308,36 +309,6 @@ function writePersistedAuth(active: boolean): void {
     } else {
       globalThis.window.sessionStorage.removeItem(MOCK_SESSION_STORAGE_KEY)
     }
-  } catch {
-    // Ignore storage errors in restricted environments.
-  }
-}
-
-function readPersistedGuestSessions(): string[] {
-  if (typeof globalThis.window === 'undefined') {
-    return []
-  }
-  try {
-    const raw = globalThis.window.sessionStorage.getItem(MOCK_GUEST_SESSIONS_STORAGE_KEY)
-    if (!raw) {
-      return []
-    }
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-function writePersistedGuestSessions(ids: ReadonlySet<string>): void {
-  if (typeof globalThis.window === 'undefined') {
-    return
-  }
-  try {
-    globalThis.window.sessionStorage.setItem(
-      MOCK_GUEST_SESSIONS_STORAGE_KEY,
-      JSON.stringify([...ids]),
-    )
   } catch {
     // Ignore storage errors in restricted environments.
   }
@@ -657,13 +628,28 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
   let services: Service[] = createInitialServices()
   const pendingUploads = new Map<string, PendingSampleUpload>()
   const pendingBriefUploads = new Map<string, PendingBriefUpload>()
-  const commissions = createInitialMockCommissions(getNowMs())
-  const magicTokens = createInitialMockTokens(getNowMs())
+  const initialGuestState = persistSession ? loadPersistedMockGuestState(getNowMs()) : null
+  const commissions = initialGuestState?.commissions ?? createInitialMockCommissions(getNowMs())
+  const magicTokens = initialGuestState?.magicTokens ?? createInitialMockTokens(getNowMs())
   const verifiedCommissions = new Set<string>(
-    options.initiallyVerifiedCommissionIds ?? (persistSession ? readPersistedGuestSessions() : []),
+    options.initiallyVerifiedCommissionIds ??
+      (initialGuestState ? [...initialGuestState.verifiedCommissions] : []),
   )
-  let idCounter = 1
-  let tokenCounter = 1
+  let idCounter = initialGuestState?.idCounter ?? 1
+  let tokenCounter = initialGuestState?.tokenCounter ?? 1
+
+  function persistGuestState(): void {
+    if (!persistSession) {
+      return
+    }
+    savePersistedMockGuestState({
+      commissions,
+      idCounter,
+      magicTokens,
+      tokenCounter,
+      verifiedCommissions,
+    })
+  }
 
   function requireAuth(): void {
     if (!authenticated) {
@@ -1158,6 +1144,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
 
       commissions.set(commissionId, { commission, fileUrls })
       const token = issueDemoToken(commissionId)
+      persistGuestState()
 
       return {
         commissionId,
@@ -1248,9 +1235,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
 
       record.used = true
       verifiedCommissions.add(commissionId)
-      if (persistSession) {
-        writePersistedGuestSessions(verifiedCommissions)
-      }
+      persistGuestState()
     },
 
     async resendGuestVerification(commissionId: string): Promise<GuestVerificationResendReceipt> {
@@ -1270,6 +1255,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       }
 
       const token = issueDemoToken(commissionId)
+      persistGuestState()
       return {
         demoVerificationUrl: `/commissions/${commissionId}/verify?token=${encodeURIComponent(token)}`,
       }
@@ -1352,6 +1338,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         getNowMs(),
       )
       record.commission = nextCommission
+      persistGuestState()
       return structuredClone(nextClarification)
     },
 
@@ -1378,6 +1365,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         getNowMs(),
       )
       record.commission = nextCommission
+      persistGuestState()
       return structuredClone(declined)
     },
 
@@ -1403,6 +1391,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         () => generateMockUuid(4000 + idCounter++),
       )
       record.commission = nextCommission
+      persistGuestState()
       return structuredClone(acceptance)
     },
   }

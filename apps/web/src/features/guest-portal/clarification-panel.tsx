@@ -32,6 +32,38 @@ export interface ClarificationPanelProps {
   readonly onReplied: (updated: Clarification) => void
 }
 
+function getClarificationHeaderCopy(
+  clarification: Clarification,
+  canReply: boolean,
+): { readonly description: string; readonly title: string } {
+  if (clarification.status === 'Answered') {
+    return {
+      title: 'Klarifikasi Telah Dijawab',
+      description: clarification.answeredAt
+        ? `Dijawab pada ${formatDateTimeWib(clarification.answeredAt)}.`
+        : 'Jawaban klarifikasi Anda telah dicatat.',
+    }
+  }
+  if (clarification.status === 'Bypassed') {
+    return {
+      description: 'Desainer memilih melanjutkan peninjauan tanpa menunggu jawaban klarifikasi.',
+      title: 'Klarifikasi Dilewati Desainer',
+    }
+  }
+  if (canReply) {
+    return {
+      title: 'Klarifikasi Menunggu Jawaban Anda',
+      description:
+        'Beberapa detail brief masih perlu diperjelas sebelum desainer menyusun Proposal. Klarifikasi ini tidak menegosiasikan harga atau menjanjikan tanggal.',
+    }
+  }
+  return {
+    title: 'Klarifikasi Tidak Lagi Dapat Dijawab',
+    description:
+      'Komisi ini sudah tidak terbuka sehingga pertanyaan klarifikasi ini tidak dapat dijawab lagi. Riwayat pertanyaan tetap disimpan.',
+  }
+}
+
 export function ClarificationPanel({
   api,
   clarification,
@@ -129,6 +161,10 @@ export function ClarificationPanel({
   const answerMap = new Map(
     (clarification.answers ?? []).map(item => [item.questionId, item.answer]),
   )
+  const { description: headerDescription, title: headerTitle } = getClarificationHeaderCopy(
+    clarification,
+    canReply,
+  )
 
   return (
     <Card variant={canReply ? 'elevated' : 'default'}>
@@ -148,25 +184,13 @@ export function ClarificationPanel({
                 strokeWidth={1.75}
               />
             )}
-            <CardTitle>
-              {canReply
-                ? 'Klarifikasi Menunggu Jawaban Anda'
-                : clarification.status === 'Answered'
-                  ? 'Klarifikasi Telah Dijawab'
-                  : 'Klarifikasi Dilewati Desainer'}
-            </CardTitle>
+            <CardTitle>{headerTitle}</CardTitle>
           </div>
           <span className="text-ink-muted text-xs">
             Ditanyakan {formatDateTimeWib(clarification.askedAt)}
           </span>
         </div>
-        <CardDescription>
-          {canReply
-            ? 'Beberapa detail brief masih perlu diperjelas sebelum desainer menyusun Proposal. Klarifikasi ini tidak menegosiasikan harga atau menjanjikan tanggal.'
-            : clarification.status === 'Answered' && clarification.answeredAt
-              ? `Dijawab pada ${formatDateTimeWib(clarification.answeredAt)}.`
-              : 'Desainer memilih melanjutkan peninjauan tanpa menunggu jawaban klarifikasi.'}
-        </CardDescription>
+        <CardDescription>{headerDescription}</CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-4">

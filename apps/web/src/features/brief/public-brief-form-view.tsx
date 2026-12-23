@@ -509,9 +509,50 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     }
   }
 
+  const CLAIM_EXPIRY_BUFFER_MS = 15_000
+
+  async function reserveAndUploadReference(
+    file: File,
+    index: number,
+  ): Promise<CachedAttachmentClaim> {
+    const contentType = resolveAttachmentContentType(file)
+    if (!contentType) {
+      throw new Error(`Format berkas "${file.name}" tidak didukung.`)
+    }
+
+    if (mountedRef.current) {
+      setUploadProgressLabel(`Mengunggah referensi ${index + 1} dari ${selectedFiles.length}…`)
+    }
+
+    const reservation = await client.createBriefUpload(designerSlug, serviceSlug, {
+      contentType,
+      fileName: file.name,
+      sizeBytes: file.size,
+    })
+    const normalizedFileType = file.type.trim().toLowerCase()
+    const uploadBody =
+      normalizedFileType === contentType ? file : file.slice(0, file.size, contentType)
+    await client.uploadFileToPresignedUrl(reservation.upload, uploadBody)
+
+    const claim: BriefAttachmentClaim = {
+      claimToken: reservation.claimToken,
+      fileId: reservation.upload.fileId,
+    }
+    const parsedExpiry = Date.parse(reservation.claimExpiresAt)
+    const entry: CachedAttachmentClaim = {
+      claim,
+      expiresAtMs: Number.isNaN(parsedExpiry) ? Date.now() + 10 * 60 * 1000 : parsedExpiry,
+    }
+    uploadedClaimsRef.current.set(file, entry)
+    return entry
+  }
+
   async function uploadSelectedReferences(): Promise<BriefAttachmentClaim[]> {
-    const claims: BriefAttachmentClaim[] = []
-    const nowMs = Date.now()
+    const entries: {
+      readonly entry: CachedAttachmentClaim
+      readonly file: File
+      readonly index: number
+    }[] = []
 
     for (let index = 0; index < selectedFiles.length; index += 1) {
       const file = selectedFiles[index]
@@ -520,37 +561,25 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       }
 
       const cached = uploadedClaimsRef.current.get(file)
-      if (cached && cached.expiresAtMs - 15_000 > nowMs) {
-        claims.push(cached.claim)
+      if (cached && cached.expiresAtMs - CLAIM_EXPIRY_BUFFER_MS > Date.now()) {
+        entries.push({ entry: cached, file, index })
         continue
       }
 
-      const contentType = resolveAttachmentContentType(file)
-      if (!contentType) {
-        throw new Error(`Format berkas "${file.name}" tidak didukung.`)
-      }
+      const fresh = await reserveAndUploadReference(file, index)
+      entries.push({ entry: fresh, file, index })
+    }
 
-      if (mountedRef.current) {
-        setUploadProgressLabel(`Mengunggah referensi ${index + 1} dari ${selectedFiles.length}…`)
+    // Recheck all collected claims against current time before submission so claims that aged out
+    // while later files were uploading are refreshed rather than submitted expired.
+    const claims: BriefAttachmentClaim[] = []
+    for (const item of entries) {
+      if (item.entry.expiresAtMs - CLAIM_EXPIRY_BUFFER_MS <= Date.now()) {
+        const refreshed = await reserveAndUploadReference(item.file, item.index)
+        claims.push(refreshed.claim)
+      } else {
+        claims.push(item.entry.claim)
       }
-
-      const reservation = await client.createBriefUpload(designerSlug, serviceSlug, {
-        contentType,
-        fileName: file.name,
-        sizeBytes: file.size,
-      })
-      await client.uploadFileToPresignedUrl(reservation.upload, file)
-
-      const claim: BriefAttachmentClaim = {
-        claimToken: reservation.claimToken,
-        fileId: reservation.upload.fileId,
-      }
-      const expiresAtMs = Date.parse(reservation.claimExpiresAt)
-      uploadedClaimsRef.current.set(file, {
-        claim,
-        expiresAtMs: Number.isNaN(expiresAtMs) ? nowMs + 10 * 60 * 1000 : expiresAtMs,
-      })
-      claims.push(claim)
     }
 
     return claims

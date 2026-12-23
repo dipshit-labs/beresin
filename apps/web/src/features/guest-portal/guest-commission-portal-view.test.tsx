@@ -184,7 +184,8 @@ describe('GuestCommissionPortalView', () => {
 
     expect(await screen.findByText('Klarifikasi Telah Dijawab')).toBeInTheDocument()
 
-    // Now resolve the stale GET returning Pending clarification — it MUST NOT overwrite Answered!
+    // Now resolve the stale GET returning Pending clarification — it MUST NOT overwrite Answered,
+    // AND the header refresh button must clear its loading state cleanly!
     await act(async () => {
       resolveSlowRefresh(staleSnapshot)
     })
@@ -193,9 +194,63 @@ describe('GuestCommissionPortalView', () => {
     expect(
       screen.queryByRole('button', { name: 'Kirim jawaban klarifikasi' }),
     ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Muat ulang' })).toBeEnabled()
   })
 
-  it('ticks Proposal validity countdown and automatically transitions to expired state when time runs out', async () => {
+  it('preserves unsent Clarification answers on transient 503 refresh failure and distinguishes Closed commission from Bypassed clarification', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({
+      initiallyVerifiedCommissionIds: [MOCK_CLARIFICATION_COMMISSION_ID],
+    })
+
+    const { unmount } = renderWithToast(
+      <GuestCommissionPortalView api={api} commissionId={MOCK_CLARIFICATION_COMMISSION_ID} />,
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Klarifikasi Menunggu Jawaban Anda' }),
+    ).toBeInTheDocument()
+
+    const firstTextarea = screen.getAllByPlaceholderText('Tuliskan jawaban Anda di sini')[0]!
+    await user.type(firstTextarea, 'Draf jawaban yang belum dikirim')
+
+    vi.spyOn(api, 'getGuestCommission').mockRejectedValueOnce(
+      new ApiError({
+        code: 'service_unavailable',
+        detail: 'Server sementara sibuk.',
+        status: 503,
+        title: 'Service Unavailable',
+      }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Muat ulang' }))
+    expect(await screen.findByText('Koneksi ke server terganggu')).toBeInTheDocument()
+    // ClarificationPanel stayed mounted with unsent draft intact
+    expect(firstTextarea).toHaveValue('Draf jawaban yang belum dikirim')
+
+    unmount()
+
+    // Closed commission with Pending clarification must NOT say "Klarifikasi Dilewati Desainer"
+    const baseClarification = await api.getGuestCommission(MOCK_CLARIFICATION_COMMISSION_ID)
+    vi.spyOn(api, 'getGuestCommission').mockResolvedValueOnce({
+      ...baseClarification,
+      status: 'Closed',
+    })
+
+    renderWithToast(
+      <GuestCommissionPortalView api={api} commissionId={MOCK_CLARIFICATION_COMMISSION_ID} />,
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Klarifikasi Tidak Lagi Dapat Dijawab' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Klarifikasi Dilewati Desainer')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Kirim jawaban klarifikasi' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('ticks Proposal validity countdown and automatically transitions both card and header badges to expired state when time runs out', async () => {
     vi.useFakeTimers()
     const baseNow = Date.parse('2026-12-24T00:00:00Z')
     vi.setSystemTime(baseNow)
@@ -228,12 +283,14 @@ describe('GuestCommissionPortalView', () => {
     expect(screen.getByText('2 detik')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Terima Proposal' })).toBeEnabled()
 
-    // Advance 3 seconds -> countdown hits expired and disables Accept/Decline actions
+    // Advance 3 seconds -> countdown hits expired, both header & card ProposalStatusBadge switch to Expired
     await act(async () => {
       vi.advanceTimersByTime(3000)
     })
 
     expect(screen.getByText('Proposal sudah kedaluwarsa')).toBeInTheDocument()
+    expect(screen.getAllByText('Kedaluwarsa').length).toBeGreaterThanOrEqual(2)
+    expect(screen.queryByText('Berlaku')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Terima Proposal' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Tolak / Minta perubahan' })).toBeDisabled()
   })

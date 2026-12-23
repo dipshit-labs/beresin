@@ -478,15 +478,15 @@ function validateSubmissionAnswers(
     }
     seenKeys.add(item.questionKey)
 
-    const trimmedValue = item.value.trim()
-    if (!trimmedValue) {
+    const normalizedValue = question.type === 'single_choice' ? item.value : item.value.trim()
+    if (normalizedValue.length === 0) {
       fieldErrors.push({
         message: 'Jawaban tidak boleh kosong.',
         pointer: `/answers/${index}/value`,
       })
       return
     }
-    if (question.type === 'single_choice' && !question.options.includes(trimmedValue)) {
+    if (question.type === 'single_choice' && !question.options.includes(normalizedValue)) {
       fieldErrors.push({
         message: 'Pilihan jawaban tidak tersedia pada opsi layanan.',
         pointer: `/answers/${index}/value`,
@@ -497,7 +497,7 @@ function validateSubmissionAnswers(
       type: question.type,
       prompt: question.prompt,
       questionKey: question.key,
-      value: trimmedValue,
+      value: normalizedValue,
     })
   })
 
@@ -846,5 +846,148 @@ export function buildBriefUploadReservation(
         'X-Beresin-Mock-Upload': 'true',
       },
     },
+  }
+}
+
+const MOCK_GUEST_STATE_STORAGE_KEY = 'beresin.mock.guest_state'
+
+export interface PersistedMockGuestState {
+  readonly commissions: Map<string, MockCommissionRecord>
+  readonly idCounter: number
+  readonly magicTokens: Map<string, MockMagicTokenRecord>
+  readonly tokenCounter: number
+  readonly verifiedCommissions: Set<string>
+}
+
+interface SerializedMockGuestState {
+  readonly commissions: readonly {
+    readonly id: string
+    readonly commission: GuestCommission
+    readonly fileUrls: readonly (readonly [string, string])[]
+  }[]
+  readonly idCounter: number
+  readonly magicTokens: readonly MockMagicTokenRecord[]
+  readonly tokenCounter: number
+  readonly verifiedCommissions: readonly string[]
+}
+
+function isSerializedState(value: unknown): value is SerializedMockGuestState {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const candidate = value as Partial<SerializedMockGuestState>
+  return (
+    Array.isArray(candidate.commissions) &&
+    Array.isArray(candidate.magicTokens) &&
+    Array.isArray(candidate.verifiedCommissions) &&
+    typeof candidate.idCounter === 'number' &&
+    typeof candidate.tokenCounter === 'number'
+  )
+}
+
+function serializeMockGuestState(
+  state: PersistedMockGuestState,
+  stripLargeDataUrls: boolean,
+): SerializedMockGuestState {
+  const commissions = [...state.commissions.entries()].map(([id, record]) => {
+    const fileUrls = [...record.fileUrls.entries()].map(([fileId, url]): [string, string] => {
+      if (!stripLargeDataUrls || url.length <= 8192) {
+        return [fileId, url]
+      }
+      const fileMeta = record.commission.brief.attachments.find(item => item.id === fileId)
+      const fallbackUrl = createMockSvgDataUrl(
+        fileMeta?.fileName ?? 'Lampiran brief',
+        'Lampiran referensi privat',
+        '#2563eb',
+      )
+      return [fileId, fallbackUrl]
+    })
+    return { id, commission: record.commission, fileUrls }
+  })
+
+  return {
+    commissions,
+    idCounter: state.idCounter,
+    magicTokens: [...state.magicTokens.values()],
+    tokenCounter: state.tokenCounter,
+    verifiedCommissions: [...state.verifiedCommissions],
+  }
+}
+
+/**
+ * Load persisted mock guest workflow state (commissions, tokens, verified grants, and monotonic ID
+ * counters) together from `sessionStorage` so verified grants never outlive or collide with their
+ * Commission records across reloads.
+ */
+export function loadPersistedMockGuestState(nowMs: number): PersistedMockGuestState {
+  const fallback = (): PersistedMockGuestState => ({
+    commissions: createInitialMockCommissions(nowMs),
+    idCounter: 1,
+    magicTokens: createInitialMockTokens(nowMs),
+    tokenCounter: 1,
+    verifiedCommissions: new Set<string>(),
+  })
+
+  if (typeof globalThis.window === 'undefined') {
+    return fallback()
+  }
+
+  try {
+    const raw = globalThis.window.sessionStorage.getItem(MOCK_GUEST_STATE_STORAGE_KEY)
+    if (!raw) {
+      return fallback()
+    }
+    const parsed: unknown = JSON.parse(raw)
+    if (!isSerializedState(parsed)) {
+      return fallback()
+    }
+
+    const commissions = new Map<string, MockCommissionRecord>()
+    for (const entry of parsed.commissions) {
+      commissions.set(entry.id, {
+        commission: entry.commission,
+        fileUrls: new Map(entry.fileUrls),
+      })
+    }
+
+    const magicTokens = new Map<string, MockMagicTokenRecord>()
+    for (const tokenRec of parsed.magicTokens) {
+      magicTokens.set(tokenRec.token, { ...tokenRec })
+    }
+
+    const verifiedCommissions = new Set<string>(
+      parsed.verifiedCommissions.filter(id => commissions.has(id)),
+    )
+
+    return {
+      commissions,
+      idCounter: Math.max(1, Math.floor(parsed.idCounter)),
+      magicTokens,
+      tokenCounter: Math.max(1, Math.floor(parsed.tokenCounter)),
+      verifiedCommissions,
+    }
+  } catch {
+    return fallback()
+  }
+}
+
+export function savePersistedMockGuestState(state: PersistedMockGuestState): void {
+  if (typeof globalThis.window === 'undefined') {
+    return
+  }
+  try {
+    globalThis.window.sessionStorage.setItem(
+      MOCK_GUEST_STATE_STORAGE_KEY,
+      JSON.stringify(serializeMockGuestState(state, false)),
+    )
+  } catch {
+    try {
+      globalThis.window.sessionStorage.setItem(
+        MOCK_GUEST_STATE_STORAGE_KEY,
+        JSON.stringify(serializeMockGuestState(state, true)),
+      )
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
   }
 }

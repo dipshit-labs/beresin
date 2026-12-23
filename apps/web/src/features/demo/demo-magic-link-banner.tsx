@@ -34,40 +34,65 @@ export function DemoMagicLinkBanner({
   title = 'Tautan verifikasi mode demo tersedia',
   url,
 }: DemoMagicLinkBannerProps) {
-  const [copied, setCopied] = useState(false)
-  const [copyFailed, setCopyFailed] = useState(false)
+  const safePath = resolveSafeAppUrl(url)
+
+  const [copiedPath, setCopiedPath] = useState<string | null>(null)
+  const [copyFailedPath, setCopyFailedPath] = useState<string | null>(null)
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mountedRef = useRef(true)
+  const latestPathRef = useRef<string | null>(safePath)
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       if (resetTimerRef.current) {
         clearTimeout(resetTimerRef.current)
       }
     }
   }, [])
 
-  const safePath = resolveSafeAppUrl(url)
+  useEffect(() => {
+    latestPathRef.current = safePath
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current)
+      resetTimerRef.current = null
+    }
+  }, [safePath])
+
   if (!safePath) {
     return null
   }
+
+  const copied = copiedPath === safePath
+  const copyFailed = copyFailedPath === safePath
 
   async function handleCopy() {
     if (!safePath) {
       return
     }
-    setCopyFailed(false)
-    const textToCopy = toAbsoluteDisplayUrl(safePath)
+    const targetPath = safePath
+    setCopyFailedPath(prev => (prev === targetPath ? null : prev))
+    const textToCopy = toAbsoluteDisplayUrl(targetPath)
     try {
       await navigator.clipboard.writeText(textToCopy)
-      setCopied(true)
+      if (!mountedRef.current || latestPathRef.current !== targetPath) {
+        return
+      }
+      setCopiedPath(targetPath)
       if (resetTimerRef.current) {
         clearTimeout(resetTimerRef.current)
       }
       resetTimerRef.current = setTimeout(() => {
-        setCopied(false)
+        if (mountedRef.current) {
+          setCopiedPath(prev => (prev === targetPath ? null : prev))
+        }
       }, 2500)
     } catch {
-      setCopyFailed(true)
+      if (!mountedRef.current || latestPathRef.current !== targetPath) {
+        return
+      }
+      setCopyFailedPath(targetPath)
     }
   }
 

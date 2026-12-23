@@ -456,4 +456,42 @@ describe('createMockApiTransport', () => {
     expect(accepted1.agreement.id).toBe(accepted2.agreement.id)
     expect(accepted1.project.status).toBe('To Do')
   })
+
+  it('persists mock commissions, tokens, and verified guest sessions together across reloads when persistSession is true', async () => {
+    globalThis.window.sessionStorage.clear()
+    try {
+      const mock1 = createMockApiTransport({ persistSession: true })
+      const receipt = await mock1.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', {
+        answers: [{ questionKey: 'tujuan-penggunaan', value: 'Pribadi' }],
+        clientEmail: 'reload@example.com',
+        clientName: 'Riko Reload',
+        description: 'Uji persistensi brief saat muat ulang browser.',
+      })
+
+      const token = new URL(
+        `https://beresin.local${receipt.demoVerificationUrl!}`,
+      ).searchParams.get('token')!
+      await mock1.verifyGuestClient(receipt.commissionId, { token })
+
+      // Simulate browser reload with a fresh transport instance
+      const mock2 = createMockApiTransport({ persistSession: true })
+      const restored = await mock2.getGuestCommission(receipt.commissionId)
+      expect(restored.brief.clientName).toBe('Riko Reload')
+
+      // Submitting another brief after reload allocates a distinct Commission ID (no ID reuse)
+      const secondReceipt = await mock2.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', {
+        answers: [{ questionKey: 'tujuan-penggunaan', value: 'Pribadi' }],
+        clientEmail: 'kedua@example.com',
+        clientName: 'Klien Kedua',
+        description: 'Brief kedua pasca reload.',
+      })
+      expect(secondReceipt.commissionId).not.toBe(receipt.commissionId)
+      // Unverified second Commission still rejects with 401
+      await expect(mock2.getGuestCommission(secondReceipt.commissionId)).rejects.toMatchObject({
+        status: 401,
+      })
+    } finally {
+      globalThis.window.sessionStorage.clear()
+    }
+  })
 })
