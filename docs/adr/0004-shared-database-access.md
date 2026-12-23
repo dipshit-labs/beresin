@@ -9,7 +9,7 @@ The Commission Agent needs business data for the current Commission. Routing eac
 
 ## Decision
 
-Give Commission Agent tools direct, scoped, read-only access to the PostgreSQL business data needed for the current Commission. Use separate database permissions so the Commission Agent can write only its own workflow state and Go retains all business writes.
+Give Commission Agent tools direct, scoped, read-only access to the PostgreSQL business data needed for the current Commission. Use separate database permissions so the Commission Agent can consume commands, enqueue events ([ADR 0005](./0005-postgres-backed-agent-queue.md)), and write only its own workflow state, while Go retains all business writes.
 
 ## Consequences
 

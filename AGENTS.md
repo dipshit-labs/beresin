@@ -12,6 +12,10 @@ Use the five standard triage labels. See `docs/agents/triage-labels.md`.
 
 The web app, API, and agent share a single domain context. See `docs/agents/domain.md`.
 
+### Architecture and stack
+
+Check `ARCHITECTURE.md` before choosing libraries, adding dependencies, or changing service boundaries.
+
 ## Testing standards
 
 See `docs/TESTING_STANDARDS.md` when writing or updating tests or choosing how to verify a change.

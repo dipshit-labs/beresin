@@ -51,7 +51,7 @@ const example = (type, commandType) => {
   return fixture.message
 }
 
-test('each published RabbitMQ message has a schema and an example', () => {
+test('each published message has a schema and an example', () => {
   for (const type of messageTypes) {
     getValidator(type)
     example(type)

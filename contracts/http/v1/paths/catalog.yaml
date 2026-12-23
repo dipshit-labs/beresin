@@ -381,7 +381,7 @@ briefs:
       Recheck Workspace Intake and Service Intake before creating a Request. Reject unknown or duplicate question keys, missing required answers, and choices not offered by the Service.
       Any budget must use the current Workspace currency. The submission can claim up to five distinct completed uploads. Check each claim token, its file ID and scope, and the uploaded file's type and size.
       Atomically create an Open Commission, the Request, its immutable original Brief with attachment metadata, and a pending analysis command. Consume attachment claims only if creation commits.
-      Return without waiting for RabbitMQ, the worker, or the model. Send a verification link to the submitted email address. Submission does not book work, reserve Capacity, or grant private access.
+      Return without waiting for the worker or the model. Send a verification link to the submitted email address. Submission does not book work, reserve Capacity, or grant private access.
     requestBody:
       required: true
       content:
