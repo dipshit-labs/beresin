@@ -12,6 +12,7 @@ export interface PublicServiceShellProps {
   className?: string
   designerHandle?: string
   designerName?: string
+  footerMeta?: string | null
   footerNote?: string
   headerActions?: ReactNode
   homeHref?: string
@@ -49,6 +50,7 @@ export function PublicServiceShell({
   className,
   designerHandle,
   designerName,
+  footerMeta = 'Mata uang bawaan: IDR · Zona waktu WIB',
   footerNote = 'Halaman layanan publik oleh Beresin. Urusannya beres, fokusmu berkarya.',
   headerActions,
   homeHref = '/',
@@ -139,7 +141,7 @@ export function PublicServiceShell({
       <footer className="border-border-subtle bg-surface-card border-t">
         <div className="text-ink-muted mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-center text-xs sm:flex-row sm:px-6 sm:text-left lg:px-8">
           <p>{footerNote}</p>
-          <p className="font-mono text-[11px]">Mata uang bawaan: IDR &middot; Zona waktu WIB</p>
+          {footerMeta ? <p className="font-mono text-[11px]">{footerMeta}</p> : null}
         </div>
       </footer>
     </div>
