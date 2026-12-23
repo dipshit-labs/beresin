@@ -172,6 +172,8 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 			return data
 		}
 		webpImageChunk := makeValidWebP()[12:]
+		extendedWebP := makeValidWebPVP8X()
+		webpExtendedHeader := extendedWebP[12 : len(extendedWebP)-len(webpImageChunk)]
 
 		cases := []struct {
 			name        string
@@ -200,6 +202,7 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 			{name: "WebP RIFF size mismatch", fileName: "badsize.webp", contentType: "image/webp", data: append(makeValidWebP(), 'X', 'Y')},
 			{name: "WebP with truncated trailing chunk", fileName: "trunc-exif.webp", contentType: "image/webp", data: webpWithExtraData([]byte("EXIF"))},
 			{name: "WebP with multiple image chunks", fileName: "extra-image.webp", contentType: "image/webp", data: webpWithExtraData(webpImageChunk)},
+			{name: "WebP with a misplaced extended header", fileName: "late-header.webp", contentType: "image/webp", data: webpWithExtraData(webpExtendedHeader)},
 		}
 
 		for _, tc := range cases {

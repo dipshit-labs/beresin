@@ -136,8 +136,11 @@ func validateCompleteWebP(data []byte) error {
 				return invalidImageFormat("WebP contains multiple image chunks")
 			}
 			seenImageChunk = true
-		case "ANIM", "ANMF":
-			return invalidImageFormat("animated WebP samples are not supported")
+		case "VP8X", "ICCP", "ALPH":
+			// RFC 9649 requires these chunks to precede the image bitstream.
+			if seenImageChunk {
+				return invalidImageFormat("WebP contains a misplaced image header, color profile, or alpha chunk")
+			}
 		}
 	}
 
