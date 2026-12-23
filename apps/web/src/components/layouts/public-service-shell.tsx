@@ -67,7 +67,7 @@ export function PublicServiceShell({
         Lewati ke konten utama
       </a>
 
-      <header className="border-border-subtle bg-surface-card/90 sticky top-0 z-30 border-b backdrop-blur-md">
+      <header className="border-border-hairline bg-surface-card/85 sticky top-0 z-30 border-b backdrop-blur-md">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <Link
@@ -104,17 +104,17 @@ export function PublicServiceShell({
       </header>
 
       {banner ? (
-        <div className="border-border-subtle bg-surface-subtle/70 border-b">
+        <div className="border-border-hairline bg-surface-subtle/70 border-b">
           <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-6 lg:px-8">{banner}</div>
         </div>
       ) : null}
 
       <main
-        className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-12"
         id="konten-utama"
       >
         {title || subtitle ? (
-          <div className="mb-6 max-w-2xl space-y-2 sm:mb-8">
+          <div className="mb-8 max-w-2xl space-y-2.5 sm:mb-10">
             {title ? (
               <h1 className="text-ink-primary text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
                 {title}
@@ -138,8 +138,8 @@ export function PublicServiceShell({
         )}
       </main>
 
-      <footer className="border-border-subtle bg-surface-card border-t">
-        <div className="text-ink-muted mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-center text-xs sm:flex-row sm:px-6 sm:text-left lg:px-8">
+      <footer className="border-border-hairline bg-surface-card border-t">
+        <div className="text-ink-muted mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-center text-xs sm:flex-row sm:px-6 sm:text-left lg:px-8">
           <p>{footerNote}</p>
           {footerMeta ? <p className="font-mono text-[11px]">{footerMeta}</p> : null}
         </div>

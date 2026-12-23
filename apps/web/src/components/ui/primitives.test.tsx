@@ -6,9 +6,12 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   AgentStatusBadge,
   Button,
+  buttonVariants,
+  Card,
   Checkbox,
   ConfirmDialog,
   Dialog,
+  EmptyState,
   ProjectStatusBadge,
   Select,
   Tabs,
@@ -240,5 +243,118 @@ describe('StatusBadge accessible text', () => {
     const projectBadge = container.querySelector('[data-status-family="project"]')
     expect(projectBadge).not.toHaveAttribute('aria-label')
     expect(projectBadge).toHaveTextContent('Status proyek: Sedang dikerjakan')
+  })
+})
+
+describe('Button and buttonVariants', () => {
+  it('generates reusable CTA pill classes for link-based actions without duplicating button styles', () => {
+    const classes = buttonVariants({ fullWidth: true, shape: 'pill', size: 'lg', variant: 'cta' })
+
+    expect(classes).toContain('bg-action-cta-bg')
+    expect(classes).toContain('text-action-cta-fg')
+    expect(classes).toContain('hover:bg-action-cta-hover')
+    expect(classes).toContain('active:bg-action-cta-active')
+    expect(classes).toContain('rounded-full')
+    expect(classes).toContain('px-6')
+    expect(classes).toContain('w-full')
+  })
+
+  it('keeps default shape backward-compatible for workspace buttons while supporting cta and pill props', () => {
+    const { rerender } = render(<Button>Simpan draf</Button>)
+    const defaultButton = screen.getByRole('button', { name: 'Simpan draf' })
+    expect(defaultButton.className).toContain('bg-brand-primary')
+    expect(defaultButton.className).toContain('rounded-lg')
+    expect(defaultButton.className).not.toContain('rounded-full')
+
+    rerender(
+      <Button shape="pill" size="md" variant="cta">
+        Ajukan brief
+      </Button>,
+    )
+    const ctaPillButton = screen.getByRole('button', { name: 'Ajukan brief' })
+    expect(ctaPillButton.className).toContain('bg-action-cta-bg')
+    expect(ctaPillButton.className).toContain('text-action-cta-fg')
+    expect(ctaPillButton.className).toContain('rounded-full')
+    expect(ctaPillButton.className).toContain('px-5')
+  })
+})
+
+describe('Card bento and radius variants', () => {
+  it('preserves rounded-xl default for workspace cards and applies hairline borders', () => {
+    const { container } = render(<Card>Konten kartu</Card>)
+    const card = container.firstElementChild as HTMLElement
+
+    expect(card.className).toContain('rounded-xl')
+    expect(card.className).toContain('border-border-hairline')
+    expect(card.className).toContain('bg-surface-card')
+  })
+
+  it('supports bento-cobalt, bento-teal, inner-frame, and explicit radius overrides', () => {
+    const { container, rerender } = render(<Card variant="bento-cobalt">Kartu cobalt</Card>)
+    const cobaltCard = container.firstElementChild as HTMLElement
+    expect(cobaltCard.className).toContain('bg-surface-wash-cobalt')
+    expect(cobaltCard.className).toContain('rounded-3xl')
+
+    rerender(
+      <Card radius="2xl" variant="bento-teal">
+        Kartu teal
+      </Card>,
+    )
+    const tealCard = container.firstElementChild as HTMLElement
+    expect(tealCard.className).toContain('bg-surface-wash-teal')
+    expect(tealCard.className).toContain('rounded-2xl')
+    expect(tealCard.className).not.toContain('rounded-3xl')
+
+    rerender(<Card variant="inner-frame">Bingkai dalam</Card>)
+    const innerFrame = container.firstElementChild as HTMLElement
+    expect(innerFrame.className).toContain('bg-surface-card')
+    expect(innerFrame.className).toContain('border-border-hairline')
+    expect(innerFrame.className).toContain('rounded-2xl')
+  })
+
+  it('applies motion-safe hover lift only on interactive cards', () => {
+    const { container, rerender } = render(<Card variant="interactive">Kartu interaktif</Card>)
+    const interactiveCard = container.firstElementChild as HTMLElement
+    expect(interactiveCard.className).toContain('motion-safe:hover:-translate-y-0.5')
+
+    rerender(<Card variant="elevated">Kartu elevasi</Card>)
+    const elevatedCard = container.firstElementChild as HTMLElement
+    expect(elevatedCard.className).not.toContain('hover:-translate-y-0.5')
+  })
+})
+
+describe('EmptyState tonal framing', () => {
+  it('defaults to cobalt tone with rounded-2xl framing and supports teal and neutral tones', () => {
+    const { container, rerender } = render(
+      <EmptyState description="Belum ada permintaan masuk." title="Kotak masuk kosong" />,
+    )
+    const defaultEmpty = container.firstElementChild as HTMLElement
+    expect(defaultEmpty).toHaveAttribute('data-tone', 'cobalt')
+    expect(defaultEmpty.className).toContain('rounded-2xl')
+    expect(defaultEmpty.className).toContain('bg-surface-wash-cobalt')
+
+    rerender(
+      <EmptyState
+        description="Belum ada proyek aktif."
+        title="Pelacak proyek kosong"
+        tone="teal"
+      />,
+    )
+    const tealEmpty = container.firstElementChild as HTMLElement
+    expect(tealEmpty).toHaveAttribute('data-tone', 'teal')
+    expect(tealEmpty.className).toContain('bg-surface-wash-teal')
+
+    rerender(
+      <EmptyState
+        compact
+        description="Tidak ada catatan tambahan."
+        title="Belum ada catatan"
+        tone="neutral"
+      />,
+    )
+    const neutralCompact = container.firstElementChild as HTMLElement
+    expect(neutralCompact).toHaveAttribute('data-tone', 'neutral')
+    expect(neutralCompact.className).toContain('bg-surface-subtle/50')
+    expect(neutralCompact.className).toContain('py-7')
   })
 })

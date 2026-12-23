@@ -2,19 +2,48 @@ import type { HTMLAttributes } from 'react'
 
 import { cn } from '@/lib/cn'
 
-export type CardVariant = 'default' | 'muted' | 'elevated' | 'interactive'
+export type CardVariant =
+  | 'default'
+  | 'muted'
+  | 'elevated'
+  | 'interactive'
+  | 'bento-cobalt'
+  | 'bento-teal'
+  | 'inner-frame'
+
+export type CardRadius = 'xl' | '2xl' | '3xl'
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   padding?: 'none' | 'sm' | 'md' | 'lg'
+  radius?: CardRadius
   variant?: CardVariant
 }
 
 const VARIANT_CLASSES: Record<CardVariant, string> = {
-  default: 'border-border-subtle bg-surface-card shadow-xs',
-  elevated: 'border-border-subtle bg-surface-card shadow-md',
-  muted: 'border-border-subtle bg-surface-subtle',
+  'bento-cobalt': 'border-border-hairline bg-surface-wash-cobalt',
+  'bento-teal': 'border-border-hairline bg-surface-wash-teal',
+  default: 'border-border-hairline bg-surface-card shadow-xs',
+  elevated: 'border-border-hairline bg-surface-card shadow-md',
+  'inner-frame': 'border-border-hairline bg-surface-card shadow-xs',
+  muted: 'border-border-hairline bg-surface-subtle',
   interactive:
-    'border-border-subtle bg-surface-card shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-border-strong hover:shadow-sm',
+    'border-border-hairline bg-surface-card shadow-xs transition-[border-color,box-shadow,transform] duration-150 ease-out hover:border-border-strong hover:shadow-sm motion-safe:hover:-translate-y-0.5',
+}
+
+const DEFAULT_RADIUS_BY_VARIANT: Record<CardVariant, CardRadius> = {
+  'bento-cobalt': '3xl',
+  'bento-teal': '3xl',
+  default: 'xl',
+  elevated: 'xl',
+  'inner-frame': '2xl',
+  interactive: 'xl',
+  muted: 'xl',
+}
+
+const RADIUS_CLASSES: Record<CardRadius, string> = {
+  '2xl': 'rounded-2xl',
+  '3xl': 'rounded-3xl',
+  xl: 'rounded-xl',
 }
 
 const PADDING_CLASSES: Record<NonNullable<CardProps['padding']>, string> = {
@@ -24,11 +53,20 @@ const PADDING_CLASSES: Record<NonNullable<CardProps['padding']>, string> = {
   sm: 'p-4',
 }
 
-export function Card({ className, padding = 'md', variant = 'default', ...props }: CardProps) {
+export function Card({
+  className,
+  padding = 'md',
+  radius,
+  variant = 'default',
+  ...props
+}: CardProps) {
+  const resolvedRadius = radius ?? DEFAULT_RADIUS_BY_VARIANT[variant]
+
   return (
     <div
       className={cn(
-        'rounded-xl border',
+        'border',
+        RADIUS_CLASSES[resolvedRadius],
         VARIANT_CLASSES[variant],
         PADDING_CLASSES[padding],
         className,
@@ -71,7 +109,7 @@ export function CardFooter({ className, ...props }: HTMLAttributes<HTMLDivElemen
   return (
     <div
       className={cn(
-        'border-border-subtle mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t pt-4',
+        'border-border-hairline mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t pt-4',
         className,
       )}
       {...props}

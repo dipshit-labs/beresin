@@ -2,6 +2,7 @@
 
 import type { DesignerNavSection } from '@/components/layouts'
 
+import { ArrowRight, Inbox, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
 
@@ -16,6 +17,7 @@ import {
   AgentStatusBadge,
   Alert,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   CardDescription,
@@ -85,24 +87,75 @@ const SECTION_COPY: Record<DesignerNavSection, { description: string; title: str
   },
 }
 
-const COLOR_SWATCHES = [
-  { className: 'bg-brand-navy', label: 'Brand Navy', token: '--brand-navy' },
-  { className: 'bg-brand-primary', label: 'Brand Primary', token: '--brand-primary' },
-  { className: 'bg-brand-accent', label: 'Brand Accent', token: '--brand-accent' },
+const LOGO_LOCKED_SWATCHES = [
+  {
+    className: 'bg-brand-navy',
+    hex: '#172554',
+    label: 'Brand Navy',
+    token: '--brand-navy',
+  },
+  {
+    className: 'bg-brand-primary',
+    hex: '#2563EB',
+    label: 'Brand Cobalt',
+    token: '--brand-primary',
+  },
+  {
+    className: 'bg-brand-accent',
+    hex: '#14B8A6',
+    label: 'Brand Teal',
+    token: '--brand-accent',
+  },
+  {
+    className: 'bg-action-cta-bg border border-border-hairline',
+    hex: '#0F172A / #F8FAFC',
+    label: 'Pill CTA Surface',
+    token: '--action-cta-bg',
+  },
+] as const
+
+const TONAL_WASH_SWATCHES = [
+  {
+    className: 'bg-surface-wash-cobalt border border-border-hairline',
+    label: 'Cobalt Wash',
+    token: '--surface-wash-cobalt',
+  },
+  {
+    className: 'bg-surface-wash-teal border border-border-hairline',
+    label: 'Teal Wash',
+    token: '--surface-wash-teal',
+  },
+  {
+    className: 'bg-surface-wash-navy border border-border-hairline',
+    label: 'Navy Wash',
+    token: '--surface-wash-navy',
+  },
+] as const
+
+const ELEVATION_SWATCHES = [
   {
     className: 'bg-surface-canvas border border-border-strong',
-    label: 'Canvas',
+    label: 'Lapisan 1 · Canvas',
+    note: 'Light #F8FAFC · Dark #09090B',
     token: '--surface-canvas',
   },
   {
     className: 'bg-surface-card border border-border-strong',
-    label: 'Card',
+    label: 'Lapisan 2 · Card',
+    note: 'Light #FFFFFF · Dark #0F172A',
     token: '--surface-card',
   },
   {
     className: 'bg-surface-subtle border border-border-strong',
-    label: 'Subtle',
+    label: 'Lapisan 3 · Subtle',
+    note: 'Light #F1F5F9 · Dark #162033',
     token: '--surface-subtle',
+  },
+  {
+    className: 'bg-surface-muted border border-border-strong',
+    label: 'Lapisan 4 · Muted',
+    note: 'Light #E2E8F0 · Dark #1E293B',
+    token: '--surface-muted',
   },
 ] as const
 
@@ -125,7 +178,7 @@ export function DesignSystemShowcase() {
 
   return (
     <div className="bg-surface-canvas text-ink-primary min-h-screen">
-      <header className="border-border-subtle bg-surface-card/90 sticky top-0 z-30 border-b backdrop-blur-md">
+      <header className="border-border-hairline bg-surface-card/85 sticky top-0 z-30 border-b backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <Link
@@ -140,41 +193,55 @@ export function DesignSystemShowcase() {
           </div>
 
           <span className="border-brand-primary-border bg-brand-primary-soft text-brand-primary rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium">
-            Issue #10 · D0
+            D0 · Playful Minimal
           </span>
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-10 sm:px-6 lg:px-8">
         {/* 1. Design Tokens & Formatting */}
         <section className="space-y-4">
           <div>
             <h1 className="text-ink-primary text-2xl font-semibold tracking-tight">
-              1. Token Desain &amp; Format Bahasa Indonesia
+              1. Token Desain Terkunci Logo &amp; Format Bahasa Indonesia
             </h1>
             <p className="text-ink-secondary mt-1 text-sm">
-              Palet warna dari aset merek Beresin, permukaan netral adaptif (terang/gelap), serta
-              format nominal IDR dan tanggal zona waktu WIB.
+              Palet warna terkunci pada SVG logo Beresin (#172554, #2563EB, #14B8A6), sapuan tonal
+              halus, elevasi gelap 3-lapis Obsidian/Midnight Navy, serta format IDR dan WIB.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Palet Merek &amp; Permukaan</CardTitle>
+                <CardTitle>Palet Logo Terkunci &amp; Sapuan Tonal</CardTitle>
                 <CardDescription>
-                  Token CSS v4 di <code>globals.css</code> untuk konsistensi warna, radius, dan
-                  tipografi.
+                  Token CSS v4 di <code>globals.css</code> tanpa warna dekoratif di luar spektrum
+                  logo.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {COLOR_SWATCHES.map(swatch => (
+              <CardContent className="space-y-5">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {LOGO_LOCKED_SWATCHES.map(swatch => (
                     <div
                       key={swatch.token}
-                      className="border-border-subtle bg-surface-subtle/40 rounded-lg border p-2.5"
+                      className="border-border-hairline bg-surface-subtle/40 rounded-xl border p-2.5"
                     >
-                      <div className={`h-11 w-full rounded-md ${swatch.className}`} />
+                      <div className={`h-11 w-full rounded-lg ${swatch.className}`} />
+                      <p className="text-ink-primary mt-2 text-xs font-semibold">{swatch.label}</p>
+                      <p className="text-ink-muted font-mono text-[11px]">{swatch.token}</p>
+                      <p className="text-ink-muted font-mono text-[10px]">{swatch.hex}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {TONAL_WASH_SWATCHES.map(swatch => (
+                    <div
+                      key={swatch.token}
+                      className="border-border-hairline bg-surface-card rounded-xl border p-2.5"
+                    >
+                      <div className={`h-12 w-full rounded-lg ${swatch.className}`} />
                       <p className="text-ink-primary mt-2 text-xs font-semibold">{swatch.label}</p>
                       <p className="text-ink-muted font-mono text-[11px]">{swatch.token}</p>
                     </div>
@@ -189,17 +256,17 @@ export function DesignSystemShowcase() {
                 <CardDescription>Helper terstandar tanpa pengalih bahasa (i18n).</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <div className="border-border-subtle flex items-center justify-between gap-2 border-b pb-2">
+                <div className="border-border-hairline flex items-center justify-between gap-2 border-b pb-2">
                   <span className="text-ink-secondary">Harga dasar</span>
                   <span className="text-ink-primary font-mono font-semibold tabular-nums">
                     {formatIdr(750_000)}
                   </span>
                 </div>
-                <div className="border-border-subtle flex items-center justify-between gap-2 border-b pb-2">
+                <div className="border-border-hairline flex items-center justify-between gap-2 border-b pb-2">
                   <span className="text-ink-secondary">Tenggat</span>
                   <span className="text-ink-primary font-medium">{formatDateId('2026-12-30')}</span>
                 </div>
-                <div className="border-border-subtle flex items-center justify-between gap-2 border-b pb-2">
+                <div className="border-border-hairline flex items-center justify-between gap-2 border-b pb-2">
                   <span className="text-ink-secondary">Rentang jadwal</span>
                   <span className="text-ink-primary font-medium">
                     {formatDateRangeId('2026-12-24', '2026-12-30')}
@@ -214,19 +281,64 @@ export function DesignSystemShowcase() {
               </CardContent>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Elevasi Permukaan 3-Lapis (Terang &amp; Gelap Obsidian)</CardTitle>
+              <CardDescription>
+                Uji pergantian mode terang/gelap sistem untuk melihat pemisahan Obsidian (#09090B),
+                Midnight Navy (#0F172A), dan Elevated Slate-Navy (#162033).
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {ELEVATION_SWATCHES.map(swatch => (
+                  <div
+                    key={swatch.token}
+                    className="border-border-hairline bg-surface-subtle/40 rounded-xl border p-3"
+                  >
+                    <div className={`h-14 w-full rounded-lg ${swatch.className}`} />
+                    <p className="text-ink-primary mt-2.5 text-xs font-semibold">{swatch.label}</p>
+                    <p className="text-ink-muted font-mono text-[11px]">{swatch.token}</p>
+                    <p className="text-ink-muted mt-0.5 font-mono text-[10px]">{swatch.note}</p>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         </section>
 
         {/* 2. Four Status Badge Families */}
         <section className="space-y-4">
           <div>
             <h2 className="text-ink-primary text-xl font-semibold tracking-tight">
-              2. Pemisahan 4 Keluarga Status
+              2. Pemisahan 4 Keluarga Status (Tanpa Violet / Indigo)
             </h2>
             <p className="text-ink-secondary mt-1 text-sm">
-              Masing-masing keluarga dibedakan melalui warna semantik, bentuk bingkai,
+              Masing-masing keluarga dibedakan melalui warna semantik terkunci logo, bentuk bingkai,
               ikon/indikator, dan label keluarga yang jelas sesuai kontrak API.
             </p>
           </div>
+
+          <Card padding="sm" variant="muted">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-ink-primary text-xs font-semibold">
+                  Perbandingan berdampingan (status aktif &amp; antrean)
+                </p>
+                <p className="text-ink-muted text-xs">
+                  Agent Queued, Agent Running, Commission Open, dan Project In Progress tetap
+                  kontras dan mudah dibedakan di mode terang maupun gelap.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <AgentStatusBadge status="Queued" />
+                <AgentStatusBadge status="Running" />
+                <CommissionStatusBadge status="Open" />
+                <ProjectStatusBadge showCategory status="In Progress" />
+              </div>
+            </div>
+          </Card>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card>
@@ -310,8 +422,30 @@ export function DesignSystemShowcase() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="primary">Kirim proposal</Button>
+                <div className="space-y-2.5">
+                  <p className="text-ink-muted text-xs font-medium">
+                    Pill CTA Publik/Portal vs. Tombol Primary Ruang Kerja
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Button
+                      rightIcon={<ArrowRight aria-hidden="true" className="size-4" />}
+                      shape="pill"
+                      size="lg"
+                      variant="cta"
+                    >
+                      Ajukan brief sekarang
+                    </Button>
+                    <Link
+                      className={buttonVariants({ shape: 'pill', size: 'md', variant: 'cta' })}
+                      href="#konten-bento"
+                    >
+                      Tautan CTA (buttonVariants)
+                    </Link>
+                    <Button variant="primary">Kirim proposal (Workspace)</Button>
+                  </div>
+                </div>
+
+                <div className="border-border-hairline flex flex-wrap gap-2 border-t pt-4">
                   <Button variant="secondary">Simpan draf</Button>
                   <Button variant="outline">Tinjau brief</Button>
                   <Button variant="ghost">Lewati</Button>
@@ -321,7 +455,7 @@ export function DesignSystemShowcase() {
                   </Button>
                 </div>
 
-                <div className="border-border-subtle flex flex-wrap gap-2 border-t pt-4">
+                <div className="border-border-hairline flex flex-wrap gap-2 border-t pt-4">
                   <Button size="sm" variant="outline" onClick={() => setDetailDialogOpen(true)}>
                     Buka dialog standar
                   </Button>
@@ -494,24 +628,113 @@ export function DesignSystemShowcase() {
             </Card>
           </div>
 
-          {/* Skeleton, Empty, Error States */}
+          {/* Bento Cards & Inner Frames */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" id="konten-bento">
+            <Card variant="bento-cobalt">
+              <CardHeader>
+                <CardTitle>Bento Cobalt + Bingkai Dalam</CardTitle>
+                <CardDescription>
+                  Sapuan Cobalt terkunci logo (6% terang / 12% gelap) dengan kartu konten{' '}
+                  <code>inner-frame</code>.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Card padding="sm" variant="inner-frame">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-primary text-sm font-semibold">
+                      Estimasi Pengerjaan
+                    </span>
+                    <CommissionStatusBadge showCategory={false} size="sm" status="Open" />
+                  </div>
+                  <p className="text-ink-secondary mt-1.5 text-xs leading-relaxed">
+                    Bingkai dalam tetap putih bersih di mode terang dan Midnight Navy (#0F172A) di
+                    mode gelap.
+                  </p>
+                </Card>
+              </CardContent>
+            </Card>
+
+            <Card variant="bento-teal">
+              <CardHeader>
+                <CardTitle>Bento Teal + Bingkai Dalam</CardTitle>
+                <CardDescription>
+                  Sapuan Teal terkunci logo (7% terang / 12% gelap) untuk sorotan alur klien &amp;
+                  agen.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Card padding="sm" variant="inner-frame">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-primary text-sm font-semibold">Commission Agent</span>
+                    <AgentStatusBadge showCategory={false} size="sm" status="Running" />
+                  </div>
+                  <p className="text-ink-secondary mt-1.5 text-xs leading-relaxed">
+                    Menyusun rekomendasi syarat dan proyeksi jadwal tanpa mengambil keputusan atas
+                    nama desainer.
+                  </p>
+                </Card>
+              </CardContent>
+            </Card>
+
+            <Card radius="2xl" variant="interactive">
+              <CardHeader>
+                <CardTitle>Kartu Interaktif (Motion-Safe)</CardTitle>
+                <CardDescription>
+                  Mengangkat tipis <code>hover:-translate-y-0.5</code> hanya saat preferensi gerak
+                  diaktifkan.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-ink-secondary text-sm leading-relaxed">
+                  Gunakan varian <code>interactive</code> untuk kartu katalog layanan atau daftar
+                  komisi yang dapat diklik.
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* EmptyState Tone Variants */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <EmptyState
+              description="Belum ada permintaan masuk. Bagikan tautan halaman layanan publik agar klien dapat mengirim brief."
+              icon={<Inbox aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />}
+              title="Tone Cobalt (Bawaan)"
+              tone="cobalt"
+              action={
+                <Button shape="pill" size="sm" variant="cta">
+                  Tambah layanan pertama
+                </Button>
+              }
+            />
+
+            <EmptyState
+              description="Analisis Commission Agent siap membantu begitu klien mengirim brief lengkap."
+              icon={<Sparkles aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />}
+              title="Tone Teal"
+              tone="teal"
+              action={
+                <Button size="sm" variant="outline">
+                  Lihat contoh alur
+                </Button>
+              }
+            />
+
+            <EmptyState
+              compact
+              description="Varian netral & ringkas untuk panel internal ruang kerja agar tetap tenang."
+              title="Tone Neutral (Compact)"
+              tone="neutral"
+            />
+          </div>
+
+          {/* Skeleton & Error States */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-4">
               <SkeletonCard />
               <Card padding="sm">
                 <SkeletonText lines={3} />
               </Card>
             </div>
-
-            <EmptyState
-              description="Belum ada permintaan masuk di kotak masuk Anda. Bagikan tautan halaman layanan publik agar klien dapat mengirim brief."
-              title="Belum ada permintaan masuk"
-              action={
-                <Button size="sm" variant="primary">
-                  Tambah layanan pertama
-                </Button>
-              }
-            />
 
             <ErrorState
               description="Tidak dapat memuat data komisi dari server. Perubahan yang belum terkonfirmasi tidak akan ditampilkan sebagai selesai."
@@ -583,7 +806,7 @@ export function DesignSystemShowcase() {
             </TabsContent>
 
             <TabsContent value="public">
-              <div className="border-border-subtle overflow-hidden rounded-2xl border">
+              <div className="border-border-hairline overflow-hidden rounded-2xl border">
                 <PublicServiceShell
                   className="min-h-[480px]"
                   designerHandle="nalavisual"
@@ -601,7 +824,7 @@ export function DesignSystemShowcase() {
                         <p className="text-ink-primary font-mono text-2xl font-semibold">
                           {formatIdr(750_000)}
                         </p>
-                        <Button fullWidth variant="primary">
+                        <Button fullWidth shape="pill" variant="cta">
                           Ajukan brief layanan ini
                         </Button>
                       </CardContent>
@@ -624,7 +847,7 @@ export function DesignSystemShowcase() {
             </TabsContent>
 
             <TabsContent value="guest">
-              <div className="border-border-subtle overflow-hidden rounded-2xl border">
+              <div className="border-border-hairline overflow-hidden rounded-2xl border">
                 <GuestPortalShell
                   className="min-h-[480px]"
                   designerName="Nala Visual"
@@ -655,7 +878,7 @@ export function DesignSystemShowcase() {
                         <p className="text-ink-primary font-mono text-xl font-semibold">
                           {formatIdr(1_125_000)}
                         </p>
-                        <Button fullWidth variant="primary">
+                        <Button fullWidth shape="pill" variant="cta">
                           Setujui proposal
                         </Button>
                       </CardContent>

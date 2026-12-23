@@ -3,7 +3,7 @@
 :root {
   color-scheme: light dark;
 
-  /* Brand palette (derived from Beresin SVG marks) */
+  /* Brand palette (single source of truth derived from apps/web/public/brand/*.svg) */
   --brand-navy: #172554;
   --brand-primary: #2563eb;
   --brand-primary-hover: #1d4ed8;
@@ -13,22 +13,27 @@
   --brand-primary-foreground: #ffffff;
   --brand-accent: #14b8a6;
   --brand-accent-soft: #f0fdfa;
+  --brand-accent-border: #99f6e4;
   --brand-accent-foreground: #0f766e;
 
-  /* Neutral surfaces & typography */
+  /* Neutral surfaces, logo-locked tonal washes & typography */
   --surface-canvas: #f8fafc;
   --surface-card: #ffffff;
   --surface-subtle: #f1f5f9;
   --surface-muted: #e2e8f0;
   --surface-overlay: rgb(15 23 42 / 0.56);
+  --surface-wash-cobalt: rgb(37 99 235 / 0.06);
+  --surface-wash-teal: rgb(20 184 166 / 0.07);
+  --surface-wash-navy: rgb(15 23 42 / 0.04);
 
   --ink-primary: #0f172a;
   --ink-secondary: #475569;
-  --ink-muted: #64748b;
+  --ink-muted: #526075;
   --ink-inverse: #ffffff;
 
+  --border-hairline: rgb(15 23 42 / 0.08);
   --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
+  --border-strong: #7b8ca4;
   --ring-focus: #2563eb;
 
   /* Semantic feedback */
@@ -52,20 +57,26 @@
   --feedback-danger-fg: #9f1239;
   --feedback-danger-icon: #e11d48;
 
+  /* High-contrast pill CTA pair (Midnight Navy ink in light, inverted in dark) */
+  --action-cta-bg: #0f172a;
+  --action-cta-hover: #172554;
+  --action-cta-active: #020617;
+  --action-cta-fg: #ffffff;
+
   /* Action danger button pair (WCAG AA >= 4.5:1 on both themes) */
   --action-danger-bg: #e11d48;
   --action-danger-hover: #be123c;
   --action-danger-active: #9f1239;
   --action-danger-fg: #ffffff;
 
-  /* Status family 1: Agent execution (technical dashed pill) */
-  --status-agent-queued-bg: #f5f3ff;
-  --status-agent-queued-border: #c4b5fd;
-  --status-agent-queued-fg: #5b21b6;
+  /* Status family 1: Agent execution (technical dashed pill, logo-locked palette) */
+  --status-agent-queued-bg: #f1f5f9;
+  --status-agent-queued-border: #94a3b8;
+  --status-agent-queued-fg: #334155;
 
-  --status-agent-running-bg: #ecfeff;
-  --status-agent-running-border: #67e8f9;
-  --status-agent-running-fg: #0e7490;
+  --status-agent-running-bg: #f0fdfa;
+  --status-agent-running-border: #5eead4;
+  --status-agent-running-fg: #0f766e;
 
   --status-agent-waiting-bg: #fffbeb;
   --status-agent-waiting-border: #fcd34d;
@@ -80,9 +91,9 @@
   --status-agent-failed-fg: #9f1239;
 
   /* Status family 2: Commission lifecycle (soft structured badge) */
-  --status-commission-open-bg: #f0f9ff;
-  --status-commission-open-border: #bae6fd;
-  --status-commission-open-fg: #075985;
+  --status-commission-open-bg: #eff6ff;
+  --status-commission-open-border: #93c5fd;
+  --status-commission-open-fg: #1e40af;
 
   --status-commission-agreed-bg: #f0fdfa;
   --status-commission-agreed-border: #99f6e4;
@@ -122,9 +133,9 @@
   --status-project-todo-border: #cbd5e1;
   --status-project-todo-fg: #334155;
 
-  --status-project-in-progress-bg: #eef2ff;
-  --status-project-in-progress-border: #a5b4fc;
-  --status-project-in-progress-fg: #3730a3;
+  --status-project-in-progress-bg: #dbeafe;
+  --status-project-in-progress-border: #60a5fa;
+  --status-project-in-progress-fg: #172554;
 
   --status-project-in-review-bg: #fefce8;
   --status-project-in-review-border: #facc15;
@@ -153,24 +164,30 @@
     --brand-primary-active: #3b82f6;
     --brand-primary-soft: rgb(37 99 235 / 0.16);
     --brand-primary-border: rgb(96 165 250 / 0.38);
-    --brand-primary-foreground: #090d16;
+    --brand-primary-foreground: #09090b;
     --brand-accent: #2dd4bf;
     --brand-accent-soft: rgb(20 184 166 / 0.16);
+    --brand-accent-border: rgb(45 212 191 / 0.38);
     --brand-accent-foreground: #5eead4;
 
-    --surface-canvas: #090d16;
-    --surface-card: #111827;
-    --surface-subtle: #182234;
-    --surface-muted: #223049;
+    /* 3-layer Obsidian / Midnight Navy elevation */
+    --surface-canvas: #09090b;
+    --surface-card: #0f172a;
+    --surface-subtle: #162033;
+    --surface-muted: #1e293b;
     --surface-overlay: rgb(2 6 23 / 0.74);
+    --surface-wash-cobalt: rgb(37 99 235 / 0.12);
+    --surface-wash-teal: rgb(20 184 166 / 0.12);
+    --surface-wash-navy: rgb(248 250 252 / 0.05);
 
     --ink-primary: #f8fafc;
     --ink-secondary: #cbd5e1;
     --ink-muted: #94a3b8;
     --ink-inverse: #0f172a;
 
-    --border-subtle: #24324a;
-    --border-strong: #374a6a;
+    --border-hairline: rgb(248 250 252 / 0.09);
+    --border-subtle: #1e293b;
+    --border-strong: #64748b;
     --ring-focus: #60a5fa;
 
     --feedback-info-bg: rgb(37 99 235 / 0.16);
@@ -193,18 +210,23 @@
     --feedback-danger-fg: #fecdd3;
     --feedback-danger-icon: #fb7185;
 
+    --action-cta-bg: #f8fafc;
+    --action-cta-hover: #e2e8f0;
+    --action-cta-active: #cbd5e1;
+    --action-cta-fg: #09090b;
+
     --action-danger-bg: #e11d48;
     --action-danger-hover: #be123c;
     --action-danger-active: #9f1239;
     --action-danger-fg: #ffffff;
 
-    --status-agent-queued-bg: rgb(124 58 237 / 0.18);
-    --status-agent-queued-border: rgb(167 139 250 / 0.45);
-    --status-agent-queued-fg: #ddd6fe;
+    --status-agent-queued-bg: rgb(148 163 184 / 0.16);
+    --status-agent-queued-border: rgb(148 163 184 / 0.42);
+    --status-agent-queued-fg: #cbd5e1;
 
-    --status-agent-running-bg: rgb(6 182 212 / 0.18);
-    --status-agent-running-border: rgb(34 211 238 / 0.45);
-    --status-agent-running-fg: #a5f3fc;
+    --status-agent-running-bg: rgb(20 184 166 / 0.18);
+    --status-agent-running-border: rgb(45 212 191 / 0.45);
+    --status-agent-running-fg: #5eead4;
 
     --status-agent-waiting-bg: rgb(217 119 6 / 0.18);
     --status-agent-waiting-border: rgb(251 191 36 / 0.45);
@@ -218,9 +240,9 @@
     --status-agent-failed-border: rgb(251 113 133 / 0.45);
     --status-agent-failed-fg: #fecdd3;
 
-    --status-commission-open-bg: rgb(2 132 199 / 0.18);
-    --status-commission-open-border: rgb(56 189 248 / 0.38);
-    --status-commission-open-fg: #bae6fd;
+    --status-commission-open-bg: rgb(37 99 235 / 0.16);
+    --status-commission-open-border: rgb(96 165 250 / 0.4);
+    --status-commission-open-fg: #93c5fd;
 
     --status-commission-agreed-bg: rgb(13 148 136 / 0.18);
     --status-commission-agreed-border: rgb(45 212 191 / 0.38);
@@ -258,9 +280,9 @@
     --status-project-todo-border: rgb(148 163 184 / 0.38);
     --status-project-todo-fg: #cbd5e1;
 
-    --status-project-in-progress-bg: rgb(79 70 229 / 0.22);
-    --status-project-in-progress-border: rgb(129 140 248 / 0.45);
-    --status-project-in-progress-fg: #c7d2fe;
+    --status-project-in-progress-bg: rgb(59 130 246 / 0.24);
+    --status-project-in-progress-border: rgb(96 165 250 / 0.5);
+    --status-project-in-progress-fg: #dbeafe;
 
     --status-project-in-review-bg: rgb(202 138 4 / 0.2);
     --status-project-in-review-border: rgb(250 204 21 / 0.45);
@@ -295,6 +317,7 @@
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
   --radius-2xl: 1.25rem;
+  --radius-3xl: 1.5rem;
   --radius-full: 9999px;
 
   /* Shadows */
@@ -313,9 +336,10 @@
   --color-brand-primary-foreground: var(--brand-primary-foreground);
   --color-brand-accent: var(--brand-accent);
   --color-brand-accent-soft: var(--brand-accent-soft);
+  --color-brand-accent-border: var(--brand-accent-border);
   --color-brand-accent-foreground: var(--brand-accent-foreground);
 
-  /* Neutral surfaces & ink */
+  /* Neutral surfaces, tonal washes & ink */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface-canvas: var(--surface-canvas);
@@ -323,12 +347,16 @@
   --color-surface-subtle: var(--surface-subtle);
   --color-surface-muted: var(--surface-muted);
   --color-surface-overlay: var(--surface-overlay);
+  --color-surface-wash-cobalt: var(--surface-wash-cobalt);
+  --color-surface-wash-teal: var(--surface-wash-teal);
+  --color-surface-wash-navy: var(--surface-wash-navy);
 
   --color-ink-primary: var(--ink-primary);
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);
   --color-ink-inverse: var(--ink-inverse);
 
+  --color-border-hairline: var(--border-hairline);
   --color-border-subtle: var(--border-subtle);
   --color-border-strong: var(--border-strong);
   --color-ring-focus: var(--ring-focus);
@@ -354,7 +382,12 @@
   --color-feedback-danger-fg: var(--feedback-danger-fg);
   --color-feedback-danger-icon: var(--feedback-danger-icon);
 
-  /* Action danger button */
+  /* Action buttons */
+  --color-action-cta-bg: var(--action-cta-bg);
+  --color-action-cta-hover: var(--action-cta-hover);
+  --color-action-cta-active: var(--action-cta-active);
+  --color-action-cta-fg: var(--action-cta-fg);
+
   --color-action-danger-bg: var(--action-danger-bg);
   --color-action-danger-hover: var(--action-danger-hover);
   --color-action-danger-active: var(--action-danger-active);

@@ -1,5 +1,13 @@
 export { Alert, type AlertProps, type AlertVariant } from './alert'
-export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './button'
+export {
+  Button,
+  type ButtonProps,
+  type ButtonShape,
+  type ButtonSize,
+  type ButtonVariant,
+  buttonVariants,
+  type ButtonVariantsOptions,
+} from './button'
 export {
   Card,
   CardContent,
@@ -7,6 +15,7 @@ export {
   CardFooter,
   CardHeader,
   type CardProps,
+  type CardRadius,
   CardTitle,
   type CardVariant,
 } from './card'
@@ -18,7 +27,7 @@ export {
   type DialogProps,
   type DialogSize,
 } from './dialog'
-export { EmptyState, type EmptyStateProps } from './empty-state'
+export { EmptyState, type EmptyStateProps, type EmptyStateTone } from './empty-state'
 export { ErrorState, type ErrorStateProps } from './error-state'
 export { FileDropzone, type FileDropzoneProps } from './file-dropzone'
 export { Select, type SelectOption, type SelectProps } from './select'

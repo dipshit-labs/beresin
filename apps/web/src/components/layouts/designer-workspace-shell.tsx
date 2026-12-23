@@ -114,7 +114,7 @@ interface MobileQuickNavProps {
 
 function MobileQuickNav({ activeSection, navItems, onSelectSection }: MobileQuickNavProps) {
   return (
-    <div className="border-border-subtle bg-surface-card flex gap-1 overflow-x-auto border-b px-3 py-2 lg:hidden">
+    <div className="border-border-hairline bg-surface-card flex gap-1 overflow-x-auto border-b px-3 py-2 lg:hidden">
       {navItems.map(item => {
         const isActive = item.id === activeSection
         const classes = cn(
@@ -187,11 +187,11 @@ function MobileDrawerHeader({
       open={mobileNavOpen}
       onOpenChange={onOpenChange}
     >
-      <header className="border-border-subtle bg-surface-card flex h-15 items-center justify-between gap-3 border-b px-4 lg:hidden">
+      <header className="border-border-hairline bg-surface-card flex h-15 items-center justify-between gap-3 border-b px-4 lg:hidden">
         <div className="flex items-center gap-2.5">
           <BaseDialog.Trigger
             aria-label="Buka menu navigasi"
-            className="border-border-subtle text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="border-border-hairline text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <Menu aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
           </BaseDialog.Trigger>
@@ -227,8 +227,8 @@ function MobileDrawerHeader({
         <BaseDialog.Viewport
           className={cn('inset-0 z-40 flex lg:hidden', contained ? 'absolute' : 'fixed')}
         >
-          <BaseDialog.Popup className="border-border-subtle bg-surface-card relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r shadow-lg transition-transform duration-300 ease-out focus:outline-none data-ending-style:-translate-x-full data-ending-style:duration-200 data-starting-style:-translate-x-full">
-            <div className="border-border-subtle flex h-16 items-center justify-between border-b px-4">
+          <BaseDialog.Popup className="border-border-hairline bg-surface-card relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r shadow-lg transition-transform duration-300 ease-out focus:outline-none data-ending-style:-translate-x-full data-ending-style:duration-200 data-starting-style:-translate-x-full">
+            <div className="border-border-hairline flex h-16 items-center justify-between border-b px-4">
               <BrandMark size="sm" />
               <BaseDialog.Title className="sr-only">Menu navigasi ruang kerja</BaseDialog.Title>
               <BaseDialog.Close
@@ -240,7 +240,7 @@ function MobileDrawerHeader({
             </div>
             <div className="flex flex-1 flex-col justify-between gap-6 overflow-y-auto overscroll-contain p-4">
               <div className="space-y-4">
-                <div className="border-border-subtle bg-surface-subtle/60 rounded-xl border px-3.5 py-3">
+                <div className="border-border-hairline bg-surface-subtle/60 rounded-xl border px-3.5 py-3">
                   <p className="text-ink-primary truncate text-sm font-semibold">{workspaceName}</p>
                   <p className="text-ink-secondary mt-1 text-xs">
                     {intakeOpen ? 'Penerimaan dibuka' : 'Penerimaan ditutup'}
@@ -254,7 +254,7 @@ function MobileDrawerHeader({
                 />
               </div>
               {resolvedFooter ? (
-                <div className="border-border-subtle border-t pt-4">{resolvedFooter}</div>
+                <div className="border-border-hairline border-t pt-4">{resolvedFooter}</div>
               ) : null}
             </div>
           </BaseDialog.Popup>
@@ -315,7 +315,7 @@ export function DesignerWorkspaceShell({
       className={cn(
         'bg-surface-canvas text-ink-primary flex',
         contained
-          ? 'border-border-subtle relative min-h-[540px] overflow-hidden rounded-2xl border'
+          ? 'border-border-hairline relative min-h-[540px] overflow-hidden rounded-2xl border'
           : 'min-h-dvh',
         className,
       )}
@@ -329,8 +329,8 @@ export function DesignerWorkspaceShell({
         </a>
       ) : null}
 
-      <aside className="border-border-subtle bg-surface-card hidden w-64 shrink-0 flex-col border-r lg:flex">
-        <div className="border-border-subtle flex h-16 items-center justify-between border-b px-5">
+      <aside className="border-border-hairline bg-surface-card hidden w-64 shrink-0 flex-col border-r lg:flex">
+        <div className="border-border-hairline flex h-16 items-center justify-between border-b px-5">
           <BrandMark size="sm" />
           <span className="bg-surface-subtle text-ink-muted rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.05em] uppercase">
             Desainer
@@ -339,7 +339,7 @@ export function DesignerWorkspaceShell({
 
         <div className="flex flex-1 flex-col justify-between gap-6 overflow-y-auto overscroll-contain p-4">
           <div className="space-y-4">
-            <div className="border-border-subtle bg-surface-subtle/60 rounded-xl border px-3.5 py-3">
+            <div className="border-border-hairline bg-surface-subtle/60 rounded-xl border px-3.5 py-3">
               <p className="text-ink-primary truncate text-sm font-semibold">{workspaceName}</p>
               <div className="mt-1.5 flex items-center gap-1.5 text-xs">
                 <span
@@ -363,7 +363,7 @@ export function DesignerWorkspaceShell({
           </div>
 
           {resolvedFooter ? (
-            <div className="border-border-subtle border-t pt-4">{resolvedFooter}</div>
+            <div className="border-border-hairline border-t pt-4">{resolvedFooter}</div>
           ) : null}
         </div>
       </aside>
@@ -389,14 +389,14 @@ export function DesignerWorkspaceShell({
         />
 
         {banner ? (
-          <div className="border-border-subtle bg-surface-subtle/70 border-b px-4 py-3 sm:px-6 lg:px-8">
+          <div className="border-border-hairline bg-surface-subtle/70 border-b px-4 py-3 sm:px-6 lg:px-8">
             {banner}
           </div>
         ) : null}
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8" id="konten-workspace">
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-            <div className="border-border-subtle flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="border-border-hairline flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <h1 className="text-ink-primary text-xl font-semibold tracking-tight text-balance sm:text-2xl">
                   {pageTitle}
