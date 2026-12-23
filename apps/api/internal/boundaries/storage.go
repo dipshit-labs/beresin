@@ -101,16 +101,11 @@ func NewStubObjectStorage(baseURL string) *StubObjectStorage {
 
 // PutObject records a completed object with its exact bytes in memory for tests.
 func (s *StubObjectStorage) PutObject(key, contentType string, data []byte) {
-	s.PutObjectWithSize(key, contentType, int64(len(data)), data)
-}
-
-// PutObjectWithSize records a completed object with an explicit declared size and byte content
-// so tests can exercise large size boundaries without allocating multi-megabyte buffers.
-func (s *StubObjectStorage) PutObjectWithSize(key, contentType string, sizeBytes int64, data []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	copied := make([]byte, len(data))
 	copy(copied, data)
+	sizeBytes := int64(len(copied))
 	s.objects[strings.TrimLeft(key, "/")] = stubObject{
 		meta: ObjectMetadata{
 			ContentType: contentType,

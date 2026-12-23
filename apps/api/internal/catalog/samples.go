@@ -322,7 +322,7 @@ func (s *Store) verifySingleUploadedSample(ctx context.Context, rec sampleFileRe
 			Message: "uploaded file size invalid or mismatched",
 		})
 	}
-	if err := validateSampleImage(rc, rec.contentType, meta.SizeBytes); err != nil {
+	if err := validateSampleImage(openCtx, rc, rec.contentType, meta.SizeBytes); err != nil {
 		if fmtErr, ok := errors.AsType[*imageFormatError](err); ok {
 			return boundaries.ObjectMetadata{}, validationErr("invalid_uploaded_file", "Uploaded file is not a valid PNG, JPEG, or WebP image matching the reserved type.", FieldViolation{
 				Message: fmtErr.message,

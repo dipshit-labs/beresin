@@ -69,11 +69,11 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 			return out
 		}
 
-		pngBytes := makeValidPNG(t)
+		pngBytes := makeValidPNGOfExactSize(t, 10_000_000)
 		jpgBytes := makeValidJPEG(t)
 		webpBytes := makeValidWebP()
 
-		upPNG := reserve("cover.png", "image/png", 10_000_000)
+		upPNG := reserve("cover.png", "image/png", int64(len(pngBytes)))
 		upJPG := reserve("detail.jpg", "image/jpeg", int64(len(jpgBytes)))
 		upWebP := reserve("thumb.webp", "image/webp", int64(len(webpBytes)))
 
@@ -89,7 +89,7 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 		uploads := env.Storage.Uploads()
 		require.Len(t, uploads, 3)
 		assert.True(t, strings.HasPrefix(uploads[0].Key, "staging/"), "reservations should target a staging prefix")
-		env.Storage.PutObjectWithSize(uploads[0].Key, "image/png", 10_000_000, pngBytes)
+		env.Storage.PutObject(uploads[0].Key, "image/png", pngBytes)
 		env.Storage.PutObject(uploads[1].Key, "image/jpeg", jpgBytes)
 		// Tamper with WebP content-type in storage (claims PDF instead of WebP) -> must be rejected!
 		env.Storage.PutObject(uploads[2].Key, "application/pdf", webpBytes)
@@ -176,11 +176,19 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 			{name: "HTML script claimed as JPEG", fileName: "xss.jpg", contentType: "image/jpeg", data: []byte("<html><script>alert(1)</script></html>")},
 			{name: "valid PNG bytes claimed as JPEG", fileName: "wrong-type.jpg", contentType: "image/jpeg", data: pngBytes},
 			{name: "truncated PNG header", fileName: "trunc.png", contentType: "image/png", data: []byte("\x89PNG\r\n\x1a\n")},
+			{name: "valid PNG IHDR with no IDAT", fileName: "no-idat.png", contentType: "image/png", data: makePNGHeaderOnly(2, 2)},
+			{name: "oversized PNG pixel dimensions exceeding resource limit", fileName: "bomb.png", contentType: "image/png", data: makePNGHeaderOnly(10000, 10000)},
+			{name: "valid JPEG SOF header with no scan data", fileName: "no-sos.jpg", contentType: "image/jpeg", data: makeJPEGHeaderOnly(t)},
 			{name: "truncated WebP header", fileName: "trunc.webp", contentType: "image/webp", data: []byte("RIFF\x0c\x00\x00\x00WEBP")},
 			{name: "header-only WebP VP8X without bitstream", fileName: "stub.webp", contentType: "image/webp", data: []byte{
 				'R', 'I', 'F', 'F', 0x16, 0x00, 0x00, 0x00, 'W', 'E', 'B', 'P',
 				'V', 'P', '8', 'X', 0x0a, 0x00, 0x00, 0x00,
 				0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+			}},
+			{name: "WebP VP8L header with truncated bitstream", fileName: "trunc-vp8l.webp", contentType: "image/webp", data: []byte{
+				'R', 'I', 'F', 'F', 0x12, 0x00, 0x00, 0x00, 'W', 'E', 'B', 'P',
+				'V', 'P', '8', 'L', 0x06, 0x00, 0x00, 0x00,
+				0x2f, 0x00, 0x00, 0x00, 0x00, 0xff,
 			}},
 			{name: "WebP RIFF size mismatch", fileName: "badsize.webp", contentType: "image/webp", data: append(makeValidWebP(), 'X', 'Y')},
 		}
