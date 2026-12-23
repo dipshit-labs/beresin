@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import type { ApiTransport, DesignerSession, Workspace } from '@/lib/api'
 
 import { usePathname, useRouter } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ErrorState, Skeleton, SkeletonCard, useToast } from '@/components/ui'
 import { getApiClient, isApiError, normalizeApiError } from '@/lib/api'
@@ -75,12 +75,19 @@ export function WorkspaceGuard({ api, children, onRedirectToLogin }: WorkspaceGu
   const [state, setState] = useState<GuardState>({ status: 'loading' })
   const [reloadCount, setReloadCount] = useState(0)
   const [signingOut, setSigningOut] = useState(false)
+  const pathnameRef = useRef(pathname)
+  const stateVersionRef = useRef(0)
+
+  useEffect(() => {
+    pathnameRef.current = pathname
+  }, [pathname])
 
   const redirectToLogin = useCallback(
     (includeNext: boolean) => {
+      const currentPath = pathnameRef.current
       const nextParam =
-        includeNext && pathname && pathname.startsWith('/workspace')
-          ? `?next=${encodeURIComponent(pathname)}`
+        includeNext && currentPath && currentPath.startsWith('/workspace')
+          ? `?next=${encodeURIComponent(currentPath)}`
           : ''
       const loginUrl = `/login${nextParam}`
       if (onRedirectToLogin) {
@@ -89,21 +96,33 @@ export function WorkspaceGuard({ api, children, onRedirectToLogin }: WorkspaceGu
         router.replace(loginUrl)
       }
     },
-    [onRedirectToLogin, pathname, router],
+    [onRedirectToLogin, router],
   )
 
   useEffect(() => {
     let cancelled = false
+    const capturedVersion = stateVersionRef.current
 
     async function verifySession() {
       try {
         const session = await client.getDesignerSession()
         const workspace = await client.getWorkspace()
-        if (!cancelled) {
-          setState({ session, status: 'ready', workspace })
+        if (cancelled || capturedVersion !== stateVersionRef.current) {
+          return
         }
+        if (workspace.id !== session.workspaceId) {
+          setState({
+            code: 'workspace_session_mismatch',
+            status: 'error',
+            title: 'Sesi ruang kerja tidak sinkron',
+            message:
+              'Sesi akun desainer berubah saat memuat ruang kerja. Muat ulang halaman untuk menyelaraskan sesi aktif.',
+          })
+          return
+        }
+        setState({ session, status: 'ready', workspace })
       } catch (error) {
-        if (cancelled) {
+        if (cancelled || capturedVersion !== stateVersionRef.current) {
           return
         }
         if (isApiError(error) && error.status === 401) {
@@ -129,15 +148,24 @@ export function WorkspaceGuard({ api, children, onRedirectToLogin }: WorkspaceGu
   }, [client, redirectToLogin, reloadCount])
 
   const setWorkspace = useCallback((workspace: Workspace) => {
+    stateVersionRef.current += 1
     setState(prev => (prev.status === 'ready' ? { ...prev, workspace } : prev))
   }, [])
 
   const refreshWorkspace = useCallback(async () => {
+    const capturedVersion = stateVersionRef.current
     try {
       const workspace = await client.getWorkspace()
+      if (capturedVersion !== stateVersionRef.current) {
+        return
+      }
       setWorkspace(workspace)
     } catch (error) {
+      if (capturedVersion !== stateVersionRef.current) {
+        return
+      }
       if (isApiError(error) && error.status === 401) {
+        stateVersionRef.current += 1
         setState({ status: 'redirecting' })
         redirectToLogin(true)
       }
@@ -148,6 +176,7 @@ export function WorkspaceGuard({ api, children, onRedirectToLogin }: WorkspaceGu
     setSigningOut(true)
     try {
       await client.signOutDesigner()
+      stateVersionRef.current += 1
       toast({
         description: 'Sesi desainer telah diakhiri dengan aman.',
         title: 'Berhasil keluar',
@@ -157,6 +186,7 @@ export function WorkspaceGuard({ api, children, onRedirectToLogin }: WorkspaceGu
       redirectToLogin(false)
     } catch (error) {
       if (isApiError(error) && error.status === 401) {
+        stateVersionRef.current += 1
         setState({ status: 'redirecting' })
         redirectToLogin(false)
         return

@@ -54,6 +54,7 @@ export function createHttpApiTransport(options: HttpApiTransportOptions = {}): A
     try {
       response = await fetchFn(`${baseUrl}${req.path}`, {
         body: req.body !== undefined ? JSON.stringify(req.body) : undefined,
+        cache: req.authenticated ? 'no-store' : 'default',
         credentials: req.authenticated ? 'include' : 'same-origin',
         headers,
         method: req.method,

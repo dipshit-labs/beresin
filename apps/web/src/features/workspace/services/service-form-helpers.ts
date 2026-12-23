@@ -15,6 +15,7 @@ import {
   isValidSlug,
   moneyAmountToInputString,
   parseInputToMoneyAmount,
+  parseNonNegativeIntegerInput,
   percentToBasisPoints,
   validateAddOns,
   validateBriefQuestions,
@@ -129,14 +130,19 @@ export function parseFeeDraft(
     return { error: 'Masukkan persentase yang valid (mis. 15 atau 12.5).' }
   }
   const percent = Number(cleanedPercent)
-  if (!Number.isFinite(percent) || percent < 0 || percent > 1000) {
-    return { error: 'Persentase harus berada antara 0% hingga 1000%.' }
+  if (!Number.isFinite(percent) || percent < 0) {
+    return { error: 'Persentase harus bernilai 0% atau lebih.' }
+  }
+
+  const basisPoints = percentToBasisPoints(percent)
+  if (!Number.isSafeInteger(basisPoints) || basisPoints < 0) {
+    return { error: 'Persentase melebihi batas bilangan bulat yang didukung.' }
   }
 
   return {
     fee: {
       type: 'percentage',
-      basisPoints: percentToBasisPoints(percent),
+      basisPoints,
     },
   }
 }
@@ -309,8 +315,8 @@ function collectPolicySelection(
     return { source: 'workspaceDefault' }
   }
 
-  const includedRevisions = Number.parseInt(policy.includedRevisionsInput.trim(), 10)
-  if (!Number.isInteger(includedRevisions) || includedRevisions < 0) {
+  const includedRevisions = parseNonNegativeIntegerInput(policy.includedRevisionsInput)
+  if (includedRevisions === null) {
     errors['policySelection.policy.includedRevisions'] =
       'Jumlah revisi termasuk harus bilangan bulat 0 atau lebih.'
   }
@@ -320,7 +326,7 @@ function collectPolicySelection(
     const parsedExtra = parseInputToMoneyAmount(policy.extraRevisionPriceInput, currency)
     if (parsedExtra === null) {
       errors['policySelection.policy.extraRevisionPrice'] =
-        'Masukkan biaya revisi tambahan yang valid (0 atau lebih).'
+        'Masukkan biaya revisi tambahan yang valid sesuai presisi mata uang (0 atau lebih).'
     } else {
       extraRevisionPrice = parsedExtra
     }
@@ -328,7 +334,7 @@ function collectPolicySelection(
 
   const specificPolicy: ServicePolicy = {
     ...(extraRevisionPrice !== undefined ? { extraRevisionPrice } : {}),
-    includedRevisions: Number.isInteger(includedRevisions) ? includedRevisions : 0,
+    includedRevisions: includedRevisions ?? 0,
     terms: policy.terms.trim(),
   }
   for (const issue of validateServicePolicy(specificPolicy, 'policySelection.policy')) {
@@ -366,9 +372,10 @@ export function buildValidatedServicePayload(
     errors.basePrice = 'Masukkan harga dasar yang valid (angka 0 atau lebih).'
   }
 
-  const estimatedTurnaroundDays = Number.parseInt(state.estimatedTurnaroundInput.trim(), 10)
-  if (!Number.isInteger(estimatedTurnaroundDays) || estimatedTurnaroundDays < 1) {
-    errors.estimatedTurnaroundDays = 'Estimasi pengerjaan minimal 1 hari kerja.'
+  const estimatedTurnaroundDays = parseNonNegativeIntegerInput(state.estimatedTurnaroundInput)
+  if (estimatedTurnaroundDays === null || estimatedTurnaroundDays < 1) {
+    errors.estimatedTurnaroundDays =
+      'Estimasi pengerjaan harus bilangan bulat minimal 1 hari kerja.'
   }
 
   const commercialParsed = parseFeeDraft(state.commercialUsageFee, currency, false)
@@ -388,7 +395,12 @@ export function buildValidatedServicePayload(
     .map(item => item.label.trim())
     .filter(label => label.length > 0)
 
-  if (Object.keys(errors).length > 0 || basePrice === null || !commercialParsed.fee) {
+  if (
+    Object.keys(errors).length > 0 ||
+    basePrice === null ||
+    estimatedTurnaroundDays === null ||
+    !commercialParsed.fee
+  ) {
     return { errors }
   }
 
@@ -408,5 +420,41 @@ export function buildValidatedServicePayload(
       slug,
       title,
     },
+  }
+}
+
+function areValuesEqual(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+export function buildMinimalServicePatch(
+  existing: Service,
+  next: ServiceCreate,
+): Partial<ServiceCreate> {
+  return {
+    ...(areValuesEqual(existing.addOns, next.addOns ?? []) ? {} : { addOns: next.addOns }),
+    ...(existing.basePrice === next.basePrice ? {} : { basePrice: next.basePrice }),
+    ...(areValuesEqual(existing.briefQuestions, next.briefQuestions ?? [])
+      ? {}
+      : { briefQuestions: next.briefQuestions }),
+    ...(areValuesEqual(existing.commercialUsageFee, next.commercialUsageFee)
+      ? {}
+      : { commercialUsageFee: next.commercialUsageFee }),
+    ...(areValuesEqual(existing.defaultMilestoneLabels, next.defaultMilestoneLabels ?? [])
+      ? {}
+      : { defaultMilestoneLabels: next.defaultMilestoneLabels }),
+    ...(existing.description === next.description ? {} : { description: next.description }),
+    ...(existing.estimatedTurnaroundDays === next.estimatedTurnaroundDays
+      ? {}
+      : { estimatedTurnaroundDays: next.estimatedTurnaroundDays }),
+    ...(existing.intakeOpen === next.intakeOpen ? {} : { intakeOpen: next.intakeOpen }),
+    ...(areValuesEqual(existing.policySelection, next.policySelection)
+      ? {}
+      : { policySelection: next.policySelection }),
+    ...(areValuesEqual(existing.rushFee, next.rushFee ?? null)
+      ? {}
+      : { rushFee: next.rushFee ?? null }),
+    ...(existing.slug === next.slug ? {} : { slug: next.slug }),
+    ...(existing.title === next.title ? {} : { title: next.title }),
   }
 }

@@ -118,25 +118,46 @@ export function moneyAmountToInputString(amount: MoneyAmount, currency = 'IDR'):
 }
 
 /**
- * Parse a designer's major-unit input string into a contract wire `MoneyAmount` integer. Returns
- * `null` when empty, negative, non-numeric, or outside safe integer bounds.
+ * Parse a strict non-negative base-10 integer string (rejecting decimals, signs, and exponent
+ * notation).
+ */
+export function parseNonNegativeIntegerInput(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) {
+    return null
+  }
+  const value = Number(trimmed)
+  if (!Number.isSafeInteger(value) || value < 0) {
+    return null
+  }
+  return value
+}
+
+/**
+ * Parse a designer's major-unit input string into a contract wire `MoneyAmount` integer using exact
+ * decimal digit scaling (no floating-point multiplication). Rejects empty, negative, non-numeric,
+ * or excess fractional digits beyond currency precision.
  */
 export function parseInputToMoneyAmount(raw: string, currency = 'IDR'): MoneyAmount | null {
   const cleaned = raw.trim().replaceAll(',', '.')
   if (!cleaned) {
     return null
   }
-  if (!/^\d+(?:\.\d+)?$/.test(cleaned)) {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(cleaned)
+  if (!match) {
     return null
   }
 
+  const wholePart = match[1] ?? ''
+  const fracPart = match[2] ?? ''
   const digits = getCurrencyMinorUnitDigits(currency)
-  const parsed = Number(cleaned)
-  if (!Number.isFinite(parsed) || parsed < 0) {
+
+  if (fracPart.length > digits) {
     return null
   }
 
-  const scaled = Math.round(parsed * 10 ** digits)
+  const paddedFraction = digits === 0 ? '' : fracPart.padEnd(digits, '0')
+  const scaled = Number(`${wholePart}${paddedFraction}`)
   if (!Number.isSafeInteger(scaled) || scaled < 0) {
     return null
   }
@@ -462,30 +483,118 @@ export function validateBriefQuestions(questions: readonly BriefQuestion[]): Val
   return issues
 }
 
+interface ZonedDateTimeParts {
+  readonly day: number
+  readonly hour: number
+  readonly minute: number
+  readonly month: number
+  readonly second: number
+  readonly year: number
+}
+
+function getZonedDateTimeParts(date: Date, timeZone: string): ZonedDateTimeParts | null {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
+      minute: '2-digit',
+      month: '2-digit',
+      second: '2-digit',
+      timeZone,
+      year: 'numeric',
+    })
+    const parts = formatter.formatToParts(date)
+    const getPart = (type: Intl.DateTimeFormatPartTypes): number => {
+      const found = parts.find(part => part.type === type)?.value
+      return Number.parseInt(found ?? 'NaN', 10)
+    }
+
+    const year = getPart('year')
+    const month = getPart('month')
+    const day = getPart('day')
+    const rawHour = getPart('hour')
+    const hour = rawHour === 24 ? 0 : rawHour
+    const minute = getPart('minute')
+    const second = getPart('second')
+
+    if ([year, month, day, hour, minute, second].some(Number.isNaN)) {
+      return null
+    }
+    return { day, hour, minute, month, second, year }
+  } catch {
+    return null
+  }
+}
+
+function getTimeZoneOffsetMs(utcMs: number, timeZone: string): number | null {
+  const parts = getZonedDateTimeParts(new Date(utcMs), timeZone)
+  if (!parts) {
+    return null
+  }
+  const asUtcMs = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+  )
+  return asUtcMs - utcMs
+}
+
+const DATETIME_LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/
+
 /**
- * Format an ISO timestamp into a local `YYYY-MM-DDTHH:MM` string for `<input
- * type="datetime-local">`.
+ * Format an ISO timestamp into a `YYYY-MM-DDTHH:MM` string interpreted in the Workspace's IANA time
+ * zone.
  */
-export function isoToDatetimeLocalValue(iso: string): string {
+export function isoToDatetimeLocalValue(iso: string, timeZone = 'Asia/Jakarta'): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) {
     return ''
   }
+  const parts = getZonedDateTimeParts(date, timeZone)
+  if (!parts) {
+    return ''
+  }
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`
 }
 
 /**
- * Convert a `<input type="datetime-local">` value (`YYYY-MM-DDTHH:MM`) into an ISO 8601 UTC
- * timestamp.
+ * Convert a `<input type="datetime-local">` value (`YYYY-MM-DDTHH:MM`) in the Workspace's IANA time
+ * zone into an ISO 8601 UTC timestamp.
  */
-export function datetimeLocalToIso(localValue: string): string {
-  if (!localValue.trim()) {
+export function datetimeLocalToIso(localValue: string, timeZone = 'Asia/Jakarta'): string {
+  const trimmed = localValue.trim()
+  const match = DATETIME_LOCAL_PATTERN.exec(trimmed)
+  if (!match) {
     return ''
   }
-  const date = new Date(localValue)
-  if (Number.isNaN(date.getTime())) {
-    return ''
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = match[6] ? Number(match[6]) : 0
+
+  const desiredWallUtcMs = Date.UTC(year, month - 1, day, hour, minute, second)
+  let candidateUtcMs = desiredWallUtcMs
+
+  for (let step = 0; step < 3; step += 1) {
+    const offsetMs = getTimeZoneOffsetMs(candidateUtcMs, timeZone)
+    if (offsetMs === null) {
+      return ''
+    }
+    const nextUtcMs = desiredWallUtcMs - offsetMs
+    if (nextUtcMs === candidateUtcMs) {
+      break
+    }
+    candidateUtcMs = nextUtcMs
   }
-  return date.toISOString()
+
+  const resolved = new Date(candidateUtcMs)
+  return Number.isNaN(resolved.getTime()) ? '' : resolved.toISOString()
 }

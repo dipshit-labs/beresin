@@ -86,6 +86,9 @@ export function PublicDesignerCatalogView({ api, designerSlug }: PublicDesignerC
 
   const displayName = formatDesignerDisplayName(designerSlug)
   const workspaceIntakeOpen = state.status === 'ready' ? state.data.workspaceIntakeOpen : undefined
+  const catalogCurrency =
+    state.status === 'ready' ? state.data.services[0]?.startingPrice.currency : undefined
+  const footerMeta = catalogCurrency ? `Mata uang katalog: ${catalogCurrency}` : null
 
   const closedBanner =
     state.status === 'ready' && !state.data.workspaceIntakeOpen ? (
@@ -101,6 +104,7 @@ export function PublicDesignerCatalogView({ api, designerSlug }: PublicDesignerC
       banner={closedBanner}
       designerHandle={designerSlug}
       designerName={displayName}
+      footerMeta={footerMeta}
       intakeOpen={workspaceIntakeOpen}
       subtitle="Tinjau daftar layanan, contoh karya, estimasi waktu pengerjaan, dan aturan layanan sebelum mengajukan brief."
       title={`Layanan dari ${displayName}`}

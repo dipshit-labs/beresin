@@ -20,7 +20,13 @@ export function CalendarExceptionsEditor({
   function handleFieldChange(index: number, field: 'startsAtLocal' | 'endsAtLocal', value: string) {
     onChange(
       items.map((item, currentIndex) =>
-        currentIndex === index ? { ...item, [field]: value } : item,
+        currentIndex === index
+          ? {
+              ...item,
+              [field]: value,
+              ...(field === 'startsAtLocal' ? { startsAtDirty: true } : { endsAtDirty: true }),
+            }
+          : item,
       ),
     )
   }
@@ -30,7 +36,9 @@ export function CalendarExceptionsEditor({
       ...items,
       {
         id: `exception-${Date.now()}-${items.length}`,
+        endsAtDirty: true,
         endsAtLocal: '',
+        startsAtDirty: true,
         startsAtLocal: '',
       },
     ])

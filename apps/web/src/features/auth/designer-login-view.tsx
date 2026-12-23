@@ -7,7 +7,7 @@ import type { ApiTransport } from '@/lib/api'
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { BrandMark } from '@/components/brand/brand-mark'
 import {
@@ -61,6 +61,14 @@ export function DesignerLoginView({
   const [submitting, setSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
   const [formError, setFormError] = useState<{ message: string; title: string } | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!checkExistingSession) {
@@ -129,19 +137,28 @@ export function DesignerLoginView({
         password,
       })
 
+      if (!mountedRef.current) {
+        return
+      }
+
       if (onAuthenticated) {
         onAuthenticated(targetPath)
       } else {
         router.replace(targetPath)
       }
     } catch (error) {
+      if (!mountedRef.current) {
+        return
+      }
       const normalized = normalizeApiError(error, 'auth')
       setFormError({
         message: normalized.message,
         title: normalized.title,
       })
     } finally {
-      setSubmitting(false)
+      if (mountedRef.current) {
+        setSubmitting(false)
+      }
     }
   }
 

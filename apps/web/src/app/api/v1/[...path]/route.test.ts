@@ -13,11 +13,11 @@ describe('/api/v1/[...path] runtime proxy route', () => {
     vi.stubEnv('API_ORIGIN', 'http://127.0.0.1:9090')
 
     const upstreamHeaders = new Headers({
-      'cache-control': 'no-store',
       connection: 'keep-alive',
       'content-encoding': 'gzip',
       'content-type': 'application/json',
       'transfer-encoding': 'chunked',
+      vary: 'Cookie',
     })
     upstreamHeaders.append('set-cookie', 'designer_session=tok1; Path=/api/v1; HttpOnly')
     upstreamHeaders.append('set-cookie', 'csrf_hint=1; Path=/api/v1')
@@ -69,6 +69,8 @@ describe('/api/v1/[...path] runtime proxy route', () => {
     expect(sentHeaders.get('upgrade')).toBeNull()
 
     expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('vary')).toBe('Cookie')
     expect(response.headers.get('content-type')).toBe('application/json')
     expect(response.headers.get('connection')).toBeNull()
     expect(response.headers.get('content-encoding')).toBeNull()

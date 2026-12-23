@@ -18,6 +18,8 @@ describe('Unauthenticated public Service pages (QR target)', () => {
     expect(screen.getByText('Penerimaan permintaan sedang ditutup')).toBeInTheDocument()
     expect(screen.queryByText('Paket Stiker Komunitas (Arsip)')).not.toBeInTheDocument()
     expect(screen.getAllByText(/US\$/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Mata uang bawaan: IDR/i)).not.toBeInTheDocument()
+    expect(screen.getByText('Mata uang katalog: USD')).toBeInTheDocument()
   })
 
   it('renders open service detail with gallery, policy summary, brief questions, and active CTA', async () => {

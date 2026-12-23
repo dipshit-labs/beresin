@@ -95,10 +95,52 @@ describe('DesignerLoginView', () => {
     expect(onAuthenticated).toHaveBeenCalledWith('/workspace/settings')
   })
 
-  it('guards nextPath against open redirects', () => {
+  it('guards nextPath against open redirects and dot-segment traversal', () => {
+    expect(resolveSafeNextPath('/workspace')).toBe('/workspace')
     expect(resolveSafeNextPath('/workspace/settings')).toBe('/workspace/settings')
+    expect(resolveSafeNextPath('/workspace/../login')).toBe('/workspace/services')
+    expect(resolveSafeNextPath('/workspace/./settings')).toBe('/workspace/services')
+    expect(resolveSafeNextPath('/workspace-other')).toBe('/workspace/services')
     expect(resolveSafeNextPath('https://evil.example')).toBe('/workspace/services')
     expect(resolveSafeNextPath('//evil.example/workspace')).toBe('/workspace/services')
     expect(resolveSafeNextPath('/login')).toBe('/workspace/services')
+  })
+
+  it('suppresses redirect if login view unmounts before sign-in finishes', async () => {
+    const user = userEvent.setup()
+    const baseApi = createMockApiTransport()
+    let resolveSignIn: (() => void) | undefined
+    const pendingSignIn = vi.fn(
+      () =>
+        new Promise<Awaited<ReturnType<typeof baseApi.signInDesigner>>>(resolve => {
+          resolveSignIn = () =>
+            resolve({
+              designerId: '10000000-0000-4000-8000-000000000000',
+              email: MOCK_DESIGNER_EMAIL,
+              workspaceId: '10000000-0000-4000-8000-000000000001',
+            })
+        }),
+    )
+    const onAuthenticated = vi.fn()
+    const wrappedApi = { ...baseApi, signInDesigner: pendingSignIn }
+
+    const { unmount } = render(
+      <DesignerLoginView
+        api={wrappedApi}
+        checkExistingSession={false}
+        mockMode={false}
+        onAuthenticated={onAuthenticated}
+      />,
+    )
+
+    await user.type(screen.getByLabelText(/^Email/i), MOCK_DESIGNER_EMAIL)
+    await user.type(screen.getByLabelText(/^Kata sandi/i), MOCK_DESIGNER_PASSWORD)
+    await user.click(screen.getByRole('button', { name: 'Masuk ke ruang kerja' }))
+
+    unmount()
+    resolveSignIn?.()
+    await Promise.resolve()
+
+    expect(onAuthenticated).not.toHaveBeenCalled()
   })
 })

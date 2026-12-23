@@ -15,6 +15,7 @@ const FORWARDED_RESPONSE_HEADERS = [
   'content-type',
   'location',
   'retry-after',
+  'vary',
   'x-request-id',
 ] as const
 
@@ -66,6 +67,31 @@ function createProblemResponse(
   })
 }
 
+function buildForwardedResponseHeaders(upstream: Response, isPrivateRequest: boolean): Headers {
+  const responseHeaders = new Headers()
+  for (const name of FORWARDED_RESPONSE_HEADERS) {
+    const value = upstream.headers.get(name)
+    if (value) {
+      responseHeaders.set(name, value)
+    }
+  }
+
+  if (isPrivateRequest) {
+    const existingCacheControl = responseHeaders.get('cache-control') ?? ''
+    if (!existingCacheControl.toLowerCase().includes('no-store')) {
+      responseHeaders.set('cache-control', 'no-store')
+    }
+  }
+
+  const setCookies =
+    typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : []
+  for (const cookie of setCookies) {
+    responseHeaders.append('set-cookie', cookie)
+  }
+
+  return responseHeaders
+}
+
 async function proxyToGoApi(
   request: NextRequest,
   context: { readonly params: Promise<{ readonly path: string[] }> },
@@ -109,19 +135,9 @@ async function proxyToGoApi(
     )
   }
 
-  const responseHeaders = new Headers()
-  for (const name of FORWARDED_RESPONSE_HEADERS) {
-    const value = upstream.headers.get(name)
-    if (value) {
-      responseHeaders.set(name, value)
-    }
-  }
-
-  const setCookies =
-    typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : []
-  for (const cookie of setCookies) {
-    responseHeaders.append('set-cookie', cookie)
-  }
+  const isPrivateRequest =
+    path[0] === 'designer' || requestHeaders.has('cookie') || requestHeaders.has('authorization')
+  const responseHeaders = buildForwardedResponseHeaders(upstream, isPrivateRequest)
 
   if (upstream.status === 204 || upstream.status === 304) {
     return new Response(null, {

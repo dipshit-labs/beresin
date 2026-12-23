@@ -3,12 +3,14 @@ import type {
   DayOfWeek,
   ServicePolicy,
   WorkingPeriod,
+  Workspace,
   WorkspacePatch,
 } from '@/lib/api'
 
 import {
   datetimeLocalToIso,
   parseInputToMoneyAmount,
+  parseNonNegativeIntegerInput,
   validateCalendarExceptions,
   validateServicePolicy,
   validateWorkingHours,
@@ -22,8 +24,12 @@ export interface WorkingPeriodDraft {
 }
 
 export interface CalendarExceptionDraft {
+  readonly endsAtDirty: boolean
   readonly endsAtLocal: string
   readonly id: string
+  readonly originalEndsAt?: string
+  readonly originalStartsAt?: string
+  readonly startsAtDirty: boolean
   readonly startsAtLocal: string
 }
 
@@ -45,8 +51,8 @@ function collectPolicyValidation(
   input: WorkspaceSettingsFormInput,
   errors: Record<string, string>,
 ): ServicePolicy {
-  const includedRevisions = Number.parseInt(input.includedRevisionsInput.trim(), 10)
-  if (!Number.isInteger(includedRevisions) || includedRevisions < 0) {
+  const includedRevisions = parseNonNegativeIntegerInput(input.includedRevisionsInput)
+  if (includedRevisions === null) {
     errors['defaultServicePolicy.includedRevisions'] =
       'Jumlah revisi termasuk harus bilangan bulat 0 atau lebih.'
   }
@@ -56,7 +62,7 @@ function collectPolicyValidation(
     const parsedExtra = parseInputToMoneyAmount(input.extraRevisionPriceInput, input.currency)
     if (parsedExtra === null) {
       errors['defaultServicePolicy.extraRevisionPrice'] =
-        'Masukkan nominal biaya revisi tambahan yang valid (0 atau lebih).'
+        'Masukkan nominal biaya revisi tambahan yang valid sesuai presisi mata uang (0 atau lebih).'
     } else {
       extraRevisionPrice = parsedExtra
     }
@@ -64,7 +70,7 @@ function collectPolicyValidation(
 
   const policy: ServicePolicy = {
     ...(extraRevisionPrice !== undefined ? { extraRevisionPrice } : {}),
-    includedRevisions: Number.isInteger(includedRevisions) ? includedRevisions : 0,
+    includedRevisions: includedRevisions ?? 0,
     terms: input.policyTerms.trim(),
   }
 
@@ -76,7 +82,53 @@ function collectPolicyValidation(
   return policy
 }
 
-export function validateWorkspaceSettingsForm(input: WorkspaceSettingsFormInput): {
+function resolveCalendarExceptions(
+  exceptions: readonly CalendarExceptionDraft[],
+  timeZone: string,
+): CalendarException[] {
+  return exceptions.map(item => ({
+    endsAt:
+      !item.endsAtDirty && item.originalEndsAt
+        ? item.originalEndsAt
+        : datetimeLocalToIso(item.endsAtLocal, timeZone),
+    startsAt:
+      !item.startsAtDirty && item.originalStartsAt
+        ? item.originalStartsAt
+        : datetimeLocalToIso(item.startsAtLocal, timeZone),
+  }))
+}
+
+function areJsonEqual(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+export function buildMinimalWorkspacePatch(
+  baseline: Workspace,
+  candidate: Required<WorkspacePatch>,
+): WorkspacePatch {
+  return {
+    ...(areJsonEqual(baseline.calendarExceptions, candidate.calendarExceptions)
+      ? {}
+      : { calendarExceptions: candidate.calendarExceptions }),
+    ...(baseline.capacitySoftLimit === candidate.capacitySoftLimit
+      ? {}
+      : { capacitySoftLimit: candidate.capacitySoftLimit }),
+    ...(baseline.currency === candidate.currency ? {} : { currency: candidate.currency }),
+    ...(areJsonEqual(baseline.defaultServicePolicy, candidate.defaultServicePolicy)
+      ? {}
+      : { defaultServicePolicy: candidate.defaultServicePolicy }),
+    ...(baseline.intakeOpen === candidate.intakeOpen ? {} : { intakeOpen: candidate.intakeOpen }),
+    ...(baseline.timeZone === candidate.timeZone ? {} : { timeZone: candidate.timeZone }),
+    ...(areJsonEqual(baseline.workingHours, candidate.workingHours)
+      ? {}
+      : { workingHours: candidate.workingHours }),
+  }
+}
+
+export function validateWorkspaceSettingsForm(
+  input: WorkspaceSettingsFormInput,
+  baseline?: Workspace,
+): {
   readonly errors: Record<string, string>
   readonly patch?: WorkspacePatch
 } {
@@ -93,10 +145,7 @@ export function validateWorkspaceSettingsForm(input: WorkspaceSettingsFormInput)
     }
   }
 
-  const calendarExceptions: CalendarException[] = input.exceptions.map(item => ({
-    endsAt: datetimeLocalToIso(item.endsAtLocal),
-    startsAt: datetimeLocalToIso(item.startsAtLocal),
-  }))
+  const calendarExceptions = resolveCalendarExceptions(input.exceptions, input.timeZone)
   for (const issue of validateCalendarExceptions(calendarExceptions)) {
     if (!(issue.path in errors)) {
       errors[issue.path] = issue.message
@@ -105,8 +154,8 @@ export function validateWorkspaceSettingsForm(input: WorkspaceSettingsFormInput)
 
   let capacitySoftLimit: number | null = null
   if (input.capacityLimitEnabled) {
-    const parsedLimit = Number.parseInt(input.capacitySoftLimitInput.trim(), 10)
-    if (!Number.isInteger(parsedLimit) || parsedLimit < 1) {
+    const parsedLimit = parseNonNegativeIntegerInput(input.capacitySoftLimitInput)
+    if (parsedLimit === null || parsedLimit < 1) {
       errors.capacitySoftLimit = 'Masukkan angka bulat minimal 1 untuk batas kapasitas lunak.'
     } else {
       capacitySoftLimit = parsedLimit
@@ -119,16 +168,18 @@ export function validateWorkspaceSettingsForm(input: WorkspaceSettingsFormInput)
     return { errors }
   }
 
+  const fullPatch: Required<WorkspacePatch> = {
+    calendarExceptions,
+    capacitySoftLimit,
+    currency: input.currency,
+    defaultServicePolicy,
+    intakeOpen: input.intakeOpen,
+    timeZone: input.timeZone,
+    workingHours: workingPeriods,
+  }
+
   return {
     errors: {},
-    patch: {
-      calendarExceptions,
-      capacitySoftLimit,
-      currency: input.currency,
-      defaultServicePolicy,
-      intakeOpen: input.intakeOpen,
-      timeZone: input.timeZone,
-      workingHours: workingPeriods,
-    },
+    patch: baseline ? buildMinimalWorkspacePatch(baseline, fullPatch) : fullPatch,
   }
 }

@@ -96,4 +96,26 @@ describe('WorkspaceGuard and WorkspaceFrame', () => {
       expect(onRedirectToLogin).toHaveBeenCalledWith('/login')
     })
   })
+
+  it('shows sync error state when Workspace ID does not match the Designer session', async () => {
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const mismatchedApi = {
+      ...baseApi,
+      getWorkspace: async () => {
+        const ws = await baseApi.getWorkspace()
+        return { ...ws, id: '99999999-0000-4000-8000-000000000099' }
+      },
+    }
+
+    render(
+      <ToastProvider>
+        <WorkspaceGuard api={mismatchedApi}>
+          <p>Konten privat</p>
+        </WorkspaceGuard>
+      </ToastProvider>,
+    )
+
+    expect(await screen.findByText('Sesi ruang kerja tidak sinkron')).toBeInTheDocument()
+    expect(screen.queryByText('Konten privat')).not.toBeInTheDocument()
+  })
 })

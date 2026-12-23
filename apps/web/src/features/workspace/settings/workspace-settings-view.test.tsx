@@ -88,5 +88,14 @@ describe('WorkspaceSettingsView', () => {
 
     expect(await screen.findByText(/tidak boleh saling tumpang tindih/i)).toBeInTheDocument()
     expect(updateSpy).not.toHaveBeenCalled()
+
+    // Removing the colliding row clears stale index-based workingHours errors immediately
+    const removeButtons = screen.getAllByRole('button', { name: /Hapus jadwal Senin/i })
+    const lastRemove = removeButtons.at(-1)
+    expect(lastRemove).toBeDefined()
+    if (lastRemove) {
+      await user.click(lastRemove)
+    }
+    expect(screen.queryByText(/tidak boleh saling tumpang tindih/i)).not.toBeInTheDocument()
   })
 })

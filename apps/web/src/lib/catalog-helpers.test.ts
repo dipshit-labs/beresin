@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  buildMinimalServicePatch,
+  parseFeeDraft,
+} from '@/features/workspace/services/service-form-helpers'
+import { validateWorkspaceSettingsForm } from '@/features/workspace/settings/settings-helpers'
+import { createMockApiTransport } from '@/lib/api'
+
+import {
   basisPointsToPercent,
   calculateFeeAmount,
+  datetimeLocalToIso,
   formatMoneyAmount,
+  isoToDatetimeLocalValue,
   moneyAmountToInputString,
   parseInputToMoneyAmount,
+  parseNonNegativeIntegerInput,
   percentToBasisPoints,
   slugifyText,
   validateBriefQuestions,
@@ -45,7 +55,108 @@ describe('currency-aware MoneyAmount helpers', () => {
     expect(moneyAmountToInputString(15_050, 'USD')).toBe('150.50')
     expect(parseInputToMoneyAmount('150.50', 'USD')).toBe(15_050)
     expect(parseInputToMoneyAmount('150,50', 'USD')).toBe(15_050)
+    expect(parseInputToMoneyAmount('10.075', 'USD')).toBeNull()
+    expect(parseInputToMoneyAmount('350000.5', 'IDR')).toBeNull()
     expect(parseInputToMoneyAmount('-10', 'IDR')).toBeNull()
+  })
+
+  it('validates strict integer inputs without truncating decimals or exponents', () => {
+    expect(parseNonNegativeIntegerInput('0')).toBe(0)
+    expect(parseNonNegativeIntegerInput('12')).toBe(12)
+    expect(parseNonNegativeIntegerInput('1.9')).toBeNull()
+    expect(parseNonNegativeIntegerInput('1e2')).toBeNull()
+    expect(parseNonNegativeIntegerInput('')).toBeNull()
+    expect(parseNonNegativeIntegerInput('-2')).toBeNull()
+  })
+
+  it('converts calendar exception timestamps in the Workspace IANA time zone and preserves unchanged instants', async () => {
+    expect(datetimeLocalToIso('2026-12-24T00:00', 'Asia/Jakarta')).toBe('2026-12-23T17:00:00.000Z')
+    expect(isoToDatetimeLocalValue('2026-12-23T17:00:00.000Z', 'Asia/Jakarta')).toBe(
+      '2026-12-24T00:00',
+    )
+
+    const mock = createMockApiTransport({ initiallyAuthenticated: true })
+    const baseline = await mock.updateWorkspace({
+      timeZone: 'America/New_York',
+      calendarExceptions: [
+        {
+          endsAt: '2026-11-01T07:30:45.000Z',
+          startsAt: '2026-11-01T06:30:15.000Z',
+        },
+      ],
+    })
+
+    const result = validateWorkspaceSettingsForm(
+      {
+        capacityLimitEnabled: true,
+        capacitySoftLimitInput: '2',
+        currency: baseline.currency,
+        extraRevisionEnabled: true,
+        extraRevisionPriceInput: '75000',
+        includedRevisionsInput: '2',
+        intakeOpen: baseline.intakeOpen,
+        policyTerms: 'Ketentuan baru',
+        timeZone: 'America/New_York',
+        exceptions: [
+          {
+            id: 'exc-1',
+            endsAtDirty: false,
+            endsAtLocal: isoToDatetimeLocalValue('2026-11-01T07:30:45.000Z', 'America/New_York'),
+            originalEndsAt: '2026-11-01T07:30:45.000Z',
+            originalStartsAt: '2026-11-01T06:30:15.000Z',
+            startsAtDirty: false,
+            startsAtLocal: isoToDatetimeLocalValue('2026-11-01T06:30:15.000Z', 'America/New_York'),
+          },
+        ],
+        workingHours: baseline.workingHours.map((item, idx) => ({
+          id: `wh-${idx}`,
+          ...item,
+        })),
+      },
+      baseline,
+    )
+
+    expect(result.errors).toStrictEqual({})
+    // Untouched calendarExceptions and intakeOpen are omitted from the minimal PATCH
+    expect(result.patch).toStrictEqual({
+      defaultServicePolicy: {
+        extraRevisionPrice: 75_000,
+        includedRevisions: 2,
+        terms: 'Ketentuan baru',
+      },
+    })
+  })
+
+  it('allows contract-valid percentage fees above 1000% and builds minimal ServicePatch', async () => {
+    const parsed = parseFeeDraft(
+      { type: 'percentage', amountInput: '', enabled: true, percentInput: '1001' },
+      'IDR',
+      false,
+    )
+    expect(parsed.error).toBeUndefined()
+    expect(parsed.fee).toStrictEqual({ type: 'percentage', basisPoints: 100_100 })
+
+    const mock = createMockApiTransport({ initiallyAuthenticated: true })
+    const list = await mock.listServices()
+    const existing = list.services[0]
+    if (!existing) {
+      throw new Error('Expected at least one seeded service')
+    }
+    const minimalPatch = buildMinimalServicePatch(existing, {
+      addOns: existing.addOns,
+      basePrice: existing.basePrice,
+      briefQuestions: existing.briefQuestions,
+      commercialUsageFee: existing.commercialUsageFee,
+      defaultMilestoneLabels: existing.defaultMilestoneLabels,
+      description: 'Deskripsi diperbarui',
+      estimatedTurnaroundDays: existing.estimatedTurnaroundDays,
+      intakeOpen: existing.intakeOpen,
+      policySelection: existing.policySelection,
+      rushFee: existing.rushFee,
+      slug: existing.slug,
+      title: existing.title,
+    })
+    expect(minimalPatch).toStrictEqual({ description: 'Deskripsi diperbarui' })
   })
 })
 

@@ -12,7 +12,7 @@ import {
   Plus,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   Button,
@@ -350,20 +350,22 @@ export function ServiceCatalogView() {
   const [editorMode, setEditorMode] = useState<EditorMode>({ kind: 'list' })
   const [archiveTarget, setArchiveTarget] = useState<Service | null>(null)
   const [archiving, setArchiving] = useState(false)
+  const listVersionRef = useRef(0)
 
   useEffect(() => {
     let cancelled = false
+    const capturedVersion = listVersionRef.current
 
     async function fetchServices() {
       try {
         const response = await api.listServices()
-        if (!cancelled) {
+        if (!cancelled && capturedVersion === listVersionRef.current) {
           setServices([...response.services])
           setLoadError(null)
           setLoading(false)
         }
       } catch (error) {
-        if (cancelled) {
+        if (cancelled || capturedVersion !== listVersionRef.current) {
           return
         }
         const normalized = normalizeApiError(error, 'service')
@@ -399,6 +401,9 @@ export function ServiceCatalogView() {
   }, [editorMode, services])
 
   function handleServiceSaved(saved: Service, isNew: boolean) {
+    listVersionRef.current += 1
+    setLoading(false)
+    setLoadError(null)
     setServices(prev => {
       const exists = prev.some(item => item.id === saved.id)
       if (exists) {
@@ -419,6 +424,7 @@ export function ServiceCatalogView() {
     setArchiving(true)
     try {
       await api.archiveService(archiveTarget.id)
+      listVersionRef.current += 1
       const archivedAt = new Date().toISOString()
       setServices(prev =>
         prev.map(item =>
@@ -477,6 +483,7 @@ export function ServiceCatalogView() {
             <ExternalLink aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
           </Link>
           <Button
+            disabled={loading}
             leftIcon={<Plus aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />}
             onClick={() => setEditorMode({ kind: 'create' })}
           >

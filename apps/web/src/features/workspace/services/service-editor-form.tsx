@@ -27,7 +27,11 @@ import { formatDateTimeWib } from '@/lib/format'
 
 import { FeeFieldEditor } from './fee-field-editor'
 import { ServiceAddOnsEditor } from './service-addons-editor'
-import { buildValidatedServicePayload, createInitialServiceFormState } from './service-form-helpers'
+import {
+  buildMinimalServicePatch,
+  buildValidatedServicePayload,
+  createInitialServiceFormState,
+} from './service-form-helpers'
 import { ServiceMilestonesEditor } from './service-milestones-editor'
 import { ServicePolicyEditor } from './service-policy-editor'
 import { ServiceQuestionsEditor } from './service-questions-editor'
@@ -56,14 +60,16 @@ export function ServiceEditorForm({
     createInitialServiceFormState(service, workspace),
   )
   const [saving, setSaving] = useState(false)
+  const [sampleBusy, setSampleBusy] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<{ message: string; title: string } | null>(null)
 
   const parsedBasePrice = parseInputToMoneyAmount(formState.basePriceInput, currency)
+  const isMutationLocked = saving || sampleBusy
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isArchived) {
+    if (isArchived || isMutationLocked) {
       return
     }
 
@@ -79,19 +85,19 @@ export function ServiceEditorForm({
       return
     }
 
-    setSaving(true)
-    try {
-      if (!service) {
-        const created = await api.createService(payload)
-        onSaved(created, true)
+    if (service) {
+      const patch: ServicePatch = buildMinimalServicePatch(service, payload)
+      if (Object.keys(patch).length === 0) {
         toast({
-          title: 'Layanan berhasil dibuat',
-          variant: 'success',
-          description:
-            'Layanan baru tersimpan. Anda sekarang dapat mengunggah contoh karya publik.',
+          description: 'Semua detail layanan sudah sesuai dengan data tersimpan.',
+          title: 'Tidak ada perubahan',
+          variant: 'info',
         })
-      } else {
-        const patch: ServicePatch = payload
+        return
+      }
+
+      setSaving(true)
+      try {
         const updated = await api.updateService(service.id, patch)
         onSaved(updated, false)
         toast({
@@ -99,7 +105,28 @@ export function ServiceEditorForm({
           title: 'Layanan diperbarui',
           variant: 'success',
         })
+      } catch (error) {
+        const normalized = normalizeApiError(error, 'service')
+        setFieldErrors(normalized.fieldErrors)
+        setFormError({
+          message: normalized.message,
+          title: normalized.title,
+        })
+      } finally {
+        setSaving(false)
       }
+      return
+    }
+
+    setSaving(true)
+    try {
+      const created = await api.createService(payload)
+      onSaved(created, true)
+      toast({
+        description: 'Layanan baru tersimpan. Anda sekarang dapat mengunggah contoh karya publik.',
+        title: 'Layanan berhasil dibuat',
+        variant: 'success',
+      })
     } catch (error) {
       const normalized = normalizeApiError(error, 'service')
       setFieldErrors(normalized.fieldErrors)
@@ -387,6 +414,7 @@ export function ServiceEditorForm({
                 Batal
               </Button>
               <Button
+                disabled={sampleBusy}
                 loading={saving}
                 loadingText={service ? 'Menyimpan perubahan…' : 'Membuat layanan…'}
                 type="submit"
@@ -413,8 +441,9 @@ export function ServiceEditorForm({
         <CardContent>
           <ServiceSamplesEditor
             api={api}
-            disabled={isArchived}
+            disabled={isArchived || saving}
             service={service}
+            onBusyChange={setSampleBusy}
             onServiceUpdated={updated => onSaved(updated, false)}
           />
         </CardContent>

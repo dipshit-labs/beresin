@@ -22,6 +22,7 @@ import { formatFileSizeId } from '@/lib/format'
 export interface ServiceSamplesEditorProps {
   readonly api: ApiTransport
   readonly disabled?: boolean
+  readonly onBusyChange?: (busy: boolean) => void
   readonly onServiceUpdated: (updated: Service) => void
   readonly service: Service | null
 }
@@ -29,6 +30,7 @@ export interface ServiceSamplesEditorProps {
 export function ServiceSamplesEditor({
   api,
   disabled = false,
+  onBusyChange,
   onServiceUpdated,
   service,
 }: ServiceSamplesEditorProps) {
@@ -57,14 +59,14 @@ export function ServiceSamplesEditor({
   const isBusy = uploading || mutatingOrder || disabled
 
   async function handleFileSelect(event: ChangeEvent<HTMLInputElement>) {
-    const fileList = event.currentTarget.files
+    // Copy FileList before resetting input.value because Chromium empties live FileList in place.
+    const incoming = Array.from(event.currentTarget.files ?? [])
     event.currentTarget.value = ''
-    if (!fileList || fileList.length === 0 || isBusy) {
+    if (incoming.length === 0 || isBusy) {
       return
     }
 
     setUploadError(null)
-    const incoming = Array.from(fileList)
     const existingCandidates = samples.map(sample => ({
       name: sample.fileName,
       type: sample.contentType,
@@ -82,6 +84,7 @@ export function ServiceSamplesEditor({
     }
 
     setUploading(true)
+    onBusyChange?.(true)
     try {
       const uploadedIds: string[] = []
       for (const file of accepted) {
@@ -116,12 +119,14 @@ export function ServiceSamplesEditor({
       setUploadError(normalized.message)
     } finally {
       setUploading(false)
+      onBusyChange?.(false)
     }
   }
 
   async function commitSampleOrder(nextSamples: readonly ServiceSample[]) {
     setUploadError(null)
     setMutatingOrder(true)
+    onBusyChange?.(true)
     try {
       const updated = await api.updateService(activeService.id, {
         sampleFileIds: nextSamples.map(item => item.id),
@@ -132,6 +137,7 @@ export function ServiceSamplesEditor({
       setUploadError(normalized.message)
     } finally {
       setMutatingOrder(false)
+      onBusyChange?.(false)
     }
   }
 

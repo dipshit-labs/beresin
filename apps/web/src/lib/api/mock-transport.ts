@@ -37,18 +37,30 @@ export const MOCK_DESIGNER_SLUG = 'demo-studio'
 
 const MOCK_SESSION_STORAGE_KEY = 'beresin.mock.designer_session'
 
+function escapeXml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;')
+}
+
 function createSampleSvgDataUrl(title: string, subtitle: string, accentHex: string): string {
+  const safeTitle = escapeXml(title)
+  const safeSubtitle = escapeXml(subtitle)
+  const safeAccent = escapeXml(accentHex)
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" role="img">',
-    `<rect width="800" height="520" fill="${accentHex}" fill-opacity="0.12"/>`,
-    `<rect x="36" y="36" width="728" height="448" rx="28" fill="#ffffff" stroke="${accentHex}" stroke-opacity="0.35" stroke-width="3"/>`,
-    `<circle cx="132" cy="148" r="56" fill="${accentHex}" fill-opacity="0.22"/>`,
-    `<circle cx="672" cy="380" r="88" fill="${accentHex}" fill-opacity="0.16"/>`,
-    `<rect x="96" y="246" width="380" height="24" rx="12" fill="${accentHex}" fill-opacity="0.85"/>`,
+    `<rect width="800" height="520" fill="${safeAccent}" fill-opacity="0.12"/>`,
+    `<rect x="36" y="36" width="728" height="448" rx="28" fill="#ffffff" stroke="${safeAccent}" stroke-opacity="0.35" stroke-width="3"/>`,
+    `<circle cx="132" cy="148" r="56" fill="${safeAccent}" fill-opacity="0.22"/>`,
+    `<circle cx="672" cy="380" r="88" fill="${safeAccent}" fill-opacity="0.16"/>`,
+    `<rect x="96" y="246" width="380" height="24" rx="12" fill="${safeAccent}" fill-opacity="0.85"/>`,
     `<rect x="96" y="292" width="520" height="16" rx="8" fill="#94a3b8" fill-opacity="0.5"/>`,
     `<rect x="96" y="324" width="440" height="16" rx="8" fill="#94a3b8" fill-opacity="0.35"/>`,
-    `<text x="96" y="138" font-family="system-ui, sans-serif" font-size="28" font-weight="700" fill="#0f172a">${title}</text>`,
-    `<text x="96" y="176" font-family="system-ui, sans-serif" font-size="18" fill="#475569">${subtitle}</text>`,
+    `<text x="96" y="138" font-family="system-ui, sans-serif" font-size="28" font-weight="700" fill="#0f172a">${safeTitle}</text>`,
+    `<text x="96" y="176" font-family="system-ui, sans-serif" font-size="18" fill="#475569">${safeSubtitle}</text>`,
     '</svg>',
   ].join('')
 
@@ -882,6 +894,25 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
           detail: 'Reservasi unggahan tidak ditemukan.',
           status: 404,
           title: 'Not Found',
+        })
+      }
+
+      if (file.size !== pending.sizeBytes) {
+        throw new ApiError({
+          code: 'upload_incomplete',
+          detail: 'Ukuran berkas yang diunggah tidak sesuai dengan reservasi.',
+          status: 422,
+          title: 'Unprocessable Entity',
+        })
+      }
+
+      const normalizedType = file.type.trim().toLowerCase()
+      if (normalizedType.length > 0 && normalizedType !== pending.contentType) {
+        throw new ApiError({
+          code: 'upload_invalid_media_type',
+          detail: 'Tipe berkas yang diunggah tidak sesuai dengan reservasi.',
+          status: 422,
+          title: 'Unprocessable Entity',
         })
       }
 

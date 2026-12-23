@@ -180,7 +180,11 @@ export function PublicServiceDetailView({
 
   if (state.status === 'loading') {
     return (
-      <PublicServiceShell designerHandle={designerSlug} designerName={displayName}>
+      <PublicServiceShell
+        designerHandle={designerSlug}
+        designerName={displayName}
+        footerMeta={null}
+      >
         <div className="space-y-6">
           <Skeleton className="h-5 w-44" />
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -199,7 +203,11 @@ export function PublicServiceDetailView({
 
   if (state.status === 'not_found') {
     return (
-      <PublicServiceShell designerHandle={designerSlug} designerName={displayName}>
+      <PublicServiceShell
+        designerHandle={designerSlug}
+        designerName={displayName}
+        footerMeta={null}
+      >
         <EmptyState
           description="Layanan yang Anda cari mungkin sudah diarsipkan atau tautannya tidak lagi berlaku."
           icon={<FileText aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />}
@@ -219,7 +227,11 @@ export function PublicServiceDetailView({
 
   if (state.status === 'error') {
     return (
-      <PublicServiceShell designerHandle={designerSlug} designerName={displayName}>
+      <PublicServiceShell
+        designerHandle={designerSlug}
+        designerName={displayName}
+        footerMeta={null}
+      >
         <ErrorState
           description={state.message}
           errorCode={state.code}
@@ -333,6 +345,7 @@ export function PublicServiceDetailView({
       banner={closedBanner}
       designerHandle={designerSlug}
       designerName={displayName}
+      footerMeta={`Mata uang layanan: ${service.startingPrice.currency}`}
       intakeOpen={effectiveIntakeOpen}
       subtitle={service.description}
       title={service.title}

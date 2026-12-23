@@ -51,6 +51,37 @@ function buildCurrencyOptions(currentCurrency: string) {
   return [{ label: currentCurrency, value: currentCurrency }, ...SUPPORTED_CURRENCY_OPTIONS]
 }
 
+function clearPrefixedErrors(
+  errors: Record<string, string>,
+  prefix: string,
+): Record<string, string> {
+  let changed = false
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(errors)) {
+    if (key === prefix || key.startsWith(`${prefix}.`)) {
+      changed = true
+      continue
+    }
+    next[key] = value
+  }
+  return changed ? next : errors
+}
+
+function buildExceptionDrafts(
+  exceptions: readonly { readonly endsAt: string; readonly startsAt: string }[],
+  timeZone: string,
+): CalendarExceptionDraft[] {
+  return exceptions.map((item, index) => ({
+    id: `init-exc-${item.startsAt}-${index}`,
+    endsAtDirty: false,
+    endsAtLocal: isoToDatetimeLocalValue(item.endsAt, timeZone),
+    originalEndsAt: item.endsAt,
+    originalStartsAt: item.startsAt,
+    startsAtDirty: false,
+    startsAtLocal: isoToDatetimeLocalValue(item.startsAt, timeZone),
+  }))
+}
+
 export function WorkspaceSettingsView() {
   const { api, setWorkspace, workspace } = useWorkspace()
   const { toast } = useToast()
@@ -67,11 +98,7 @@ export function WorkspaceSettingsView() {
     })),
   )
   const [exceptions, setExceptions] = useState<CalendarExceptionDraft[]>(() =>
-    workspace.calendarExceptions.map((item, index) => ({
-      id: `init-exc-${item.startsAt}-${index}`,
-      endsAtLocal: isoToDatetimeLocalValue(item.endsAt),
-      startsAtLocal: isoToDatetimeLocalValue(item.startsAt),
-    })),
+    buildExceptionDrafts(workspace.calendarExceptions, workspace.timeZone),
   )
   const [capacityLimitEnabled, setCapacityLimitEnabled] = useState(
     workspace.capacitySoftLimit !== null,
@@ -113,19 +140,22 @@ export function WorkspaceSettingsView() {
     event.preventDefault()
     setFormError(null)
 
-    const { errors, patch } = validateWorkspaceSettingsForm({
-      capacityLimitEnabled,
-      capacitySoftLimitInput,
-      currency,
-      exceptions,
-      extraRevisionEnabled,
-      extraRevisionPriceInput,
-      includedRevisionsInput,
-      intakeOpen,
-      policyTerms,
-      timeZone,
-      workingHours,
-    })
+    const { errors, patch } = validateWorkspaceSettingsForm(
+      {
+        capacityLimitEnabled,
+        capacitySoftLimitInput,
+        currency,
+        exceptions,
+        extraRevisionEnabled,
+        extraRevisionPriceInput,
+        includedRevisionsInput,
+        intakeOpen,
+        policyTerms,
+        timeZone,
+        workingHours,
+      },
+      workspace,
+    )
     setFieldErrors(errors)
     if (!patch) {
       setFormError({
@@ -135,10 +165,20 @@ export function WorkspaceSettingsView() {
       return
     }
 
+    if (Object.keys(patch).length === 0) {
+      toast({
+        description: 'Semua pengaturan ruang kerja sudah sesuai dengan data tersimpan.',
+        title: 'Tidak ada perubahan',
+        variant: 'info',
+      })
+      return
+    }
+
     setSaving(true)
     try {
       const updated = await api.updateWorkspace(patch)
       setWorkspace(updated)
+      setExceptions(buildExceptionDrafts(updated.calendarExceptions, updated.timeZone))
       toast({
         title: 'Pengaturan ruang kerja tersimpan',
         variant: 'success',
@@ -212,6 +252,19 @@ export function WorkspaceSettingsView() {
                 onValueChange={nextValue => {
                   if (nextValue) {
                     setTimeZone(nextValue)
+                    setExceptions(prev =>
+                      prev.map(item => ({
+                        ...item,
+                        endsAtLocal:
+                          !item.endsAtDirty && item.originalEndsAt
+                            ? isoToDatetimeLocalValue(item.originalEndsAt, nextValue)
+                            : item.endsAtLocal,
+                        startsAtLocal:
+                          !item.startsAtDirty && item.originalStartsAt
+                            ? isoToDatetimeLocalValue(item.originalStartsAt, nextValue)
+                            : item.startsAtLocal,
+                      })),
+                    )
                   }
                 }}
               />
@@ -291,7 +344,10 @@ export function WorkspaceSettingsView() {
             <WorkingHoursEditor
               errors={fieldErrors}
               periods={workingHours}
-              onChange={setWorkingHours}
+              onChange={next => {
+                setWorkingHours(next)
+                setFieldErrors(prev => clearPrefixedErrors(prev, 'workingHours'))
+              }}
             />
           </CardContent>
         </Card>
@@ -308,7 +364,10 @@ export function WorkspaceSettingsView() {
             <CalendarExceptionsEditor
               errors={fieldErrors}
               items={exceptions}
-              onChange={setExceptions}
+              onChange={next => {
+                setExceptions(next)
+                setFieldErrors(prev => clearPrefixedErrors(prev, 'calendarExceptions'))
+              }}
             />
           </CardContent>
         </Card>

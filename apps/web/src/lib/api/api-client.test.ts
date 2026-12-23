@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   ApiError,
@@ -17,11 +17,16 @@ import {
 } from './index'
 
 describe('resolveApiMode', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it('enables mock mode only when NEXT_PUBLIC_API_MODE is explicitly "mock"', () => {
     expect(resolveApiMode('mock')).toBe('mock')
     expect(resolveApiMode(' MOCK ')).toBe('mock')
     expect(resolveApiMode('live')).toBe('live')
     expect(resolveApiMode('')).toBe('live')
+    vi.stubEnv('NEXT_PUBLIC_API_MODE', '')
     expect(resolveApiMode(undefined)).toBe('live')
     expect(resolveApiMode('development')).toBe('live')
   })
@@ -116,6 +121,7 @@ describe('createHttpApiTransport', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/designer/session',
       expect.objectContaining({
+        cache: 'no-store',
         credentials: 'include',
         method: 'GET',
       }),
@@ -218,14 +224,34 @@ describe('createMockApiTransport', () => {
       }),
     ).rejects.toMatchObject({ code: 'upload_invalid_media_type', status: 422 })
 
+    const pngBlob = new Blob(['png-image-bytes'], { type: 'image/png' })
     const upload = await mock.createServiceSampleUpload(created.id, {
       contentType: 'image/png',
       fileName: 'ikon-01.png',
-      sizeBytes: 1024,
+      sizeBytes: pngBlob.size,
     })
-    await mock.uploadFileToPresignedUrl(upload, new Blob(['img'], { type: 'image/png' }))
+
+    // Reject mismatched size and mismatched content type without completing the reservation
+    await expect(
+      mock.uploadFileToPresignedUrl(upload, new Blob(['x'], { type: 'image/png' })),
+    ).rejects.toMatchObject({ code: 'upload_incomplete', status: 422 })
+    await expect(
+      mock.uploadFileToPresignedUrl(upload, new Blob(['png-image-bytes'], { type: 'image/jpeg' })),
+    ).rejects.toMatchObject({ code: 'upload_invalid_media_type', status: 422 })
+    await expect(
+      mock.updateService(created.id, { sampleFileIds: [upload.fileId] }),
+    ).rejects.toMatchObject({ code: 'upload_incomplete', status: 422 })
+
+    await mock.uploadFileToPresignedUrl(upload, pngBlob)
     const withSample = await mock.updateService(created.id, { sampleFileIds: [upload.fileId] })
     expect(withSample.samples).toHaveLength(1)
+
+    // Verify seeded SVG sample URLs escape XML ampersands cleanly
+    const seededList = await mock.listServices()
+    const avatarService = seededList.services.find(item => item.slug === 'ilustrasi-avatar')
+    const decodedSvg = decodeURIComponent(avatarService?.samples[0]?.url ?? '')
+    expect(decodedSvg).toContain('&amp;')
+    expect(decodedSvg).not.toMatch(/&(?!amp;|lt;|gt;|quot;|apos;)/)
 
     const publicBeforeArchive = await mock.getPublicService(MOCK_DESIGNER_SLUG, 'ikon-produk')
     expect(publicBeforeArchive.workspaceIntakeOpen).toBe(false)
