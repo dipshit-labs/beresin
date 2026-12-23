@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -165,6 +166,8 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 		require.NoError(t, json.NewDecoder(svcResp.Body).Decode(&svc))
 
 		pngBytes := makeValidPNG(t)
+		webpWithTruncatedChunk := append(makeValidWebP(), 'E', 'X', 'I', 'F')
+		binary.LittleEndian.PutUint32(webpWithTruncatedChunk[4:8], uint32(len(webpWithTruncatedChunk)-8))
 
 		cases := []struct {
 			name        string
@@ -191,6 +194,7 @@ func TestServiceSampleUploadEndpoints(t *testing.T) {
 				0x2f, 0x00, 0x00, 0x00, 0x00, 0xff,
 			}},
 			{name: "WebP RIFF size mismatch", fileName: "badsize.webp", contentType: "image/webp", data: append(makeValidWebP(), 'X', 'Y')},
+			{name: "WebP with truncated trailing chunk", fileName: "trunc-exif.webp", contentType: "image/webp", data: webpWithTruncatedChunk},
 		}
 
 		for _, tc := range cases {

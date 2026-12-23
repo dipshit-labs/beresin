@@ -16,15 +16,18 @@ import (
 )
 
 const (
-	sampleUploadPresignTTL  = 10 * time.Minute
-	sampleVerifyTimeout     = 15 * time.Second
-	sampleDeletePerKeyLimit = 5 * time.Second
-	sampleCleanupMaxTotal   = 30 * time.Second
-	maxSamplesPerService    = 50
+	sampleUploadPresignTTL         = 10 * time.Minute
+	sampleVerifyTimeout            = 15 * time.Second
+	sampleDeletePerKeyLimit        = 5 * time.Second
+	sampleCleanupMaxTotal          = 30 * time.Second
+	maxSamplesPerService           = 50
+	maxConcurrentSampleValidations = 2
 
 	sampleStagingPrefix = "staging"
 	samplePublicPrefix  = "public"
 )
+
+var sampleValidationSlots = make(chan struct{}, maxConcurrentSampleValidations)
 
 var allowedSampleContentTypes = map[string]string{
 	"image/png":  ".png",
@@ -303,6 +306,14 @@ func (s *Store) verifySingleUploadedSample(ctx context.Context, rec sampleFileRe
 	openCtx, cancel := context.WithTimeout(ctx, sampleVerifyTimeout)
 	defer cancel()
 
+	// Limit open storage responses and decode buffers together.
+	select {
+	case sampleValidationSlots <- struct{}{}:
+		defer func() { <-sampleValidationSlots }()
+	case <-openCtx.Done():
+		return boundaries.ObjectMetadata{}, openCtx.Err()
+	}
+
 	meta, rc, err := s.storage.OpenObject(openCtx, rec.storageKey)
 	if err != nil {
 		return boundaries.ObjectMetadata{}, err
@@ -322,7 +333,7 @@ func (s *Store) verifySingleUploadedSample(ctx context.Context, rec sampleFileRe
 			Message: "uploaded file size invalid or mismatched",
 		})
 	}
-	if err := validateSampleImage(openCtx, rc, rec.contentType, meta.SizeBytes); err != nil {
+	if err := validateSampleImage(rc, rec.contentType, meta.SizeBytes); err != nil {
 		if fmtErr, ok := errors.AsType[*imageFormatError](err); ok {
 			return boundaries.ObjectMetadata{}, validationErr("invalid_uploaded_file", "Uploaded file is not a valid PNG, JPEG, or WebP image matching the reserved type.", FieldViolation{
 				Message: fmtErr.message,
@@ -331,7 +342,7 @@ func (s *Store) verifySingleUploadedSample(ctx context.Context, rec sampleFileRe
 		return boundaries.ObjectMetadata{}, err
 	}
 
-	return meta, nil
+	return meta, openCtx.Err()
 }
 
 func (s *Store) replaceServiceSamplesInTx(ctx context.Context, tx pgx.Tx, workspaceID, serviceID uuid.UUID, sampleFileIDs []uuid.UUID, verified map[uuid.UUID]verifiedSampleObject) ([]string, error) {

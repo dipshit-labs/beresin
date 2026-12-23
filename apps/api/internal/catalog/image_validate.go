@@ -2,15 +2,14 @@ package catalog
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
 	"io"
 
+	"golang.org/x/image/riff"
 	"golang.org/x/image/webp"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
@@ -22,14 +21,11 @@ const (
 	// maxSampleImagePixels caps total decoded pixels (16 MP -> ~64 MB RGBA / ~128 MB NRGBA64 max per decode)
 	// before any full pixel buffer is allocated.
 	maxSampleImagePixels = 16_777_216
-	// maxConcurrentImageDecodes bounds peak memory usage across simultaneous sample validations.
-	maxConcurrentImageDecodes = 2
 )
 
 var (
-	pngSignature   = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
-	jpegSignature  = []byte{0xff, 0xd8, 0xff}
-	imageDecodeSem = make(chan struct{}, maxConcurrentImageDecodes)
+	pngSignature  = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
+	jpegSignature = []byte{0xff, 0xd8, 0xff}
 )
 
 // imageFormatError marks a verified content/format violation (as opposed to a transport or context I/O error).
@@ -45,50 +41,20 @@ func invalidImageFormat(msg string) error {
 	return &imageFormatError{message: msg}
 }
 
-// errTrackingReader records any non-EOF I/O error from the underlying reader so decoders that
-// normalize read errors cannot mask transient storage failures as invalid image data.
-type errTrackingReader struct {
-	r       io.Reader
-	readErr error
-}
-
-func (t *errTrackingReader) Read(p []byte) (int, error) {
-	n, err := t.r.Read(p)
-	if err != nil && !errors.Is(err, io.EOF) && t.readErr == nil {
-		t.readErr = err
-	}
-	return n, err
-}
-
 // validateSampleImage reads and completely decodes the uploaded image under strict size,
-// dimension, pixel-count, and concurrency limits, requiring the detected format to match
+// dimension and pixel-count limits, requiring the detected format to match
 // expectedContentType (image/png, image/jpeg, or image/webp).
-// Returns *imageFormatError for invalid/mismatched/oversized image content, or an unwrapped
-// error for storage I/O or context cancellation failures.
-func validateSampleImage(ctx context.Context, r io.Reader, expectedContentType string, declaredSize int64) error {
+// Returns *imageFormatError for content violations and preserves storage read errors.
+func validateSampleImage(r io.Reader, expectedContentType string, declaredSize int64) error {
 	if declaredSize < 1 || declaredSize > boundaries.MaxUploadSizeBytes {
 		return invalidImageFormat("uploaded file size is outside allowed bounds")
 	}
 
-	select {
-	case imageDecodeSem <- struct{}{}:
-		defer func() { <-imageDecodeSem }()
-	case <-ctx.Done():
-		return ctx.Err()
+	data, err := io.ReadAll(io.LimitReader(r, declaredSize+1))
+	if err != nil {
+		return fmt.Errorf("reading uploaded image: %w", err)
 	}
-
-	tracker := &errTrackingReader{r: r}
-	data, readErr := io.ReadAll(io.LimitReader(tracker, boundaries.MaxUploadSizeBytes+1))
-	if tracker.readErr != nil {
-		return fmt.Errorf("reading uploaded image: %w", tracker.readErr)
-	}
-	if readErr != nil {
-		return fmt.Errorf("reading uploaded image: %w", readErr)
-	}
-	if int64(len(data)) == 0 {
-		return invalidImageFormat("uploaded image is empty")
-	}
-	if int64(len(data)) > boundaries.MaxUploadSizeBytes || int64(len(data)) != declaredSize {
+	if int64(len(data)) != declaredSize {
 		return invalidImageFormat("uploaded image size does not match reservation")
 	}
 
@@ -147,6 +113,22 @@ func validateCompleteWebP(data []byte) error {
 	riffSize := int64(binary.LittleEndian.Uint32(data[4:8]))
 	if riffSize < 12 || riffSize+8 != int64(len(data)) {
 		return invalidImageFormat("invalid WebP RIFF container size")
+	}
+
+	// webp.Decode returns after decoding the image chunk. Read through the end
+	// of the container to catch incomplete metadata chunks or missing padding.
+	_, chunks, err := riff.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return invalidImageFormat("invalid WebP RIFF container")
+	}
+	for {
+		_, _, _, err := chunks.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return invalidImageFormat("invalid WebP RIFF chunk")
+		}
 	}
 
 	cfg, err := webp.DecodeConfig(bytes.NewReader(data))
