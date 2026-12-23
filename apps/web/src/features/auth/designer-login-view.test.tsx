@@ -1,0 +1,104 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+
+import {
+  createMockApiTransport,
+  MOCK_DESIGNER_EMAIL,
+  MOCK_DESIGNER_PASSWORD,
+  MOCK_RATE_LIMIT_EMAIL,
+} from '@/lib/api'
+
+import { DesignerLoginView } from './designer-login-view'
+import { resolveSafeNextPath } from './login-helpers'
+
+const mockRouter = { replace: vi.fn() }
+const mockSearchParams = new URLSearchParams()
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => mockRouter,
+  useSearchParams: () => mockSearchParams,
+}))
+
+describe('DesignerLoginView', () => {
+  it('validates empty fields on submit without disabling submit button', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport()
+
+    render(<DesignerLoginView api={api} checkExistingSession={false} mockMode={false} />)
+
+    const submitButton = screen.getByRole('button', { name: 'Masuk ke ruang kerja' })
+    expect(submitButton).toBeEnabled()
+
+    await user.click(submitButton)
+    expect(screen.getByText('Masukkan alamat email akun desainer Anda.')).toBeInTheDocument()
+    expect(screen.getByText('Masukkan kata sandi akun desainer Anda.')).toBeInTheDocument()
+  })
+
+  it('shows identical generic Indonesian 401 message for unknown email and wrong password', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport()
+
+    render(<DesignerLoginView api={api} checkExistingSession={false} mockMode={false} />)
+
+    const emailInput = screen.getByLabelText(/^Email/i)
+    const passwordInput = screen.getByLabelText(/^Kata sandi/i)
+    const submitButton = screen.getByRole('button', { name: 'Masuk ke ruang kerja' })
+
+    await user.type(emailInput, 'asing@studio.id')
+    await user.type(passwordInput, 'sandi-salah')
+    await user.click(submitButton)
+
+    const unknownEmailAlert = await screen.findByRole('alert')
+    const unknownMessage = unknownEmailAlert.textContent
+
+    await user.clear(emailInput)
+    await user.type(emailInput, MOCK_DESIGNER_EMAIL)
+    await user.click(submitButton)
+
+    const wrongPasswordAlert = await screen.findByRole('alert')
+    expect(wrongPasswordAlert.textContent).toBe(unknownMessage)
+    expect(unknownMessage).toContain('Email atau kata sandi tidak cocok')
+  })
+
+  it('shows 429 rate-limit message and authenticates valid credentials into /workspace/services', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport()
+    const onAuthenticated = vi.fn()
+
+    render(
+      <DesignerLoginView
+        mockMode
+        api={api}
+        checkExistingSession={false}
+        nextPath="/workspace/settings"
+        onAuthenticated={onAuthenticated}
+      />,
+    )
+
+    const emailInput = screen.getByLabelText(/^Email/i)
+    const passwordInput = screen.getByLabelText(/^Kata sandi/i)
+    const submitButton = screen.getByRole('button', { name: 'Masuk ke ruang kerja' })
+
+    await user.type(emailInput, MOCK_RATE_LIMIT_EMAIL)
+    await user.type(passwordInput, 'apapun')
+    await user.click(submitButton)
+
+    expect(await screen.findByText(/30 detik/i)).toBeInTheDocument()
+
+    await user.clear(emailInput)
+    await user.clear(passwordInput)
+    await user.type(emailInput, MOCK_DESIGNER_EMAIL)
+    await user.type(passwordInput, MOCK_DESIGNER_PASSWORD)
+    await user.click(submitButton)
+
+    expect(onAuthenticated).toHaveBeenCalledWith('/workspace/settings')
+  })
+
+  it('guards nextPath against open redirects', () => {
+    expect(resolveSafeNextPath('/workspace/settings')).toBe('/workspace/settings')
+    expect(resolveSafeNextPath('https://evil.example')).toBe('/workspace/services')
+    expect(resolveSafeNextPath('//evil.example/workspace')).toBe('/workspace/services')
+    expect(resolveSafeNextPath('/login')).toBe('/workspace/services')
+  })
+})

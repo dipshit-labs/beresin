@@ -16,12 +16,28 @@ export const ALLOWED_ATTACHMENT_MIME_TYPES = [
 
 export const ALLOWED_ATTACHMENT_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.pdf'] as const
 
+/**
+ * Batas unggahan contoh karya publik sesuai `contracts/http/v1/schemas/catalog.yaml`:
+ *
+ * - ServiceSampleContentType: image/png, image/jpeg, image/webp (tanpa PDF)
+ * - UploadSizeBytes: maximum 10_000_000 bytes (10 MB)
+ */
+export const ALLOWED_SAMPLE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
+
+export const ALLOWED_SAMPLE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'] as const
+
 export const MAX_ATTACHMENT_SIZE_BYTES = 10_000_000
 export const MAX_ATTACHMENT_COUNT = 5
+export const MAX_SAMPLE_COUNT = 6
 
 export const ATTACHMENT_ACCEPT_ATTRIBUTE = [
   ...ALLOWED_ATTACHMENT_MIME_TYPES,
   ...ALLOWED_ATTACHMENT_EXTENSIONS,
+].join(',')
+
+export const SAMPLE_ACCEPT_ATTRIBUTE = [
+  ...ALLOWED_SAMPLE_MIME_TYPES,
+  ...ALLOWED_SAMPLE_EXTENSIONS,
 ].join(',')
 
 export interface FileCandidate {
@@ -46,6 +62,7 @@ export interface FileValidationError {
 
 export interface FileValidationConstraints {
   readonly allowedExtensions?: readonly string[]
+  readonly allowedFormatsLabel?: string
   readonly allowedMimeTypes?: readonly string[]
   readonly maxFiles?: number
   readonly maxSizeBytes?: number
@@ -88,7 +105,7 @@ function getFileSignature(file: FileCandidate): string {
  * yang lolos dan daftar error dalam Bahasa Indonesia.
  */
 export function validateSelectedFiles<T extends FileCandidate>(
-  existingFiles: readonly T[],
+  existingFiles: readonly FileCandidate[],
   incomingFiles: readonly T[],
   constraints: FileValidationConstraints = {},
 ): FileValidationResult<T> {
@@ -96,6 +113,7 @@ export function validateSelectedFiles<T extends FileCandidate>(
   const maxSizeBytes = constraints.maxSizeBytes ?? MAX_ATTACHMENT_SIZE_BYTES
   const allowedMimeTypes = constraints.allowedMimeTypes ?? ALLOWED_ATTACHMENT_MIME_TYPES
   const allowedExtensions = constraints.allowedExtensions ?? ALLOWED_ATTACHMENT_EXTENSIONS
+  const allowedFormatsLabel = constraints.allowedFormatsLabel ?? 'PNG, JPG, WebP, atau PDF'
 
   const accepted: T[] = []
   const errors: FileValidationError[] = []
@@ -106,7 +124,7 @@ export function validateSelectedFiles<T extends FileCandidate>(
       errors.push({
         code: 'invalid_type',
         fileName: file.name,
-        message: `"${file.name}" tidak didukung. Gunakan format PNG, JPG, WebP, atau PDF.`,
+        message: `"${file.name}" tidak didukung. Gunakan format ${allowedFormatsLabel}.`,
       })
       continue
     }
@@ -153,4 +171,57 @@ export function validateSelectedFiles<T extends FileCandidate>(
   }
 
   return { accepted, errors }
+}
+
+export type SampleImageMimeType = (typeof ALLOWED_SAMPLE_MIME_TYPES)[number]
+
+/**
+ * Resolve the canonical MIME type for a Service public work sample (PNG, JPEG, or WebP only).
+ * Returns `null` for unsupported formats including PDF.
+ */
+export function resolveSampleContentType(
+  file: Pick<FileCandidate, 'name' | 'type'>,
+): SampleImageMimeType | null {
+  const normalizedMime = file.type.trim().toLowerCase()
+  if (
+    normalizedMime === 'image/png' ||
+    normalizedMime === 'image/jpeg' ||
+    normalizedMime === 'image/webp'
+  ) {
+    return normalizedMime
+  }
+
+  const ext = getFileExtension(file.name)
+  if (ext === '.png') {
+    return 'image/png'
+  }
+  if (ext === '.jpg' || ext === '.jpeg') {
+    return 'image/jpeg'
+  }
+  if (ext === '.webp') {
+    return 'image/webp'
+  }
+
+  return null
+}
+
+/**
+ * Validate Service public work sample files: strictly PNG, JPG, or WebP (no PDF), up to 10 MB.
+ */
+export function validateSampleFiles<T extends FileCandidate>(
+  existingFiles: readonly FileCandidate[],
+  incomingFiles: readonly T[],
+  constraints: Omit<
+    FileValidationConstraints,
+    'allowedExtensions' | 'allowedFormatsLabel' | 'allowedMimeTypes'
+  > = {},
+): FileValidationResult<T> {
+  return validateSelectedFiles(existingFiles, incomingFiles, {
+    ...constraints,
+    allowedExtensions: ALLOWED_SAMPLE_EXTENSIONS,
+    allowedFormatsLabel: 'PNG, JPG, atau WebP',
+    allowedMimeTypes: ALLOWED_SAMPLE_MIME_TYPES,
+    maxFiles: constraints.maxFiles ?? MAX_SAMPLE_COUNT,
+    maxSizeBytes: constraints.maxSizeBytes ?? MAX_ATTACHMENT_SIZE_BYTES,
+  })
 }
