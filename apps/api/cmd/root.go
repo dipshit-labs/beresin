@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/config"
 	"github.com/dipshit-labs/beresin/apps/api/internal/db"
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
@@ -73,9 +74,19 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	var storage boundaries.ObjectStorage
+	if cfg.Storage.IsConfigured() {
+		s3Store, err := boundaries.NewS3ObjectStorage(cfg.Storage)
+		if err != nil {
+			return fmt.Errorf("configuring object storage: %w", err)
+		}
+		storage = s3Store
+	}
+
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:     pool,
-		Logger: logger,
+		DB:      pool,
+		Storage: storage,
+		Logger:  logger,
 	})
 
 	srv := &http.Server{

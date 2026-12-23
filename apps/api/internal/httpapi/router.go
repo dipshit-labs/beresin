@@ -11,7 +11,9 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 )
 
 const healthCheckTimeout = 2 * time.Second
@@ -36,10 +38,46 @@ func NewRouter(deps Dependencies) http.Handler {
 		logger = slog.Default()
 	}
 
+	var authSvc *auth.Service
+	var catalogSvc *catalog.Service
+	if deps.DB != nil {
+		authSvc = auth.NewService(deps.DB)
+		catalogSvc = catalog.NewService(deps.DB, deps.Storage)
+	}
+	authH := &authHandlers{
+		auth:    authSvc,
+		logger:  logger,
+		limiter: newRateLimiter(defaultSignInRateLimit, defaultSignInRateWindow),
+	}
+	catalogH := &catalogHandlers{
+		catalog: catalogSvc,
+		logger:  logger,
+	}
+
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 
 	r.Get("/healthz", handleHealthz(deps.DB, logger))
+
+	r.Route("/api/v1", func(api chi.Router) {
+		api.Post("/designer/session", authH.handleSignIn)
+		api.Get("/public/designers/{designerSlug}/services", catalogH.handleListPublicServices)
+		api.Get("/public/designers/{designerSlug}/services/{serviceSlug}", catalogH.handleGetPublicService)
+
+		api.Group(func(designer chi.Router) {
+			designer.Use(authH.requireDesignerSession)
+			designer.Get("/designer/session", authH.handleGetSession)
+			designer.Delete("/designer/session", authH.handleSignOut)
+			designer.Get("/designer/workspace", catalogH.handleGetWorkspace)
+			designer.Patch("/designer/workspace", catalogH.handleUpdateWorkspace)
+			designer.Get("/designer/services", catalogH.handleListServices)
+			designer.Post("/designer/services", catalogH.handleCreateService)
+			designer.Get("/designer/services/{serviceId}", catalogH.handleGetService)
+			designer.Patch("/designer/services/{serviceId}", catalogH.handleUpdateService)
+			designer.Delete("/designer/services/{serviceId}", catalogH.handleArchiveService)
+			designer.Post("/designer/services/{serviceId}/sample-uploads", catalogH.handleCreateServiceSampleUpload)
+		})
+	})
 
 	return r
 }
@@ -86,4 +124,10 @@ func writeJSON(w http.ResponseWriter, logger *slog.Logger, status int, payload a
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		logger.Error("writing JSON response", "error", err)
 	}
+}
+
+func writeJSONResponse(w http.ResponseWriter, logger *slog.Logger, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, logger, status, payload)
 }
