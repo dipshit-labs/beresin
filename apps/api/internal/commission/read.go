@@ -287,30 +287,7 @@ func readAgreedCommission(ctx context.Context, tx pgx.Tx, id uuid.UUID) (uuid.UU
 				'id', a.id, 'commissionId', a.commission_id, 'proposalVersionId', a.proposal_version_id,
 				'terms', a.terms, 'acceptedAt', a.accepted_at
 			),
-			jsonb_strip_nulls(jsonb_build_object(
-				'id', p.id, 'commissionId', p.commission_id, 'status', p.status, 'currentTerms', p.current_terms,
-				'usedRevisions', p.used_revisions,
-				'revisionLimitReached', p.used_revisions >= (p.current_terms->>'includedRevisions')::numeric,
-				'milestones', COALESCE((
-					SELECT jsonb_agg(jsonb_build_object('id', m.id, 'label', m.label, 'status', m.status) ORDER BY m.position)
-					FROM milestones m WHERE m.project_id = p.id
-				), '[]'::jsonb),
-				'workVersions', '[]'::jsonb, 'changeOffers', '[]'::jsonb,
-				'finalDelivery', (
-					SELECT jsonb_build_object(
-						'id', d.id, 'status', d.status, 'note', d.note, 'submittedAt', d.submitted_at,
-						'acceptedAt', d.accepted_at, 'files', (
-							SELECT jsonb_agg(jsonb_build_object(
-								'id', f.id, 'fileName', f.file_name, 'contentType', f.content_type, 'sizeBytes', f.size_bytes
-							) ORDER BY df.position)
-							FROM final_delivery_files df JOIN file_uploads f ON f.id = df.file_id
-							WHERE df.final_delivery_id = d.id AND f.project_id = p.id AND f.workspace_id = p.workspace_id
-							  AND f.scope = 'project_file' AND f.status = 'Claimed' AND NOT f.is_public
-						)
-					)
-					FROM final_deliveries d WHERE d.project_id = p.id ORDER BY d.submitted_at DESC, d.id DESC LIMIT 1
-				)
-			))
+			`+projectJSON+`
 		FROM agreements a JOIN projects p ON p.agreement_id = a.id AND p.commission_id = a.commission_id
 		WHERE a.commission_id = $1
 	`, id).Scan(&projectID, &agreement, &project)

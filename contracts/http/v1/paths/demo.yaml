@@ -64,6 +64,8 @@ reset:
         description: The demo reset and reseed completed.
       '401':
         $ref: '../responses.yaml#/Unauthorized'
+      '404':
+        $ref: '../responses.yaml#/NotFound'
       '409':
         description: A reset is already running. The problem code is demo_reset_in_progress.
         content:
