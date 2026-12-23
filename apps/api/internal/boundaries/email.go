@@ -4,12 +4,14 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // MagicLinkEmail represents a minimal transactional Guest Client verification email.
 type MagicLinkEmail struct {
 	To           string
-	CommissionID string
+	CommissionID uuid.UUID
 	Token        string
 	VerifyURL    string
 	ExpiresAt    time.Time
@@ -20,11 +22,10 @@ type EmailSender interface {
 	SendMagicLink(ctx context.Context, msg MagicLinkEmail) error
 }
 
-// StubEmailSender records outgoing magic-link emails in memory for tests and local runs.
+// StubEmailSender records outgoing magic-link emails in memory for tests.
 type StubEmailSender struct {
 	mu   sync.Mutex
 	sent []MagicLinkEmail
-	err  error
 }
 
 // NewStubEmailSender returns an empty in-memory email sender stub.
@@ -32,20 +33,10 @@ func NewStubEmailSender() *StubEmailSender {
 	return &StubEmailSender{}
 }
 
-// SetError injects an error returned by subsequent SendMagicLink calls.
-func (s *StubEmailSender) SetError(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.err = err
-}
-
-// SendMagicLink captures the outgoing email unless an error was injected.
+// SendMagicLink captures the outgoing email.
 func (s *StubEmailSender) SendMagicLink(_ context.Context, msg MagicLinkEmail) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.err != nil {
-		return s.err
-	}
 	s.sent = append(s.sent, msg)
 	return nil
 }

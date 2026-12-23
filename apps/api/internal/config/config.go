@@ -21,11 +21,11 @@ func Load() (Config, error) {
 		addr = ":8080"
 	}
 
-	migrationsDir := os.Getenv("MIGRATIONS_DIR")
-	if migrationsDir == "" {
-		found, err := db.DefaultMigrationsDir()
-		if err == nil {
-			migrationsDir = found
+	migrationsDir, err := db.DefaultMigrationsDir()
+	if err != nil {
+		// Only fail eagerly if MIGRATIONS_DIR was explicitly configured to an invalid path.
+		if os.Getenv("MIGRATIONS_DIR") != "" {
+			return Config{}, err
 		}
 	}
 

@@ -1,95 +1,38 @@
 package db_test
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"net/url"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dipshit-labs/beresin/apps/api/internal/db"
+	"github.com/dipshit-labs/beresin/apps/api/internal/testutil"
 )
-
-func connectAsAgent(t *testing.T, adminPool *pgxpool.Pool, adminDBURL string) *pgxpool.Pool {
-	t.Helper()
-
-	agentUser := os.Getenv("AGENT_DB_USER")
-	if agentUser == "" {
-		agentUser = db.AgentRoleName
-	}
-	agentPassword := os.Getenv("AGENT_DB_PASSWORD")
-	if agentPassword == "" {
-		agentPassword = "beresin_agent"
-	}
-
-	parsed, err := url.Parse(adminDBURL)
-	require.NoError(t, err)
-	parsed.User = url.UserPassword(agentUser, agentPassword)
-	agentURL := parsed.String()
-
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-
-	pool, err := db.NewPool(ctx, agentURL)
-	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "28P01" {
-			_, alterErr := adminPool.Exec(ctx, fmt.Sprintf("ALTER ROLE %s WITH LOGIN PASSWORD '%s'",
-				pgx.Identifier{agentUser}.Sanitize(),
-				agentPassword,
-			))
-			require.NoError(t, alterErr)
-			pool, err = db.NewPool(ctx, agentURL)
-		}
-	}
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
-	return pool
-}
 
 func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	dbURL, adminPool := newIsolatedDatabase(t)
+	iso := testutil.NewMigratedDB(t)
+	adminPool := iso.Pool
 
-	migrationsDir, err := db.DefaultMigrationsDir()
-	require.NoError(t, err)
-	require.NoError(t, db.MigrateUp(ctx, dbURL, migrationsDir))
-
-	// Seed one record per entity so SELECT / UPDATE / DELETE checks exercise real rows.
-	designerID := uuid.New()
-	workspaceID := uuid.New()
-	serviceID := uuid.New()
-	commissionID := uuid.New()
+	g := seedMinimalCommission(t, ctx, adminPool, "role")
 	briefID := uuid.New()
-	runID := uuid.New()
 	cmdID := uuid.New()
 
-	_, err = adminPool.Exec(ctx, `INSERT INTO designers (id, email, password_hash) VALUES ($1, 'role@example.com', 'secret-hash')`, designerID)
-	require.NoError(t, err)
-	_, err = adminPool.Exec(ctx, `INSERT INTO workspaces (id, designer_id, designer_slug, working_hours) VALUES ($1, $2, 'role-studio', '[{"dayOfWeek":"monday","startTime":"09:00","endTime":"17:00"}]'::jsonb)`, workspaceID, designerID)
-	require.NoError(t, err)
-	_, err = adminPool.Exec(ctx, `INSERT INTO services (id, workspace_id, slug, title, description, base_price, estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount, policy_source) VALUES ($1, $2, 'svc', 'Svc', 'Desc', 250000, 5, 'fixed', 100000, 'workspaceDefault')`, serviceID, workspaceID)
-	require.NoError(t, err)
-	_, err = adminPool.Exec(ctx, `INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot) VALUES ($1, $2, $3, 'Svc')`, commissionID, workspaceID, serviceID)
-	require.NoError(t, err)
-	_, err = adminPool.Exec(ctx, `INSERT INTO briefs (id, commission_id, client_name, client_email, description) VALUES ($1, $2, 'Budi', 'budi@example.com', 'Butuh ilustrasi')`, briefID, commissionID)
-	require.NoError(t, err)
-	_, err = adminPool.Exec(ctx, `INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version) VALUES ($1, $2, $3, 1)`, runID, commissionID, workspaceID)
-	require.NoError(t, err)
-	_, err = adminPool.Exec(ctx, `INSERT INTO agent_commands (id, command_type, run_id, commission_id, workspace_id, payload) VALUES ($1, 'AnalyzeCommission', $2, $3, $4, '{}'::jsonb)`, cmdID, runID, commissionID, workspaceID)
+	_, err := adminPool.Exec(ctx, `
+		INSERT INTO briefs (id, commission_id, client_name, client_email, description)
+		VALUES ($1, $2, 'Budi', 'budi@example.com', 'Butuh ilustrasi')
+	`, briefID, g.commissionID)
 	require.NoError(t, err)
 
-	agentPool := connectAsAgent(t, adminPool, dbURL)
+	_, err = adminPool.Exec(ctx, `
+		INSERT INTO agent_commands (id, command_type, run_id, commission_id, workspace_id, payload)
+		VALUES ($1, 'AnalyzeCommission', $2, $3, $4, '{}'::jsonb)
+	`, cmdID, g.runID, g.commissionID, g.workspaceID)
+	require.NoError(t, err)
+
+	agentPool := testutil.OpenAgentPool(t, adminPool, iso.DatabaseURL)
 
 	t.Run("can read approved business tables and views", func(t *testing.T) {
 		approvedQueries := []string{
@@ -141,27 +84,27 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 			{
 				name: "update workspaces",
 				sql:  "UPDATE workspaces SET intake_open = FALSE WHERE id = $1",
-				args: []any{workspaceID},
+				args: []any{g.workspaceID},
 			},
 			{
 				name: "update commissions",
 				sql:  "UPDATE commissions SET status = 'Closed' WHERE id = $1",
-				args: []any{commissionID},
+				args: []any{g.commissionID},
 			},
 			{
 				name: "insert drafts",
 				sql:  "INSERT INTO drafts (commission_id, terms) VALUES ($1, '{}'::jsonb)",
-				args: []any{commissionID},
+				args: []any{g.commissionID},
 			},
 			{
 				name: "update agent_runs",
 				sql:  "UPDATE agent_runs SET status = 'Completed' WHERE id = $1",
-				args: []any{runID},
+				args: []any{g.runID},
 			},
 			{
 				name: "delete services",
 				sql:  "DELETE FROM services WHERE id = $1",
-				args: []any{serviceID},
+				args: []any{g.serviceID},
 			},
 			{
 				name: "create table in public schema",
@@ -190,7 +133,7 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 		_, err = agentPool.Exec(ctx, `
 			INSERT INTO agent_commands (id, command_type, run_id, commission_id, workspace_id, payload)
 			VALUES ($1, 'AnalyzeCommission', $2, $3, $4, '{}'::jsonb)
-		`, uuid.New(), runID, commissionID, workspaceID)
+		`, uuid.New(), g.runID, g.commissionID, g.workspaceID)
 		requirePgErrorCode(t, err, "42501")
 
 		_, err = agentPool.Exec(ctx, `DELETE FROM agent_commands WHERE id = $1`, cmdID)
@@ -201,7 +144,7 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 		_, err = agentPool.Exec(ctx, `
 			INSERT INTO agent_events (id, event_type, command_id, run_id, commission_id, workspace_id, payload, occurred_at)
 			VALUES ($1, 'CommissionAnalysisStarted', $2, $3, $4, $5, '{}'::jsonb, now())
-		`, eventID, cmdID, runID, commissionID, workspaceID)
+		`, eventID, cmdID, g.runID, g.commissionID, g.workspaceID)
 		require.NoError(t, err)
 
 		// Cannot update or delete agent_events.
@@ -216,18 +159,18 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 		_, err := agentPool.Exec(ctx, `
 			INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state)
 			VALUES ($1, $2, $3, 'Running', '{"step":"read_brief"}'::jsonb)
-		`, runID, commissionID, workspaceID)
+		`, g.runID, g.commissionID, g.workspaceID)
 		require.NoError(t, err)
 
 		_, err = agentPool.Exec(ctx, `
 			UPDATE agent_workflow.workflow_checkpoints SET status = 'Completed' WHERE run_id = $1
-		`, runID)
+		`, g.runID)
 		require.NoError(t, err)
 
 		_, err = agentPool.Exec(ctx, `
 			INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
 			VALUES ($1, 'AnalyzeCommission', $2)
-		`, cmdID, runID)
+		`, cmdID, g.runID)
 		require.NoError(t, err)
 
 		// Mastra storage can also create tables inside agent_workflow.

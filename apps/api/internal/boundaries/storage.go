@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-const MaxUploadSizeBytes = 10 * 1024 * 1024
+// MaxUploadSizeBytes matches UploadSizeBytes in contracts/http/v1/schemas/common.yaml (10 MB decimal).
+const MaxUploadSizeBytes = 10_000_000
 
 var allowedContentTypes = map[string]struct{}{
 	"image/png":       {},
@@ -40,17 +41,16 @@ type ObjectStorage interface {
 	DeletePrefix(ctx context.Context, prefix string) error
 }
 
-// StubObjectStorage validates upload limits and records storage operations in memory.
+// StubObjectStorage validates upload limits and records storage operations in memory for tests.
 type StubObjectStorage struct {
 	mu              sync.Mutex
 	baseURL         string
 	uploads         []UploadPresignRequest
 	downloads       []string
 	deletedPrefixes []string
-	err             error
 }
 
-// NewStubObjectStorage returns an in-memory object-storage stub for tests and local runs.
+// NewStubObjectStorage returns an in-memory object-storage stub for tests.
 func NewStubObjectStorage(baseURL string) *StubObjectStorage {
 	if baseURL == "" {
 		baseURL = "https://storage.stub.local"
@@ -58,20 +58,10 @@ func NewStubObjectStorage(baseURL string) *StubObjectStorage {
 	return &StubObjectStorage{baseURL: strings.TrimRight(baseURL, "/")}
 }
 
-// SetError injects an error returned by subsequent storage operations.
-func (s *StubObjectStorage) SetError(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.err = err
-}
-
 // PresignUpload validates content type and size limits and returns a deterministic stub URL.
 func (s *StubObjectStorage) PresignUpload(_ context.Context, req UploadPresignRequest) (PresignedURL, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.err != nil {
-		return PresignedURL{}, s.err
-	}
 	if req.Key == "" {
 		return PresignedURL{}, fmt.Errorf("storage key is required")
 	}
@@ -100,9 +90,6 @@ func (s *StubObjectStorage) PresignUpload(_ context.Context, req UploadPresignRe
 func (s *StubObjectStorage) PresignDownload(_ context.Context, key string, ttl time.Duration) (PresignedURL, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.err != nil {
-		return PresignedURL{}, s.err
-	}
 	if key == "" {
 		return PresignedURL{}, fmt.Errorf("storage key is required")
 	}
@@ -122,11 +109,26 @@ func (s *StubObjectStorage) PresignDownload(_ context.Context, key string, ttl t
 func (s *StubObjectStorage) DeletePrefix(_ context.Context, prefix string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.err != nil {
-		return s.err
-	}
 	s.deletedPrefixes = append(s.deletedPrefixes, prefix)
 	return nil
+}
+
+// Uploads returns a defensive copy of all recorded upload presign requests.
+func (s *StubObjectStorage) Uploads() []UploadPresignRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]UploadPresignRequest, len(s.uploads))
+	copy(out, s.uploads)
+	return out
+}
+
+// Downloads returns a defensive copy of all recorded download keys.
+func (s *StubObjectStorage) Downloads() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, len(s.downloads))
+	copy(out, s.downloads)
+	return out
 }
 
 // DeletedPrefixes returns a defensive copy of recorded deleted prefixes.

@@ -6,7 +6,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-beresin}
       POSTGRES_USER: ${POSTGRES_USER:-beresin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-beresin}
-      AGENT_DB_USER: ${AGENT_DB_USER:-beresin_agent}
       AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:-beresin_agent}
     ports:
       - '${POSTGRES_PORT:-5432}:5432'

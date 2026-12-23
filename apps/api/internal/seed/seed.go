@@ -59,6 +59,7 @@ var (
 	// Active overlapping Project 1 (In Progress).
 	DemoProject1CommissionID = uuid.MustParse("20000000-0000-4000-8000-000000000011")
 	DemoProject1BriefID      = uuid.MustParse("21000000-0000-4000-8000-000000000011")
+	DemoProject1RunID        = uuid.MustParse("30000000-0000-4000-8000-000000000011")
 	DemoProject1ProposalID   = uuid.MustParse("22000000-0000-4000-8000-000000000011")
 	DemoProject1HoldID       = uuid.MustParse("23000000-0000-4000-8000-000000000011")
 	DemoProject1AgreementID  = uuid.MustParse("24000000-0000-4000-8000-000000000011")
@@ -67,6 +68,7 @@ var (
 	// Active overlapping Project 2 (To Do).
 	DemoProject2CommissionID = uuid.MustParse("20000000-0000-4000-8000-000000000012")
 	DemoProject2BriefID      = uuid.MustParse("21000000-0000-4000-8000-000000000012")
+	DemoProject2RunID        = uuid.MustParse("30000000-0000-4000-8000-000000000012")
 	DemoProject2ProposalID   = uuid.MustParse("22000000-0000-4000-8000-000000000012")
 	DemoProject2HoldID       = uuid.MustParse("23000000-0000-4000-8000-000000000012")
 	DemoProject2AgreementID  = uuid.MustParse("24000000-0000-4000-8000-000000000012")
@@ -149,7 +151,9 @@ func deterministicDemoPasswordHash() string {
 }
 
 func clearDemoWorkspaceData(ctx context.Context, tx pgx.Tx) error {
-	// Clear worker-owned state scoped strictly to the demo Workspace.
+	// Intentional demo-reset exception (contracts/http/v1/paths/demo.yaml):
+	// clearing the isolated demo Workspace also wipes demo-scoped worker checkpoints
+	// and processed-command rows so a 24h/manual reset leaves no stale agent state.
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM agent_workflow.processed_commands
 		WHERE run_id IN (SELECT id FROM agent_runs WHERE workspace_id = $1)
@@ -345,6 +349,7 @@ func seedDemoServices(ctx context.Context, tx pgx.Tx) error {
 type seededProjectSpec struct {
 	commissionID  uuid.UUID
 	briefID       uuid.UUID
+	runID         uuid.UUID
 	proposalID    uuid.UUID
 	holdID        uuid.UUID
 	agreementID   uuid.UUID
@@ -370,6 +375,7 @@ func seedActiveProjects(ctx context.Context, tx pgx.Tx, refDate, ref time.Time) 
 		{
 			commissionID:  DemoProject1CommissionID,
 			briefID:       DemoProject1BriefID,
+			runID:         DemoProject1RunID,
 			proposalID:    DemoProject1ProposalID,
 			holdID:        DemoProject1HoldID,
 			agreementID:   DemoProject1AgreementID,
@@ -392,6 +398,7 @@ func seedActiveProjects(ctx context.Context, tx pgx.Tx, refDate, ref time.Time) 
 		{
 			commissionID:  DemoProject2CommissionID,
 			briefID:       DemoProject2BriefID,
+			runID:         DemoProject2RunID,
 			proposalID:    DemoProject2ProposalID,
 			holdID:        DemoProject2HoldID,
 			agreementID:   DemoProject2AgreementID,
@@ -451,6 +458,13 @@ func seedActiveProjects(ctx context.Context, tx pgx.Tx, refDate, ref time.Time) 
 		}
 
 		if _, err := tx.Exec(ctx, `
+			INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status, created_at, updated_at)
+			VALUES ($1, $2, $3, 1, 'Completed', $4, $4)
+		`, p.runID, p.commissionID, DemoWorkspaceID, sentAt); err != nil {
+			return fmt.Errorf("seeding project %d agent run: %w", idx+1, err)
+		}
+
+		if _, err := tx.Exec(ctx, `
 			INSERT INTO proposal_versions (id, commission_id, version, status, terms, sent_at, expires_at)
 			VALUES ($1, $2, 1, 'Accepted', $3::jsonb, $4, $5)
 		`, p.proposalID, p.commissionID, termsJSON, sentAt, expiresAt); err != nil {
@@ -498,11 +512,29 @@ func seedActiveProjects(ctx context.Context, tx pgx.Tx, refDate, ref time.Time) 
 	return nil
 }
 
+// addWorkingDays advances start by workingDays Mon-Fri business days (matching the demo Workspace Working Hours).
+func addWorkingDays(start time.Time, workingDays int) time.Time {
+	d := start
+	remaining := workingDays
+	for remaining > 0 {
+		d = d.AddDate(0, 0, 1)
+		wd := d.Weekday()
+		if wd != time.Saturday && wd != time.Sunday {
+			remaining--
+		}
+	}
+	return d
+}
+
 func seedClearRequest(ctx context.Context, tx pgx.Tx, refDate, ref time.Time) error {
 	submittedAt := ref.Add(-4 * time.Hour)
 	refDateStr := refDate.Format("2006-01-02")
-	proposedStart := refDate.AddDate(0, 0, 13).Format("2006-01-02")
-	preferredDeadline := refDate.AddDate(0, 0, 20).Format("2006-01-02")
+	projectedDelivery := addWorkingDays(refDate, 5).Format("2006-01-02")
+	// Schedule the proposed window after both active demo Projects (refDate+13..+5 working days) so there is zero overlap.
+	proposedStartDate := refDate.AddDate(0, 0, 13)
+	proposedStart := proposedStartDate.Format("2006-01-02")
+	proposedDelivery := addWorkingDays(proposedStartDate, 5).Format("2006-01-02")
+	preferredDeadline := proposedDelivery
 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot, status, created_at, updated_at)
@@ -602,10 +634,10 @@ func seedClearRequest(ctx context.Context, tx pgx.Tx, refDate, ref time.Time) er
 			"referenceDate":                refDateStr,
 			"preferredDeadline":            preferredDeadline,
 			"turnaroundWorkingDays":        5,
-			"projectedDeliveryDate":        preferredDeadline,
-			"earliestFeasibleDeliveryDate": preferredDeadline,
+			"projectedDeliveryDate":        projectedDelivery,
+			"earliestFeasibleDeliveryDate": projectedDelivery,
 			"proposedStartDate":            proposedStart,
-			"proposedDeliveryDate":         preferredDeadline,
+			"proposedDeliveryDate":         proposedDelivery,
 			"capacity": map[string]any{
 				"overlappingCommitments": []any{},
 				"softLimit":              2,

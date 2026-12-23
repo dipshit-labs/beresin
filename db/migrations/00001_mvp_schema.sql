@@ -163,7 +163,8 @@ CREATE TABLE file_uploads (
     CHECK (
         scope <> 'service_sample'
         OR content_type IN ('image/png', 'image/jpeg', 'image/webp')
-    )
+    ),
+    CHECK (scope = 'service_sample' OR is_public = FALSE)
 );
 
 CREATE INDEX file_uploads_workspace_id_idx ON file_uploads (workspace_id);
@@ -301,7 +302,7 @@ CREATE TABLE clarifications (
     CHECK (
         (status = 'Pending' AND answers IS NULL AND answered_at IS NULL AND bypassed_at IS NULL)
         OR (status = 'Answered' AND answers IS NOT NULL AND answered_at IS NOT NULL AND reply_revision >= 1 AND bypassed_at IS NULL)
-        OR (status = 'Bypassed' AND bypassed_at IS NOT NULL)
+        OR (status = 'Bypassed' AND bypassed_at IS NOT NULL AND answers IS NULL AND answered_at IS NULL)
     )
 );
 
@@ -401,7 +402,7 @@ CREATE TABLE projects (
     used_revisions INTEGER NOT NULL DEFAULT 0 CHECK (used_revisions >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CHECK (start_date IS NULL OR delivery_date IS NULL OR delivery_date >= start_date)
+    CHECK (start_date IS NULL OR (delivery_date IS NOT NULL AND delivery_date >= start_date))
 );
 
 CREATE INDEX projects_workspace_active_window_idx

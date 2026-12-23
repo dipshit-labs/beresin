@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/config"
 	"github.com/dipshit-labs/beresin/apps/api/internal/db"
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
@@ -75,10 +74,8 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	defer pool.Close()
 
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:      pool,
-		Email:   boundaries.NewStubEmailSender(),
-		Storage: boundaries.NewStubObjectStorage(""),
-		Logger:  logger,
+		DB:     pool,
+		Logger: logger,
 	})
 
 	srv := &http.Server{

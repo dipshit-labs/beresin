@@ -1,84 +1,22 @@
 package seed_test
 
 import (
-	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
-	"net/url"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dipshit-labs/beresin/apps/api/internal/db"
 	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
+	"github.com/dipshit-labs/beresin/apps/api/internal/testutil"
 )
-
-func newMigratedDB(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-
-	adminURL := os.Getenv("TEST_DATABASE_URL")
-	if adminURL == "" {
-		adminURL = os.Getenv("DATABASE_URL")
-	}
-	if adminURL == "" {
-		t.Skip("TEST_DATABASE_URL or DATABASE_URL must be set to run PostgreSQL tests")
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-
-	adminConn, err := pgx.Connect(ctx, adminURL)
-	require.NoError(t, err)
-	defer func() { _ = adminConn.Close(context.Background()) }()
-
-	var suffix [6]byte
-	_, err = rand.Read(suffix[:])
-	require.NoError(t, err)
-	dbName := "beresin_seed_" + hex.EncodeToString(suffix[:])
-
-	_, err = adminConn.Exec(ctx, fmt.Sprintf("CREATE DATABASE %s", pgx.Identifier{dbName}.Sanitize()))
-	require.NoError(t, err)
-
-	parsed, err := url.Parse(adminURL)
-	require.NoError(t, err)
-	parsed.Path = "/" + dbName
-	dbURL := parsed.String()
-
-	migrationsDir, err := db.DefaultMigrationsDir()
-	require.NoError(t, err)
-	require.NoError(t, db.MigrateUp(ctx, dbURL, migrationsDir))
-
-	pool, err := db.NewPool(ctx, dbURL)
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		pool.Close()
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		c, cErr := pgx.Connect(cleanupCtx, adminURL)
-		if cErr != nil {
-			return
-		}
-		defer func() { _ = c.Close(context.Background()) }()
-		_, _ = c.Exec(cleanupCtx, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", dbName)
-		_, _ = c.Exec(cleanupCtx, fmt.Sprintf("DROP DATABASE IF EXISTS %s", pgx.Identifier{dbName}.Sanitize()))
-	})
-
-	return pool
-}
 
 func TestSeedDemoDeterministicAndIsolated(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	pool := newMigratedDB(t)
+	pool := testutil.NewMigratedDB(t).Pool
 
 	// Create an unrelated live (non-demo) Workspace to ensure seeding/resetting never touches it.
 	liveDesignerID := uuid.New()
@@ -93,6 +31,7 @@ func TestSeedDemoDeterministicAndIsolated(t *testing.T) {
 
 	jakarta, err := time.LoadLocation("Asia/Jakarta")
 	require.NoError(t, err)
+	// Tuesday 2027-01-05 -> 5 working days (Mon-Fri) = Tuesday 2027-01-12.
 	refTime := time.Date(2027, 1, 5, 10, 0, 0, 0, jakarta)
 
 	// Run SeedDemo twice to prove determinism and idempotency.
@@ -127,7 +66,17 @@ func TestSeedDemoDeterministicAndIsolated(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM services WHERE workspace_id = $1`, demoWorkspaceID).Scan(&serviceCount))
 	require.Equal(t, 3, serviceCount)
 
-	// 4. Exactly 2 active overlapping Projects.
+	// 4. Every seeded Commission has an agent_runs row (required by InboxItem/DesignerCommission contracts).
+	var missingRuns int
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM commissions c
+		LEFT JOIN agent_runs ar ON ar.commission_id = c.id
+		WHERE c.workspace_id = $1 AND ar.id IS NULL
+	`, demoWorkspaceID).Scan(&missingRuns))
+	require.Equal(t, 0, missingRuns)
+
+	// 5. Exactly 2 active overlapping Projects.
 	rows, err := pool.Query(ctx, `
 		SELECT id, status, start_date, delivery_date
 		FROM projects
@@ -155,7 +104,7 @@ func TestSeedDemoDeterministicAndIsolated(t *testing.T) {
 	require.False(t, activeProjects[0].deliveryDate.Before(activeProjects[1].startDate))
 	require.False(t, activeProjects[1].deliveryDate.Before(activeProjects[0].startDate))
 
-	// 5. Clear Request ready for Draft review (Open Commission + Completed agent run + Draft with ai_snapshot).
+	// 6. Clear Request ready for Draft review (Open Commission + Completed agent run + Draft with valid ai_snapshot).
 	var clearStatus, clearRunStatus string
 	var clearDraftTerms, clearSnapshot []byte
 	require.NoError(t, pool.QueryRow(ctx, `
@@ -168,9 +117,22 @@ func TestSeedDemoDeterministicAndIsolated(t *testing.T) {
 	require.Equal(t, "Open", clearStatus)
 	require.Equal(t, "Completed", clearRunStatus)
 	require.True(t, json.Valid(clearDraftTerms))
-	require.True(t, json.Valid(clearSnapshot))
 
-	// 6. Ambiguous Request with unclear commercial usage rights and deadline overlapping BOTH active Projects.
+	var snapshot struct {
+		Schedule struct {
+			ReferenceDate         string `json:"referenceDate"`
+			ProjectedDeliveryDate string `json:"projectedDeliveryDate"`
+			ProposedStartDate     string `json:"proposedStartDate"`
+			ProposedDeliveryDate  string `json:"proposedDeliveryDate"`
+		} `json:"schedule"`
+	}
+	require.NoError(t, json.Unmarshal(clearSnapshot, &snapshot))
+	require.Equal(t, "2027-01-05", snapshot.Schedule.ReferenceDate)
+	require.Equal(t, "2027-01-12", snapshot.Schedule.ProjectedDeliveryDate)
+	require.Equal(t, "2027-01-18", snapshot.Schedule.ProposedStartDate)
+	require.Equal(t, "2027-01-25", snapshot.Schedule.ProposedDeliveryDate)
+
+	// 7. Ambiguous Request with unclear commercial usage rights and deadline overlapping BOTH active Projects.
 	var ambStatus, ambRunStatus, clarStatus string
 	var ambDeadline time.Time
 	var ambQuestions []byte
