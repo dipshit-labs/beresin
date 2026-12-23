@@ -152,9 +152,54 @@ jobs:
           TEST_DATABASE_URL: postgres://beresin:beresin@localhost:5432/postgres?sslmode=disable
         run: go test -race ./...
 
+  agent-test:
+    name: Agent Worker Tests (PostgreSQL)
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.api_go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: beresin
+          POSTGRES_PASSWORD: beresin
+          POSTGRES_DB: beresin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U beresin -d beresin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.29.0'
+          cache: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Commission Agent tests against PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgres://beresin:beresin@localhost:5432/postgres?sslmode=disable
+        run: pnpm --filter agent test
+
   ci:
     name: CI Gate
-    needs: [changes, typescript, api-go]
+    needs: [changes, typescript, api-go, agent-test]
     if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -164,14 +209,15 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           TS_RESULT: ${{ needs.typescript.result }}
           GO_RESULT: ${{ needs.api-go.result }}
+          AGENT_RESULT: ${{ needs.agent-test.result }}
         run: |
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "Change detection failed ($CHANGES_RESULT)."
             exit 1
           fi
-          for result in "$TS_RESULT" "$GO_RESULT"; do
+          for result in "$TS_RESULT" "$GO_RESULT" "$AGENT_RESULT"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
-              echo "CI failed (typescript=$TS_RESULT, api-go=$GO_RESULT)."
+              echo "CI failed (typescript=$TS_RESULT, api-go=$GO_RESULT, agent-test=$AGENT_RESULT)."
               exit 1
             fi
           done
