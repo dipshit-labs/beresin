@@ -76,7 +76,7 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	defer pool.Close()
 
 	var storage boundaries.ObjectStorage
-	if cfg.Storage.IsConfigured() {
+	if cfg.Storage.IsConfigured() && cfg.Storage.PublicBaseURL != "" {
 		s3Store, err := boundaries.NewS3ObjectStorage(cfg.Storage)
 		if err != nil {
 			return fmt.Errorf("configuring object storage: %w", err)
@@ -92,9 +92,6 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		privateConfig := cfg.Storage
 		privateConfig.Bucket = cfg.PrivateBucket
 		privateConfig.PublicBaseURL = ""
-		if !privateConfig.IsConfigured() {
-			return errors.New("STORAGE_PRIVATE_BUCKET requires S3 endpoint and credentials")
-		}
 		privateStorage, err = boundaries.NewS3ObjectStorage(privateConfig)
 		if err != nil {
 			return fmt.Errorf("configuring private object storage: %w", err)

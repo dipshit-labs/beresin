@@ -19,6 +19,28 @@ import (
 func TestS3ObjectStorage(t *testing.T) {
 	t.Parallel()
 
+	t.Run("private bucket signs downloads without a public origin", func(t *testing.T) {
+		t.Parallel()
+
+		cfg := boundaries.S3Config{
+			Endpoint:        "https://s3.beresin.example",
+			Bucket:          "beresin-private",
+			AccessKeyID:     "test-access-key",
+			SecretAccessKey: "test-secret-key",
+		}
+		store, err := boundaries.NewS3ObjectStorage(cfg)
+		require.NoError(t, err)
+		assert.Empty(t, store.PublicURL("private/reference.pdf"))
+
+		down, err := store.PresignDownload(t.Context(), "private/reference.pdf", 2*time.Minute)
+		require.NoError(t, err)
+		parsed, err := url.Parse(down.URL)
+		require.NoError(t, err)
+		assert.Equal(t, "/beresin-private/private/reference.pdf", parsed.Path)
+		assert.Equal(t, "120", parsed.Query().Get("X-Amz-Expires"))
+		assert.NotEmpty(t, parsed.Query().Get("X-Amz-Signature"))
+	})
+
 	t.Run("signs S3-compatible presigned upload/download URLs, builds public URL, and stats objects via HEAD", func(t *testing.T) {
 		t.Parallel()
 
