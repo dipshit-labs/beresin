@@ -1,0 +1,177 @@
+package commission
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
+)
+
+type RunSummary struct {
+	ID          uuid.UUID `json:"id"`
+	Status      string    `json:"status"`
+	Invalidated bool      `json:"invalidated"`
+}
+
+type InboxItem struct {
+	ID           uuid.UUID  `json:"id"`
+	Status       string     `json:"status"`
+	ServiceID    uuid.UUID  `json:"serviceId"`
+	ServiceTitle string     `json:"serviceTitle"`
+	ClientName   string     `json:"clientName"`
+	SubmittedAt  time.Time  `json:"submittedAt"`
+	Analysis     RunSummary `json:"analysis"`
+}
+
+type Brief struct {
+	Version           int                   `json:"version"`
+	ClientName        string                `json:"clientName"`
+	ClientEmail       string                `json:"clientEmail"`
+	Description       string                `json:"description"`
+	PreferredDeadline *string               `json:"preferredDeadline,omitempty"`
+	Budget            *catalog.PricedAmount `json:"budget,omitempty"`
+	SubmittedAt       time.Time             `json:"submittedAt"`
+	Answers           []Answer              `json:"answers"`
+	Attachments       []File                `json:"attachments"`
+}
+
+type GuestCommission struct {
+	ID           uuid.UUID `json:"id"`
+	Status       string    `json:"status"`
+	ServiceTitle string    `json:"serviceTitle"`
+	Brief        Brief     `json:"brief"`
+}
+
+type DesignerCommission struct {
+	GuestCommission
+	ServiceID        uuid.UUID  `json:"serviceId"`
+	Analysis         RunSummary `json:"analysis"`
+	ProposalVersions []any      `json:"proposalVersions"`
+}
+
+const latestRunJoin = `
+	JOIN LATERAL (
+		SELECT id, status, invalidated FROM agent_runs
+		WHERE commission_id = c.id AND workspace_id = c.workspace_id
+		ORDER BY created_at DESC, id DESC LIMIT 1
+	) run ON TRUE
+`
+
+func (s *Store) ListInbox(ctx context.Context, workspaceID uuid.UUID) ([]InboxItem, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT c.id, c.status, c.service_id, c.service_title_snapshot, b.client_name,
+		       r.submitted_at, run.id, run.status, run.invalidated
+		FROM commissions c
+		JOIN requests r ON r.commission_id = c.id
+		JOIN briefs b ON b.commission_id = c.id
+	`+latestRunJoin+`
+		WHERE c.workspace_id = $1
+		ORDER BY r.submitted_at DESC, c.id DESC
+	`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("reading Designer Inbox: %w", err)
+	}
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (InboxItem, error) {
+		var item InboxItem
+		err := row.Scan(&item.ID, &item.Status, &item.ServiceID, &item.ServiceTitle, &item.ClientName,
+			&item.SubmittedAt, &item.Analysis.ID, &item.Analysis.Status, &item.Analysis.Invalidated)
+		return item, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("reading Inbox items: %w", err)
+	}
+	return items, nil
+}
+
+const briefReadColumns = `
+	c.id, c.status, c.service_title_snapshot, b.id, b.version, b.client_name, b.client_email,
+	b.description, to_char(b.preferred_deadline, 'YYYY-MM-DD'), b.budget_amount,
+	b.budget_currency, b.submitted_at, b.answers
+`
+
+type briefRead struct {
+	GuestCommission
+	briefID        uuid.UUID
+	budgetAmount   *int64
+	budgetCurrency *string
+}
+
+func (r *briefRead) scanTargets() []any {
+	return []any{
+		&r.ID, &r.Status, &r.ServiceTitle, &r.briefID, &r.Brief.Version, &r.Brief.ClientName, &r.Brief.ClientEmail,
+		&r.Brief.Description, &r.Brief.PreferredDeadline, &r.budgetAmount, &r.budgetCurrency,
+		&r.Brief.SubmittedAt, &r.Brief.Answers,
+	}
+}
+
+func (s *Store) completeBrief(ctx context.Context, result *briefRead) error {
+	if result.budgetAmount != nil && result.budgetCurrency != nil {
+		result.Brief.Budget = &catalog.PricedAmount{Amount: *result.budgetAmount, Currency: *result.budgetCurrency}
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT f.id, f.file_name, f.content_type, f.size_bytes
+		FROM brief_attachments a JOIN file_uploads f ON f.id = a.file_id
+		WHERE a.brief_id = $1 ORDER BY a.position
+	`, result.briefID)
+	if err != nil {
+		return fmt.Errorf("reading Brief attachments: %w", err)
+	}
+	result.Brief.Attachments, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (File, error) {
+		var file File
+		err := row.Scan(&file.ID, &file.FileName, &file.ContentType, &file.SizeBytes)
+		return file, err
+	})
+	if err != nil {
+		return fmt.Errorf("reading attachment metadata: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) ReadDesignerCommission(ctx context.Context, workspaceID, id uuid.UUID) (DesignerCommission, error) {
+	var brief briefRead
+	var result DesignerCommission
+	destinations := append(brief.scanTargets(), &result.ServiceID, &result.Analysis.ID,
+		&result.Analysis.Status, &result.Analysis.Invalidated)
+	err := s.pool.QueryRow(ctx, `
+		SELECT `+briefReadColumns+`, c.service_id, run.id, run.status, run.invalidated
+		FROM commissions c JOIN briefs b ON b.commission_id = c.id
+	`+latestRunJoin+`
+		WHERE c.workspace_id = $1 AND c.id = $2
+	`, workspaceID, id).Scan(destinations...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return DesignerCommission{}, ErrNotFound
+	}
+	if err != nil {
+		return DesignerCommission{}, fmt.Errorf("reading Designer Commission: %w", err)
+	}
+	if err := s.completeBrief(ctx, &brief); err != nil {
+		return DesignerCommission{}, err
+	}
+	result.GuestCommission = brief.GuestCommission
+	result.ProposalVersions = []any{}
+	return result, nil
+}
+
+func (s *Store) ReadGuestCommission(ctx context.Context, id uuid.UUID) (GuestCommission, error) {
+	var brief briefRead
+	err := s.pool.QueryRow(ctx, `
+		SELECT `+briefReadColumns+`
+		FROM commissions c JOIN briefs b ON b.commission_id = c.id
+		WHERE c.id = $1
+	`, id).Scan(brief.scanTargets()...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return GuestCommission{}, ErrNotFound
+	}
+	if err != nil {
+		return GuestCommission{}, fmt.Errorf("reading Guest Client Commission: %w", err)
+	}
+	if err := s.completeBrief(ctx, &brief); err != nil {
+		return GuestCommission{}, err
+	}
+	return brief.GuestCommission, nil
+}

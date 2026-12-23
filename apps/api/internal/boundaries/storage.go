@@ -55,10 +55,12 @@ type ObjectMetadata struct {
 
 // CopyObjectRequest describes an intra-bucket object copy with optional optimistic concurrency check.
 type CopyObjectRequest struct {
-	SourceKey   string
-	DestKey     string
-	ContentType string
-	IfMatchETag string
+	SourceKey          string
+	DestKey            string
+	ContentType        string
+	ContentDisposition string
+	CacheControl       string
+	IfMatchETag        string
 }
 
 // ObjectStorage defines the S3-compatible object storage boundary (Cloudflare R2).

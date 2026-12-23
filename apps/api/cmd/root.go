@@ -83,9 +83,33 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		storage = s3Store
 	}
 
+	var privateStorage boundaries.ObjectStorage
+	if cfg.PrivateBucket != "" {
+		if cfg.PrivateBucket == cfg.Storage.Bucket {
+			return errors.New("STORAGE_PRIVATE_BUCKET must be distinct from STORAGE_BUCKET")
+		}
+		privateConfig := cfg.Storage
+		privateConfig.Bucket = cfg.PrivateBucket
+		privateConfig.PublicBaseURL = ""
+		if !privateConfig.IsConfigured() {
+			return errors.New("STORAGE_PRIVATE_BUCKET requires S3 endpoint and credentials")
+		}
+		privateStorage, err = boundaries.NewS3ObjectStorage(privateConfig)
+		if err != nil {
+			return fmt.Errorf("configuring private object storage: %w", err)
+		}
+	}
+	email, err := boundaries.NewEmailSender(cfg.Email, cfg.WebBaseURL, logger)
+	if err != nil {
+		return fmt.Errorf("configuring Guest Client email: %w", err)
+	}
+
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB:             pool,
 		Storage:        storage,
+		PrivateStorage: privateStorage,
+		Email:          email,
+		WebBaseURL:     cfg.WebBaseURL,
 		Logger:         logger,
 		AllowedOrigins: cfg.AllowedOrigins,
 		TrustedProxies: cfg.TrustedProxies,

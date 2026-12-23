@@ -405,6 +405,8 @@ briefs:
         $ref: ../responses.yaml#/Unprocessable
       '429':
         $ref: ../responses.yaml#/TooManyRequests
+      '503':
+        $ref: ../responses.yaml#/Unavailable
       default:
         $ref: ../responses.yaml#/Unexpected
 
@@ -418,6 +420,7 @@ guestVerification:
     security: []
     description: >-
       Redeem an unused magic-link token within 15 minutes of issuance and only for its Commission. Consume the token once and issue a Guest Client session authorized for that Commission alone.
+      The verification link places the token in the web page URL fragment. The web page sends that token in the request body.
       Missing, expired, used, or mismatched credentials do not reveal Commission data. A private page URL alone never grants access.
     requestBody:
       required: true

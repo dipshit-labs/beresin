@@ -39,14 +39,15 @@ type IsolatedDB struct {
 // TestEnv bundles an isolated migrated PostgreSQL database, worker-role pool,
 // stubbed external boundaries, and a live httptest.Server running the real API router.
 type TestEnv struct {
-	DatabaseURL   string
-	MigrationsDir string
-	Pool          *pgxpool.Pool
-	AgentPool     *pgxpool.Pool
-	Email         *boundaries.StubEmailSender
-	Storage       *boundaries.StubObjectStorage
-	Server        *httptest.Server
-	Client        *http.Client
+	DatabaseURL    string
+	MigrationsDir  string
+	Pool           *pgxpool.Pool
+	AgentPool      *pgxpool.Pool
+	Email          *boundaries.StubEmailSender
+	Storage        *boundaries.StubObjectStorage
+	PrivateStorage *boundaries.StubObjectStorage
+	Server         *httptest.Server
+	Client         *http.Client
 }
 
 // NewIsolatedDB creates an empty temporary PostgreSQL database and returns a connected owner pool.
@@ -222,26 +223,30 @@ func NewTestEnv(t *testing.T) *TestEnv {
 
 	emailStub := boundaries.NewStubEmailSender()
 	storageStub := boundaries.NewStubObjectStorage("https://storage.test.local")
+	privateStub := boundaries.NewStubObjectStorage("https://private-storage.test.local")
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:      iso.Pool,
-		Email:   emailStub,
-		Storage: storageStub,
-		Logger:  logger,
+		DB:             iso.Pool,
+		Email:          emailStub,
+		Storage:        storageStub,
+		PrivateStorage: privateStub,
+		WebBaseURL:     "https://web.test.local",
+		Logger:         logger,
 	})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 
 	return &TestEnv{
-		DatabaseURL:   iso.DatabaseURL,
-		MigrationsDir: iso.MigrationsDir,
-		Pool:          iso.Pool,
-		AgentPool:     agentPool,
-		Email:         emailStub,
-		Storage:       storageStub,
-		Server:        server,
-		Client:        server.Client(),
+		DatabaseURL:    iso.DatabaseURL,
+		MigrationsDir:  iso.MigrationsDir,
+		Pool:           iso.Pool,
+		AgentPool:      agentPool,
+		Email:          emailStub,
+		Storage:        storageStub,
+		PrivateStorage: privateStub,
+		Server:         server,
+		Client:         server.Client(),
 	}
 }
 

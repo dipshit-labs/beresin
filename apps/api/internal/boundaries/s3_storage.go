@@ -192,6 +192,14 @@ func (s *S3ObjectStorage) CopyObject(ctx context.Context, req CopyObjectRequest)
 		input.MetadataDirective = types.MetadataDirectiveReplace
 		input.ContentType = aws.String(req.ContentType)
 	}
+	if req.ContentDisposition != "" {
+		input.MetadataDirective = types.MetadataDirectiveReplace
+		input.ContentDisposition = aws.String(req.ContentDisposition)
+	}
+	if req.CacheControl != "" {
+		input.MetadataDirective = types.MetadataDirectiveReplace
+		input.CacheControl = aws.String(req.CacheControl)
+	}
 	if req.IfMatchETag != "" {
 		input.CopySourceIfMatch = aws.String(req.IfMatchETag)
 	}

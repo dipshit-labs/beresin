@@ -73,6 +73,8 @@ func TestS3ObjectStorage(t *testing.T) {
 		assert.Equal(t, "/beresin-dev/samples/ok.png", parsedUp.Path)
 		assert.NotEmpty(t, parsedUp.Query().Get("X-Amz-Signature"))
 		assert.Equal(t, "image/png", up.Headers["Content-Type"])
+		assert.Contains(t, parsedUp.Query().Get("X-Amz-SignedHeaders"), "content-length")
+		assert.Contains(t, parsedUp.Query().Get("X-Amz-SignedHeaders"), "content-type")
 
 		// Valid presigned download URL.
 		dl, err := store.PresignDownload(t.Context(), "samples/ok.png", 5*time.Minute)
@@ -156,6 +158,7 @@ func TestS3ObjectStorage(t *testing.T) {
 		var mu sync.Mutex
 		var gotCopySource string
 		var gotIfMatch string
+		var gotDisposition, gotCacheControl string
 		var gotDeleted atomic.Bool
 
 		s3Stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -173,6 +176,8 @@ func TestS3ObjectStorage(t *testing.T) {
 				mu.Lock()
 				gotCopySource = copySrc
 				gotIfMatch = ifMatch
+				gotDisposition = r.Header.Get("Content-Disposition")
+				gotCacheControl = r.Header.Get("Cache-Control")
 				mu.Unlock()
 				if ifMatch != "" && ifMatch != `"etag-123"` {
 					w.WriteHeader(http.StatusPreconditionFailed)
@@ -216,14 +221,18 @@ func TestS3ObjectStorage(t *testing.T) {
 
 		// Matching ETag succeeds.
 		require.NoError(t, store.CopyObject(t.Context(), boundaries.CopyObjectRequest{
-			SourceKey:   "staging/sample.png",
-			DestKey:     "public/sample-v1.png",
-			ContentType: "image/png",
-			IfMatchETag: `"etag-123"`,
+			SourceKey:          "staging/sample.png",
+			DestKey:            "public/sample-v1.png",
+			ContentType:        "image/png",
+			IfMatchETag:        `"etag-123"`,
+			ContentDisposition: `attachment; filename="sample.png"`,
+			CacheControl:       "private, no-store",
 		}))
 		mu.Lock()
 		assert.Equal(t, "beresin-dev/staging/sample.png", gotCopySource)
 		assert.Equal(t, `"etag-123"`, gotIfMatch)
+		assert.Equal(t, `attachment; filename="sample.png"`, gotDisposition)
+		assert.Equal(t, "private, no-store", gotCacheControl)
 		mu.Unlock()
 
 		// Mismatched ETag maps to ErrPreconditionFailed.
