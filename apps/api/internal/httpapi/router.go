@@ -5,23 +5,30 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 )
 
 const healthCheckTimeout = 2 * time.Second
 
 // Dependencies holds the runtime boundaries wired into the HTTP router.
 type Dependencies struct {
-	DB      *pgxpool.Pool
-	Email   boundaries.EmailSender
-	Storage boundaries.ObjectStorage
-	Logger  *slog.Logger
+	DB              *pgxpool.Pool
+	Email           boundaries.EmailSender
+	Storage         boundaries.ObjectStorage
+	Logger          *slog.Logger
+	SignInRateLimit int
+	AllowedOrigins  []string
+	TrustedProxies  []netip.Prefix
 }
 
 type healthResponse struct {
@@ -36,10 +43,72 @@ func NewRouter(deps Dependencies) http.Handler {
 		logger = slog.Default()
 	}
 
+	var authSvc *auth.Service
+	var catalogStore *catalog.Store
+	if deps.DB != nil {
+		authSvc = auth.NewService(deps.DB)
+		catalogStore = catalog.NewStore(deps.DB, deps.Storage)
+	}
+	signInLimit := deps.SignInRateLimit
+	if signInLimit <= 0 {
+		signInLimit = defaultSignInRateLimit
+	}
+	authH := &authHandlers{
+		auth:           authSvc,
+		logger:         logger,
+		limiter:        newRateLimiter(signInLimit, defaultSignInRateWindow),
+		trustedProxies: deps.TrustedProxies,
+	}
+	catalogH := &catalogHandlers{
+		catalog: catalogStore,
+		logger:  logger,
+	}
+
+	crossOrigin := http.NewCrossOriginProtection()
+	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, logger, http.StatusForbidden, "cross_origin_forbidden", "Forbidden", "Cross-origin requests from this origin are not allowed.")
+	}))
+	allowedOrigins := make(map[string]struct{}, len(deps.AllowedOrigins))
+	for _, rawOrigin := range deps.AllowedOrigins {
+		origin := strings.TrimSpace(rawOrigin)
+		if origin == "" {
+			continue
+		}
+		if err := crossOrigin.AddTrustedOrigin(origin); err != nil {
+			logger.Error("ignoring invalid allowed origin", "origin", origin, "error", err)
+			continue
+		}
+		allowedOrigins[origin] = struct{}{}
+	}
+
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 
 	r.Get("/healthz", handleHealthz(deps.DB, logger))
+
+	r.Route("/api/v1", func(api chi.Router) {
+		if len(allowedOrigins) > 0 {
+			api.Use(corsMiddleware(allowedOrigins))
+		}
+		api.Use(crossOrigin.Handler)
+		api.Post("/designer/session", authH.handleSignIn)
+		api.Get("/public/designers/{designerSlug}/services", catalogH.handleListPublicServices)
+		api.Get("/public/designers/{designerSlug}/services/{serviceSlug}", catalogH.handleGetPublicService)
+
+		api.Group(func(designer chi.Router) {
+			designer.Use(authH.requireDesignerSession)
+			designer.Get("/designer/session", authH.handleGetSession)
+			designer.Delete("/designer/session", authH.handleSignOut)
+			designer.Get("/designer/workspace", catalogH.handleGetWorkspace)
+			designer.Patch("/designer/workspace", catalogH.handleUpdateWorkspace)
+			designer.Get("/designer/services", catalogH.handleListServices)
+			designer.Post("/designer/services", catalogH.handleCreateService)
+			designer.Get("/designer/services/{serviceId}", catalogH.handleGetService)
+			designer.Patch("/designer/services/{serviceId}", catalogH.handleUpdateService)
+			designer.Delete("/designer/services/{serviceId}", catalogH.handleArchiveService)
+			designer.Post("/designer/services/{serviceId}/sample-uploads", catalogH.handleCreateServiceSampleUpload)
+		})
+	})
 
 	return r
 }
@@ -85,5 +154,36 @@ func writeJSON(w http.ResponseWriter, logger *slog.Logger, status int, payload a
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		logger.Error("writing JSON response", "error", err)
+	}
+}
+
+func writeJSONResponse(w http.ResponseWriter, logger *slog.Logger, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, logger, status, payload)
+}
+
+func corsMiddleware(allowedOrigins map[string]struct{}) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Add("Vary", "Origin")
+			origin := r.Header.Get("Origin")
+			if origin != "" {
+				if _, ok := allowedOrigins[origin]; ok {
+					w.Header().Set("Access-Control-Allow-Origin", origin)
+					w.Header().Set("Access-Control-Allow-Credentials", "true")
+					if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+						w.Header().Add("Vary", "Access-Control-Request-Method")
+						w.Header().Add("Vary", "Access-Control-Request-Headers")
+						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+						w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+						w.Header().Set("Access-Control-Max-Age", "600")
+						w.WriteHeader(http.StatusNoContent)
+						return
+					}
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
 }
