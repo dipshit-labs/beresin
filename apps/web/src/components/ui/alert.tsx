@@ -1,14 +1,8 @@
 import type { ReactNode } from 'react'
 
-import { cn } from '@/lib/cn'
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
 
-import {
-  AlertCircleIcon,
-  AlertTriangleIcon,
-  CheckCircleIcon,
-  CloseIcon,
-  InfoCircleIcon,
-} from './icons'
+import { cn } from '@/lib/cn'
 
 export type AlertVariant = 'info' | 'success' | 'warning' | 'danger'
 
@@ -45,13 +39,13 @@ const VARIANT_CLASSES: Record<AlertVariant, { container: string; icon: string }>
 function AlertIcon({ className, variant }: { className: string; variant: AlertVariant }) {
   switch (variant) {
     case 'info':
-      return <InfoCircleIcon className={className} />
+      return <Info aria-hidden="true" className={className} strokeWidth={1.75} />
     case 'success':
-      return <CheckCircleIcon className={className} />
+      return <CheckCircle2 aria-hidden="true" className={className} strokeWidth={1.75} />
     case 'warning':
-      return <AlertTriangleIcon className={className} />
+      return <AlertTriangle aria-hidden="true" className={className} strokeWidth={1.75} />
     case 'danger':
-      return <AlertCircleIcon className={className} />
+      return <AlertCircle aria-hidden="true" className={className} strokeWidth={1.75} />
   }
 }
 
@@ -81,7 +75,9 @@ export function Alert({
 
       <div className="min-w-0 flex-1 space-y-1">
         {title ? <p className="leading-snug font-semibold">{title}</p> : null}
-        {description ? <p className="leading-relaxed opacity-90">{description}</p> : null}
+        {description ? (
+          <p className="leading-relaxed text-pretty opacity-90">{description}</p>
+        ) : null}
         {children}
         {action ? <div className="pt-1.5">{action}</div> : null}
       </div>
@@ -89,11 +85,11 @@ export function Alert({
       {onDismiss ? (
         <button
           aria-label={dismissLabel}
-          className="focus-visible:outline-ring-focus inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-75 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="focus-visible:outline-ring-focus inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-75 transition-opacity duration-150 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2"
           type="button"
           onClick={onDismiss}
         >
-          <CloseIcon className="size-4" />
+          <X aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
         </button>
       ) : null}
     </div>

@@ -1,6 +1,7 @@
 'use client'
 
-import { createContext, useContext } from 'react'
+import { Toast as BaseToast } from '@base-ui/react/toast'
+import { useCallback, useMemo } from 'react'
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'danger'
 
@@ -17,8 +18,8 @@ export interface ToastOptions {
   readonly variant?: ToastVariant
 }
 
-export interface ToastRecord extends ToastOptions {
-  readonly id: string
+export interface ToastData {
+  readonly action?: ToastAction
   readonly variant: ToastVariant
 }
 
@@ -28,12 +29,40 @@ export interface ToastContextValue {
   toast: (options: ToastOptions) => string
 }
 
-export const ToastContext = createContext<ToastContextValue | null>(null)
+const DEFAULT_DURATION_MS = 4500
 
 export function useToast(): ToastContextValue {
-  const context = useContext(ToastContext)
-  if (!context) {
-    throw new Error('useToast harus digunakan di dalam <ToastProvider>.')
-  }
-  return context
+  const manager = BaseToast.useToastManager<ToastData>()
+
+  const toast = useCallback(
+    (options: ToastOptions): string => {
+      const variant: ToastVariant = options.variant ?? 'info'
+      // Per WCAG 2.2.2 (better-accessibility), toasts carrying an action or an error stay until dismissed.
+      const defaultTimeout = variant === 'danger' || options.action ? 0 : DEFAULT_DURATION_MS
+      const timeout = options.durationMs ?? defaultTimeout
+
+      return manager.add({
+        type: variant,
+        data: { action: options.action, variant },
+        description: options.description,
+        priority: variant === 'danger' ? 'high' : 'low',
+        timeout,
+        title: options.title,
+      })
+    },
+    [manager],
+  )
+
+  const dismiss = useCallback(
+    (id: string) => {
+      manager.close(id)
+    },
+    [manager],
+  )
+
+  const dismissAll = useCallback(() => {
+    manager.close()
+  }, [manager])
+
+  return useMemo(() => ({ dismiss, dismissAll, toast }), [dismiss, dismissAll, toast])
 }

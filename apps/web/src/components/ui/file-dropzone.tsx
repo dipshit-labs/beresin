@@ -4,6 +4,7 @@ import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react'
 
 import type { FileValidationError } from '@/lib/file-validation'
 
+import { FileText, Trash2, UploadCloud } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 
 import { cn } from '@/lib/cn'
@@ -16,7 +17,6 @@ import {
 import { formatFileSizeId } from '@/lib/format'
 
 import { Alert } from './alert'
-import { FileDocumentIcon, TrashIcon, UploadCloudIcon } from './icons'
 
 export interface FileDropzoneProps {
   className?: string
@@ -157,7 +157,7 @@ export function FileDropzone({
         onDrop={handleDrop}
         onKeyDown={handleTriggerKeyDown}
         className={cn(
-          'flex flex-col items-center justify-center rounded-xl border border-dashed px-5 py-7 text-center transition-colors duration-150',
+          'flex flex-col items-center justify-center rounded-xl border border-dashed px-5 py-7 text-center transition-[border-color,background-color] duration-150',
           'focus-visible:outline-ring-focus focus-visible:outline-2 focus-visible:outline-offset-2',
           disabled || isAtLimit
             ? 'border-border-subtle bg-surface-subtle/60 cursor-not-allowed opacity-65'
@@ -178,15 +178,15 @@ export function FileDropzone({
           onChange={handleInputChange}
         />
 
-        <div className="border-border-subtle bg-surface-subtle text-brand-primary flex size-10 items-center justify-center rounded-full border">
-          <UploadCloudIcon className="size-5" />
+        <div className="border-border-subtle bg-surface-subtle text-brand-primary flex size-10 shrink-0 items-center justify-center rounded-full border">
+          <UploadCloud aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
         </div>
 
-        <p className="text-ink-primary mt-3 text-sm font-medium">
+        <p className="text-ink-primary mt-3 text-sm font-medium text-pretty">
           {isAtLimit ? `Batas ${maxFiles} berkas sudah tercapai` : description}
         </p>
 
-        <p className="text-ink-muted mt-1 text-xs leading-relaxed" id={hintId}>
+        <p className="text-ink-muted mt-1 text-xs leading-relaxed text-pretty" id={hintId}>
           Format didukung:{' '}
           <span className="text-ink-secondary font-medium">PNG, JPG, WebP, PDF</span> &middot; Maks.{' '}
           {formatFileSizeId(maxSizeBytes)} per berkas &middot; Hingga {maxFiles} berkas
@@ -201,7 +201,7 @@ export function FileDropzone({
           variant="danger"
           onDismiss={() => setValidationErrors([])}
         >
-          <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed">
+          <ul className="list-disc space-y-1 ps-4 text-xs leading-relaxed">
             {validationErrors.map(item => (
               <li key={`${item.code}-${item.fileName}`}>{item.message}</li>
             ))}
@@ -217,21 +217,27 @@ export function FileDropzone({
               className="border-border-subtle bg-surface-card flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-sm"
             >
               <div className="flex min-w-0 items-center gap-2.5">
-                <FileDocumentIcon className="text-brand-primary size-4 shrink-0" />
+                <FileText
+                  aria-hidden="true"
+                  className="text-brand-primary size-4 shrink-0"
+                  strokeWidth={1.75}
+                />
                 <div className="min-w-0">
                   <p className="text-ink-primary truncate font-medium">{file.name}</p>
-                  <p className="text-ink-muted text-xs">{formatFileSizeId(file.size)}</p>
+                  <p className="text-ink-muted text-xs tabular-nums">
+                    {formatFileSizeId(file.size)}
+                  </p>
                 </div>
               </div>
 
               <button
                 aria-label={`Hapus berkas ${file.name}`}
-                className="text-ink-muted hover:bg-feedback-danger-bg hover:text-feedback-danger-icon focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                className="text-ink-muted hover:bg-feedback-danger-bg hover:text-feedback-danger-icon focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
                 disabled={disabled}
                 type="button"
                 onClick={() => handleRemoveFile(index)}
               >
-                <TrashIcon className="size-4" />
+                <Trash2 aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
               </button>
             </li>
           ))}

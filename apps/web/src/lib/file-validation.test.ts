@@ -1,15 +1,13 @@
-import type { FileCandidate } from './file-validation.ts'
+import type { FileCandidate } from './file-validation'
 
-import assert from 'node:assert/strict'
-// oxlint-disable-next-line vitest/no-import-node-test -- Web helper unit tests run directly on Node.js.
-import { describe, it } from 'node:test'
+import { describe, expect, it } from 'vitest'
 
 import {
   isSupportedAttachmentType,
   MAX_ATTACHMENT_COUNT,
   MAX_ATTACHMENT_SIZE_BYTES,
   validateSelectedFiles,
-} from './file-validation.ts'
+} from './file-validation'
 
 function makeFile(name: string, type: string, size = 1024, lastModified?: number): FileCandidate {
   return lastModified === undefined ? { name, type, size } : { name, type, lastModified, size }
@@ -17,19 +15,18 @@ function makeFile(name: string, type: string, size = 1024, lastModified?: number
 
 describe('isSupportedAttachmentType', () => {
   it('accepts PNG, JPG, WebP, and PDF by MIME type or extension', () => {
-    assert.equal(isSupportedAttachmentType({ name: 'ref.png', type: 'image/png' }), true)
-    assert.equal(isSupportedAttachmentType({ name: 'ref.jpg', type: 'image/jpeg' }), true)
-    assert.equal(isSupportedAttachmentType({ name: 'ref.webp', type: 'image/webp' }), true)
-    assert.equal(isSupportedAttachmentType({ name: 'brief.pdf', type: 'application/pdf' }), true)
-    assert.equal(isSupportedAttachmentType({ name: 'fallback.PDF', type: '' }), true)
+    expect(isSupportedAttachmentType({ name: 'ref.png', type: 'image/png' })).toBe(true)
+    expect(isSupportedAttachmentType({ name: 'ref.jpg', type: 'image/jpeg' })).toBe(true)
+    expect(isSupportedAttachmentType({ name: 'ref.webp', type: 'image/webp' })).toBe(true)
+    expect(isSupportedAttachmentType({ name: 'brief.pdf', type: 'application/pdf' })).toBe(true)
+    expect(isSupportedAttachmentType({ name: 'fallback.PDF', type: '' })).toBe(true)
   })
 
   it('rejects unsupported formats', () => {
-    assert.equal(
-      isSupportedAttachmentType({ name: 'raw.psd', type: 'image/vnd.adobe.photoshop' }),
+    expect(isSupportedAttachmentType({ name: 'raw.psd', type: 'image/vnd.adobe.photoshop' })).toBe(
       false,
     )
-    assert.equal(isSupportedAttachmentType({ name: 'archive.zip', type: 'application/zip' }), false)
+    expect(isSupportedAttachmentType({ name: 'archive.zip', type: 'application/zip' })).toBe(false)
   })
 })
 
@@ -43,8 +40,8 @@ describe('validateSelectedFiles', () => {
     ]
 
     const result = validateSelectedFiles([], incoming)
-    assert.equal(result.accepted.length, 4)
-    assert.equal(result.errors.length, 0)
+    expect(result.accepted).toHaveLength(4)
+    expect(result.errors).toHaveLength(0)
   })
 
   it('reports invalid type, empty file, oversize, duplicate, and max count in Bahasa Indonesia', () => {
@@ -65,15 +62,18 @@ describe('validateSelectedFiles', () => {
     ]
 
     const result = validateSelectedFiles(existing, incoming)
-    assert.equal(result.accepted.length, 1)
-    assert.equal(result.accepted[0]?.name, 'lima.webp')
-    assert.equal(result.errors.length, 5)
-    assert.deepEqual(
-      result.errors.map(err => err.code),
-      ['invalid_type', 'empty_file', 'max_size', 'duplicate', 'max_count'],
-    )
-    assert.ok(result.errors[0]?.message.includes('PNG, JPG, WebP, atau PDF'))
-    assert.ok(result.errors[4]?.message.includes(`Maksimal ${MAX_ATTACHMENT_COUNT} berkas`))
+    expect(result.accepted).toHaveLength(1)
+    expect(result.accepted[0]?.name).toBe('lima.webp')
+    expect(result.errors).toHaveLength(5)
+    expect(result.errors.map(err => err.code)).toStrictEqual([
+      'invalid_type',
+      'empty_file',
+      'max_size',
+      'duplicate',
+      'max_count',
+    ])
+    expect(result.errors[0]?.message).toContain('PNG, JPG, WebP, atau PDF')
+    expect(result.errors[4]?.message).toContain(`Maksimal ${MAX_ATTACHMENT_COUNT} berkas`)
   })
 
   it('distinguishes files with the same name, size, and type when lastModified differs', () => {
@@ -84,9 +84,9 @@ describe('validateSelectedFiles', () => {
     ]
 
     const result = validateSelectedFiles(existing, incoming)
-    assert.equal(result.accepted.length, 1)
-    assert.equal(result.accepted[0]?.lastModified, 1_700_000_123_456)
-    assert.equal(result.errors.length, 1)
-    assert.equal(result.errors[0]?.code, 'duplicate')
+    expect(result.accepted).toHaveLength(1)
+    expect(result.accepted[0]?.lastModified).toBe(1_700_000_123_456)
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0]?.code).toBe('duplicate')
   })
 })

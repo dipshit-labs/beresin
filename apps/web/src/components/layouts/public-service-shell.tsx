@@ -57,7 +57,7 @@ export function PublicServiceShell({
   title,
 }: PublicServiceShellProps) {
   return (
-    <div className={cn('bg-surface-canvas text-ink-primary flex min-h-screen flex-col', className)}>
+    <div className={cn('bg-surface-canvas text-ink-primary flex min-h-dvh flex-col', className)}>
       <a
         className="bg-brand-primary text-brand-primary-foreground focus:outline-ring-focus fixed -top-16 left-3 z-50 rounded-lg px-4 py-2 text-sm font-medium transition-[top] focus:top-3 focus:outline-2 focus:outline-offset-2"
         href="#konten-utama"
@@ -114,12 +114,14 @@ export function PublicServiceShell({
         {title || subtitle ? (
           <div className="mb-6 max-w-2xl space-y-2 sm:mb-8">
             {title ? (
-              <h1 className="text-ink-primary text-2xl font-semibold tracking-tight sm:text-3xl">
+              <h1 className="text-ink-primary text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
                 {title}
               </h1>
             ) : null}
             {subtitle ? (
-              <p className="text-ink-secondary text-sm leading-relaxed sm:text-base">{subtitle}</p>
+              <p className="text-ink-secondary text-sm leading-relaxed text-pretty sm:text-base">
+                {subtitle}
+              </p>
             ) : null}
           </div>
         ) : null}

@@ -113,7 +113,7 @@ export function DesignSystemShowcase() {
   const [briefDescription, setBriefDescription] = useState(
     'Butuh ilustrasi karakter full-body untuk kebutuhan poster dan media sosial.',
   )
-  const [usageRights, setUsageRights] = useState('Commercial')
+  const [usageRights, setUsageRights] = useState<string | null>('Commercial')
   const [agreeTerms, setAgreeTerms] = useState(true)
   const [intakeOpen, setIntakeOpen] = useState(true)
   const [files, setFiles] = useState<File[]>([])
@@ -191,7 +191,7 @@ export function DesignSystemShowcase() {
               <CardContent className="space-y-3 text-sm">
                 <div className="border-border-subtle flex items-center justify-between gap-2 border-b pb-2">
                   <span className="text-ink-secondary">Harga dasar</span>
-                  <span className="text-ink-primary font-mono font-semibold">
+                  <span className="text-ink-primary font-mono font-semibold tabular-nums">
                     {formatIdr(750_000)}
                   </span>
                 </div>
@@ -316,7 +316,7 @@ export function DesignSystemShowcase() {
                   <Button variant="outline">Tinjau brief</Button>
                   <Button variant="ghost">Lewati</Button>
                   <Button variant="danger">Tutup komisi</Button>
-                  <Button loading loadingText="Memproses..." variant="primary">
+                  <Button loading loadingText="Memproses…" variant="primary">
                     Kirim
                   </Button>
                 </div>
@@ -390,7 +390,7 @@ export function DesignSystemShowcase() {
                     label="Hak penggunaan"
                     options={USAGE_RIGHTS_OPTIONS}
                     value={usageRights}
-                    onChange={event => setUsageRights(event.target.value)}
+                    onValueChange={setUsageRights}
                   />
                 </div>
 
@@ -409,7 +409,7 @@ export function DesignSystemShowcase() {
                     checked={agreeTerms}
                     description="Termasuk 2 kali revisi minor dan penyerahan berkas akhir resolusi tinggi."
                     label="Saya telah membaca aturan layanan dan jadwal estimasi"
-                    onChange={event => setAgreeTerms(event.target.checked)}
+                    onCheckedChange={setAgreeTerms}
                   />
                   <Toggle
                     checked={intakeOpen}
@@ -519,7 +519,7 @@ export function DesignSystemShowcase() {
               title="Gagal memuat data komisi"
               onRetry={() =>
                 toast({
-                  description: 'Mencoba memuat ulang data contoh...',
+                  description: 'Mencoba memuat ulang data contoh…',
                   title: 'Memuat ulang',
                   variant: 'info',
                 })

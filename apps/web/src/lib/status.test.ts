@@ -1,6 +1,4 @@
-import assert from 'node:assert/strict'
-// oxlint-disable-next-line vitest/no-import-node-test -- Web helper unit tests run directly on Node.js.
-import { describe, it } from 'node:test'
+import { describe, expect, it } from 'vitest'
 
 import {
   AGENT_RUN_STATUS_META,
@@ -11,44 +9,50 @@ import {
   PROJECT_STATUSES,
   PROPOSAL_STATUS_META,
   PROPOSAL_STATUSES,
-} from './status.ts'
+} from './status'
 
 describe('canonical status registries', () => {
   it('covers every AgentRunStatus from contracts/http/v1/schemas/commissions.yaml', () => {
-    assert.deepEqual(
-      [...AGENT_RUN_STATUSES],
-      ['Queued', 'Running', 'WaitingClarification', 'Completed', 'Failed'],
-    )
+    expect([...AGENT_RUN_STATUSES]).toStrictEqual([
+      'Queued',
+      'Running',
+      'WaitingClarification',
+      'Completed',
+      'Failed',
+    ])
     for (const status of AGENT_RUN_STATUSES) {
-      assert.equal(AGENT_RUN_STATUS_META[status].family, 'agent')
-      assert.ok(AGENT_RUN_STATUS_META[status].label.length > 0)
+      expect(AGENT_RUN_STATUS_META[status].family).toBe('agent')
+      expect(AGENT_RUN_STATUS_META[status].label.length).toBeGreaterThan(0)
     }
   })
 
   it('covers every CommissionStatus from contracts/http/v1/schemas/common.yaml', () => {
-    assert.deepEqual([...COMMISSION_STATUSES], ['Open', 'Agreed', 'Completed', 'Closed'])
+    expect([...COMMISSION_STATUSES]).toStrictEqual(['Open', 'Agreed', 'Completed', 'Closed'])
     for (const status of COMMISSION_STATUSES) {
-      assert.equal(COMMISSION_STATUS_META[status].family, 'commission')
-      assert.ok(COMMISSION_STATUS_META[status].label.length > 0)
+      expect(COMMISSION_STATUS_META[status].family).toBe('commission')
+      expect(COMMISSION_STATUS_META[status].label.length).toBeGreaterThan(0)
     }
   })
 
   it('covers every ProposalVersion status from contracts/http/v1/schemas/commissions.yaml', () => {
-    assert.deepEqual(
-      [...PROPOSAL_STATUSES],
-      ['Valid', 'Accepted', 'Superseded', 'Declined', 'Expired'],
-    )
+    expect([...PROPOSAL_STATUSES]).toStrictEqual([
+      'Valid',
+      'Accepted',
+      'Superseded',
+      'Declined',
+      'Expired',
+    ])
     for (const status of PROPOSAL_STATUSES) {
-      assert.equal(PROPOSAL_STATUS_META[status].family, 'proposal')
-      assert.ok(PROPOSAL_STATUS_META[status].label.length > 0)
+      expect(PROPOSAL_STATUS_META[status].family).toBe('proposal')
+      expect(PROPOSAL_STATUS_META[status].label.length).toBeGreaterThan(0)
     }
   })
 
   it('covers every ProjectStatus from contracts/http/v1/schemas/common.yaml', () => {
-    assert.deepEqual([...PROJECT_STATUSES], ['To Do', 'In Progress', 'In Review', 'Completed'])
+    expect([...PROJECT_STATUSES]).toStrictEqual(['To Do', 'In Progress', 'In Review', 'Completed'])
     for (const status of PROJECT_STATUSES) {
-      assert.equal(PROJECT_STATUS_META[status].family, 'project')
-      assert.ok(PROJECT_STATUS_META[status].label.length > 0)
+      expect(PROJECT_STATUS_META[status].family).toBe('project')
+      expect(PROJECT_STATUS_META[status].label.length).toBeGreaterThan(0)
     }
   })
 })

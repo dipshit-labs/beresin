@@ -6,21 +6,30 @@
     "build": "next build",
     "dev": "next dev",
     "start": "next start",
-    "test": "node --test src/lib/*.test.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:frontend",
+    "lucide-react": "catalog:frontend",
     "next": "catalog:frontend",
     "react": "catalog:frontend",
     "react-dom": "catalog:frontend"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "catalog:frontend",
+    "@testing-library/jest-dom": "catalog:testing",
+    "@testing-library/react": "catalog:testing",
+    "@testing-library/user-event": "catalog:testing",
     "@types/node": "catalog:types",
     "@types/react": "catalog:types",
     "@types/react-dom": "catalog:types",
+    "@vitejs/plugin-react": "catalog:testing",
     "babel-plugin-react-compiler": "catalog:frontend",
+    "jsdom": "catalog:testing",
     "tailwindcss": "catalog:frontend",
-    "typescript": "catalog:types"
+    "typescript": "catalog:types",
+    "vitest": "catalog:testing"
   }
 }

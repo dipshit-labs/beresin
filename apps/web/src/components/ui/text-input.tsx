@@ -45,7 +45,7 @@ export function TextInput({
         <label className="text-ink-primary text-sm font-medium" htmlFor={inputId}>
           {label}
           {required ? (
-            <span aria-hidden="true" className="text-feedback-danger-icon ml-0.5">
+            <span aria-hidden="true" className="text-feedback-danger-icon ms-0.5">
               *
             </span>
           ) : null}
@@ -54,7 +54,7 @@ export function TextInput({
 
       <div
         className={cn(
-          'bg-surface-card text-ink-primary flex h-10 w-full items-center rounded-lg border text-sm transition-colors duration-150',
+          'bg-surface-card text-ink-primary flex min-h-10 w-full items-center rounded-lg border text-base transition-[border-color,box-shadow] duration-150 sm:text-sm',
           'focus-within:border-ring-focus focus-within:ring-ring-focus/20 focus-within:ring-2',
           error
             ? 'border-feedback-danger-icon focus-within:border-feedback-danger-icon focus-within:ring-feedback-danger-icon/20'
@@ -63,9 +63,7 @@ export function TextInput({
         )}
       >
         {prefix ? (
-          <span className="text-ink-muted flex shrink-0 items-center pl-3 text-sm select-none">
-            {prefix}
-          </span>
+          <span className="text-ink-muted flex shrink-0 items-center ps-3 text-sm">{prefix}</span>
         ) : null}
 
         <input
@@ -76,27 +74,29 @@ export function TextInput({
           required={required}
           type={type}
           className={cn(
-            'text-ink-primary placeholder:text-ink-muted size-full min-w-0 bg-transparent px-3 text-sm focus:outline-none disabled:cursor-not-allowed',
-            Boolean(prefix) && 'pl-2',
-            Boolean(suffix) && 'pr-2',
+            'text-ink-primary placeholder:text-ink-muted min-h-10 w-full min-w-0 bg-transparent px-3 text-base focus:outline-none disabled:cursor-not-allowed sm:text-sm',
+            Boolean(prefix) && 'ps-2',
+            Boolean(suffix) && 'pe-2',
             className,
           )}
           {...props}
         />
 
         {suffix ? (
-          <span className="text-ink-muted flex shrink-0 items-center pr-3 text-sm select-none">
-            {suffix}
-          </span>
+          <span className="text-ink-muted flex shrink-0 items-center pe-3 text-sm">{suffix}</span>
         ) : null}
       </div>
 
       {error ? (
-        <p className="text-feedback-danger-fg text-xs font-medium" id={errorId} role="alert">
+        <p
+          className="text-feedback-danger-fg text-xs font-medium text-pretty"
+          id={errorId}
+          role="alert"
+        >
           {error}
         </p>
       ) : hint ? (
-        <p className="text-ink-muted text-xs" id={hintId}>
+        <p className="text-ink-muted text-xs text-pretty" id={hintId}>
           {hint}
         </p>
       ) : null}

@@ -1,4 +1,4 @@
-import { formatFileSizeId } from './format.ts'
+import { formatFileSizeId } from './format'
 
 /**
  * Batas unggahan sesuai `contracts/http/v1/schemas/common.yaml`:

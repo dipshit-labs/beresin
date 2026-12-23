@@ -2,14 +2,13 @@
 
 import type { ReactNode } from 'react'
 
-import { useEffect, useId, useRef } from 'react'
-import { createPortal } from 'react-dom'
+import { AlertDialog as BaseAlertDialog } from '@base-ui/react/alert-dialog'
+import { Dialog as BaseDialog } from '@base-ui/react/dialog'
+import { X } from 'lucide-react'
 
 import { cn } from '@/lib/cn'
-import { getTabbableElements } from '@/lib/focus'
 
 import { Button } from './button'
-import { CloseIcon } from './icons'
 
 export type DialogSize = 'sm' | 'md' | 'lg'
 
@@ -44,129 +43,66 @@ export function Dialog({
   size = 'md',
   title,
 }: DialogProps) {
-  const titleId = useId()
-  const descriptionId = useId()
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const previousActiveRef = useRef<HTMLElement | null>(null)
-
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-
-    previousActiveRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    const panel = dialogRef.current
-    const focusables = panel ? getTabbableElements(panel) : []
-    const firstFocusable = focusables[0] ?? panel
-    firstFocusable?.focus()
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && closeOnEscape && !closeDisabled) {
-        event.preventDefault()
-        onClose()
-        return
-      }
-
-      if (event.key !== 'Tab' || !dialogRef.current) {
-        return
-      }
-
-      const nodes = getTabbableElements(dialogRef.current)
-      if (nodes.length === 0) {
-        event.preventDefault()
-        dialogRef.current.focus()
-        return
-      }
-
-      const first = nodes[0]
-      const last = nodes[nodes.length - 1]
-      const active = document.activeElement
-
-      if (event.shiftKey && (active === first || active === dialogRef.current)) {
-        event.preventDefault()
-        last?.focus()
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault()
-        first?.focus()
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-      document.body.style.overflow = previousOverflow
-      previousActiveRef.current?.focus()
-    }
-  }, [closeDisabled, closeOnEscape, onClose, open])
-
-  if (!open || typeof document === 'undefined') {
-    return null
-  }
-
-  return createPortal(
-    <div
-      className="bg-surface-overlay fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]"
-      onMouseDown={event => {
-        if (closeOnBackdropClick && !closeDisabled && event.target === event.currentTarget) {
-          onClose()
+  return (
+    <BaseDialog.Root
+      disablePointerDismissal={closeDisabled || !closeOnBackdropClick}
+      open={open}
+      onOpenChange={(nextOpen, eventDetails) => {
+        if (nextOpen) {
+          return
         }
+        if (closeDisabled || (!closeOnEscape && eventDetails.reason === 'escape-key')) {
+          eventDetails.cancel()
+          return
+        }
+        onClose()
       }}
     >
-      <div
-        ref={dialogRef}
-        aria-describedby={description ? descriptionId : undefined}
-        aria-labelledby={titleId}
-        aria-modal="true"
-        role="dialog"
-        tabIndex={-1}
-        className={cn(
-          'border-border-subtle bg-surface-card relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border shadow-lg focus:outline-none',
-          SIZE_CLASSES[size],
-        )}
-      >
-        <div className="border-border-subtle flex items-start justify-between gap-4 border-b px-6 py-4">
-          <div className="flex flex-col gap-1">
-            <h2 className="text-ink-primary text-base font-semibold tracking-tight" id={titleId}>
-              {title}
-            </h2>
-            {description ? (
-              <p className="text-ink-secondary text-sm leading-relaxed" id={descriptionId}>
-                {description}
-              </p>
-            ) : null}
-          </div>
-
-          <button
-            aria-label="Tutup dialog"
-            className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
-            disabled={closeDisabled}
-            type="button"
-            onClick={() => {
-              if (!closeDisabled) {
-                onClose()
-              }
-            }}
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className="bg-surface-overlay fixed inset-0 z-50 backdrop-blur-[2px] transition-opacity duration-200 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <BaseDialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <BaseDialog.Popup
+            className={cn(
+              'border-border-subtle bg-surface-card relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl border shadow-lg',
+              'transition-[opacity,transform] duration-200 ease-out data-ending-style:scale-[0.99] data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0',
+              'focus:outline-none',
+              SIZE_CLASSES[size],
+            )}
           >
-            <CloseIcon className="size-4" />
-          </button>
-        </div>
+            <div className="border-border-subtle flex items-start justify-between gap-4 border-b px-6 py-4">
+              <div className="min-w-0 flex-1 space-y-1">
+                <BaseDialog.Title className="text-ink-primary text-base font-semibold tracking-tight text-balance">
+                  {title}
+                </BaseDialog.Title>
+                {description ? (
+                  <BaseDialog.Description className="text-ink-secondary text-sm leading-relaxed text-pretty">
+                    {description}
+                  </BaseDialog.Description>
+                ) : null}
+              </div>
 
-        <div className="text-ink-secondary overflow-y-auto px-6 py-5 text-sm leading-relaxed">
-          {children}
-        </div>
+              <BaseDialog.Close
+                aria-label="Tutup dialog"
+                className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                disabled={closeDisabled}
+              >
+                <X aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+              </BaseDialog.Close>
+            </div>
 
-        {footer ? (
-          <div className="border-border-subtle bg-surface-subtle/60 flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-4">
-            {footer}
-          </div>
-        ) : null}
-      </div>
-    </div>,
-    document.body,
+            <div className="text-ink-secondary overflow-y-auto overscroll-contain px-6 py-5 text-sm leading-relaxed">
+              {children}
+            </div>
+
+            {footer ? (
+              <div className="border-border-subtle bg-surface-subtle/60 flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-4">
+                {footer}
+              </div>
+            ) : null}
+          </BaseDialog.Popup>
+        </BaseDialog.Viewport>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
   )
 }
 
@@ -196,31 +132,61 @@ export function ConfirmDialog({
   title,
 }: ConfirmDialogProps) {
   return (
-    <Dialog
-      closeDisabled={loading}
-      closeOnBackdropClick={!loading}
-      closeOnEscape={!loading}
-      description={description}
+    <BaseAlertDialog.Root
       open={open}
-      size="sm"
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          <Button disabled={loading} variant="outline" onClick={onClose}>
-            {cancelLabel}
-          </Button>
-          <Button loading={loading} variant={confirmVariant} onClick={onConfirm}>
-            {confirmLabel}
-          </Button>
-        </>
-      }
+      onOpenChange={(nextOpen, eventDetails) => {
+        if (nextOpen) {
+          return
+        }
+        if (loading) {
+          eventDetails.cancel()
+          return
+        }
+        onClose()
+      }}
     >
-      {details ?? (
-        <p className="text-ink-secondary text-sm">
-          Pastikan detail tindakan sudah sesuai sebelum melanjutkan.
-        </p>
-      )}
-    </Dialog>
+      <BaseAlertDialog.Portal>
+        <BaseAlertDialog.Backdrop className="bg-surface-overlay fixed inset-0 z-50 backdrop-blur-[2px] transition-opacity duration-200 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <BaseAlertDialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <BaseAlertDialog.Popup className="border-border-subtle bg-surface-card relative flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border shadow-lg transition-[opacity,transform] duration-200 ease-out focus:outline-none data-ending-style:scale-[0.99] data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
+            <div className="border-border-subtle flex items-start justify-between gap-4 border-b px-6 py-4">
+              <div className="min-w-0 flex-1 space-y-1">
+                <BaseAlertDialog.Title className="text-ink-primary text-base font-semibold tracking-tight text-balance">
+                  {title}
+                </BaseAlertDialog.Title>
+                <BaseAlertDialog.Description className="text-ink-secondary text-sm leading-relaxed text-pretty">
+                  {description}
+                </BaseAlertDialog.Description>
+              </div>
+
+              <BaseAlertDialog.Close
+                aria-label="Tutup dialog"
+                className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                disabled={loading}
+              >
+                <X aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+              </BaseAlertDialog.Close>
+            </div>
+
+            <div className="text-ink-secondary overflow-y-auto overscroll-contain px-6 py-5 text-sm leading-relaxed">
+              {details ?? (
+                <p className="text-ink-secondary text-sm text-pretty">
+                  Pastikan detail tindakan sudah sesuai sebelum melanjutkan.
+                </p>
+              )}
+            </div>
+
+            <div className="border-border-subtle bg-surface-subtle/60 flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-4">
+              <Button disabled={loading} variant="outline" onClick={onClose}>
+                {cancelLabel}
+              </Button>
+              <Button loading={loading} variant={confirmVariant} onClick={onConfirm}>
+                {confirmLabel}
+              </Button>
+            </div>
+          </BaseAlertDialog.Popup>
+        </BaseAlertDialog.Viewport>
+      </BaseAlertDialog.Portal>
+    </BaseAlertDialog.Root>
   )
 }

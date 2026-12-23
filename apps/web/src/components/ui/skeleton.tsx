@@ -25,7 +25,7 @@ export function SkeletonText({ className, lines = 3 }: SkeletonTextProps) {
 
   return (
     <div aria-busy="true" className={cn('flex flex-col gap-2.5', className)} role="status">
-      <span className="sr-only">Memuat konten...</span>
+      <span className="sr-only">Memuat konten…</span>
       {lineKeys.map(index => (
         <Skeleton
           key={index}
@@ -50,7 +50,7 @@ export function SkeletonCard({ className }: SkeletonCardProps) {
         className,
       )}
     >
-      <span className="sr-only">Memuat kartu konten...</span>
+      <span className="sr-only">Memuat kartu konten…</span>
       <div className="flex items-center justify-between gap-3">
         <Skeleton className="h-5 w-40" />
         <Skeleton className="h-5 w-24 rounded-full" />

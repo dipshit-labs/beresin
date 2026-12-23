@@ -68,7 +68,7 @@ export function Textarea({
         <label className="text-ink-primary text-sm font-medium" htmlFor={textareaId}>
           {label}
           {required ? (
-            <span aria-hidden="true" className="text-feedback-danger-icon ml-0.5">
+            <span aria-hidden="true" className="text-feedback-danger-icon ms-0.5">
               *
             </span>
           ) : null}
@@ -87,7 +87,7 @@ export function Textarea({
         value={value}
         onChange={handleChange}
         className={cn(
-          'bg-surface-card text-ink-primary placeholder:text-ink-muted w-full rounded-lg border px-3 py-2.5 text-sm leading-relaxed transition-colors duration-150',
+          'bg-surface-card text-ink-primary placeholder:text-ink-muted w-full rounded-lg border px-3 py-2.5 text-base leading-relaxed transition-[border-color,box-shadow] duration-150 sm:text-sm',
           'focus:border-ring-focus focus:ring-ring-focus/20 focus:ring-2 focus:outline-none',
           error
             ? 'border-feedback-danger-icon focus:border-feedback-danger-icon focus:ring-feedback-danger-icon/20'
@@ -101,11 +101,15 @@ export function Textarea({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           {error ? (
-            <p className="text-feedback-danger-fg text-xs font-medium" id={errorId} role="alert">
+            <p
+              className="text-feedback-danger-fg text-xs font-medium text-pretty"
+              id={errorId}
+              role="alert"
+            >
               {error}
             </p>
           ) : hint ? (
-            <p className="text-ink-muted text-xs" id={hintId}>
+            <p className="text-ink-muted text-xs text-pretty" id={hintId}>
               {hint}
             </p>
           ) : null}

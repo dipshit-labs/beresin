@@ -1,33 +1,45 @@
 'use client'
 
-import type { ChangeEvent, InputHTMLAttributes } from 'react'
-
-import { useEffect, useId, useRef, useState } from 'react'
+import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox'
+import { Check, Minus } from 'lucide-react'
+import { useId } from 'react'
 
 import { cn } from '@/lib/cn'
 
-import { CheckIcon } from './icons'
-
-export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+export interface CheckboxProps {
+  'aria-describedby'?: string
+  checked?: boolean
+  className?: string
   containerClassName?: string
+  defaultChecked?: boolean
   description?: string
+  disabled?: boolean
   error?: string
+  id?: string
   indeterminate?: boolean
   label: string
+  name?: string
+  onCheckedChange?: (checked: boolean) => void
+  required?: boolean
+  value?: string
 }
 
 export function Checkbox({
+  checked,
   className,
   containerClassName,
+  defaultChecked,
   description,
   disabled = false,
   error,
   id,
   indeterminate = false,
   label,
-  onChange,
+  name,
+  onCheckedChange,
+  required = false,
+  value,
   'aria-describedby': ariaDescribedBy,
-  ...props
 }: CheckboxProps) {
   const generatedId = useId()
   const checkboxId = id ?? generatedId
@@ -36,78 +48,59 @@ export function Checkbox({
   const describedBy =
     [ariaDescribedBy, errorId, descriptionId].filter(Boolean).join(' ') || undefined
 
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [prevIndeterminateProp, setPrevIndeterminateProp] = useState(indeterminate)
-  const [dismissedIndeterminate, setDismissedIndeterminate] = useState(false)
-
-  if (indeterminate !== prevIndeterminateProp) {
-    setPrevIndeterminateProp(indeterminate)
-    setDismissedIndeterminate(false)
-  }
-
-  const isIndeterminate = indeterminate && !dismissedIndeterminate
-
-  useEffect(() => {
-    if (inputRef.current) {
-      inputRef.current.indeterminate = isIndeterminate
-    }
-  }, [isIndeterminate])
-
-  function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    if (isIndeterminate) {
-      setDismissedIndeterminate(true)
-    }
-    onChange?.(event)
-  }
-
   return (
     <div className={cn('flex flex-col gap-1', containerClassName)}>
       <label
         htmlFor={checkboxId}
         className={cn(
-          'group inline-flex items-start gap-2.5 select-none',
+          'group inline-flex items-start gap-2.5',
           disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
         )}
       >
-        <span className="relative mt-0.5 flex size-4.5 shrink-0 items-center justify-center">
-          <input
-            ref={inputRef}
-            aria-describedby={describedBy}
-            aria-invalid={error ? true : undefined}
-            disabled={disabled}
-            id={checkboxId}
-            type="checkbox"
-            onChange={handleChange}
-            className={cn(
-              'peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed',
-              className,
+        <BaseCheckbox.Root
+          aria-describedby={describedBy}
+          aria-invalid={error ? true : undefined}
+          checked={checked}
+          defaultChecked={defaultChecked}
+          disabled={disabled}
+          id={checkboxId}
+          indeterminate={indeterminate}
+          name={name}
+          required={required}
+          value={value}
+          onCheckedChange={nextChecked => {
+            onCheckedChange?.(nextChecked)
+          }}
+          className={cn(
+            'bg-surface-card text-brand-primary-foreground mt-0.5 flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-sm border transition-colors duration-150',
+            'focus-visible:outline-ring-focus focus-visible:outline-2 focus-visible:outline-offset-2',
+            'data-checked:border-brand-primary data-checked:bg-brand-primary',
+            'data-indeterminate:border-brand-primary data-indeterminate:bg-brand-primary',
+            'data-disabled:cursor-not-allowed',
+            error
+              ? 'border-feedback-danger-icon'
+              : 'border-border-strong group-hover:border-ink-muted',
+            className,
+          )}
+        >
+          <BaseCheckbox.Indicator
+            className="flex items-center justify-center text-current"
+            render={(props, state) => (
+              <span {...props}>
+                {state.indeterminate ? (
+                  <Minus aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.5} />
+                ) : (
+                  <Check aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.5} />
+                )}
+              </span>
             )}
-            {...props}
           />
-          <span
-            aria-hidden="true"
-            className={cn(
-              'bg-surface-card text-brand-primary-foreground flex size-4.5 items-center justify-center rounded-sm border transition-colors duration-150',
-              'peer-focus-visible:outline-ring-focus peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2',
-              'peer-checked:border-brand-primary peer-checked:bg-brand-primary peer-checked:[&_svg]:opacity-100',
-              isIndeterminate && 'border-brand-primary bg-brand-primary',
-              error
-                ? 'border-feedback-danger-icon'
-                : 'border-border-strong group-hover:border-ink-muted',
-            )}
-          >
-            {isIndeterminate ? (
-              <span className="h-0.5 w-2.5 rounded-full bg-current" />
-            ) : (
-              <CheckIcon className="size-3.5 opacity-0 transition-opacity duration-100" />
-            )}
-          </span>
-        </span>
+        </BaseCheckbox.Root>
 
-        <span className="flex flex-col gap-0.5">
+        <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-ink-primary text-sm leading-snug font-medium">{label}</span>
           {description ? (
-            <span className="text-ink-muted text-xs leading-relaxed" id={descriptionId}>
+            <span className="text-ink-muted text-xs leading-relaxed text-pretty" id={descriptionId}>
               {description}
             </span>
           ) : null}
@@ -115,7 +108,11 @@ export function Checkbox({
       </label>
 
       {error ? (
-        <p className="text-feedback-danger-fg pl-7 text-xs font-medium" id={errorId} role="alert">
+        <p
+          className="text-feedback-danger-fg ps-7 text-xs font-medium text-pretty"
+          id={errorId}
+          role="alert"
+        >
           {error}
         </p>
       ) : null}

@@ -46,7 +46,7 @@ export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingEle
   return (
     <h3
       className={cn(
-        'text-ink-primary text-base leading-snug font-semibold tracking-tight',
+        'text-ink-primary text-base leading-snug font-semibold tracking-tight text-balance',
         className,
       )}
       {...props}
@@ -55,7 +55,12 @@ export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingEle
 }
 
 export function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn('text-ink-secondary text-sm leading-relaxed', className)} {...props} />
+  return (
+    <p
+      className={cn('text-ink-secondary text-sm leading-relaxed text-pretty', className)}
+      {...props}
+    />
+  )
 }
 
 export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

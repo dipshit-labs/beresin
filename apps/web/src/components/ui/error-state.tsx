@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 
+import { AlertCircle, RefreshCw } from 'lucide-react'
+
 import { cn } from '@/lib/cn'
 
 import { Button } from './button'
-import { AlertCircleIcon, RefreshIcon } from './icons'
 
 export interface ErrorStateProps {
   className?: string
@@ -24,7 +25,7 @@ export function ErrorState({
   onRetry,
   retryLabel = 'Coba lagi',
   secondaryAction,
-  title = 'Terjadi kesalahan',
+  title = 'Gagal memuat data',
 }: ErrorStateProps) {
   return (
     <div
@@ -35,12 +36,16 @@ export function ErrorState({
         className,
       )}
     >
-      <div className="border-feedback-danger-border bg-surface-card text-feedback-danger-icon flex size-11 items-center justify-center rounded-full border shadow-xs">
-        <AlertCircleIcon className="size-5" />
+      <div className="border-feedback-danger-border bg-surface-card text-feedback-danger-icon flex size-11 shrink-0 items-center justify-center rounded-full border shadow-xs">
+        <AlertCircle aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
       </div>
 
-      <h3 className="text-ink-primary mt-4 text-base font-semibold tracking-tight">{title}</h3>
-      <p className="text-ink-secondary mt-1.5 max-w-md text-sm leading-relaxed">{description}</p>
+      <h3 className="text-ink-primary mt-4 text-base font-semibold tracking-tight text-balance">
+        {title}
+      </h3>
+      <p className="text-ink-secondary mt-1.5 max-w-md text-sm leading-relaxed text-pretty">
+        {description}
+      </p>
 
       {errorCode ? (
         <p className="text-ink-muted mt-2 font-mono text-xs">Kode gangguan: {errorCode}</p>
@@ -50,10 +55,12 @@ export function ErrorState({
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
           {onRetry ? (
             <Button
-              leftIcon={<RefreshIcon className="size-4" />}
               size="sm"
               variant="outline"
               onClick={onRetry}
+              leftIcon={
+                <RefreshCw aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+              }
             >
               {retryLabel}
             </Button>

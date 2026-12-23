@@ -2,6 +2,18 @@ import type { ReactNode } from 'react'
 
 import type { AgentRunStatus, CommissionStatus, ProjectStatus, ProposalStatus } from '@/lib/status'
 
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  FileText,
+  HelpCircle,
+  Layers,
+  Loader2,
+  Sparkles,
+  X,
+} from 'lucide-react'
+
 import { cn } from '@/lib/cn'
 import {
   AGENT_RUN_STATUS_META,
@@ -9,18 +21,6 @@ import {
   PROJECT_STATUS_META,
   PROPOSAL_STATUS_META,
 } from '@/lib/status'
-
-import {
-  AlertCircleIcon,
-  CheckCircleIcon,
-  ClockIcon,
-  CloseIcon,
-  FileDocumentIcon,
-  HelpCircleIcon,
-  LayersIcon,
-  SparkleIcon,
-  SpinnerIcon,
-} from './icons'
 
 export type StatusBadgeSize = 'sm' | 'md'
 
@@ -53,15 +53,17 @@ const AGENT_STATUS_STYLES: Record<AgentRunStatus, string> = {
 function AgentStatusIcon({ status }: { status: AgentRunStatus }): ReactNode {
   switch (status) {
     case 'Queued':
-      return <ClockIcon className="size-3.5" />
+      return <Clock aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
     case 'Running':
-      return <SpinnerIcon className="size-3.5" />
+      return (
+        <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin" strokeWidth={1.75} />
+      )
     case 'WaitingClarification':
-      return <HelpCircleIcon className="size-3.5" />
+      return <HelpCircle aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
     case 'Completed':
-      return <SparkleIcon className="size-3.5" />
+      return <Sparkles aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
     case 'Failed':
-      return <AlertCircleIcon className="size-3.5" />
+      return <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
   }
 }
 
@@ -97,7 +99,7 @@ export function AgentStatusBadge({
         {showCategory ? 'Status ' : `Status ${meta.familyLabel.toLowerCase()}: `}
       </span>
       {showCategory ? (
-        <span className="font-mono text-[10px] font-semibold tracking-wider uppercase opacity-75">
+        <span className="font-mono text-[10px] font-semibold tracking-[0.05em] uppercase opacity-75">
           {meta.familyLabel}
         </span>
       ) : null}
@@ -123,12 +125,14 @@ const COMMISSION_STATUS_STYLES: Record<CommissionStatus, string> = {
 
 function CommissionIndicator({ status }: { status: CommissionStatus }) {
   if (status === 'Open') {
-    return <span aria-hidden="true" className="size-2 rounded-full border-2 border-current" />
+    return (
+      <span aria-hidden="true" className="size-2 shrink-0 rounded-full border-2 border-current" />
+    )
   }
   if (status === 'Closed') {
-    return <span aria-hidden="true" className="h-0.5 w-2 rounded-full bg-current" />
+    return <span aria-hidden="true" className="h-0.5 w-2 shrink-0 rounded-full bg-current" />
   }
-  return <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+  return <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-current" />
 }
 
 export interface CommissionStatusBadgeProps extends SharedStatusBadgeProps {
@@ -185,15 +189,15 @@ const PROPOSAL_STATUS_STYLES: Record<ProposalStatus, string> = {
 function ProposalStatusIcon({ status }: { status: ProposalStatus }): ReactNode {
   switch (status) {
     case 'Valid':
-      return <FileDocumentIcon className="size-3.5" />
+      return <FileText aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
     case 'Accepted':
-      return <CheckCircleIcon className="size-3.5" />
+      return <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
     case 'Superseded':
-      return <LayersIcon className="size-3.5" />
+      return <Layers aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
     case 'Declined':
-      return <CloseIcon className="size-3.5" />
+      return <X aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
     case 'Expired':
-      return <ClockIcon className="size-3.5" />
+      return <Clock aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
   }
 }
 
@@ -258,7 +262,7 @@ const PROJECT_STATUS_STYLES: Record<ProjectStatus, string> = {
 
 function ProjectProgressIcon({ status }: { status: ProjectStatus }) {
   if (status === 'Completed') {
-    return <CheckCircleIcon className="size-3.5" />
+    return <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
   }
 
   const dashOffset = status === 'To Do' ? 44 : status === 'In Progress' ? 22 : 11

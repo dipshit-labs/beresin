@@ -442,6 +442,7 @@
     background-color: var(--surface-canvas);
     color: var(--ink-primary);
     font-family: var(--font-sans);
+    scroll-padding-block-start: 4.5rem;
   }
 
   body {
@@ -449,6 +450,14 @@
     color: var(--ink-primary);
     font-family: var(--font-sans);
     text-rendering: optimizeLegibility;
+  }
+
+  button,
+  [role='button'],
+  [role='tab'],
+  [role='switch'],
+  [role='checkbox'] {
+    -webkit-tap-highlight-color: transparent;
   }
 
   ::selection {

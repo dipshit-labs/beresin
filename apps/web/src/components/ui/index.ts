@@ -57,8 +57,8 @@ export { ToastProvider, type ToastProviderProps } from './toast'
 export {
   type ToastAction,
   type ToastContextValue,
+  type ToastData,
   type ToastOptions,
-  type ToastRecord,
   type ToastVariant,
   useToast,
 } from './toast-context'

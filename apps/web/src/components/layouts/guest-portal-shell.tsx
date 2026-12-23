@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 
+import { ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 
 import { BrandMark } from '@/components/brand/brand-mark'
-import { ShieldCheckIcon } from '@/components/ui/icons'
 import { cn } from '@/lib/cn'
 
 export interface GuestPortalShellProps {
@@ -34,7 +34,7 @@ export function GuestPortalShell({
   verified = true,
 }: GuestPortalShellProps) {
   return (
-    <div className={cn('bg-surface-canvas text-ink-primary flex min-h-screen flex-col', className)}>
+    <div className={cn('bg-surface-canvas text-ink-primary flex min-h-dvh flex-col', className)}>
       <a
         className="bg-brand-primary text-brand-primary-foreground focus:outline-ring-focus fixed -top-16 left-3 z-50 rounded-lg px-4 py-2 text-sm font-medium transition-[top] focus:top-3 focus:outline-2 focus:outline-offset-2"
         href="#portal-klien"
@@ -62,7 +62,7 @@ export function GuestPortalShell({
                     : 'border-feedback-warning-border bg-feedback-warning-bg text-feedback-warning-fg',
                 )}
               >
-                <ShieldCheckIcon className="size-3.5" />
+                <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
                 {verified ? 'Portal klien privat' : 'Perlu verifikasi tautan'}
               </span>
             </div>

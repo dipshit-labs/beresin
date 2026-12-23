@@ -1,8 +1,8 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
-import { cn } from '@/lib/cn'
+import { Loader2 } from 'lucide-react'
 
-import { SpinnerIcon } from './icons'
+import { cn } from '@/lib/cn'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger'
 export type ButtonSize = 'sm' | 'md' | 'lg'
@@ -31,9 +31,9 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 }
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  lg: 'h-11 gap-2 rounded-lg px-5 text-sm',
-  md: 'h-10 gap-2 rounded-lg px-4 text-sm',
-  sm: 'h-8.5 gap-1.5 rounded-md px-3 text-xs',
+  lg: 'min-h-11 gap-2 rounded-lg px-5 py-2.5 text-sm',
+  md: 'min-h-10 gap-2 rounded-lg px-4 py-2 text-sm',
+  sm: 'min-h-8.5 gap-1.5 rounded-md px-3 py-1.5 text-xs',
 }
 
 export function Button({
@@ -58,7 +58,8 @@ export function Button({
       disabled={isDisabled}
       type={type}
       className={cn(
-        'inline-flex cursor-pointer items-center justify-center border font-medium whitespace-nowrap transition-colors duration-150',
+        'inline-flex cursor-pointer items-center justify-center border font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 ease-out',
+        'active:enabled:scale-[0.96]',
         'focus-visible:outline-ring-focus focus-visible:outline-2 focus-visible:outline-offset-2',
         'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-55',
         VARIANT_CLASSES[variant],
@@ -68,7 +69,11 @@ export function Button({
       )}
       {...props}
     >
-      {loading ? <SpinnerIcon className="size-4" /> : leftIcon}
+      {loading ? (
+        <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" strokeWidth={1.75} />
+      ) : (
+        leftIcon
+      )}
       <span>{loading && loadingText ? loadingText : children}</span>
       {!loading ? rightIcon : null}
     </button>
