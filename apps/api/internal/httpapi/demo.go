@@ -54,6 +54,11 @@ func (h demoHandlers) startDesignerSession(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type demoResetAcceptedResponse struct {
+	ResetCommitted        bool `json:"resetCommitted"`
+	StorageCleanupPending bool `json:"storageCleanupPending"`
+}
+
 func (h demoHandlers) reset(w http.ResponseWriter, r *http.Request) {
 	scheme, secret, present := strings.Cut(r.Header.Get("Authorization"), " ")
 	if h.operator == "" || !present || !strings.EqualFold(scheme, "Bearer") ||
@@ -62,13 +67,36 @@ func (h demoHandlers) reset(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, h.auth.logger, http.StatusUnauthorized, "unauthorized", "Unauthorized", "A valid demo operator credential is required.")
 		return
 	}
+	var cleanupOnly bool
+	switch r.URL.Query().Get("cleanupOnly") {
+	case "", "false":
+	case "true":
+		cleanupOnly = true
+	default:
+		writeProblem(w, h.auth.logger, http.StatusBadRequest, "invalid_query_parameter", "Bad Request", "cleanupOnly must be true or false.")
+		return
+	}
 	if h.resetter == nil {
 		h.writeError(w, r, seed.ErrResetStorage)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	if err := h.resetter.Reset(ctx); err != nil {
+	var err error
+	if cleanupOnly {
+		err = h.resetter.CleanRetiredStorage(ctx)
+	} else {
+		err = h.resetter.Reset(ctx)
+	}
+	if err != nil {
+		if errors.Is(err, seed.ErrCleanupPending) {
+			h.auth.logger.WarnContext(r.Context(), "demo reset committed; retired storage cleanup pending", "error", err)
+			writeJSONResponse(w, h.auth.logger, http.StatusAccepted, demoResetAcceptedResponse{
+				ResetCommitted:        true,
+				StorageCleanupPending: true,
+			})
+			return
+		}
 		h.writeError(w, r, err)
 		return
 	}

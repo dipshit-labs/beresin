@@ -20,9 +20,10 @@ const (
 )
 
 var (
-	ErrDemoNotFound  = errors.New("demo Workspace is not seeded")
-	ErrResetInFlight = errors.New("demo reset is already running")
-	ErrResetStorage  = errors.New("demo storage cleanup unavailable")
+	ErrDemoNotFound   = errors.New("demo Workspace is not seeded")
+	ErrResetInFlight  = errors.New("demo reset is already running")
+	ErrResetStorage   = errors.New("demo storage cleanup unavailable")
+	ErrCleanupPending = errors.New("demo reset committed; retired storage cleanup pending")
 )
 
 type resetMode int
@@ -31,6 +32,7 @@ const (
 	initialSeed resetMode = iota
 	manualReset
 	scheduledReset
+	cleanupOnly
 )
 
 // Resetter manages reset and entry points for the single seeded demo Workspace.
@@ -45,6 +47,12 @@ func NewResetter(pool *pgxpool.Pool, public, private boundaries.ObjectStorage) *
 
 func (s *Resetter) Reset(ctx context.Context) error {
 	return s.run(ctx, Options{}, manualReset)
+}
+
+// CleanRetiredStorage retries due retired demo storage sweeps under the reset
+// lock without reseeding the demo Workspace or erasing active participant work.
+func (s *Resetter) CleanRetiredStorage(ctx context.Context) error {
+	return s.run(ctx, Options{}, cleanupOnly)
 }
 
 // ResetIfDue checks the persisted deadline while holding the same lock as a manual reset.
@@ -108,10 +116,24 @@ func (s *Resetter) run(ctx context.Context, opts Options, mode resetMode) error 
 		}
 	}()
 
-	if err := s.seed(ctx, conn, opts, mode); err != nil || mode == initialSeed {
+	if mode == cleanupOnly {
+		var exists bool
+		if err := conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = $1 AND is_demo)`, DemoWorkspaceID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return ErrDemoNotFound
+		}
+	} else if err := s.seed(ctx, conn, opts, mode); err != nil || mode == initialSeed {
 		return err
 	}
-	return s.cleanRetiredStorage(ctx, conn)
+	if err := s.cleanRetiredStorage(ctx, conn); err != nil {
+		if mode == manualReset {
+			return fmt.Errorf("%w: %w", ErrCleanupPending, err)
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *Resetter) prepareReset(ctx context.Context, tx pgx.Tx, ref time.Time, mode resetMode) (bool, error) {
