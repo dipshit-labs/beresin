@@ -329,7 +329,7 @@ function buildCleanDraftTerms(
     ...(parsed.milestoneLabels && parsed.milestoneLabels.length > 0
       ? { milestoneLabels: parsed.milestoneLabels }
       : {}),
-    ...(trimmedTerms ? { terms: trimmedTerms } : {}),
+    terms: trimmedTerms,
     ...(parsed.startDate ? { startDate: parsed.startDate } : {}),
     ...(parsed.deliveryDate ? { deliveryDate: parsed.deliveryDate } : {}),
   }
@@ -446,7 +446,7 @@ export function validateDraftReadyToSend(
   if (!terms.milestoneLabels || terms.milestoneLabels.length === 0) {
     missing.push('Tambahkan minimal satu tahapan proyek (milestones).')
   }
-  if (terms.terms === undefined || terms.terms.trim().length === 0) {
+  if (terms.terms === undefined) {
     missing.push('Ketentuan layanan tambahan belum diisi.')
   }
   if ((terms.startDate && !terms.deliveryDate) || (!terms.startDate && terms.deliveryDate)) {

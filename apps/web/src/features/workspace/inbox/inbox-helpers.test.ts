@@ -10,6 +10,7 @@ import {
   resolveCapacityWarning,
   swapArrayFieldErrors,
   validateAndBuildDraftWrite,
+  validateDraftReadyToSend,
 } from './inbox-helpers'
 
 describe('inbox-helpers validation and formatting', () => {
@@ -193,5 +194,33 @@ describe('inbox-helpers validation and formatting', () => {
   it('formats tool call durations cleanly in ms and seconds', () => {
     expect(formatDurationMs(14)).toBe('14 ms')
     expect(formatDurationMs(1420)).toBe('1,42 dtk')
+  })
+
+  it('preserves explicitly empty additional terms in PUT payload and allows sending with terms: ""', () => {
+    const base = createEmptyDraftForm('IDR')
+    const built = validateAndBuildDraftWrite(
+      {
+        ...base,
+        amount: '350000',
+        deliverables: [{ id: 'd-0', value: 'PNG 2048x2048' }],
+        includedRevisions: '2',
+        milestoneLabels: [{ id: 'm-0', value: 'Sketsa' }],
+        scope: 'Ilustrasi avatar satu karakter',
+        terms: '',
+        usageRights: 'Personal',
+        validityHours: '72',
+      },
+      0,
+      'IDR',
+    )
+
+    expect(built.errors).toStrictEqual({})
+    expect(built.payload?.terms.terms).toBe('')
+
+    const missing = validateDraftReadyToSend(
+      { revision: 1, terms: built.payload!.terms, validityHours: 72 },
+      'IDR',
+    )
+    expect(missing).toStrictEqual([])
   })
 })

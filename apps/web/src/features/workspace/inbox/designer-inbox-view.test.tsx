@@ -102,4 +102,31 @@ describe('DesignerInboxView', () => {
     await user.click(screen.getByRole('button', { name: 'Coba lagi' }))
     expect(await screen.findByText('Belum ada permintaan masuk')).toBeInTheDocument()
   })
+
+  it('transitions to retryable ErrorState when 401 refreshWorkspace fails with 503 instead of hanging on skeleton', async () => {
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const getWorkspace = vi
+      .fn(baseApi.getWorkspace)
+      .mockImplementationOnce(() => baseApi.getWorkspace())
+      .mockRejectedValueOnce(
+        new ApiError({
+          code: 'upstream_unavailable',
+          isNetworkError: true,
+          status: 503,
+          title: 'Service Unavailable',
+        }),
+      )
+    const listInboxCommissions = vi.fn(baseApi.listInboxCommissions).mockRejectedValueOnce(
+      new ApiError({
+        code: 'unauthorized',
+        status: 401,
+        title: 'Unauthorized',
+      }),
+    )
+
+    renderInWorkspace({ ...baseApi, getWorkspace, listInboxCommissions }, <DesignerInboxView />)
+
+    expect(await screen.findByText('Sesi berakhir')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeEnabled()
+  })
 })

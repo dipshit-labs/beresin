@@ -82,6 +82,10 @@ import {
   saveMockDraft,
   sendMockProposalVersion,
   startMockRerunAnalysis,
+  syncDesignerRecordToGuest,
+  syncGuestAcceptToDesigner,
+  syncGuestClarificationReplyToDesigner,
+  syncGuestDeclineToDesigner,
 } from './mock-inbox-state'
 import { ApiError } from './problem'
 
@@ -1390,6 +1394,15 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         getNowMs(),
       )
       record.commission = nextCommission
+      const designerRecord = getInboxRecords().get(commissionId)
+      if (designerRecord) {
+        syncGuestClarificationReplyToDesigner(
+          designerRecord,
+          nextClarification,
+          getNowMs(),
+          workspace.currency,
+        )
+      }
       persistGuestState()
       return structuredClone(nextClarification)
     },
@@ -1417,6 +1430,10 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         getNowMs(),
       )
       record.commission = nextCommission
+      const designerRecord = getInboxRecords().get(commissionId)
+      if (designerRecord) {
+        syncGuestDeclineToDesigner(designerRecord, declined)
+      }
       persistGuestState()
       return structuredClone(declined)
     },
@@ -1443,6 +1460,10 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         () => generateMockUuid(4000 + idCounter++),
       )
       record.commission = nextCommission
+      const designerRecord = getInboxRecords().get(commissionId)
+      if (designerRecord) {
+        syncGuestAcceptToDesigner(designerRecord, acceptance)
+      }
       persistGuestState()
       return structuredClone(acceptance)
     },
@@ -1549,6 +1570,12 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         })
       }
       closeMockCommission(record)
+      const existingGuest = commissions.get(commissionId)
+      commissions.set(commissionId, {
+        commission: syncDesignerRecordToGuest(record.commission, existingGuest?.commission),
+        fileUrls: existingGuest?.fileUrls ?? new Map(record.fileUrls),
+      })
+      persistGuestState()
     },
 
     async bypassCommissionClarification(commissionId: string): Promise<Clarification> {
@@ -1562,7 +1589,14 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
           title: 'Not Found',
         })
       }
-      return bypassMockClarification(record)
+      const bypassed = bypassMockClarification(record)
+      const existingGuest = commissions.get(commissionId)
+      commissions.set(commissionId, {
+        commission: syncDesignerRecordToGuest(record.commission, existingGuest?.commission),
+        fileUrls: existingGuest?.fileUrls ?? new Map(record.fileUrls),
+      })
+      persistGuestState()
+      return bypassed
     },
 
     async sendProposalVersion(
@@ -1570,7 +1604,8 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       payload: SendProposalVersion,
     ): Promise<ProposalVersion> {
       requireAuth()
-      const record = getInboxRecords().get(commissionId)
+      const allRecords = getInboxRecords()
+      const record = allRecords.get(commissionId)
       if (!record) {
         throw new ApiError({
           code: 'not_found',
@@ -1579,9 +1614,21 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
           title: 'Not Found',
         })
       }
-      return sendMockProposalVersion(record, payload, workspace, getNowMs(), () =>
-        generateMockUuid(6000 + idCounter++),
+      const sent = sendMockProposalVersion(
+        record,
+        payload,
+        workspace,
+        getNowMs(),
+        () => generateMockUuid(6000 + idCounter++),
+        allRecords,
       )
+      const existingGuest = commissions.get(commissionId)
+      commissions.set(commissionId, {
+        commission: syncDesignerRecordToGuest(record.commission, existingGuest?.commission),
+        fileUrls: existingGuest?.fileUrls ?? new Map(record.fileUrls),
+      })
+      persistGuestState()
+      return sent
     },
   }
 }

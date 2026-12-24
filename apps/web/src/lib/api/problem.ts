@@ -154,6 +154,15 @@ export function parseProblemPayload(payload: unknown, fallbackStatus: number): P
   }
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    (typeof DOMException !== 'undefined' &&
+      error instanceof DOMException &&
+      error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
+}
+
 export async function parseProblemResponse(response: Response): Promise<ApiError> {
   const retryAfterSeconds = parseRetryAfter(response.headers.get('retry-after'))
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
@@ -162,7 +171,10 @@ export async function parseProblemResponse(response: Response): Promise<ApiError
   if (contentType.includes('json')) {
     try {
       rawPayload = await response.json()
-    } catch {
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw error
+      }
       rawPayload = undefined
     }
   }

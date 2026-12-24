@@ -13,6 +13,7 @@ import { RecommendationSnapshotCard } from './recommendation-snapshot-card'
 export interface CommissionDraftWorkspaceProps {
   readonly busy: boolean
   readonly draft?: Draft
+  readonly editorRevision: number
   readonly fieldErrors: Readonly<Record<string, string>>
   readonly form: DraftFormState
   readonly formError: {
@@ -35,6 +36,7 @@ export interface CommissionDraftWorkspaceProps {
 export function CommissionDraftWorkspace({
   busy,
   draft,
+  editorRevision,
   fieldErrors,
   form,
   formError,
@@ -70,6 +72,7 @@ export function CommissionDraftWorkspace({
           <DraftEditorPanel
             busy={busy}
             draft={draft}
+            editorRevision={editorRevision}
             fieldErrors={fieldErrors}
             form={form}
             formError={formError}

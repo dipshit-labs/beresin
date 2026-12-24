@@ -38,6 +38,7 @@ const USAGE_RIGHTS_OPTIONS: readonly { readonly label: string; readonly value: U
 export interface DraftEditorPanelProps {
   readonly busy: boolean
   readonly draft?: Draft
+  readonly editorRevision: number
   readonly fieldErrors: Readonly<Record<string, string>>
   readonly form: DraftFormState
   readonly formError: {
@@ -261,6 +262,7 @@ function getDraftFooterMessage(draft: Draft | undefined, isDirty: boolean): stri
 export function DraftEditorPanel({
   busy,
   draft,
+  editorRevision,
   fieldErrors,
   form,
   formError,
@@ -276,6 +278,8 @@ export function DraftEditorPanel({
 }: DraftEditorPanelProps) {
   const inputsDisabled = readOnly || busy
   const currencyMismatch = form.currency !== workspaceCurrency
+  const hasNewerServerRevision =
+    !readOnly && draft !== undefined && draft.revision !== editorRevision
   const showReloadOnError =
     formError !== null &&
     (formError.code === 'stale_draft' || formError.code === 'draft_currency_mismatch')
@@ -342,6 +346,27 @@ export function DraftEditorPanel({
                   Muat ulang data
                 </Button>
               ) : undefined
+            }
+          />
+        ) : null}
+
+        {hasNewerServerRevision ? (
+          <Alert
+            description={`Server memiliki Draf Revisi #${draft.revision} yang lebih baru dari suntingan Anda (berbasis revisi #${editorRevision}). Muat ulang untuk menyinkronkan revisi terbaru sebelum menimpa ketentuan.`}
+            title="Revisi Draf terbaru tersedia di server"
+            variant="info"
+            action={
+              <Button
+                disabled={inputsDisabled}
+                size="sm"
+                variant="outline"
+                onClick={onReloadCommission}
+                leftIcon={
+                  <RefreshCw aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+                }
+              >
+                Muat ulang data
+              </Button>
             }
           />
         ) : null}

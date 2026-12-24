@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import type { AgentRun, ApiTransport } from '@/lib/api'
+import type { AgentRun, ApiTransport, DesignerCommission } from '@/lib/api'
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -204,6 +204,7 @@ describe('CommissionDetailView — live polling, failure recovery, and Draft pre
 
 describe('CommissionDetailView — Draft editor, Re-run, Bypass, Close, Proposal/Hold, and Over-Capacity Approval', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
   })
@@ -520,5 +521,260 @@ describe('CommissionDetailView — Draft editor, Re-run, Bypass, Close, Proposal
     expect(getAnalysisSpy).toHaveBeenCalledTimes(4)
     expect(screen.getByText('Rekomendasi analisis baru tersedia')).toBeInTheDocument()
     expect(screen.getByLabelText(/Harga penawaran/i)).toHaveValue('500000')
+  })
+
+  it('keeps manual Brief and Draft review available when only analysis loading returns 503 and allows retrying analysis', async () => {
+    const user = userEvent.setup()
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const getCommissionAnalysis = vi
+      .fn(baseApi.getCommissionAnalysis)
+      .mockRejectedValueOnce(
+        new ApiError({
+          code: 'upstream_unavailable',
+          isNetworkError: true,
+          status: 503,
+          title: 'Service Unavailable',
+        }),
+      )
+      .mockImplementationOnce(id => baseApi.getCommissionAnalysis(id))
+
+    renderDetail({ ...baseApi, getCommissionAnalysis }, MOCK_PROPOSAL_COMMISSION_ID)
+
+    // Brief & Draft remain fully visible despite 503 on analysis endpoint
+    expect(await screen.findByText('Editor Draf Proposal')).toBeInTheDocument()
+    expect(screen.getByText('Brief Asli Klien')).toBeInTheDocument()
+    expect(screen.getByText('Koneksi ke server terganggu')).toBeInTheDocument()
+
+    // Retrying analysis loads tool calls cleanly
+    await user.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    expect(await screen.findByText('ReadBrief')).toBeInTheDocument()
+  })
+
+  it('completes a delayed final commission refresh before polling effect cleanup aborts it', async () => {
+    vi.useFakeTimers()
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    let resolveDelayedCommission: ((value: DesignerCommission) => void) | null = null
+    let commissionCalls = 0
+
+    const getDesignerCommission = vi.fn(
+      async (id: string, opts?: { readonly signal?: AbortSignal }) => {
+        commissionCalls += 1
+        if (commissionCalls === 1) {
+          return baseApi.getDesignerCommission(id, opts)
+        }
+        return new Promise<DesignerCommission>((resolve, reject) => {
+          opts?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'))
+          })
+          resolveDelayedCommission = async () => {
+            resolve(await baseApi.getDesignerCommission(id, opts))
+          }
+        })
+      },
+    )
+
+    renderDetail({ ...baseApi, getDesignerCommission }, MOCK_LIVE_POLLING_COMMISSION_ID)
+    await flushMicrotasks()
+
+    // Advance polls 2, 3, 4 until terminal Completed is returned (final commission fetch is still pending)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(commissionCalls).toBe(2)
+
+    // Resolve delayed final commission fetch — must NOT have been aborted and must hydrate the newly created Draft
+    await act(async () => {
+      resolveDelayedCommission?.(
+        await baseApi.getDesignerCommission(MOCK_LIVE_POLLING_COMMISSION_ID),
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(screen.getByText('Tersimpan · Revisi #1')).toBeInTheDocument()
+    expect(screen.getByLabelText(/Harga penawaran/i)).toHaveValue('470000')
+  })
+
+  it('keeps original draftEditorRevision when terminal refresh creates a newer Draft while form is dirty', async () => {
+    vi.useFakeTimers()
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const saveSpy = vi.fn(baseApi.saveCommissionDraft)
+
+    renderDetail({ ...baseApi, saveCommissionDraft: saveSpy }, MOCK_LIVE_POLLING_COMMISSION_ID)
+    await flushMicrotasks()
+
+    // Designer edits Draft before any Draft exists on server (editor revision = 0)
+    fireEvent.change(screen.getByLabelText(/Harga penawaran/i), { target: { value: '600000' } })
+    fireEvent.change(screen.getByLabelText(/Ruang lingkup pekerjaan/i), {
+      target: { value: 'Draf manual belum disimpan' },
+    })
+
+    // Analysis completes and creates Draft revision #1 on server while form is dirty
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+
+    expect(screen.getByText('Revisi Draf terbaru tersedia di server')).toBeInTheDocument()
+
+    // Clicking Simpan Draf sends original draftRevision: 0 (NOT 1), triggering 409 stale_draft instead of silently overwriting
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Draf' }))
+    await flushMicrotasks()
+
+    expect(saveSpy).toHaveBeenCalledWith(
+      MOCK_LIVE_POLLING_COMMISSION_ID,
+      expect.objectContaining({ draftRevision: 0 }),
+    )
+    expect(screen.getByText(/Revisi Draf sudah diperbarui di tempat lain/i)).toBeInTheDocument()
+  })
+
+  it('restarts polling after an obsolete poll rejects with 503 following a mid-poll Draft save', async () => {
+    vi.useFakeTimers()
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    let rejectPendingPoll: ((reason: unknown) => void) | null = null
+    let analysisCalls = 0
+
+    const getCommissionAnalysis = vi.fn(
+      async (id: string, opts?: { readonly signal?: AbortSignal }) => {
+        analysisCalls += 1
+        if (analysisCalls === 1) {
+          return baseApi.getCommissionAnalysis(id, opts)
+        }
+        if (analysisCalls === 2) {
+          return new Promise<AgentRun>((_resolve, reject) => {
+            rejectPendingPoll = reject
+          })
+        }
+        return baseApi.getCommissionAnalysis(id, opts)
+      },
+    )
+
+    renderDetail({ ...baseApi, getCommissionAnalysis }, MOCK_LIVE_POLLING_COMMISSION_ID)
+    await flushMicrotasks()
+
+    // Start poll #2 (remains pending)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(analysisCalls).toBe(2)
+
+    // Save manual Draft while poll #2 is in-flight (invalidating versionBeforePoll)
+    fireEvent.change(screen.getByLabelText(/Harga penawaran/i), { target: { value: '510000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Draf' }))
+    await flushMicrotasks()
+
+    // Reject obsolete poll #2 with 503 -> must silently reschedule poll #3 instead of stalling
+    await act(async () => {
+      rejectPendingPoll?.(
+        new ApiError({
+          code: 'upstream_unavailable',
+          isNetworkError: true,
+          status: 503,
+          title: 'Service Unavailable',
+        }),
+      )
+      await Promise.resolve()
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(analysisCalls).toBe(3)
+  })
+
+  it('reloads Workspace currency during draft_currency_mismatch recovery', async () => {
+    const user = userEvent.setup()
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const saveCommissionDraft = vi.fn(baseApi.saveCommissionDraft).mockRejectedValueOnce(
+      new ApiError({
+        code: 'draft_currency_mismatch',
+        detail: 'Currency mismatch',
+        status: 409,
+        title: 'Conflict',
+      }),
+    )
+
+    // Another session switches Workspace currency to USD before reload
+    let wsCalls = 0
+    const getWorkspace = vi.fn(async () => {
+      wsCalls += 1
+      const ws = await baseApi.getWorkspace()
+      return wsCalls >= 2 ? { ...ws, currency: 'USD' } : ws
+    })
+
+    renderDetail({ ...baseApi, getWorkspace, saveCommissionDraft }, MOCK_PROPOSAL_COMMISSION_ID)
+
+    const priceInput = await screen.findByLabelText(/Harga penawaran/i)
+    await user.clear(priceInput)
+    await user.type(priceInput, '400000')
+    await user.click(screen.getByRole('button', { name: 'Simpan Draf' }))
+
+    expect(await screen.findByText(/Mata uang Draf berbeda/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Muat ulang data' }))
+
+    // Workspace currency reloaded to USD -> mismatch banner now offers "Gunakan USD"
+    expect(await screen.findByRole('button', { name: 'Gunakan USD' })).toBeInTheDocument()
+  })
+
+  it('resets over-capacity confirmation checkbox when server returns updated higher capacity counts', async () => {
+    const user = userEvent.setup()
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    let attempts = 0
+    const sendProposalVersion = vi.fn(
+      async (
+        id: string,
+        payload: { readonly confirmOverCapacity?: boolean; readonly draftRevision: number },
+      ) => {
+        attempts += 1
+        if (attempts === 1) {
+          throw new ApiError({
+            capacity: { overlappingHolds: 2, overlappingProjects: 3, softLimit: 2 },
+            code: 'capacity_confirmation_required',
+            detail: 'Capacity counts increased',
+            status: 409,
+            title: 'Conflict',
+          })
+        }
+        return baseApi.sendProposalVersion(id, payload)
+      },
+    )
+
+    renderDetail({ ...baseApi, sendProposalVersion }, MOCK_OVER_CAPACITY_COMMISSION_ID)
+
+    await user.click(await screen.findByRole('button', { name: /Setujui & kirim Proposal/i }))
+    const dialog = await screen.findByRole('dialog')
+    const confirmBtn = within(dialog).getByRole('button', {
+      name: /Konfirmasi & kirim Proposal/i,
+    })
+    const checkbox = within(dialog).getByRole('checkbox', {
+      name: /Saya telah meninjau beban kapasitas terbaru/i,
+    })
+
+    await user.click(checkbox)
+    expect(confirmBtn).toBeEnabled()
+    await user.click(confirmBtn)
+
+    // Updated higher counts (3 projects + 2 holds) reset confirmation until explicitly re-checked
+    expect(await within(dialog).findByText(/3 proyek aktif dan 2 hold aktif/i)).toBeInTheDocument()
+    expect(confirmBtn).toBeDisabled()
+    expect(checkbox).not.toBeChecked()
+
+    await user.click(checkbox)
+    expect(confirmBtn).toBeEnabled()
+    await user.click(confirmBtn)
+
+    await waitFor(() => {
+      expect(sendProposalVersion).toHaveBeenCalledTimes(2)
+    })
   })
 })

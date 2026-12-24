@@ -235,4 +235,145 @@ describe('D3 mock inbox state transitions', () => {
     )
     expect(download.url).toContain('data:image/svg+xml')
   })
+
+  it('propagates AbortError thrown while reading an HTTP error response body', async () => {
+    const controller = new AbortController()
+    const abortingResponse = {
+      headers: new Headers({ 'content-type': 'application/problem+json' }),
+      json: vi.fn(() => Promise.reject(new DOMException('Aborted during body read', 'AbortError'))),
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+    } as unknown as Response
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(abortingResponse)
+    const client = createHttpApiTransport({ fetchImpl: fetchMock })
+
+    await expect(
+      client.getCommissionAnalysis(MOCK_PROPOSAL_COMMISSION_ID, { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('recalculates mock Capacity overlaps dynamically from saved Draft dates', async () => {
+    const fixedNow = Date.parse('2026-12-24T04:00:00Z')
+    const mock = createMockApiTransport({ initiallyAuthenticated: true, now: () => fixedNow })
+
+    const current = await mock.getDesignerCommission(MOCK_OVER_CAPACITY_COMMISSION_ID)
+    expect(current.draft).toBeDefined()
+
+    // Move Sinta's schedule 30..35 days ahead (outside all active Projects and Holds)
+    const movedDraft = await mock.saveCommissionDraft(MOCK_OVER_CAPACITY_COMMISSION_ID, {
+      draftRevision: current.draft!.revision,
+      validityHours: 72,
+      terms: {
+        ...current.draft!.terms,
+        deliveryDate: '2027-01-28',
+        startDate: '2027-01-23',
+      },
+    })
+
+    // Sending without confirmOverCapacity succeeds because 0 commitments overlap the new dates
+    const sent = await mock.sendProposalVersion(MOCK_OVER_CAPACITY_COMMISSION_ID, {
+      confirmOverCapacity: false,
+      draftRevision: movedDraft.revision,
+    })
+    expect(sent.status).toBe('Valid')
+  })
+
+  it('synchronizes Commission state bidirectionally between Designer Inbox and Guest Portal in mock mode', async () => {
+    const mock = createMockApiTransport({ initiallyAuthenticated: true })
+
+    // 1. Client submits new Brief -> Designer saves Draft & sends Proposal -> Guest sees & accepts -> Designer sees Agreed + Locked Hold
+    const receipt = await mock.submitBrief('demo-studio', 'ilustrasi-avatar', {
+      answers: [{ questionKey: 'tujuan-penggunaan', value: 'Pribadi' }],
+      clientEmail: 'aldi@example.com',
+      clientName: 'Aldi Nugroho',
+      description: 'Avatar editorial baru untuk profil kreator.',
+    })
+    const token = new URL(`https://beresin.local${receipt.demoVerificationUrl!}`).searchParams.get(
+      'token',
+    )!
+    await mock.verifyGuestClient(receipt.commissionId, { token })
+
+    const saved = await mock.saveCommissionDraft(receipt.commissionId, {
+      draftRevision: 0,
+      validityHours: 72,
+      terms: {
+        amount: 350_000,
+        currency: 'IDR',
+        deliverables: ['PNG 2048x2048'],
+        deliveryDate: '2027-02-10',
+        includedRevisions: 2,
+        milestoneLabels: ['Sketsa', 'Final'],
+        scope: 'Avatar setengah badan satu karakter.',
+        startDate: '2027-02-05',
+        terms: '',
+        usageRights: 'Personal',
+      },
+    })
+    const sent = await mock.sendProposalVersion(receipt.commissionId, {
+      confirmOverCapacity: false,
+      draftRevision: saved.revision,
+    })
+
+    const guestView = await mock.getGuestCommission(receipt.commissionId)
+    expect(guestView.activeProposalVersion?.id).toBe(sent.id)
+
+    const accepted = await mock.acceptProposalVersion(receipt.commissionId, sent.id)
+    const designerAfterAccept = await mock.getDesignerCommission(receipt.commissionId)
+    expect(designerAfterAccept.status).toBe('Agreed')
+    expect(designerAfterAccept.hold?.status).toBe('Locked')
+    expect(designerAfterAccept.projectId).toBe(accepted.project.id)
+
+    // 2. Designer closes Dina's Commission -> Guest sees Closed & cannot accept
+    await mock.verifyGuestClient(MOCK_PROPOSAL_COMMISSION_ID, { token: 'demo-token-proposal-v1' })
+    await mock.closeCommission(MOCK_PROPOSAL_COMMISSION_ID)
+    const closedGuest = await mock.getGuestCommission(MOCK_PROPOSAL_COMMISSION_ID)
+    expect(closedGuest.status).toBe('Closed')
+    expect(closedGuest.activeProposalVersion).toBeUndefined()
+
+    // 3. Designer bypasses Clarification -> Guest sees Bypassed & cannot reply
+    await mock.verifyGuestClient(MOCK_CLARIFICATION_COMMISSION_ID, {
+      token: 'demo-token-clarification-v1',
+    })
+    await mock.bypassCommissionClarification(MOCK_CLARIFICATION_COMMISSION_ID)
+    const bypassedGuest = await mock.getGuestCommission(MOCK_CLARIFICATION_COMMISSION_ID)
+    expect(bypassedGuest.clarification?.status).toBe('Bypassed')
+  })
+
+  it('propagates Guest Proposal decline and Clarification reply back into Designer Inbox in mock mode', async () => {
+    const mock = createMockApiTransport({ initiallyAuthenticated: true })
+
+    // Guest declines Dina's active proposal -> Designer Inbox shows latestProposalDecline & Released Hold
+    await mock.verifyGuestClient(MOCK_PROPOSAL_COMMISSION_ID, { token: 'demo-token-proposal-v1' })
+    const guestDina = await mock.getGuestCommission(MOCK_PROPOSAL_COMMISSION_ID)
+    const activeId = guestDina.activeProposalVersion!.id
+    await mock.declineProposalVersion(MOCK_PROPOSAL_COMMISSION_ID, activeId, {
+      decision: 'RequestChanges',
+      note: 'Mohon sesuaikan latar belakang menjadi biru muda.',
+    })
+
+    const designerDina = await mock.getDesignerCommission(MOCK_PROPOSAL_COMMISSION_ID)
+    expect(designerDina.hold?.status).toBe('Released')
+    expect(designerDina.proposalVersions[0]?.status).toBe('Declined')
+    expect(designerDina.proposalVersions[0]?.decline?.note).toContain('biru muda')
+
+    // Guest replies to Clarification -> Designer sees Answered & Queued resumed analysis
+    await mock.verifyGuestClient(MOCK_CLARIFICATION_COMMISSION_ID, {
+      token: 'demo-token-clarification-v1',
+    })
+    const guestClar = await mock.getGuestCommission(MOCK_CLARIFICATION_COMMISSION_ID)
+    await mock.replyToCommissionClarification(MOCK_CLARIFICATION_COMMISSION_ID, {
+      clarificationId: guestClar.clarification!.id,
+      answers: [
+        {
+          answer: 'Untuk media sosial dan cetak stiker.',
+          questionId: guestClar.clarification!.questions[0]!.questionId,
+        },
+      ],
+    })
+    const designerClar = await mock.getDesignerCommission(MOCK_CLARIFICATION_COMMISSION_ID)
+    expect(designerClar.clarification?.status).toBe('Answered')
+    expect(designerClar.analysis.status).toBe('Queued')
+  })
 })

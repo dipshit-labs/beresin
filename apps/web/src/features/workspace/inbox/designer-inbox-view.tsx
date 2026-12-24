@@ -173,6 +173,16 @@ export function DesignerInboxView({ api: apiProp }: DesignerInboxViewProps) {
         }
         if (isApiError(error) && error.status === 401) {
           await refreshWorkspace()
+          if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
+            return
+          }
+          const normalized = normalizeApiError(error, 'inbox')
+          setState({
+            code: normalized.code,
+            message: normalized.message,
+            status: 'error',
+            title: normalized.title,
+          })
           return
         }
         const normalized = normalizeApiError(error, 'inbox')

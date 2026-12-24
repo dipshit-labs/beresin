@@ -1,4 +1,5 @@
 import type {
+  ActiveProposalVersion,
   AgentRun,
   ApplyRecommendation,
   Clarification,
@@ -6,9 +7,11 @@ import type {
   Draft,
   DraftTerms,
   DraftWrite,
+  GuestCommission,
   Hold,
   Inbox,
   InboxItem,
+  ProposalAcceptance,
   ProposalDeclineSummary,
   ProposalVersion,
   Recommendation,
@@ -50,11 +53,96 @@ export interface MockDesignerCommissionRecord {
   analysis: AgentRun
   commission: DesignerCommission
   readonly fileUrls: Map<string, string>
-  readonly overlapCommitments?: {
-    readonly overlappingHolds: number
-    readonly overlappingProjects: number
-  }
   pollingPlan: MockPollingPlan | null
+}
+
+interface SeededExternalCommitment {
+  readonly endDate: string
+  readonly kind: 'Hold' | 'Project'
+  readonly startDate: string
+}
+
+function getSeededExternalCommitments(nowMs: number): readonly SeededExternalCommitment[] {
+  return [
+    // Active Demo Project 2 (Nadia Kusuma) from apps/api/internal/seed/seed.go
+    { endDate: addDaysIsoDate(nowMs, 12), kind: 'Project', startDate: addDaysIsoDate(nowMs, 0) },
+    // Active Hold from an existing open proposal overlapping Sinta's default window
+    { endDate: addDaysIsoDate(nowMs, 8), kind: 'Hold', startDate: addDaysIsoDate(nowMs, 2) },
+  ]
+}
+
+function datesOverlapInclusive(
+  aStart: string,
+  aEnd: string,
+  bStart: string,
+  bEnd: string,
+): boolean {
+  return aStart <= bEnd && bStart <= aEnd
+}
+
+function classifyCommissionOverlap(
+  comm: DesignerCommission,
+  startDate: string,
+  deliveryDate: string,
+): 'Hold' | 'Project' | null {
+  if (comm.status === 'Agreed') {
+    const projStart = comm.agreement?.terms.startDate ?? comm.hold?.startDate
+    const projEnd = comm.agreement?.terms.deliveryDate ?? comm.hold?.deliveryDate
+    if (
+      projStart &&
+      projEnd &&
+      datesOverlapInclusive(startDate, deliveryDate, projStart, projEnd)
+    ) {
+      return 'Project'
+    }
+    return null
+  }
+
+  if (
+    comm.status === 'Open' &&
+    comm.hold?.status === 'Active' &&
+    datesOverlapInclusive(startDate, deliveryDate, comm.hold.startDate, comm.hold.deliveryDate)
+  ) {
+    return 'Hold'
+  }
+  return null
+}
+
+function calculateOverlappingCapacity(
+  targetCommissionId: string,
+  startDate: string,
+  deliveryDate: string,
+  allRecords: ReadonlyMap<string, MockDesignerCommissionRecord>,
+  nowMs: number,
+): { readonly overlappingHolds: number; readonly overlappingProjects: number } {
+  let overlappingProjects = 0
+  let overlappingHolds = 0
+
+  for (const extra of getSeededExternalCommitments(nowMs)) {
+    if (!datesOverlapInclusive(startDate, deliveryDate, extra.startDate, extra.endDate)) {
+      continue
+    }
+    if (extra.kind === 'Project') {
+      overlappingProjects += 1
+    } else {
+      overlappingHolds += 1
+    }
+  }
+
+  for (const item of allRecords.values()) {
+    expireDesignerProposalsIfNeeded(item, nowMs)
+    if (item.commission.id === targetCommissionId) {
+      continue
+    }
+    const kind = classifyCommissionOverlap(item.commission, startDate, deliveryDate)
+    if (kind === 'Project') {
+      overlappingProjects += 1
+    } else if (kind === 'Hold') {
+      overlappingHolds += 1
+    }
+  }
+
+  return { overlappingHolds, overlappingProjects }
 }
 
 function addDaysIsoDate(baseMs: number, days: number): string {
@@ -491,7 +579,6 @@ function buildOverCapacityRecord(nowMs: number): MockDesignerCommissionRecord {
   }
 
   return {
-    overlapCommitments: { overlappingHolds: 1, overlappingProjects: 2 },
     pollingPlan: null,
     analysis: {
       id: runId,
@@ -1534,6 +1621,7 @@ export function sendMockProposalVersion(
   workspace: Workspace,
   nowMs: number,
   generateId: () => string,
+  allRecords: ReadonlyMap<string, MockDesignerCommissionRecord>,
 ): ProposalVersion {
   if (record.commission.status !== 'Open') {
     throw new ApiError({
@@ -1570,8 +1658,13 @@ export function sendMockProposalVersion(
     completeTerms.deliveryDate &&
     workspace.capacitySoftLimit !== null
   ) {
-    const overlappingProjects = record.overlapCommitments?.overlappingProjects ?? 0
-    const overlappingHolds = record.overlapCommitments?.overlappingHolds ?? 0
+    const { overlappingHolds, overlappingProjects } = calculateOverlappingCapacity(
+      record.commission.id,
+      completeTerms.startDate,
+      completeTerms.deliveryDate,
+      allRecords,
+      nowMs,
+    )
     const combined = overlappingProjects + overlappingHolds
     if (combined > workspace.capacitySoftLimit && payload.confirmOverCapacity !== true) {
       throw new ApiError({
@@ -1627,4 +1720,137 @@ export function sendMockProposalVersion(
   }
 
   return structuredClone(newProposal)
+}
+
+/**
+ * Synchronize Designer-side mutations (Proposal send, Commission close, Clarification bypass) into
+ * the Guest Commission view so both portals observe one authoritative Commission state in mock
+ * mode.
+ */
+export function syncDesignerRecordToGuest(
+  designerCommission: DesignerCommission,
+  existingGuest: GuestCommission | undefined,
+): GuestCommission {
+  const activeValid =
+    designerCommission.status === 'Open'
+      ? designerCommission.proposalVersions.find(
+          (version): version is ActiveProposalVersion => version.status === 'Valid',
+        )
+      : undefined
+
+  return {
+    id: designerCommission.id,
+    brief: structuredClone(designerCommission.brief),
+    serviceTitle: designerCommission.serviceTitle,
+    status: designerCommission.status,
+    ...(designerCommission.clarification
+      ? { clarification: structuredClone(designerCommission.clarification) }
+      : {}),
+    ...(activeValid ? { activeProposalVersion: structuredClone(activeValid) } : {}),
+    ...(designerCommission.agreement
+      ? { agreement: structuredClone(designerCommission.agreement) }
+      : existingGuest?.agreement &&
+          designerCommission.status !== 'Open' &&
+          designerCommission.status !== 'Closed'
+        ? { agreement: structuredClone(existingGuest.agreement) }
+        : {}),
+    ...(existingGuest?.project &&
+    designerCommission.status !== 'Open' &&
+    designerCommission.status !== 'Closed'
+      ? { project: structuredClone(existingGuest.project) }
+      : {}),
+  }
+}
+
+/**
+ * Synchronize a Guest Client Clarification reply into the Designer Inbox record and queue analysis
+ * resumption.
+ */
+export function syncGuestClarificationReplyToDesigner(
+  record: MockDesignerCommissionRecord,
+  nextClarification: Clarification,
+  nowMs: number,
+  workspaceCurrency: string,
+): void {
+  const resumedRunId = record.analysis.id
+  const nextRecommendation = buildPollingRecommendation(resumedRunId, nowMs, workspaceCurrency)
+
+  record.analysis = {
+    ...record.analysis,
+    invalidated: false,
+    status: 'Queued',
+  }
+  record.pollingPlan = {
+    mode: 'complete',
+    nextDraftTerms: recommendationToDraftTerms(nextRecommendation),
+    nextRecommendation,
+    pollCount: 0,
+  }
+  record.commission = {
+    ...record.commission,
+    analysis: { id: resumedRunId, invalidated: false, status: 'Queued' },
+    clarification: structuredClone(nextClarification),
+  }
+}
+
+/**
+ * Synchronize a Guest Client Decline / RequestChanges decision into the Designer Inbox record and
+ * release any active Hold tied to that Proposal Version.
+ */
+export function syncGuestDeclineToDesigner(
+  record: MockDesignerCommissionRecord,
+  declinedProposal: ProposalVersion,
+): void {
+  const matched = record.commission.proposalVersions.some(
+    version => version.id === declinedProposal.id,
+  )
+  const updatedVersions = matched
+    ? record.commission.proposalVersions.map(version =>
+        version.id === declinedProposal.id ? structuredClone(declinedProposal) : version,
+      )
+    : [structuredClone(declinedProposal), ...record.commission.proposalVersions]
+
+  const updatedHold: Hold | undefined =
+    record.commission.hold?.status === 'Active' &&
+    record.commission.hold.proposalVersionId === declinedProposal.id
+      ? { ...record.commission.hold, status: 'Released' }
+      : record.commission.hold
+
+  record.commission = {
+    ...record.commission,
+    hold: updatedHold,
+    proposalVersions: updatedVersions,
+  }
+}
+
+/**
+ * Synchronize a Guest Client Proposal acceptance into the Designer Inbox record: marks the Proposal
+ * Version Accepted, locks its Hold, sets Commission status to Agreed, and attaches the Agreement
+ * and Project ID.
+ */
+export function syncGuestAcceptToDesigner(
+  record: MockDesignerCommissionRecord,
+  acceptance: ProposalAcceptance,
+): void {
+  const acceptedProposalId = acceptance.agreement.proposalVersionId
+  const updatedVersions = record.commission.proposalVersions.map(version =>
+    version.id === acceptedProposalId ? { ...version, status: 'Accepted' as const } : version,
+  )
+
+  const updatedHold: Hold | undefined =
+    record.commission.hold && record.commission.hold.proposalVersionId === acceptedProposalId
+      ? { ...record.commission.hold, status: 'Locked' }
+      : record.commission.hold
+
+  record.analysis = { ...record.analysis, invalidated: true }
+  record.pollingPlan = null
+  record.commission = {
+    ...record.commission,
+    agreement: structuredClone(acceptance.agreement),
+    analysis: { ...record.commission.analysis, invalidated: true },
+    hold: updatedHold,
+    projectId: acceptance.project.id,
+    proposalVersions: updatedVersions,
+    status: 'Agreed',
+  }
 }

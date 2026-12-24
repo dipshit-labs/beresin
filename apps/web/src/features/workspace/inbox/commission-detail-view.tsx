@@ -75,6 +75,43 @@ function resolveActivePollRunId(
   return analysis?.id ?? null
 }
 
+type AnalysisFetchResult =
+  | { readonly analysis: AgentRun | null; readonly kind: 'ok' }
+  | { readonly error: unknown; readonly kind: 'unauthorized' }
+  | { readonly kind: 'warning'; readonly message: string; readonly title: string }
+
+async function loadAnalysisIndependently(
+  api: ApiTransport,
+  commissionId: string,
+  signal: AbortSignal,
+): Promise<AnalysisFetchResult> {
+  try {
+    const run = await api.getCommissionAnalysis(commissionId, { signal })
+    return { analysis: run, kind: 'ok' }
+  } catch (error) {
+    if (isAbortError(error)) {
+      throw error
+    }
+    if (isApiError(error) && error.status === 404) {
+      return { analysis: null, kind: 'ok' }
+    }
+    if (isApiError(error) && error.status === 401) {
+      return { error, kind: 'unauthorized' }
+    }
+    const normalized = normalizeApiError(error, 'analysis')
+    return { kind: 'warning', message: normalized.message, title: normalized.title }
+  }
+}
+
+function buildCapacityWarningKey(
+  warning: ReturnType<typeof resolveCapacityWarning>,
+): string | null {
+  if (!warning) {
+    return null
+  }
+  return `${warning.source}:${warning.overlappingProjects}:${warning.overlappingHolds}:${warning.softLimit}`
+}
+
 function CommissionHeaderActions({
   isBusy,
   isDirty,
@@ -129,7 +166,7 @@ export function CommissionDetailView({
   commissionId,
   onDownloadFile,
 }: CommissionDetailViewProps) {
-  const { api: workspaceApi, refreshWorkspace, workspace } = useWorkspace()
+  const { api: workspaceApi, refreshWorkspace, setWorkspace, workspace } = useWorkspace()
   const api = apiProp ?? workspaceApi
   const { toast } = useToast()
 
@@ -141,6 +178,7 @@ export function CommissionDetailView({
   const [draftBaseline, setDraftBaseline] = useState<DraftFormState>(() =>
     createEmptyDraftForm(workspace.currency),
   )
+  const [draftEditorRevision, setDraftEditorRevision] = useState(0)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [draftFormError, setDraftFormError] = useState<{
     readonly code: string
@@ -162,7 +200,7 @@ export function CommissionDetailView({
   const [bypassConfirmOpen, setBypassConfirmOpen] = useState(false)
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
   const [approveDialogOpen, setApproveDialogOpen] = useState(false)
-  const [confirmOverCapacity, setConfirmOverCapacity] = useState(false)
+  const [confirmedCapacityKey, setConfirmedCapacityKey] = useState<string | null>(null)
   const [serverCapacity, setServerCapacity] = useState<ProblemCapacity | null>(null)
   const [approveDialogError, setApproveDialogError] = useState<{
     readonly code: string
@@ -205,59 +243,87 @@ export function CommissionDetailView({
   }, [clearPollResources])
 
   const hydrateDraftFromServer = useCallback(
-    (commission: DesignerCommission, preserveDirty: boolean) => {
+    (
+      commission: DesignerCommission,
+      preserveDirty: boolean,
+      activeCurrency = workspace.currency,
+    ) => {
       if (preserveDirty && isDirtyRef.current) {
         return
       }
-      const nextForm = draftToFormState(commission.draft, workspace.currency)
+      const nextForm = draftToFormState(commission.draft, activeCurrency)
       setDraftForm(nextForm)
       setDraftBaseline(nextForm)
+      setDraftEditorRevision(commission.draft?.revision ?? 0)
       setFieldErrors({})
       setDraftFormError(null)
     },
     [workspace.currency],
   )
 
+  const applyAnalysisOutcome = useCallback(
+    async (analysisResult: AnalysisFetchResult, isStillCurrent: () => boolean): Promise<void> => {
+      if (analysisResult.kind === 'ok') {
+        setPollingError(null)
+        setAnalysis(analysisResult.analysis)
+        return
+      }
+      if (analysisResult.kind === 'warning') {
+        setPollingError({ message: analysisResult.message, title: analysisResult.title })
+        return
+      }
+      clearPollResources()
+      await refreshWorkspace()
+      if (!isStillCurrent()) {
+        return
+      }
+      const normalized = normalizeApiError(analysisResult.error, 'analysis')
+      setPollingError({ message: normalized.message, title: normalized.title })
+    },
+    [clearPollResources, refreshWorkspace],
+  )
+
   const fetchFullCommission = useCallback(
-    async (options: { readonly preserveDirty: boolean; readonly showSkeleton: boolean }) => {
+    async (options: {
+      readonly currencyOverride?: string
+      readonly preserveDirty: boolean
+      readonly showSkeleton: boolean
+    }) => {
       loadAbortRef.current?.abort()
       const controller = new AbortController()
       loadAbortRef.current = controller
       requestVersionRef.current += 1
       const currentVersion = requestVersionRef.current
+      const isStillCurrent = () =>
+        mountedRef.current && currentVersion === requestVersionRef.current
 
       try {
-        const [commission, runResult] = await Promise.all([
+        const [commission, analysisResult] = await Promise.all([
           api.getDesignerCommission(commissionId, { signal: controller.signal }),
-          api.getCommissionAnalysis(commissionId, { signal: controller.signal }).catch(error => {
-            if (isApiError(error) && error.status === 404) {
-              return null
-            }
-            throw error
-          }),
+          loadAnalysisIndependently(api, commissionId, controller.signal),
         ])
-
-        if (!mountedRef.current || currentVersion !== requestVersionRef.current) {
+        if (!isStillCurrent()) {
           return
         }
 
-        setPollingError(null)
+        await applyAnalysisOutcome(analysisResult, isStillCurrent)
+        if (!isStillCurrent()) {
+          return
+        }
+
         setLoadState({ commission, status: 'ready' })
-        setAnalysis(runResult)
         setServerCapacity(null)
-        hydrateDraftFromServer(commission, options.preserveDirty)
+        hydrateDraftFromServer(commission, options.preserveDirty, options.currencyOverride)
       } catch (error) {
-        if (
-          isAbortError(error) ||
-          !mountedRef.current ||
-          currentVersion !== requestVersionRef.current
-        ) {
+        if (isAbortError(error) || !isStillCurrent()) {
           return
         }
         if (isApiError(error) && error.status === 401) {
           clearPollResources()
           await refreshWorkspace()
-          return
+          if (!isStillCurrent()) {
+            return
+          }
         }
         const normalized = normalizeApiError(error, 'inbox')
         if (options.showSkeleton) {
@@ -272,7 +338,14 @@ export function CommissionDetailView({
         }
       }
     },
-    [api, clearPollResources, commissionId, hydrateDraftFromServer, refreshWorkspace],
+    [
+      api,
+      applyAnalysisOutcome,
+      clearPollResources,
+      commissionId,
+      hydrateDraftFromServer,
+      refreshWorkspace,
+    ],
   )
 
   useEffect(() => {
@@ -282,45 +355,42 @@ export function CommissionDetailView({
     loadAbortRef.current = controller
     requestVersionRef.current += 1
     const currentVersion = requestVersionRef.current
+    const isStillCurrent = () =>
+      !cancelled && mountedRef.current && currentVersion === requestVersionRef.current
 
     async function loadInitial() {
       try {
-        const [commission, runResult] = await Promise.all([
+        const [commission, analysisResult] = await Promise.all([
           api.getDesignerCommission(commissionId, { signal: controller.signal }),
-          api.getCommissionAnalysis(commissionId, { signal: controller.signal }).catch(error => {
-            if (isApiError(error) && error.status === 404) {
-              return null
-            }
-            throw error
-          }),
+          loadAnalysisIndependently(api, commissionId, controller.signal),
         ])
-
-        if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
+        if (!isStillCurrent()) {
           return
         }
 
-        setPollingError(null)
+        await applyAnalysisOutcome(analysisResult, isStillCurrent)
+        if (!isStillCurrent()) {
+          return
+        }
+
         setLoadState({ commission, status: 'ready' })
-        setAnalysis(runResult)
         setServerCapacity(null)
         const nextForm = draftToFormState(commission.draft, workspace.currency)
         setDraftForm(nextForm)
         setDraftBaseline(nextForm)
+        setDraftEditorRevision(commission.draft?.revision ?? 0)
         setFieldErrors({})
         setDraftFormError(null)
       } catch (error) {
-        if (
-          cancelled ||
-          isAbortError(error) ||
-          !mountedRef.current ||
-          currentVersion !== requestVersionRef.current
-        ) {
+        if (isAbortError(error) || !isStillCurrent()) {
           return
         }
         if (isApiError(error) && error.status === 401) {
           clearPollResources()
           await refreshWorkspace()
-          return
+          if (!isStillCurrent()) {
+            return
+          }
         }
         const normalized = normalizeApiError(error, 'inbox')
         setLoadState({
@@ -338,7 +408,14 @@ export function CommissionDetailView({
       cancelled = true
       controller.abort()
     }
-  }, [api, clearPollResources, commissionId, refreshWorkspace, workspace.currency])
+  }, [
+    api,
+    applyAnalysisOutcome,
+    clearPollResources,
+    commissionId,
+    refreshWorkspace,
+    workspace.currency,
+  ])
 
   const activePollRunId = resolveActivePollRunId(loadState.status, analysis, pollingError !== null)
   const shouldPoll = activePollRunId !== null
@@ -350,6 +427,31 @@ export function CommissionDetailView({
     }
 
     let effectCancelled = false
+
+    async function applySettledPoll(
+      nextRun: AgentRun,
+      controller: AbortController,
+      versionBeforePoll: number,
+    ): Promise<'reschedule' | 'stop'> {
+      const freshCommission = await api.getDesignerCommission(commissionId, {
+        signal: controller.signal,
+      })
+      if (effectCancelled || !mountedRef.current) {
+        return 'stop'
+      }
+      if (versionBeforePoll !== requestVersionRef.current) {
+        return 'reschedule'
+      }
+      setAnalysis(nextRun)
+      setLoadState({ commission: freshCommission, status: 'ready' })
+      if (!isDirtyRef.current && freshCommission.draft) {
+        const nextForm = draftToFormState(freshCommission.draft, workspace.currency)
+        setDraftForm(nextForm)
+        setDraftBaseline(nextForm)
+        setDraftEditorRevision(freshCommission.draft.revision)
+      }
+      return 'stop'
+    }
 
     async function runPollStep(): Promise<void> {
       if (effectCancelled || !mountedRef.current) {
@@ -369,59 +471,53 @@ export function CommissionDetailView({
           return
         }
         if (versionBeforePoll !== requestVersionRef.current) {
-          pollTimerRef.current = globalThis.setTimeout(() => {
-            void runPollStep()
-          }, POLLING_INTERVAL_MS)
+          pollTimerRef.current = globalThis.setTimeout(
+            () => void runPollStep(),
+            POLLING_INTERVAL_MS,
+          )
           return
         }
-
-        setAnalysis(nextRun)
-        setLoadState(prev =>
-          prev.status === 'ready'
-            ? {
-                ...prev,
-                commission: {
-                  ...prev.commission,
-                  analysis: {
-                    id: nextRun.id,
-                    invalidated: nextRun.invalidated,
-                    status: nextRun.status,
-                  },
-                },
-              }
-            : prev,
-        )
 
         if (isActivePollingRun(nextRun)) {
-          pollTimerRef.current = globalThis.setTimeout(() => {
-            void runPollStep()
-          }, POLLING_INTERVAL_MS)
+          setAnalysis(nextRun)
+          setLoadState(prev =>
+            prev.status === 'ready'
+              ? {
+                  ...prev,
+                  commission: {
+                    ...prev.commission,
+                    analysis: {
+                      id: nextRun.id,
+                      invalidated: nextRun.invalidated,
+                      status: nextRun.status,
+                    },
+                  },
+                }
+              : prev,
+          )
+          pollTimerRef.current = globalThis.setTimeout(
+            () => void runPollStep(),
+            POLLING_INTERVAL_MS,
+          )
           return
         }
 
-        const freshCommission = await api.getDesignerCommission(commissionId, {
-          signal: controller.signal,
-        })
-        if (
-          effectCancelled ||
-          !mountedRef.current ||
-          versionBeforePoll !== requestVersionRef.current
-        ) {
-          return
-        }
-        setLoadState({ commission: freshCommission, status: 'ready' })
-        if (!isDirtyRef.current && freshCommission.draft) {
-          const nextForm = draftToFormState(freshCommission.draft, workspace.currency)
-          setDraftForm(nextForm)
-          setDraftBaseline(nextForm)
+        const outcome = await applySettledPoll(nextRun, controller, versionBeforePoll)
+        if (outcome === 'reschedule') {
+          pollTimerRef.current = globalThis.setTimeout(
+            () => void runPollStep(),
+            POLLING_INTERVAL_MS,
+          )
         }
       } catch (error) {
-        if (
-          effectCancelled ||
-          isAbortError(error) ||
-          !mountedRef.current ||
-          versionBeforePoll !== requestVersionRef.current
-        ) {
+        if (effectCancelled || isAbortError(error) || !mountedRef.current) {
+          return
+        }
+        if (versionBeforePoll !== requestVersionRef.current) {
+          pollTimerRef.current = globalThis.setTimeout(
+            () => void runPollStep(),
+            POLLING_INTERVAL_MS,
+          )
           return
         }
         if (isApiError(error) && error.status === 401) {
@@ -434,9 +530,7 @@ export function CommissionDetailView({
       }
     }
 
-    pollTimerRef.current = globalThis.setTimeout(() => {
-      void runPollStep()
-    }, POLLING_INTERVAL_MS)
+    pollTimerRef.current = globalThis.setTimeout(() => void runPollStep(), POLLING_INTERVAL_MS)
 
     return () => {
       effectCancelled = true
@@ -466,13 +560,74 @@ export function CommissionDetailView({
     return resolveCapacityWarning(commission, analysis, workspace.capacitySoftLimit, serverCapacity)
   }, [analysis, commission, serverCapacity, workspace.capacitySoftLimit])
 
+  const capacityWarningKey = buildCapacityWarningKey(capacityWarning)
+  const confirmOverCapacity =
+    capacityWarningKey !== null && confirmedCapacityKey === capacityWarningKey
+
+  async function handleReloadCommissionAndWorkspace() {
+    let activeCurrency = workspace.currency
+    try {
+      const freshWorkspace = await api.getWorkspace()
+      if (!mountedRef.current) {
+        return
+      }
+      setWorkspace(freshWorkspace)
+      activeCurrency = freshWorkspace.currency
+    } catch (error) {
+      if (!mountedRef.current) {
+        return
+      }
+      if (isApiError(error) && error.status === 401) {
+        await refreshWorkspace()
+        return
+      }
+    }
+    await fetchFullCommission({
+      currencyOverride: activeCurrency,
+      preserveDirty: false,
+      showSkeleton: false,
+    })
+  }
+
+  async function handleRetryAnalysis() {
+    setPollingError(null)
+    if (isActivePollingRun(analysis)) {
+      return
+    }
+    const controller = new AbortController()
+    const capturedVersion = requestVersionRef.current
+    try {
+      const result = await loadAnalysisIndependently(api, commissionId, controller.signal)
+      if (!mountedRef.current || capturedVersion !== requestVersionRef.current) {
+        return
+      }
+      if (result.kind === 'unauthorized') {
+        await refreshWorkspace()
+        return
+      }
+      if (result.kind === 'warning') {
+        setPollingError({ message: result.message, title: result.title })
+        return
+      }
+      setAnalysis(result.analysis)
+    } catch (error) {
+      if (!isAbortError(error) && mountedRef.current) {
+        const normalized = normalizeApiError(error, 'analysis')
+        setPollingError({ message: normalized.message, title: normalized.title })
+      }
+    }
+  }
+
   async function handleSaveDraft() {
     if (!commission || !isOpenCommission || actionLockRef.current) {
       return
     }
 
-    const currentRevision = commission.draft?.revision ?? 0
-    const validation = validateAndBuildDraftWrite(draftForm, currentRevision, workspace.currency)
+    const validation = validateAndBuildDraftWrite(
+      draftForm,
+      draftEditorRevision,
+      workspace.currency,
+    )
     if (!validation.payload) {
       setFieldErrors(validation.errors)
       setDraftFormError({
@@ -503,6 +658,7 @@ export function CommissionDetailView({
       const hydrated = draftToFormState(savedDraft, workspace.currency)
       setDraftForm(hydrated)
       setDraftBaseline(hydrated)
+      setDraftEditorRevision(savedDraft.revision)
       setServerCapacity(null)
       toast({
         description: `Draf berhasil disimpan sebagai Revisi #${savedDraft.revision}.`,
@@ -632,6 +788,7 @@ export function CommissionDetailView({
       const hydrated = draftToFormState(updatedDraft, workspace.currency)
       setDraftForm(hydrated)
       setDraftBaseline(hydrated)
+      setDraftEditorRevision(updatedDraft.revision)
       setFieldErrors({})
       setDraftFormError(null)
       setServerCapacity(null)
@@ -777,7 +934,7 @@ export function CommissionDetailView({
 
     setActionBannerError(null)
     setApproveDialogError(null)
-    setConfirmOverCapacity(false)
+    setConfirmedCapacityKey(null)
     setApproveDialogOpen(true)
   }
 
@@ -804,7 +961,7 @@ export function CommissionDetailView({
       }
       setApproveDialogOpen(false)
       setServerCapacity(null)
-      setConfirmOverCapacity(false)
+      setConfirmedCapacityKey(null)
       await fetchFullCommission({ preserveDirty: false, showSkeleton: false })
       toast({
         description: `Proposal v${sent.version} berhasil dikirim ke klien dan berlaku selama ${commission.draft.validityHours} jam.`,
@@ -827,7 +984,7 @@ export function CommissionDetailView({
         error.capacity
       ) {
         setServerCapacity(error.capacity)
-        setConfirmOverCapacity(false)
+        setConfirmedCapacityKey(null)
         setApproveDialogError(null)
         return
       }
@@ -946,12 +1103,13 @@ export function CommissionDetailView({
             onApplyCandidate={() => void handleApplyCandidate()}
             onKeepCurrentDraft={() => setCandidateDismissed(true)}
             onRerunClick={handleRerunClick}
-            onRetryPolling={() => setPollingError(null)}
+            onRetryPolling={() => void handleRetryAnalysis()}
           />
 
           <CommissionDraftWorkspace
             busy={isBusy}
             draft={loadState.commission.draft}
+            editorRevision={draftEditorRevision}
             fieldErrors={fieldErrors}
             form={draftForm}
             formError={draftFormError}
@@ -963,9 +1121,7 @@ export function CommissionDetailView({
             onDismissFormError={() => setDraftFormError(null)}
             onFieldErrorsChange={setFieldErrors}
             onFormChange={setDraftForm}
-            onReloadCommission={() =>
-              void fetchFullCommission({ preserveDirty: false, showSkeleton: false })
-            }
+            onReloadCommission={() => void handleReloadCommissionAndWorkspace()}
             onSave={() => void handleSaveDraft()}
           />
 
@@ -1030,10 +1186,12 @@ export function CommissionDetailView({
           setApproveDialogOpen(false)
           setApproveDialogError(null)
         }}
-        onConfirmOverCapacityChange={setConfirmOverCapacity}
+        onConfirmOverCapacityChange={checked =>
+          setConfirmedCapacityKey(checked ? capacityWarningKey : null)
+        }
         onReloadCommission={() => {
           setApproveDialogOpen(false)
-          void fetchFullCommission({ preserveDirty: false, showSkeleton: false })
+          void handleReloadCommissionAndWorkspace()
         }}
         onSubmit={() => void handleConfirmApproveAndSend()}
       />
