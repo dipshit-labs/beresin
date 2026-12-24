@@ -21,6 +21,11 @@ const SCOPE: CommissionScope = {
   runId: '30000000-0000-4000-8000-000000000001',
   workspaceId: '10000000-0000-4000-8000-000000000001',
 }
+const BOUND_SCOPE = {
+  ...SCOPE,
+  clarificationId: '60000000-0000-4000-8000-000000000001',
+  replyRevision: 1,
+}
 
 const REFERENCE_TIME = new Date('2027-01-04T02:00:00Z')
 
@@ -189,13 +194,13 @@ describe('tool-call recording', () => {
     repo.readClarificationReply = async () => ({
       answeredAt: '2027-01-05T03:00:00.000Z',
       answers: [{ answer: 'PRIVATE_ANSWER_TEXT', questionId: 'q1' }],
-      clarificationId: '60000000-0000-4000-8000-000000000001',
+      clarificationId: BOUND_SCOPE.clarificationId,
       questions: [{ question: 'Usage?', questionId: 'q1', topic: 'UsageRights' }],
-      replyRevision: 1,
+      replyRevision: BOUND_SCOPE.replyRevision,
       status: 'Answered',
     })
     const tools = createCommissionTools({ createRepository: () => repo })
-    const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
+    const requestContext = createCommissionRequestContext(BOUND_SCOPE, REFERENCE_TIME)
     const collector = createToolCallCollector()
     await runWithToolCallObserver(collector, async () => {
       for (const tool of Object.values(tools)) await tool.execute!({}, { requestContext })
@@ -278,14 +283,14 @@ describe('tool-call recording', () => {
 
   it('waits for a pending sibling to record before the attempt rejection reaches the worker', async () => {
     const sibling = Promise.withResolvers<null>()
-    const repo = createFakeRepo(SCOPE)
+    const repo = createFakeRepo(BOUND_SCOPE)
     const failure = new Error('repository unavailable')
     repo.readServicePolicy = async () => {
       throw failure
     }
     repo.readClarificationReply = () => sibling.promise
     const tools = createCommissionTools({ createRepository: () => repo })
-    const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
+    const requestContext = createCommissionRequestContext(BOUND_SCOPE, REFERENCE_TIME)
     const collector = createToolCallCollector()
     const run = runWithToolCallObserver(collector, () =>
       Promise.all([

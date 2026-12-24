@@ -12,40 +12,41 @@ import { CommissionWorker } from './worker.ts'
 
 async function main(): Promise<void> {
   const pool = createAgentPool(env.AGENT_DATABASE_URL)
-  await assertAgentRole(pool)
-  const db = createAgentDb(pool)
-  const runtime = createMastraRuntime({
-    apiKey: env.ANTHROPIC_API_KEY,
-    db,
-    model: env.ANTHROPIC_MODEL,
-    pool,
-  })
-
-  const controller = new AbortController()
-  const shutdown = () => controller.abort()
-  process.once('SIGINT', shutdown)
-  process.once('SIGTERM', shutdown)
-
-  const modelAdapter = env.ANTHROPIC_API_KEY
-    ? createCommissionModelAdapter(
-        createMastraDraftSource(runtime.mastra.getAgentById('commission-agent')),
-      )
-    : createStubCommissionModelAdapter()
-
-  const worker = new CommissionWorker({
-    leaseDurationMs: env.LEASE_DURATION_MS,
-    modelAdapter,
-    pollIntervalMs: env.POLL_INTERVAL_MS,
-    pool,
-    tools: runtime.tools,
-    workerId: env.WORKER_ID,
-  })
-
   try {
+    await assertAgentRole(pool)
+    const db = createAgentDb(pool)
+    const runtime = createMastraRuntime({
+      apiKey: env.ANTHROPIC_API_KEY,
+      db,
+      model: env.ANTHROPIC_MODEL,
+      pool,
+    })
+    const controller = new AbortController()
+    const shutdown = () => controller.abort()
+    process.once('SIGINT', shutdown)
+    process.once('SIGTERM', shutdown)
+
+    const modelAdapter = env.ANTHROPIC_API_KEY
+      ? createCommissionModelAdapter(
+          createMastraDraftSource(runtime.mastra.getAgentById('commission-agent')),
+        )
+      : createStubCommissionModelAdapter()
+
+    const worker = new CommissionWorker({
+      leaseDurationMs: env.LEASE_DURATION_MS,
+      modelAdapter,
+      pollIntervalMs: env.POLL_INTERVAL_MS,
+      pool,
+      tools: runtime.tools,
+      workerId: env.WORKER_ID,
+    })
+
     await worker.start(controller.signal)
-  } finally {
-    await pool.end()
+  } catch (err) {
+    await pool.end().catch(() => undefined)
+    throw err
   }
+  await pool.end()
 }
 
 const isDirectEntry =

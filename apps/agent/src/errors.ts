@@ -36,6 +36,7 @@ const TRANSIENT_PG_SQLSTATES = new Set([
   '40001',
   '40P01',
   '53300',
+  '57014',
   '57P01',
   '57P02',
   '57P03',

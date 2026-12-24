@@ -1,15 +1,23 @@
 import type { MastraLanguageModel } from '@mastra/core/agent'
 import type { MastraModelConfig } from '@mastra/core/llm'
 
-import type { CommissionScope, ScopedBrief } from '../../db/scoped-repository.ts'
+import type {
+  CommissionScope,
+  ScopedBrief,
+  ScopedClarificationReply,
+} from '../../db/scoped-repository.ts'
 import type { CommissionReadPort } from '../tools/commission-tools.ts'
 import type { CommissionModelAdapter } from './model-adapter.ts'
 
 import { Agent } from '@mastra/core/agent'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { validateAnalysisResult } from '../../contracts/messages.ts'
-import { DataUnavailableError, InvalidRecommendationError } from '../../errors.ts'
+import {
+  DataUnavailableError,
+  InputUnavailableError,
+  InvalidRecommendationError,
+} from '../../errors.ts'
 import {
   commissionRequestContextSchema,
   createCommissionRequestContext,
@@ -31,6 +39,22 @@ const SCOPE: CommissionScope = {
 
 const REFERENCE_TIME = new Date('2027-01-05T03:00:00Z')
 const ADD_ON_ID = '90000000-0000-4000-8000-000000000001'
+const NEXT_ADD_ON_ID = '90000000-0000-4000-8000-000000000010'
+const BOUND_SCOPE = {
+  ...SCOPE,
+  clarificationId: '60000000-0000-4000-8000-000000000001',
+  replyRevision: 1,
+}
+const REPLY: ScopedClarificationReply = {
+  answeredAt: '2027-01-05T03:00:00Z',
+  answers: [{ answer: 'Personal digital use only.', questionId: 'q1' }],
+  clarificationId: BOUND_SCOPE.clarificationId,
+  replyRevision: BOUND_SCOPE.replyRevision,
+  status: 'Answered',
+  questions: [
+    { question: 'Where will you use the artwork?', questionId: 'q1', topic: 'UsageRights' },
+  ],
+}
 
 function createRepo(
   scope: CommissionScope,
@@ -137,6 +161,17 @@ function createRepo(
   }
 }
 
+async function useChangingCatalog(repo: CommissionReadPort) {
+  const pricing = (await repo.readStructuredPricing())!
+  repo.readStructuredPricing = vi
+    .fn(async () => ({
+      ...pricing,
+      addOns: [{ id: NEXT_ADD_ON_ID, label: 'New catalog entry', price: 200_000 }],
+      basePrice: 1_000_000,
+    }))
+    .mockResolvedValueOnce(pricing)
+}
+
 function validDraftObject(overrides: Partial<Suggestion> = {}): Suggestion {
   return {
     milestoneLabels: ['Konsep maskot', 'Sketsa', 'Pewarnaan', 'Penyerahan'],
@@ -168,6 +203,14 @@ type Model = Extract<
 >
 type Content = Awaited<ReturnType<Model['doGenerate']>>['content']
 
+function readCall(toolName: string): Content {
+  return [{ type: 'tool-call', input: '{}', toolCallId: `call-${toolName}`, toolName }]
+}
+
+function draftContent(overrides?: Partial<Suggestion>): Content {
+  return [{ type: 'text', text: JSON.stringify(validDraftObject(overrides)) }]
+}
+
 function responseContext(repo = createRepo(SCOPE), scope = SCOPE) {
   return {
     referenceTime: REFERENCE_TIME,
@@ -184,15 +227,15 @@ function responseContext(repo = createRepo(SCOPE), scope = SCOPE) {
 
 function liveAdapter(
   tools: ReturnType<typeof createCommissionTools>,
-  produce: (prompt: string) => Content,
+  produce: (prompt: string, signal: AbortSignal | undefined) => Content | Promise<Content>,
 ): CommissionModelAdapter {
   const model: Model = {
     modelId: 'test',
     provider: 'local',
     specificationVersion: 'v3',
     supportedUrls: {},
-    async doGenerate({ prompt }) {
-      const content = produce(JSON.stringify(prompt))
+    async doGenerate({ prompt, abortSignal }) {
+      const content = await produce(JSON.stringify(prompt), abortSignal)
       return {
         content,
         warnings: [],
@@ -226,21 +269,10 @@ function liveAdapter(
 
 describe('Commission Draft analysis', () => {
   it('lets the model choose scoped catalog and schedule reads but ignores model dates and prices', async () => {
-    const scope = {
-      ...SCOPE,
-      clarificationId: '60000000-0000-4000-8000-000000000001',
-      replyRevision: 1,
-    }
-    const repo = createRepo(scope, {}, { overload: true })
-    repo.readClarificationReply = async () => ({
-      answeredAt: '2027-01-05T03:00:00Z',
-      answers: [{ answer: 'Promosi digital saja.', questionId: 'q1' }],
-      clarificationId: scope.clarificationId,
-      questions: [{ question: 'Usage?', questionId: 'q1', topic: 'UsageRights' }],
-      replyRevision: 1,
-      status: 'Answered',
-    })
-    const ctx = responseContext(repo, scope)
+    const repo = createRepo(BOUND_SCOPE, {}, { overload: true })
+    await useChangingCatalog(repo)
+    repo.readClarificationReply = vi.fn(async () => REPLY)
+    const ctx = responseContext(repo, BOUND_SCOPE)
     const collector = createToolCallCollector()
     let initialPrompt = ''
     const adapter = liveAdapter(ctx.tools, prompt => {
@@ -260,7 +292,7 @@ describe('Commission Draft analysis', () => {
       }
       expect(prompt).toContain(ADD_ON_ID)
       expect(prompt).toContain('Format media sosial')
-      expect(prompt).toContain('Promosi digital saja.')
+      expect(prompt).toContain('Personal digital use only.')
       expect(prompt).toContain('Asia/Jakarta')
       expect(prompt).toContain('2027-01-27')
       return [
@@ -277,6 +309,8 @@ describe('Commission Draft analysis', () => {
       ]
     })
     const result = await runWithToolCallObserver(collector, () => adapter.analyze(ctx))
+    expect(repo.readStructuredPricing).toHaveBeenCalledTimes(1)
+    expect(repo.readClarificationReply).toHaveBeenCalledTimes(1)
     expect(initialPrompt).toContain('sketsa-referensi.png (image/png, 204800 bytes)')
     expect(initialPrompt).toContain('Attachments (count: 1, text metadata only')
     expect(initialPrompt).toContain('Tujuan penggunaan?')
@@ -312,10 +346,15 @@ describe('Commission Draft analysis', () => {
     expect(records.filter(r => r.toolName === 'ReadStructuredPricing')).toHaveLength(2)
     expect(records.filter(r => r.toolName === 'ReadWorkingHours')).toHaveLength(2)
     expect(records.filter(r => r.toolName === 'ReadWorkload')).toHaveLength(2)
-    expect(records.find(r => r.toolName === 'ReadClarificationReply')).toMatchObject({
-      outputSummary: { kind: 'ReplyMetadata', recordCount: 1 },
-      status: 'Succeeded',
-    })
+    const replyRecords = records.filter(r => r.toolName === 'ReadClarificationReply')
+    expect(replyRecords).toHaveLength(2)
+    for (const record of replyRecords) {
+      expect(record).toMatchObject({
+        outputSummary: { kind: 'ReplyMetadata', recordCount: 1 },
+        status: 'Succeeded',
+      })
+    }
+    expect(JSON.stringify(replyRecords)).not.toContain('Personal digital use only.')
     expect(
       records
         .filter(r => r.toolName === 'CheckCapacity' || r.toolName === 'CalculateQuote')
@@ -324,6 +363,126 @@ describe('Commission Draft analysis', () => {
       ['CheckCapacity', 'Succeeded', ['CapacityExceeded', 'RushDeadline']],
       ['CalculateQuote', 'Succeeded', ['RushDeadline']],
     ])
+  })
+
+  it('keeps overlapping generations on their own catalog snapshots even for the same run', async () => {
+    const repo = createRepo(SCOPE)
+    await useChangingCatalog(repo)
+    const ctx = responseContext(repo)
+    const firstPrompt = Promise.withResolvers<void>()
+    const bothPrompts = Promise.withResolvers<void>()
+    let initialPrompts = 0
+    const adapter = liveAdapter(ctx.tools, async prompt => {
+      if (!prompt.includes('"role":"tool"')) {
+        if (++initialPrompts === 1) firstPrompt.resolve()
+        else bothPrompts.resolve()
+        await bothPrompts.promise
+        return readCall('ReadStructuredPricing')
+      }
+      const catalogId = prompt.includes(NEXT_ADD_ON_ID) ? NEXT_ADD_ON_ID : ADD_ON_ID
+      return draftContent({ selectedAddOnIds: [catalogId] })
+    })
+
+    const first = adapter.analyze(ctx)
+    await firstPrompt.promise
+    const [a, b] = await Promise.all([first, adapter.analyze(ctx)])
+    expect(a.quote).toMatchObject({
+      addOns: [{ id: ADD_ON_ID, amount: 150_000 }],
+      baseAmount: 800_000,
+    })
+    expect(b.quote).toMatchObject({
+      addOns: [{ id: NEXT_ADD_ON_ID, amount: 200_000 }],
+      baseAmount: 1_000_000,
+    })
+    expect(repo.readStructuredPricing).toHaveBeenCalledTimes(2)
+  })
+
+  it('provides the bound questions and answers without a model tool call and reuses the reply in the stub', async () => {
+    const repo = createRepo(BOUND_SCOPE)
+    const readReply = vi.fn(async () => REPLY)
+    repo.readClarificationReply = readReply
+    const ctx = responseContext(repo, BOUND_SCOPE)
+    const live = liveAdapter(ctx.tools, prompt =>
+      draftContent({
+        usageRights: {
+          kind:
+            prompt.includes('Where will you use the artwork?') &&
+            prompt.includes('Personal digital use only.')
+              ? 'Personal'
+              : 'Commercial',
+        },
+      }),
+    )
+    expect((await live.analyze(ctx)).quote.usageRightsAmount).toBe(0)
+    expect(readReply).toHaveBeenCalledTimes(1)
+
+    expect((await createStubCommissionModelAdapter().analyze(ctx)).quote.usageRightsAmount).toBe(0)
+    expect(readReply).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not query or reveal an unselected reply even if the model calls the tool', async () => {
+    const repo = createRepo(SCOPE)
+    const readReply = vi.fn(async () => REPLY)
+    repo.readClarificationReply = readReply
+    const ctx = responseContext(repo)
+    const collector = createToolCallCollector()
+    const adapter = liveAdapter(ctx.tools, prompt => {
+      expect(prompt).not.toContain('Where will you use the artwork?')
+      expect(prompt).not.toContain('Personal digital use only.')
+      return prompt.includes('"role":"tool"') ? draftContent() : readCall('ReadClarificationReply')
+    })
+
+    await runWithToolCallObserver(collector, () => adapter.analyze(ctx))
+    expect(
+      collector.getRecords().filter(r => r.toolName === 'ReadClarificationReply'),
+    ).toMatchObject([{ outputSummary: { kind: 'NoResult' }, status: 'Succeeded' }])
+    expect(readReply).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['missing', null],
+    ['different revision', { ...REPLY, replyRevision: 2 }],
+    [
+      'different Clarification',
+      { ...REPLY, clarificationId: '60000000-0000-4000-8000-000000000002' },
+    ],
+    ['not Answered', { ...REPLY, status: 'Pending' }],
+  ] satisfies [string, ScopedClarificationReply | null][])(
+    'does not generate a Draft after verification when the bound reply is %s',
+    async (_, reply) => {
+      const repo = createRepo(BOUND_SCOPE)
+      repo.readClarificationReply = async () => reply
+      const ctx = responseContext(repo, BOUND_SCOPE)
+      const produce = vi.fn(() => draftContent())
+      await expect(liveAdapter(ctx.tools, produce).analyze(ctx)).rejects.toBeInstanceOf(
+        InputUnavailableError,
+      )
+      expect(produce).not.toHaveBeenCalled()
+    },
+  )
+
+  it('forwards attempt cancellation to the live provider', async () => {
+    const controller = new AbortController()
+    const ctx = { ...responseContext(), abortSignal: controller.signal }
+    const providerSignal = Promise.withResolvers<AbortSignal | undefined>()
+    const adapter = liveAdapter(ctx.tools, (_, signal) => {
+      providerSignal.resolve(signal)
+      return new Promise<Content>((_, reject) => {
+        if (!signal) {
+          reject(new Error('Provider did not receive an abort signal'))
+          return
+        }
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    })
+    const draft = adapter.analyze(ctx).then(
+      () => null,
+      (err: unknown) => err,
+    )
+    const signal = await providerSignal.promise
+    controller.abort()
+    expect(signal?.aborted).toBe(true)
+    expect(await draft).toBeInstanceOf(Error)
   })
 
   it('uses English deterministic warnings and unknowns for an English Brief', async () => {

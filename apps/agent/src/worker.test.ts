@@ -1,8 +1,9 @@
 import type { IsolatedAgentTestEnv } from '../test/pg-harness.ts'
 import type { AnalysisResult } from './contracts/messages.ts'
-import type { CommissionWorkerOptions } from './worker.ts'
+import type { CommissionWorkerOptions, ProcessResult } from './worker.ts'
 
 import { ErrorCategory, ErrorDomain, MastraError } from '@mastra/core/error'
+import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -63,7 +64,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
     await env?.cleanup()
   })
 
-  function createWorker(options: Partial<Omit<CommissionWorkerOptions, 'pool'>> = {}) {
+  function createWorker(options: Partial<CommissionWorkerOptions> = {}) {
     return new CommissionWorker({
       modelAdapter: createStubCommissionModelAdapter(),
       pool: env.agentPool,
@@ -95,9 +96,11 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
       delay_ms: number
       is_future: boolean
       last_error: string | null
+      lease_expires_at: Date | null
       status: string
     }>(
-      `SELECT status, attempts, last_error, claimed_by, available_at > now() AS is_future,
+      `SELECT status, attempts, last_error, claimed_by, lease_expires_at,
+              available_at > now() AS is_future,
               (EXTRACT(EPOCH FROM available_at - updated_at) * 1000)::float8 AS delay_ms
        FROM agent_commands WHERE id = $1`,
       clearId,
@@ -107,6 +110,31 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
 
   const makeAvailable = () =>
     env.adminPool.query('UPDATE agent_commands SET available_at = now() WHERE id = $1', clearId)
+
+  const expireClaim = () =>
+    env.adminPool.query(
+      'UPDATE agent_commands SET lease_expires_at = clock_timestamp() WHERE id = $1',
+      clearId,
+    )
+
+  async function whileLocked<T>(
+    query: string,
+    run: () => Promise<T>,
+    values?: string[],
+  ): Promise<T> {
+    const client = await env.adminPool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query(query, values)
+      return await run()
+    } finally {
+      try {
+        await client.query('ROLLBACK')
+      } finally {
+        client.release()
+      }
+    }
+  }
 
   const replayWithoutPayload = () =>
     env.adminPool.query(
@@ -390,37 +418,260 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
     })
   })
 
-  it('fences a stale worker when another worker reclaims its lease', async () => {
+  it('holds the claim beyond its original lease while the provider is still working', async () => {
     await enqueueAnalyzeCommand(env.adminPool, clear)
-    const onError = vi.fn()
+    const entered = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
     const stub = createStubCommissionModelAdapter()
-    const lease = { leaseDurationMs: 60_000, workerId: 'worker-b' }
+    const onError = vi.fn()
     const worker = createWorker({
+      leaseDurationMs: 1_000,
       modelAdapter: {
         analyze: async ctx => {
-          const result = await stub.analyze(ctx)
-          await env.adminPool.query(
-            'UPDATE agent_commands SET lease_expires_at = now() WHERE id = $1',
-            clearId,
-          )
-          expect(await claimNextCommand(env.agentPool, lease)).toMatchObject({
-            id: clear.commandId,
-            attempts: 2,
-          })
-          return result
+          entered.resolve()
+          await finish.promise
+          return stub.analyze(ctx)
         },
       },
       onError,
     })
-    expect((await worker.processNextCommand()).status).toBe('LeaseLost')
-    expect(onError).toHaveBeenCalledWith(expect.any(LeaseLostError))
-    expect(await readCommand()).toMatchObject({ claimed_by: lease.workerId, status: 'Claimed' })
-    expect(await readCheckpoint()).toMatchObject({ state: { attempt: 1 }, status: 'Running' })
+    const attempt = worker.processNextCommand()
+    try {
+      await Promise.race([entered.promise, attempt])
+      const { lease_expires_at: originalExpiry } = await readCommand()
+      expect(originalExpiry).not.toBeNull()
+      await env.adminPool.query(
+        `SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - clock_timestamp())) + 0.025))`,
+        [originalExpiry],
+      )
+      expect(await createWorker({ workerId: 'worker-b' }).processNextCommand()).toEqual({
+        claimed: false,
+      })
+    } finally {
+      finish.resolve()
+      await attempt
+    }
+    expect(await attempt).toMatchObject({ status: 'Completed' })
+    expect(await readCommand()).toMatchObject({ attempts: 1, lease_expires_at: null })
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it.each([null, 'worker-a', 'worker-b'])(
+    'fences completion after lease expiry with replacement worker %s',
+    async replacementId => {
+      await enqueueAnalyzeCommand(env.adminPool, clear)
+      const onError = vi.fn()
+      const stub = createStubCommissionModelAdapter()
+      const worker = createWorker({
+        modelAdapter: {
+          analyze: async ctx => {
+            const result = await stub.analyze(ctx)
+            await expireClaim()
+            if (replacementId !== null) {
+              await claimNextCommand(env.agentPool, {
+                leaseDurationMs: 60_000,
+                workerId: replacementId,
+              })
+            }
+            return result
+          },
+        },
+        onError,
+      })
+      expect((await worker.processNextCommand()).status).toBe('LeaseLost')
+      expect(onError).toHaveBeenCalledWith(expect.any(LeaseLostError))
+      expect(await readCommand()).toMatchObject({
+        attempts: replacementId === null ? 1 : 2,
+        claimed_by: replacementId ?? 'worker-a',
+        status: 'Claimed',
+      })
+      expect(await readCheckpoint()).toMatchObject({ state: { attempt: 1 }, status: 'Running' })
+      expect((await readEvents()).map(event => event.type)).toEqual(['CommissionAnalysisStarted'])
+      const processed = await env.adminPool.query(
+        'SELECT command_id FROM agent_workflow.processed_commands',
+      )
+      expect(processed.rows).toHaveLength(0)
+    },
+  )
+
+  it('does not publish Started when the same worker ID reclaims during a scoped read', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const onError = vi.fn()
+    const analyze = vi.fn(createStubCommissionModelAdapter().analyze)
+    const worker = createWorker({ modelAdapter: { analyze }, onError })
+    let attempt: Promise<ProcessResult> | undefined
+    try {
+      await whileLocked('LOCK TABLE agent_runs IN ACCESS EXCLUSIVE MODE', async () => {
+        attempt = worker.processNextCommand()
+        await vi.waitFor(async () => {
+          expect(await readCommand()).toMatchObject({ attempts: 1, status: 'Claimed' })
+        })
+        await expireClaim()
+        expect(
+          await claimNextCommand(env.agentPool, {
+            leaseDurationMs: 60_000,
+            workerId: 'worker-a',
+          }),
+        ).toMatchObject({ attempts: 2 })
+      })
+    } finally {
+      await attempt
+    }
+    expect(await attempt).toMatchObject({ status: 'LeaseLost' })
+    expect(await readEvents()).toEqual([])
+    expect(await readCheckpoint()).toBeUndefined()
+    expect(analyze).not.toHaveBeenCalled()
+
+    await expireClaim()
+    expect(await worker.processNextCommand()).toMatchObject({ status: 'Completed' })
+    expect(await readCommand()).toMatchObject({ attempts: 3, status: 'Completed' })
+    expect(analyze).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a scoped read that reaches the PostgreSQL statement deadline', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const pool = new pg.Pool({ connectionString: env.agentDatabaseUrl, statement_timeout: 200 })
+    try {
+      const worker = createWorker({ pool })
+      await whileLocked('LOCK TABLE agent_runs IN ACCESS EXCLUSIVE MODE', async () => {
+        expect(await worker.processNextCommand()).toMatchObject({
+          retryDelayMs: 2000,
+          status: 'Retried',
+        })
+      })
+      expect(await readCommand()).toMatchObject({
+        attempts: 1,
+        last_error: 'ReadData: DataUnavailable',
+        status: 'Pending',
+      })
+      expect(await readEvents()).toEqual([])
+    } finally {
+      await pool.end()
+    }
+  })
+
+  it('aborts an active provider on a failed renewal without publishing its result', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const pool = new pg.Pool({ connectionString: env.agentDatabaseUrl, statement_timeout: 200 })
+    const entered = Promise.withResolvers<AbortSignal | undefined>()
+    const finish = Promise.withResolvers<void>()
+    const stub = createStubCommissionModelAdapter()
+    const onError = vi.fn()
+    const worker = createWorker({
+      leaseDurationMs: 2_000,
+      pool,
+      modelAdapter: {
+        analyze: async ctx => {
+          entered.resolve(ctx.abortSignal)
+          await finish.promise
+          return stub.analyze(ctx)
+        },
+      },
+      onError,
+    })
+    const attempt = worker.processNextCommand()
+    try {
+      const signal = await Promise.race([entered.promise, attempt.then(() => undefined)])
+      expect(signal).toBeDefined()
+      await whileLocked(
+        'SELECT id FROM agent_commands WHERE id = $1 FOR UPDATE',
+        async () => {
+          await vi.waitFor(() => expect(signal?.aborted).toBe(true), { timeout: 2_500 })
+        },
+        clearId,
+      )
+    } finally {
+      finish.resolve()
+      try {
+        await attempt
+      } finally {
+        await pool.end()
+      }
+    }
+    expect(await attempt).toMatchObject({ status: 'LeaseLost' })
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'LeaseLostError',
+        cause: expect.objectContaining({ code: '57014' }),
+      }),
+    )
+    expect(await readCommand()).toMatchObject({ attempts: 1, status: 'Claimed' })
     expect((await readEvents()).map(event => event.type)).toEqual(['CommissionAnalysisStarted'])
+  })
+
+  it('recovers one exhausted claim exactly once across concurrent workers', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    await env.adminPool.query('UPDATE agent_commands SET max_attempts = 1 WHERE id = $1', clearId)
+    const analyze = vi.fn(createStubCommissionModelAdapter().analyze)
+    expect(
+      await claimNextCommand(env.agentPool, {
+        leaseDurationMs: 60_000,
+        workerId: 'expired',
+      }),
+    ).toMatchObject({ attempts: 1 })
+    await expireClaim()
+
+    const results = await Promise.all(
+      ['worker-a', 'worker-b'].map(workerId =>
+        createWorker({ modelAdapter: { analyze }, workerId }).processNextCommand(),
+      ),
+    )
+    expect(results.filter(result => result.claimed)).toEqual([
+      {
+        alreadyProcessed: false,
+        claimed: true,
+        commandId: clear.commandId,
+        status: 'Failed',
+      },
+    ])
+    expect(analyze).not.toHaveBeenCalled()
+    expect(await readCommand()).toMatchObject({
+      attempts: 1,
+      last_error: 'Workflow: WorkflowFailed',
+      lease_expires_at: null,
+      status: 'DeadLettered',
+    })
+    expect(await readEvents()).toMatchObject([
+      {
+        type: 'CommissionAnalysisFailed',
+        failure: { attempts: 1, code: 'WorkflowFailed', stage: 'Workflow' },
+      },
+    ])
+    expect(await readCheckpoint()).toMatchObject({
+      state: { attempts: 1, error: 'Workflow: WorkflowFailed' },
+      status: 'Failed',
+    })
     const processed = await env.adminPool.query(
       'SELECT command_id FROM agent_workflow.processed_commands',
     )
-    expect(processed.rows).toHaveLength(0)
+    expect(processed.rows).toEqual([{ command_id: clear.commandId }])
+  })
+
+  it('restores the disposition of an exhausted replay without validating its payload', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const analyze = vi.fn(createStubCommissionModelAdapter().analyze)
+    const worker = createWorker({ modelAdapter: { analyze } })
+    expect(await worker.processNextCommand()).toMatchObject({ status: 'Completed' })
+    const before = await readEvents()
+    const checkpoint = await readCheckpoint()
+    await env.adminPool.query(
+      `UPDATE agent_commands
+       SET status = 'Claimed', max_attempts = 1, payload = 'null'::jsonb,
+           lease_expires_at = clock_timestamp()
+       WHERE id = $1`,
+      clearId,
+    )
+
+    expect(await worker.processNextCommand()).toMatchObject({
+      alreadyProcessed: true,
+      status: 'Completed',
+    })
+    expect(analyze).toHaveBeenCalledTimes(1)
+    expect(await readCommand()).toMatchObject({ attempts: 1, status: 'Completed' })
+    expect(await readCheckpoint()).toEqual(checkpoint)
+    expect((await readEvents()).map(event => event.eventId).sort()).toEqual(
+      before.map(event => event.eventId).sort(),
+    )
   })
 
   it('produces English Draft text for an English Brief', async () => {
