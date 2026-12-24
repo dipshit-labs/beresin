@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -48,8 +49,8 @@ func (t DraftTerms) validate(sending bool) error {
 			return &InvalidField{"/terms/" + field.name, "must be a nonnegative supported monetary amount"}
 		}
 	}
-	if t.IncludedRevisions != nil && *t.IncludedRevisions < 0 {
-		return &InvalidField{"/terms/includedRevisions", "must be nonnegative"}
+	if t.IncludedRevisions != nil && (*t.IncludedRevisions < 0 || *t.IncludedRevisions > math.MaxInt32) {
+		return &InvalidField{"/terms/includedRevisions", "must be a nonnegative 32-bit integer"}
 	}
 	if t.UsageRights != nil && *t.UsageRights != "Personal" && *t.UsageRights != "Commercial" {
 		return &InvalidField{"/terms/usageRights", "must be Personal or Commercial"}

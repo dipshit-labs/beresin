@@ -28,19 +28,19 @@ func (r analysisResult) terms() (DraftTerms, error) {
 			Terms *string
 		}
 		Revisions struct {
-			Included int64  `json:"includedRevisions"`
-			Extra    *int64 `json:"extraRevisionPrice"`
+			Included jsonInt  `json:"includedRevisions"`
+			Extra    *jsonInt `json:"extraRevisionPrice"`
 		}
 		MilestoneLabels    []string
 		ServicePolicyTerms *string
 	}
 	var quote struct {
 		Currency          string
-		BaseAmount        int64
-		AddOns            []struct{ Amount int64 }
-		UsageRightsAmount *int64
-		RushFeeAmount     int64
-		TotalAmount       *int64
+		BaseAmount        jsonInt
+		AddOns            []struct{ Amount jsonInt }
+		UsageRightsAmount *jsonInt
+		RushFeeAmount     jsonInt
+		TotalAmount       *jsonInt
 	}
 	var schedule struct{ ProposedStartDate, ProposedDeliveryDate string }
 	if err := json.Unmarshal(r.Recommendation, &recommendation); err != nil {
@@ -52,25 +52,34 @@ func (r analysisResult) terms() (DraftTerms, error) {
 	if err := json.Unmarshal(r.Schedule, &schedule); err != nil {
 		return DraftTerms{}, err
 	}
+	var totalAmount *int64
 	if quote.TotalAmount != nil {
-		total := quote.BaseAmount + quote.RushFeeAmount
+		total := int64(quote.BaseAmount) + int64(quote.RushFeeAmount)
 		if quote.UsageRightsAmount != nil {
-			total += *quote.UsageRightsAmount
+			total += int64(*quote.UsageRightsAmount)
 		}
 		for _, addon := range quote.AddOns {
-			total += addon.Amount
+			total += int64(addon.Amount)
 			if total > maxMoney {
 				break
 			}
 		}
-		if total != *quote.TotalAmount {
+		if total != int64(*quote.TotalAmount) {
 			return DraftTerms{}, errors.New("quote total does not match its components")
 		}
+		amount := int64(*quote.TotalAmount)
+		totalAmount = &amount
+	}
+	includedRevisions := int64(recommendation.Revisions.Included)
+	var extraRevisionPrice *int64
+	if recommendation.Revisions.Extra != nil {
+		extra := int64(*recommendation.Revisions.Extra)
+		extraRevisionPrice = &extra
 	}
 	terms := DraftTerms{
-		Amount: quote.TotalAmount, Currency: quote.Currency,
+		Amount: totalAmount, Currency: quote.Currency,
 		Scope: &recommendation.Scope.Description, UsageRightsTerms: recommendation.UsageRights.Terms,
-		IncludedRevisions: &recommendation.Revisions.Included, ExtraRevisionPrice: recommendation.Revisions.Extra,
+		IncludedRevisions: &includedRevisions, ExtraRevisionPrice: extraRevisionPrice,
 		Deliverables: &recommendation.Scope.Deliverables, MilestoneLabels: &recommendation.MilestoneLabels,
 		Terms: recommendation.ServicePolicyTerms, StartDate: &schedule.ProposedStartDate, DeliveryDate: &schedule.ProposedDeliveryDate,
 	}

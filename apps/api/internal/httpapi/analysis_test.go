@@ -296,16 +296,24 @@ func TestFailedEventEffectRollsBackItsProcessedMarker(t *testing.T) {
 
 func TestUndeliverableCompletionAllowsAnalysisRerun(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{"invalid payload", "exhausted attempts"} {
+	for _, mode := range []string{"invalid payload", "missing commandType", "missing briefVersion", "includedRevisions overflow", "exhausted attempts"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			w := newAnalysisWorkflow(t)
 			command := w.command("AnalyzeCommission")
 			event := w.event("clear-brief/04-analysis-completed.json", command)
 			wantCode := "InvalidRecommendation"
-			if mode == "invalid payload" {
+			switch mode {
+			case "invalid payload":
 				delete(event, "recommendation")
-			} else {
+			case "missing commandType":
+				delete(event, "commandType")
+			case "missing briefVersion":
+				delete(event, "briefVersion")
+			case "includedRevisions overflow":
+				revisions := event["recommendation"].(map[string]any)["revisions"].(map[string]any)
+				revisions["includedRevisions"] = int64(2147483648)
+			default:
 				wantCode = "WorkflowFailed"
 				_, err := w.env.Pool.Exec(t.Context(), `ALTER TABLE drafts ADD CONSTRAINT reject_event_draft CHECK (false)`)
 				require.NoError(t, err)
@@ -326,6 +334,71 @@ func TestUndeliverableCompletionAllowsAnalysisRerun(t *testing.T) {
 			require.NotEqual(t, command["runId"], w.command("AnalyzeCommission")["runId"])
 		})
 	}
+}
+
+func TestMalformedTerminalEventRespectsReplyRevision(t *testing.T) {
+	t.Parallel()
+	w := newAnalysisWorkflow(t)
+	first := w.command("AnalyzeCommission")
+	pending := w.event("ambiguous-commercial-overlap/03-clarification-needed.json", first)
+	w.publish(pending)
+	w.consume()
+	require.Eventually(t, func() bool { return len(w.env.Email.Sent()) == 1 }, time.Second, 10*time.Millisecond)
+	guest := verifyTestGuest(t, w.env, w.receipt, w.env.Email.Sent()[0].Token)
+	question := pending["questions"].([]any)[0].(map[string]any)
+	w.request(http.MethodPost, w.guestURL+"/clarification-reply", map[string]any{
+		"clarificationId": pending["clarificationId"],
+		"answers":         []map[string]any{{"questionId": question["questionId"], "answer": "Untuk promosi bisnis."}},
+	}, guest, http.StatusAccepted)
+	resume := w.command("ResumeCommissionAnalysis")
+
+	// A malformed event from the pre-reply command must not fail the resumed analysis.
+	stale := w.event("clear-brief/04-analysis-completed.json", first)
+	delete(stale, "commandType")
+	w.publish(stale)
+	w.consume()
+	require.JSONEq(t, `"Queued"`, string(w.run()["status"]))
+
+	// A malformed event from the current resume command fails the run even when payload input fields are missing.
+	malformed := w.event("ambiguous-commercial-overlap/07-analysis-completed.json", resume)
+	delete(malformed, "commandType")
+	delete(malformed, "replyRevision")
+	w.publish(malformed)
+	w.consume()
+	require.JSONEq(t, `"Failed"`, string(w.run()["status"]))
+	var failure struct{ Code string }
+	require.NoError(t, json.Unmarshal(w.run()["failure"], &failure))
+	require.Equal(t, "InvalidRecommendation", failure.Code)
+	w.request(http.MethodPost, w.designerURL+"/analysis", nil, w.designer, http.StatusAccepted)
+}
+
+func TestEventConsumerAcceptsSchemaValidIntegralDecimals(t *testing.T) {
+	t.Parallel()
+	w := newAnalysisWorkflow(t)
+	command := w.command("AnalyzeCommission")
+	event := w.event("clear-brief/04-analysis-completed.json", command)
+	event["schemaVersion"] = json.RawMessage("1.0")
+	event["briefVersion"] = json.RawMessage("1e0")
+	event["occurredAt"] = "2027-01-04T02:00:00.1234567Z"
+	revisions := event["recommendation"].(map[string]any)["revisions"].(map[string]any)
+	revisions["includedRevisions"] = json.RawMessage("2.0")
+	revisions["extraRevisionPrice"] = json.RawMessage("75000.0")
+	quote := event["quote"].(map[string]any)
+	quote["baseAmount"] = json.RawMessage("350000.0")
+	quote["usageRightsAmount"] = json.RawMessage("0.0")
+	quote["rushFeeAmount"] = json.RawMessage("0.0")
+	quote["totalAmount"] = json.RawMessage("350000.0")
+	w.publish(event)
+	w.consume()
+	require.JSONEq(t, `"Completed"`, string(w.run()["status"]))
+	draft := w.draft()
+	require.NotNil(t, draft)
+	require.Contains(t, string(draft["terms"]), `"amount":350000`)
+	require.Contains(t, string(draft["terms"]), `"includedRevisions":2`)
+	var status string
+	require.NoError(t, w.env.AgentPool.QueryRow(t.Context(), `SELECT status FROM public.agent_events WHERE id = $1`,
+		event["eventId"]).Scan(&status))
+	require.Equal(t, "Completed", status)
 }
 
 func TestLockedCommissionBacksOffAndLeavesOtherEventsClaimable(t *testing.T) {

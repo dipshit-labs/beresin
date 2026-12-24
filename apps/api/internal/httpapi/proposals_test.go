@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"testing"
@@ -41,51 +42,54 @@ func TestProposalAcceptanceIsAtomicWithReplacement(t *testing.T) {
 	sendURL := api + "/designer/commissions/" + id.String() + "/proposal-versions"
 	guestURL := api + "/commissions/" + id.String()
 	payload := map[string]any{"draftRevision": 1, "confirmOverCapacity": true}
-	post := func(target string, body any, cookie *http.Cookie) *http.Response {
-		return doJSONRequest(t, env.Client, http.MethodPost, target, body, cookie)
+	type decisionResponse struct {
+		status int
+		body   []byte
 	}
-	readID := func(resp *http.Response, status int) uuid.UUID {
+	postDecision := func(t *testing.T, target string, body any, cookie *http.Cookie) decisionResponse {
+		t.Helper()
+		resp := doJSONRequest(t, env.Client, http.MethodPost, target, body, cookie)
 		defer func() { _ = resp.Body.Close() }()
-		require.Equal(t, status, resp.StatusCode)
+		raw, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		return decisionResponse{status: resp.StatusCode, body: raw}
+	}
+	readID := func(resp decisionResponse, status int) uuid.UUID {
+		require.Equal(t, status, resp.status)
 		var version struct{ ID uuid.UUID }
-		require.NoError(t, json.NewDecoder(resp.Body).Decode(&version))
+		require.NoError(t, json.Unmarshal(resp.body, &version))
 		require.NotEqual(t, uuid.Nil, version.ID)
 		return version.ID
 	}
-	first := readID(post(sendURL, payload, designer), http.StatusCreated)
+	first := readID(postDecision(t, sendURL, payload, designer), http.StatusCreated)
 	acceptURL := func(version uuid.UUID) string {
 		return guestURL + "/proposal-versions/" + version.String() + "/accept"
 	}
 	start := make(chan struct{})
-	var accepted, sent *http.Response
+	var accepted, sent decisionResponse
 	t.Run("competing decisions", func(t *testing.T) {
 		t.Run("accept", func(t *testing.T) {
 			t.Parallel()
 			<-start
-			accepted = doJSONRequest(t, env.Client, http.MethodPost, acceptURL(first), nil, guest)
+			accepted = postDecision(t, acceptURL(first), nil, guest)
 		})
 		t.Run("send", func(t *testing.T) {
 			t.Parallel()
 			<-start
-			sent = doJSONRequest(t, env.Client, http.MethodPost, sendURL, payload, designer)
+			sent = postDecision(t, sendURL, payload, designer)
 		})
 		close(start)
 	})
 	winningVersion := first
-	if accepted.StatusCode == http.StatusOK {
-		require.Equal(t, http.StatusConflict, sent.StatusCode)
-		require.NoError(t, sent.Body.Close())
+	if accepted.status == http.StatusOK {
+		require.Equal(t, http.StatusConflict, sent.status)
 	} else {
-		require.Equal(t, http.StatusConflict, accepted.StatusCode)
-		require.NoError(t, accepted.Body.Close())
+		require.Equal(t, http.StatusConflict, accepted.status)
 		winningVersion = readID(sent, http.StatusCreated)
-		accepted = post(acceptURL(winningVersion), nil, guest)
+		accepted = postDecision(t, acceptURL(winningVersion), nil, guest)
 	}
-	readOutcome := func(resp *http.Response) json.RawMessage {
-		defer func() { _ = resp.Body.Close() }()
-		require.Equal(t, http.StatusOK, resp.StatusCode)
-		var body json.RawMessage
-		require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	readOutcome := func(resp decisionResponse) []byte {
+		require.Equal(t, http.StatusOK, resp.status)
 		var outcome struct {
 			Agreement struct{ ID, ProposalVersionID uuid.UUID }
 			Project   struct {
@@ -94,7 +98,7 @@ func TestProposalAcceptanceIsAtomicWithReplacement(t *testing.T) {
 				Milestones []struct{ Label string }
 			}
 		}
-		require.NoError(t, json.Unmarshal(body, &outcome))
+		require.NoError(t, json.Unmarshal(resp.body, &outcome))
 		require.Equal(t, winningVersion, outcome.Agreement.ProposalVersionID)
 		require.NotEqual(t, uuid.Nil, outcome.Agreement.ID)
 		require.NotEqual(t, uuid.Nil, outcome.Project.ID)
@@ -104,10 +108,10 @@ func TestProposalAcceptanceIsAtomicWithReplacement(t *testing.T) {
 			labels = append(labels, milestone.Label)
 		}
 		require.Equal(t, []string{"Sketsa", "Pewarnaan", "Penyerahan"}, labels)
-		return body
+		return resp.body
 	}
 	outcome := readOutcome(accepted)
-	require.JSONEq(t, string(outcome), string(readOutcome(post(acceptURL(winningVersion), nil, guest))))
+	require.JSONEq(t, string(outcome), string(readOutcome(postDecision(t, acceptURL(winningVersion), nil, guest))))
 }
 
 func TestProposalDeclineAndExpiryReleaseHold(t *testing.T) {
@@ -156,6 +160,9 @@ func TestProposalDeclineAndExpiryReleaseHold(t *testing.T) {
 
 	var draft struct{ Terms map[string]any }
 	require.NoError(t, json.Unmarshal(detail["draft"], &draft))
+	overflowTerms := map[string]any{"currency": "IDR", "includedRevisions": int64(2147483648)}
+	overflow := request(http.MethodPut, designerURL+"/draft", map[string]any{"draftRevision": 1, "terms": overflowTerms}, designer, http.StatusUnprocessableEntity)
+	require.Contains(t, string(overflow["errors"]), "/terms/includedRevisions")
 	draft.Terms["startDate"] = "2027-01-05"
 	draft.Terms["deliveryDate"] = "2027-01-08"
 	request(http.MethodPut, designerURL+"/draft", map[string]any{"draftRevision": 1, "terms": draft.Terms}, designer, http.StatusOK)
