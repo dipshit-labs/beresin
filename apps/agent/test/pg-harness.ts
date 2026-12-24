@@ -13,6 +13,7 @@ const migrationsDir = fileURLToPath(new URL('../../../database/migrations', impo
 export interface IsolatedAgentTestEnv {
   adminPool: pg.Pool
   agentPool: pg.Pool
+  agentDatabaseUrl: string
   cleanup: () => Promise<void>
 }
 
@@ -98,7 +99,10 @@ async function provisionPasswordlessAgentRole(
   }
 }
 
-async function openAgentPoolWithFallback(dbUrl: string, adminUrl: string): Promise<pg.Pool> {
+async function openAgentPoolWithFallback(
+  dbUrl: string,
+  adminUrl: string,
+): Promise<{ agentDatabaseUrl: string; pool: pg.Pool }> {
   const agentPassword = process.env.AGENT_DB_PASSWORD || 'beresin_agent'
   const agentDatabaseUrl = buildAgentDatabaseUrl(dbUrl, agentPassword)
 
@@ -113,13 +117,13 @@ async function openAgentPoolWithFallback(dbUrl: string, adminUrl: string): Promi
     }
   }
   try {
-    return await connectOnce()
+    return { agentDatabaseUrl, pool: await connectOnce() }
   } catch (err) {
     const pgCode = (err as { code?: string }).code
     if (pgCode === '28P01') {
       const shouldRetry = await provisionPasswordlessAgentRole(adminUrl, agentPassword)
       if (shouldRetry) {
-        return await connectOnce()
+        return { agentDatabaseUrl, pool: await connectOnce() }
       }
     }
     throw err
@@ -176,8 +180,9 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
       await adminPool.query(upSql)
     }
 
-    agentPool = await openAgentPoolWithFallback(databaseUrl, adminUrl)
-    return { adminPool, agentPool, cleanup }
+    const { pool, agentDatabaseUrl } = await openAgentPoolWithFallback(databaseUrl, adminUrl)
+    agentPool = pool
+    return { adminPool, agentDatabaseUrl, agentPool, cleanup }
   } catch (err) {
     await cleanup().catch(() => undefined)
     throw err
