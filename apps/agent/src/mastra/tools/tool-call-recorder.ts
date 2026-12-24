@@ -14,12 +14,14 @@ import type {
   ScopedWorkingHours,
 } from '../../db/scoped-repository.ts'
 
+import { isValidationError } from '@mastra/core/tools'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomUUID } from 'node:crypto'
 
 import { compareLocalDates } from '../../lib/date.ts'
 
-export type ToolInputSummary = CommissionToolCallRecordedEvent['inputSummary']
-export type ToolOutputSummary = CommissionToolCallRecordedEvent['outputSummary']
+type ToolInputSummary = CommissionToolCallRecordedEvent['inputSummary']
+type ToolOutputSummary = CommissionToolCallRecordedEvent['outputSummary']
 
 export interface RecordedToolCall {
   toolCallId: string
@@ -32,15 +34,13 @@ export interface RecordedToolCall {
   occurredAt: string
 }
 
-export interface ToolCallSummary {
-  inputSummary: ToolInputSummary
+interface ToolOutcome {
   outputSummary: ToolOutputSummary
-  warningCodes: WarningCode[]
+  warningCodes?: WarningCode[]
 }
 
 export interface ToolCallObserver {
   onToolCall?: (record: RecordedToolCall) => void
-  onToolResult?: (toolName: ToolName, input: unknown, result: unknown) => void
 }
 
 export interface ToolCallCollector extends ToolCallObserver {
@@ -70,26 +70,66 @@ const INPUT_SUMMARY_BY_TOOL: Record<ToolName, ToolInputSummary> = {
   ReadWorkload: { kind: 'ScheduleWindow' },
 }
 
-const observerStorage = new AsyncLocalStorage<ToolCallObserver[]>()
+const observerStorage = new AsyncLocalStorage<{
+  observer: ToolCallObserver
+  pending: Set<Promise<unknown>>
+}>()
 
-export function getToolCallInputSummary(toolName: ToolName): ToolInputSummary {
-  return INPUT_SUMMARY_BY_TOOL[toolName]
-}
-
-export function getActiveToolCallObservers(): ToolCallObserver[] {
-  return observerStorage.getStore() ?? []
-}
-
-/**
- * Runs `fn` with an active tool-call observer. Nested calls preserve parent observers so both the
- * worker and model adapter can observe tool executions without leaking across concurrent runs.
- */
 export function runWithToolCallObserver<T>(
   observer: ToolCallObserver,
   fn: () => Promise<T>,
 ): Promise<T> {
-  const existing = observerStorage.getStore() ?? []
-  return observerStorage.run([...existing, observer], fn)
+  const pending = new Set<Promise<unknown>>()
+  return observerStorage.run({ observer, pending }, async () => {
+    try {
+      return await fn()
+    } finally {
+      // A rejected read or generation can leave sibling calls in flight.
+      while (pending.size) await Promise.allSettled(pending)
+    }
+  })
+}
+
+export async function observeToolCall<T>(
+  toolName: ToolName,
+  execute: () => T | Promise<T>,
+): Promise<T> {
+  const attempt = observerStorage.getStore()
+  const notify = attempt?.observer.onToolCall
+  if (!attempt || !notify) return execute()
+
+  const started = performance.now()
+  const record = (status: RecordedToolCall['status'], result: unknown) => {
+    const durationMs = Math.round(performance.now() - started)
+    const { outputSummary, warningCodes = [] } = summarizeToolCallResult(toolName, result)
+    notify.call(attempt.observer, {
+      durationMs,
+      inputSummary: INPUT_SUMMARY_BY_TOOL[toolName],
+      occurredAt: new Date().toISOString(),
+      outputSummary,
+      status,
+      toolCallId: randomUUID(),
+      toolName,
+      warningCodes,
+    })
+  }
+
+  const call = (async () => {
+    let result: T
+    try {
+      result = await execute()
+    } catch (error) {
+      record('Failed', null)
+      throw error
+    }
+    if (isValidationError(result)) record('Failed', null)
+    else record('Succeeded', result)
+    return result
+  })()
+  attempt.pending.add(call)
+  const remove = () => attempt.pending.delete(call)
+  void call.then(remove, remove)
+  return call
 }
 
 export function createToolCallCollector(): ToolCallCollector {
@@ -111,10 +151,7 @@ export function isRushDeadline(
   )
 }
 
-function summarizeQuote(quote: Quote): {
-  outputSummary: ToolOutputSummary
-  warningCodes: WarningCode[]
-} {
+function summarizeQuote(quote: Quote): ToolOutcome {
   const warningCodes: WarningCode[] = []
   if (quote.rushFeeAmount > 0) {
     warningCodes.push('RushDeadline')
@@ -128,10 +165,7 @@ function summarizeQuote(quote: Quote): {
   }
 }
 
-function summarizeCapacity(schedule: Schedule): {
-  outputSummary: ToolOutputSummary
-  warningCodes: WarningCode[]
-} {
+function summarizeCapacity(schedule: Schedule): ToolOutcome {
   const warningCodes: WarningCode[] = []
   if (schedule.capacity.exceedsSoftLimit) {
     warningCodes.push('CapacityExceeded')
@@ -152,73 +186,52 @@ function summarizeCapacity(schedule: Schedule): {
  * Produces strictly enumerated category/count summaries for CommissionToolCallRecorded events.
  * Never includes raw Brief text, client PII, attachment filenames, prompts, or hidden reasoning.
  */
-export function summarizeToolCallResult(toolName: ToolName, result: unknown): ToolCallSummary {
-  const inputSummary = getToolCallInputSummary(toolName)
-
-  if (result === null || result === undefined) {
-    return {
-      inputSummary,
-      outputSummary: { kind: 'NoResult' },
-      warningCodes: [],
-    }
-  }
-
+function summarizeToolCallResult(toolName: ToolName, result: unknown): ToolOutcome {
+  if (result == null) return { outputSummary: { kind: 'NoResult' } }
   switch (toolName) {
-    case 'ReadBrief': {
-      const brief = result as ScopedBrief
+    case 'ReadBrief':
       return {
-        inputSummary,
-        outputSummary: { kind: 'BriefMetadata', recordCount: brief.attachments.length },
-        warningCodes: [],
-      }
-    }
-    case 'ReadClarificationReply': {
-      const reply = result as ScopedClarificationReply
-      return {
-        inputSummary,
-        outputSummary: { kind: 'ReplyMetadata', recordCount: reply.answers?.length ?? 0 },
-        warningCodes: [],
-      }
-    }
-    case 'ReadServicePolicy': {
-      const policy = result as ScopedServicePolicy
-      return {
-        inputSummary,
-        warningCodes: [],
         outputSummary: {
-          kind: 'PolicyMetadata',
-          recordCount: policy.defaultMilestoneLabels.length,
+          kind: 'BriefMetadata',
+          recordCount: (result as ScopedBrief).attachments.length,
         },
       }
-    }
-    case 'ReadStructuredPricing': {
-      const pricing = result as ScopedStructuredPricing
+    case 'ReadClarificationReply':
       return {
-        inputSummary,
-        outputSummary: { kind: 'PricingRules', recordCount: pricing.addOns.length },
-        warningCodes: [],
+        outputSummary: {
+          kind: 'ReplyMetadata',
+          recordCount: (result as ScopedClarificationReply).answers?.length ?? 0,
+        },
       }
-    }
-    case 'ReadWorkingHours': {
-      const hours = result as ScopedWorkingHours
+    case 'ReadServicePolicy':
       return {
-        inputSummary,
-        outputSummary: { kind: 'WorkingHours', recordCount: hours.workingHours.length },
-        warningCodes: [],
+        outputSummary: {
+          kind: 'PolicyMetadata',
+          recordCount: (result as ScopedServicePolicy).defaultMilestoneLabels.length,
+        },
       }
-    }
-    case 'ReadWorkload': {
-      const commitments = result as unknown[]
+    case 'ReadStructuredPricing':
       return {
-        inputSummary,
-        outputSummary: { kind: 'ActiveCommitments', recordCount: commitments.length },
-        warningCodes: [],
+        outputSummary: {
+          kind: 'PricingRules',
+          recordCount: (result as ScopedStructuredPricing).addOns.length,
+        },
       }
-    }
+    case 'ReadWorkingHours':
+      return {
+        outputSummary: {
+          kind: 'WorkingHours',
+          recordCount: (result as ScopedWorkingHours).workingHours.length,
+        },
+      }
+    case 'ReadWorkload':
+      return {
+        outputSummary: { kind: 'ActiveCommitments', recordCount: (result as unknown[]).length },
+      }
     case 'CalculateQuote':
-      return { inputSummary, ...summarizeQuote(result as Quote) }
+      return summarizeQuote(result as Quote)
     case 'CheckCapacity':
-      return { inputSummary, ...summarizeCapacity(result as Schedule) }
+      return summarizeCapacity(result as Schedule)
   }
 }
 

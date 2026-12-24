@@ -1,14 +1,16 @@
 import type pg from 'pg'
 
-import type { AgentEvent, CommandType, FailureCode, FailureStage } from '../contracts/messages.ts'
+import type {
+  AgentEvent,
+  CommandType,
+  CommissionAnalysisStartedEvent,
+} from '../contracts/messages.ts'
 
 import { validateEvent } from '../contracts/messages.ts'
-import { DEFAULT_RETRY_BASE_DELAY_MS } from '../errors.ts'
 
 export interface ClaimedCommandRow {
   id: string
   command_type: CommandType
-  schema_version: number
   run_id: string
   commission_id: string
   workspace_id: string
@@ -23,6 +25,8 @@ export interface ClaimCommandOptions {
   commandTypes?: CommandType[]
 }
 
+const DEFAULT_COMMAND_TYPES = ['AnalyzeCommission']
+
 export class LeaseLostError extends Error {
   constructor(commandId: string, workerId: string) {
     super(`Claim lease lost for command ${commandId} held by ${workerId}`)
@@ -30,58 +34,45 @@ export class LeaseLostError extends Error {
   }
 }
 
-export interface StartCommandParams {
+type TerminalStatus = 'Completed' | 'Failed'
+
+interface CommandClaim {
   claimedBy: string
   commandId: string
+}
+
+interface RunKey {
   runId: string
   commissionId: string
   workspaceId: string
-  checkpointState: Record<string, unknown>
-  startedEvent: AgentEvent
 }
 
-export interface StartCommandResult {
-  alreadyProcessed: boolean
-  existingStatus?: 'Completed' | 'Failed'
-  startedEmitted: boolean
-}
-
-export interface CompleteCommandParams {
-  claimedBy: string
-  commandId: string
+interface QueueCommand extends CommandClaim, RunKey {
   commandType: CommandType
-  runId: string
-  commissionId: string
-  workspaceId: string
-  checkpointStatus: 'Completed' | 'Failed'
+}
+
+interface TerminalOutcome {
   checkpointState: Record<string, unknown>
   events: AgentEvent[]
+  errorSummary?: string
 }
 
-export interface FailCommandParams {
-  claimedBy: string
-  commandId: string
-  commandType: CommandType
-  runId: string
-  commissionId: string
-  workspaceId: string
-  errorSummary: string
-  retryable: boolean
-  retryDelayMs?: number
-  attempts?: number
-  failureCode?: FailureCode
-  failureStage?: FailureStage
-  events?: AgentEvent[]
-}
-
-export interface CommandQueuePort {
-  claimNextCommand: (options: ClaimCommandOptions) => Promise<ClaimedCommandRow | null>
-  getProcessedCommandStatus: (commandId: string) => Promise<'Completed' | 'Failed' | null>
-  startCommandTransaction: (params: StartCommandParams) => Promise<StartCommandResult>
-  completeCommandTransaction: (
-    params: CompleteCommandParams,
-  ) => Promise<{ alreadyProcessed: boolean }>
-  failCommandTransaction: (params: FailCommandParams) => Promise<void>
+async function inTransaction<T>(
+  pool: pg.Pool,
+  run: (client: pg.PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const result = await run(client)
+    await client.query('COMMIT')
+    return result
+  } catch (err) {
+    await client.query('ROLLBACK')
+    throw err
+  } finally {
+    client.release()
+  }
 }
 
 /**
@@ -92,7 +83,7 @@ export async function claimNextCommand(
   pool: pg.Pool,
   options: ClaimCommandOptions,
 ): Promise<ClaimedCommandRow | null> {
-  const commandTypes = options.commandTypes ?? ['AnalyzeCommission']
+  const commandTypes = options.commandTypes ?? DEFAULT_COMMAND_TYPES
   const leaseSeconds = Math.max(1, Math.ceil(options.leaseDurationMs / 1000))
 
   const result = await pool.query<ClaimedCommandRow>(
@@ -121,7 +112,6 @@ export async function claimNextCommand(
     RETURNING
       c.id,
       c.command_type,
-      c.schema_version,
       c.run_id,
       c.commission_id,
       c.workspace_id,
@@ -139,11 +129,11 @@ export async function claimNextCommand(
  * Returns the durable checkpoint status ('Completed' | 'Failed') if commandId has already been
  * recorded in agent_workflow.processed_commands, or null if it has not been processed yet.
  */
-export async function getProcessedCommandStatus(
-  pool: pg.Pool,
+async function getProcessedCommandStatus(
+  client: pg.Pool | pg.PoolClient,
   commandId: string,
-): Promise<'Completed' | 'Failed' | null> {
-  const result = await pool.query<{ status: string | null }>(
+): Promise<TerminalStatus | null> {
+  const result = await client.query<{ status: string | null }>(
     `
     SELECT wc.status
     FROM agent_workflow.processed_commands AS pc
@@ -159,59 +149,30 @@ export async function getProcessedCommandStatus(
   return result.rows[0]?.status === 'Failed' ? 'Failed' : 'Completed'
 }
 
-async function recordProcessedAndCheckpoint(
+async function saveCheckpoint(
   client: pg.PoolClient,
-  params: {
-    checkpointState: Record<string, unknown>
-    checkpointStatus: 'Completed' | 'Failed'
-    commandId: string
-    commandType: CommandType
-    commissionId: string
-    runId: string
-    workspaceId: string
-  },
-): Promise<boolean> {
-  const processed = await client.query(
+  run: RunKey,
+  status: 'Running' | TerminalStatus,
+  state: Record<string, unknown>,
+): Promise<void> {
+  await client.query(
     `
-    INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
-    VALUES ($1, $2, $3)
-    ON CONFLICT (command_id) DO NOTHING
-    RETURNING command_id
+    INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
+    VALUES ($1, $2, $3, $4, $5::jsonb, now())
+    ON CONFLICT (run_id) DO UPDATE
+    SET status = EXCLUDED.status,
+        state = EXCLUDED.state,
+        updated_at = now()
     `,
-    [params.commandId, params.commandType, params.runId],
+    [run.runId, run.commissionId, run.workspaceId, status, JSON.stringify(state)],
   )
-
-  const alreadyProcessed = processed.rowCount === 0
-  if (!alreadyProcessed) {
-    await client.query(
-      `
-      INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
-      VALUES ($1, $2, $3, $4, $5::jsonb, now())
-      ON CONFLICT (run_id) DO UPDATE
-      SET status = EXCLUDED.status,
-          state = EXCLUDED.state,
-          updated_at = now()
-      `,
-      [
-        params.runId,
-        params.commissionId,
-        params.workspaceId,
-        params.checkpointStatus,
-        JSON.stringify(params.checkpointState),
-      ],
-    )
-  }
-  return alreadyProcessed
 }
 
 async function finalizeCommandStatus(
   client: pg.PoolClient,
-  params: {
-    claimedBy: string
-    commandId: string
-    errorSummary: string | null
-    status: 'Completed' | 'DeadLettered'
-  },
+  claim: CommandClaim,
+  status: TerminalStatus,
+  errorSummary: string | null,
 ): Promise<void> {
   const updated = await client.query(
     `
@@ -225,10 +186,19 @@ async function finalizeCommandStatus(
       AND status = 'Claimed'
       AND claimed_by = $4
     `,
-    [params.commandId, params.status, params.errorSummary, params.claimedBy],
+    [
+      claim.commandId,
+      status === 'Failed' ? 'DeadLettered' : 'Completed',
+      errorSummary,
+      claim.claimedBy,
+    ],
   )
-  if ((updated.rowCount ?? 0) !== 1) {
-    throw new LeaseLostError(params.commandId, params.claimedBy)
+  assertClaimOwner(updated, claim)
+}
+
+function assertClaimOwner(result: pg.QueryResult, claim: CommandClaim): void {
+  if (result.rowCount !== 1) {
+    throw new LeaseLostError(claim.commandId, claim.claimedBy)
   }
 }
 
@@ -236,10 +206,7 @@ async function finalizeCommandStatus(
  * Validates an event against canonical JSON Schema and inserts only the producer-owned columns
  * granted to beresin_agent on public.agent_events.
  */
-export async function insertAgentEvent(
-  client: pg.Pool | pg.PoolClient,
-  event: AgentEvent,
-): Promise<void> {
+async function insertAgentEvent(client: pg.PoolClient, event: AgentEvent): Promise<void> {
   const valid = validateEvent(event)
   await client.query(
     `
@@ -262,75 +229,42 @@ export async function insertAgentEvent(
   )
 }
 
-/**
- * Atomically marks a command processed in agent_workflow.processed_commands, upserts its workflow
- * checkpoint, inserts outgoing events (only on first processing), and marks public.agent_commands
- * Completed (fenced by claimed_by).
- */
-export async function completeCommandTransaction(
+// Lock the command before touching the checkpoint in both start and finish.
+function finishCommand(
   pool: pg.Pool,
-  params: CompleteCommandParams,
-): Promise<{ alreadyProcessed: boolean }> {
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
+  command: QueueCommand,
+  status: TerminalStatus,
+  outcome?: TerminalOutcome,
+): Promise<boolean> {
+  return inTransaction(pool, async client => {
+    await finalizeCommandStatus(client, command, status, outcome?.errorSummary ?? null)
+    if (!outcome) return true
 
-    const alreadyProcessed = await recordProcessedAndCheckpoint(client, params)
-    if (!alreadyProcessed) {
-      for (const event of params.events) {
-        await insertAgentEvent(client, event)
-      }
+    const processed = await client.query(
+      `
+      INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
+      VALUES ($1, $2, $3)
+      ON CONFLICT (command_id) DO NOTHING
+      `,
+      [command.commandId, command.commandType, command.runId],
+    )
+    if (processed.rowCount === 0) return true
+
+    await saveCheckpoint(client, command, status, outcome.checkpointState)
+    for (const event of outcome.events) {
+      await insertAgentEvent(client, event)
     }
-
-    await finalizeCommandStatus(client, {
-      claimedBy: params.claimedBy,
-      commandId: params.commandId,
-      errorSummary: null,
-      status: params.checkpointStatus === 'Failed' ? 'DeadLettered' : 'Completed',
-    })
-
-    await client.query('COMMIT')
-    return { alreadyProcessed }
-  } catch (err) {
-    await client.query('ROLLBACK')
-    throw err
-  } finally {
-    client.release()
-  }
+    return false
+  })
 }
 
-/**
- * Atomically checks command deduplication, fences the claim lease, upserts the Running workflow
- * checkpoint, and inserts CommissionAnalysisStarted once per commandId (skipping duplicate event
- * insertion on retries).
- */
-export async function startCommandTransaction(
+function startCommand(
   pool: pg.Pool,
-  params: StartCommandParams,
-): Promise<StartCommandResult> {
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-
-    const existing = await client.query<{ status: string | null }>(
-      `
-      SELECT wc.status
-      FROM agent_workflow.processed_commands AS pc
-      LEFT JOIN agent_workflow.workflow_checkpoints AS wc ON wc.run_id = pc.run_id
-      WHERE pc.command_id = $1
-      LIMIT 1
-      `,
-      [params.commandId],
-    )
-    if ((existing.rowCount ?? 0) > 0) {
-      await client.query('COMMIT')
-      return {
-        alreadyProcessed: true,
-        existingStatus: existing.rows[0]?.status === 'Failed' ? 'Failed' : 'Completed',
-        startedEmitted: false,
-      }
-    }
-
+  command: QueueCommand,
+  attempt: number,
+  startedEvent: CommissionAnalysisStartedEvent,
+): Promise<TerminalStatus | null> {
+  return inTransaction(pool, async client => {
     const leaseCheck = await client.query(
       `
       UPDATE public.agent_commands
@@ -339,11 +273,12 @@ export async function startCommandTransaction(
         AND status = 'Claimed'
         AND claimed_by = $2
       `,
-      [params.commandId, params.claimedBy],
+      [command.commandId, command.claimedBy],
     )
-    if ((leaseCheck.rowCount ?? 0) !== 1) {
-      throw new LeaseLostError(params.commandId, params.claimedBy)
-    }
+    assertClaimOwner(leaseCheck, command)
+
+    const existing = await getProcessedCommandStatus(client, command.commandId)
+    if (existing) return existing
 
     const checkpoint = await client.query<{ state: Record<string, unknown> | null }>(
       `
@@ -352,49 +287,29 @@ export async function startCommandTransaction(
       WHERE run_id = $1
       FOR UPDATE
       `,
-      [params.runId],
+      [command.runId],
     )
-
-    const previousState = checkpoint.rows[0]?.state ?? {}
-    const alreadyStarted = previousState.startedCommandId === params.commandId
-    const nextState: Record<string, unknown> = {
+    const previousState = checkpoint.rows[0]?.state
+    await saveCheckpoint(client, command, 'Running', {
       ...previousState,
-      ...params.checkpointState,
-      startedCommandId: params.commandId,
+      attempt,
+      briefVersion: startedEvent.briefVersion,
+      startedCommandId: command.commandId,
+    })
+    if (previousState?.startedCommandId !== command.commandId) {
+      await insertAgentEvent(client, startedEvent)
     }
-
-    await client.query(
-      `
-      INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
-      VALUES ($1, $2, $3, 'Running', $4::jsonb, now())
-      ON CONFLICT (run_id) DO UPDATE
-      SET status = 'Running',
-          state = EXCLUDED.state,
-          updated_at = now()
-      `,
-      [params.runId, params.commissionId, params.workspaceId, JSON.stringify(nextState)],
-    )
-
-    if (!alreadyStarted) {
-      await insertAgentEvent(client, params.startedEvent)
-    }
-
-    await client.query('COMMIT')
-    return { alreadyProcessed: false, startedEmitted: !alreadyStarted }
-  } catch (err) {
-    await client.query('ROLLBACK')
-    throw err
-  } finally {
-    client.release()
-  }
+    return null
+  })
 }
 
-async function requeueCommandWithBackoff(
-  client: pg.PoolClient,
-  params: FailCommandParams,
+async function retryCommand(
+  pool: pg.Pool,
+  claim: CommandClaim,
+  delayMs: number,
+  errorSummary: string,
 ): Promise<void> {
-  const delaySeconds = Math.max(0, (params.retryDelayMs ?? DEFAULT_RETRY_BASE_DELAY_MS) / 1000)
-  const updated = await client.query(
+  const updated = await pool.query(
     `
     UPDATE public.agent_commands
     SET status = 'Pending',
@@ -407,75 +322,20 @@ async function requeueCommandWithBackoff(
       AND status = 'Claimed'
       AND claimed_by = $4
     `,
-    [params.commandId, delaySeconds, params.errorSummary, params.claimedBy],
+    [claim.commandId, delayMs / 1000, errorSummary, claim.claimedBy],
   )
-  if ((updated.rowCount ?? 0) !== 1) {
-    throw new LeaseLostError(params.commandId, params.claimedBy)
-  }
+  assertClaimOwner(updated, claim)
 }
 
-async function deadLetterCommand(client: pg.PoolClient, params: FailCommandParams): Promise<void> {
-  const checkpointState: Record<string, unknown> = {
-    error: params.errorSummary,
-    ...(params.attempts !== undefined ? { attempts: params.attempts } : {}),
-    ...(params.failureCode !== undefined ? { failureCode: params.failureCode } : {}),
-    ...(params.failureStage !== undefined ? { failureStage: params.failureStage } : {}),
-  }
-  const alreadyProcessed = await recordProcessedAndCheckpoint(client, {
-    checkpointState,
-    checkpointStatus: 'Failed',
-    commandId: params.commandId,
-    commandType: params.commandType,
-    commissionId: params.commissionId,
-    runId: params.runId,
-    workspaceId: params.workspaceId,
-  })
-
-  if (!alreadyProcessed) {
-    for (const event of params.events ?? []) {
-      await insertAgentEvent(client, event)
-    }
-  }
-
-  await finalizeCommandStatus(client, {
-    claimedBy: params.claimedBy,
-    commandId: params.commandId,
-    errorSummary: params.errorSummary,
-    status: 'DeadLettered',
-  })
-}
-
-/**
- * Transitions a failed command to either Pending (with backoff) or DeadLettered (fenced by
- * claimed_by), recording the terminal failure checkpoint and events atomically when exhausted.
- */
-export async function failCommandTransaction(
-  pool: pg.Pool,
-  params: FailCommandParams,
-): Promise<void> {
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    if (params.retryable) {
-      await requeueCommandWithBackoff(client, params)
-    } else {
-      await deadLetterCommand(client, params)
-    }
-    await client.query('COMMIT')
-  } catch (err) {
-    await client.query('ROLLBACK')
-    throw err
-  } finally {
-    client.release()
-  }
-}
-
-export function createPgCommandQueue(pool: pg.Pool): CommandQueuePort {
+export function createPgCommandQueue(pool: pg.Pool) {
   return {
-    claimNextCommand: options => claimNextCommand(pool, options),
-    completeCommandTransaction: params => completeCommandTransaction(pool, params),
-    failCommandTransaction: params => failCommandTransaction(pool, params),
-    getProcessedCommandStatus: commandId => getProcessedCommandStatus(pool, commandId),
-    startCommandTransaction: params => startCommandTransaction(pool, params),
+    claimNextCommand: (options: ClaimCommandOptions) => claimNextCommand(pool, options),
+    finishCommand: (command: QueueCommand, status: TerminalStatus, outcome?: TerminalOutcome) =>
+      finishCommand(pool, command, status, outcome),
+    getProcessedCommandStatus: (commandId: string) => getProcessedCommandStatus(pool, commandId),
+    retryCommand: (claim: CommandClaim, delayMs: number, errorSummary: string) =>
+      retryCommand(pool, claim, delayMs, errorSummary),
+    startCommand: (command: QueueCommand, attempt: number, event: CommissionAnalysisStartedEvent) =>
+      startCommand(pool, command, attempt, event),
   }
 }

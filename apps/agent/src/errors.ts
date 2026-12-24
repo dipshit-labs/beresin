@@ -1,6 +1,11 @@
 import type { FailureCode, FailureStage } from './contracts/messages.ts'
 
-import { classifyProviderError, MastraError, MastraNonRetryableError } from '@mastra/core/error'
+import {
+  classifyProviderError,
+  MastraError,
+  MastraNonRetryableError,
+  PROVIDER_CALL_ERROR_NAME,
+} from '@mastra/core/error'
 
 import { ContractValidationError } from './contracts/messages.ts'
 
@@ -37,14 +42,6 @@ const TRANSIENT_PG_SQLSTATES = new Set([
 ])
 
 const RETRYABLE_PROVIDER_KINDS = new Set(['rate_limited', 'timeout', 'unavailable'])
-const NON_RETRYABLE_PROVIDER_KINDS = new Set([
-  'auth',
-  'quota',
-  'context_overflow',
-  'model_rejected',
-  'tool_history_rejected',
-  'invalid_request',
-])
 
 const RETRYABLE_NETWORK_CODES = new Set([
   'ETIMEDOUT',
@@ -56,8 +53,6 @@ const RETRYABLE_NETWORK_CODES = new Set([
   'UND_ERR_HEADERS_TIMEOUT',
   'UND_ERR_SOCKET',
 ])
-const RETRYABLE_HTTP_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504, 529])
-const NON_RETRYABLE_HTTP_STATUS_CODES = new Set([400, 401, 403, 404, 422])
 
 export class WorkerStageError extends Error {
   readonly code: FailureCode
@@ -87,12 +82,6 @@ export class InputUnavailableError extends WorkerStageError {
 export class DataUnavailableError extends WorkerStageError {
   constructor(message: string, options: WorkerStageErrorOptions = {}) {
     super('DataUnavailable', 'ReadData', message, options)
-  }
-}
-
-export class ModelUnavailableError extends WorkerStageError {
-  constructor(message: string, options: WorkerStageErrorOptions = {}) {
-    super('ModelUnavailable', 'Model', message, options)
   }
 }
 
@@ -138,35 +127,43 @@ function readStatusCode(err: unknown): number | undefined {
   return undefined
 }
 
+function hasRetryableTransportCause(err: unknown): boolean {
+  const seen = new Set<object>()
+  while (typeof err === 'object' && err !== null && !seen.has(err)) {
+    const error = err as Error & { isRetryable?: boolean }
+    if (
+      RETRYABLE_NETWORK_CODES.has(readStringCode(error) ?? '') ||
+      (error.isRetryable === true &&
+        typeof error.name === 'string' &&
+        PROVIDER_CALL_ERROR_NAME.test(error.name))
+    ) {
+      return true
+    }
+    seen.add(error)
+    err = error.cause
+  }
+  return false
+}
+
 function classifyProviderFailure(err: unknown): WorkerErrorClassification | null {
-  const providerKind = classifyProviderError(err)
-  if (RETRYABLE_PROVIDER_KINDS.has(providerKind)) {
-    return { code: 'ModelUnavailable', retryable: true, stage: 'Model' }
+  let kind = classifyProviderError(err)
+  if (kind === 'unknown') {
+    const statusCode = readStatusCode(err)
+    if (statusCode !== undefined) kind = classifyProviderError({ statusCode })
   }
-  if (NON_RETRYABLE_PROVIDER_KINDS.has(providerKind)) {
-    return { code: 'ModelUnavailable', retryable: false, stage: 'Model' }
-  }
-
-  const statusCode = readStatusCode(err)
-  if (statusCode !== undefined) {
-    if (RETRYABLE_HTTP_STATUS_CODES.has(statusCode)) {
-      return { code: 'ModelUnavailable', retryable: true, stage: 'Model' }
-    }
-    if (NON_RETRYABLE_HTTP_STATUS_CODES.has(statusCode)) {
-      return { code: 'ModelUnavailable', retryable: false, stage: 'Model' }
+  if (kind !== 'unknown') {
+    return {
+      code: 'ModelUnavailable',
+      retryable: RETRYABLE_PROVIDER_KINDS.has(kind),
+      stage: 'Model',
     }
   }
-
-  const code = readStringCode(err)
-  if (code !== undefined && RETRYABLE_NETWORK_CODES.has(code)) {
+  if (hasRetryableTransportCause(err)) {
     return { code: 'ModelUnavailable', retryable: true, stage: 'Model' }
   }
-
-  if (err instanceof MastraError && err.domain === 'LLM') {
-    return { code: 'ModelUnavailable', retryable: false, stage: 'Model' }
-  }
-
-  return null
+  return err instanceof MastraError && err.domain === 'LLM'
+    ? { code: 'ModelUnavailable', retryable: false, stage: 'Model' }
+    : null
 }
 
 function classifyContractValidationError(err: ContractValidationError): WorkerErrorClassification {

@@ -1,7 +1,9 @@
 import type { IsolatedAgentTestEnv } from '../test/pg-harness.ts'
-import type { CommissionAnalysisCompletedEvent } from './contracts/messages.ts'
+import type { AnalysisResult } from './contracts/messages.ts'
+import type { CommissionWorkerOptions } from './worker.ts'
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { ErrorCategory, ErrorDomain, MastraError } from '@mastra/core/error'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   enqueueAnalyzeCommand,
@@ -11,14 +13,36 @@ import {
 } from '../test/fixtures.ts'
 import { createIsolatedAgentTestEnv, resolveTestAdminDatabaseUrl } from '../test/pg-harness.ts'
 import { validateEvent } from './contracts/messages.ts'
-import { ModelUnavailableError } from './errors.ts'
+import { ScopedCommissionRepository } from './db/scoped-repository.ts'
+import { DataUnavailableError } from './errors.ts'
 import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter.ts'
-import { claimNextCommand } from './queue/command-queue.ts'
+import { claimNextCommand, LeaseLostError } from './queue/command-queue.ts'
 import { CommissionWorker } from './worker.ts'
 
-const hasPostgres = Boolean(resolveTestAdminDatabaseUrl())
+const clear = {
+  commandId: WORKSPACE_A.clearCommandId,
+  commissionId: WORKSPACE_A.clearCommissionId,
+  runId: WORKSPACE_A.clearRunId,
+  workspaceId: WORKSPACE_A.workspaceId,
+}
+const clearId = [clear.commandId]
 
-describe.skipIf(!hasPostgres)('CommissionWorker command/event integration harness', () => {
+function transportFailure() {
+  const cause = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+  const call = Object.assign(
+    new Error('Cannot connect to API: private provider detail', { cause }),
+    {
+      name: 'AI_APICallError',
+      isRetryable: true,
+    },
+  )
+  return new MastraError(
+    { id: 'LLM_REQUEST_FAILED', category: ErrorCategory.THIRD_PARTY, domain: ErrorDomain.LLM },
+    call,
+  )
+}
+
+describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQL', () => {
   let env: IsolatedAgentTestEnv
 
   beforeAll(async () => {
@@ -27,86 +51,112 @@ describe.skipIf(!hasPostgres)('CommissionWorker command/event integration harnes
   })
 
   beforeEach(async () => {
-    await env.adminPool.query('DELETE FROM agent_events')
-    await env.adminPool.query('DELETE FROM agent_commands')
-    await env.adminPool.query('DELETE FROM agent_workflow.processed_commands')
-    await env.adminPool.query('DELETE FROM agent_workflow.workflow_checkpoints')
+    await env.adminPool.query(`
+      DELETE FROM agent_events;
+      DELETE FROM agent_commands;
+      DELETE FROM agent_workflow.processed_commands;
+      DELETE FROM agent_workflow.workflow_checkpoints;
+    `)
   })
 
   afterAll(async () => {
     await env?.cleanup()
   })
 
-  it('claims and completes a clear Brief AnalyzeCommission command with schema-valid events and tool logs', async () => {
-    await enqueueAnalyzeCommand(env.adminPool, {
-      commandId: WORKSPACE_A.clearCommandId,
-      commissionId: WORKSPACE_A.clearCommissionId,
-      runId: WORKSPACE_A.clearRunId,
-      workspaceId: WORKSPACE_A.workspaceId,
-    })
-
-    const worker = new CommissionWorker({
+  function createWorker(options: Partial<Omit<CommissionWorkerOptions, 'pool'>> = {}) {
+    return new CommissionWorker({
       modelAdapter: createStubCommissionModelAdapter(),
       pool: env.agentPool,
-      workerId: 'test-worker-1',
+      workerId: 'worker-a',
       now: () => FIXTURE_REFERENCE_TIME,
+      ...options,
     })
+  }
 
-    const outcome = await worker.processNextCommand()
-    expect(outcome).toEqual({
+  async function readEvents() {
+    const { rows } = await env.adminPool.query<{ payload: unknown }>(
+      'SELECT payload FROM agent_events',
+    )
+    return rows.map(({ payload }) => validateEvent(payload))
+  }
+
+  async function readCheckpoint() {
+    const { rows } = await env.adminPool.query<{ state: Record<string, unknown>; status: string }>(
+      'SELECT status, state FROM agent_workflow.workflow_checkpoints WHERE run_id = $1',
+      [clear.runId],
+    )
+    return rows[0]
+  }
+
+  async function readCommand() {
+    const { rows } = await env.adminPool.query<{
+      attempts: number
+      claimed_by: string | null
+      delay_ms: number
+      is_future: boolean
+      last_error: string | null
+      status: string
+    }>(
+      `SELECT status, attempts, last_error, claimed_by, available_at > now() AS is_future,
+              (EXTRACT(EPOCH FROM available_at - updated_at) * 1000)::float8 AS delay_ms
+       FROM agent_commands WHERE id = $1`,
+      clearId,
+    )
+    return rows[0]
+  }
+
+  const makeAvailable = () =>
+    env.adminPool.query('UPDATE agent_commands SET available_at = now() WHERE id = $1', clearId)
+
+  const replayWithoutPayload = () =>
+    env.adminPool.query(
+      `UPDATE agent_commands SET status = 'Pending', attempts = 0, payload = 'null'::jsonb WHERE id = $1`,
+      clearId,
+    )
+
+  it('completes a clear Brief with validated Draft and safe tool events', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    expect(await createWorker().processNextCommand()).toEqual({
       alreadyProcessed: false,
       claimed: true,
-      commandId: WORKSPACE_A.clearCommandId,
+      commandId: clear.commandId,
       status: 'Completed',
     })
+    expect(await readCommand()).toMatchObject({ status: 'Completed' })
+    expect(await readCheckpoint()).toMatchObject({ status: 'Completed' })
 
-    const cmdRow = await env.adminPool.query<{ status: string }>(
-      'SELECT status FROM agent_commands WHERE id = $1',
-      [WORKSPACE_A.clearCommandId],
-    )
-    expect(cmdRow.rows[0]?.status).toBe('Completed')
-
-    const eventRows = await env.adminPool.query<{
-      event_type: string
-      payload: Record<string, unknown>
-    }>('SELECT event_type, payload FROM agent_events ORDER BY created_at ASC, id ASC')
-
-    const types = eventRows.rows.map(r => r.event_type)
-    expect(types[0]).toBe('CommissionAnalysisStarted')
-    expect(types.at(-1)).toBe('CommissionAnalysisCompleted')
-    const toolRows = eventRows.rows.filter(r => r.event_type === 'CommissionToolCallRecorded')
-    expect(toolRows).toHaveLength(5)
-    for (const row of toolRows) {
-      expect(validateEvent(row.payload).type).toBe('CommissionToolCallRecorded')
-    }
-
-    const completedRow = eventRows.rows.find(r => r.event_type === 'CommissionAnalysisCompleted')
-    const completed = validateEvent(completedRow!.payload) as CommissionAnalysisCompletedEvent
-    expect(completed.type).toBe('CommissionAnalysisCompleted')
-    expect(completed.quote.baseAmount).toBe(350000)
-    expect(completed.quote.usageRightsAmount).toBe(0)
-    expect(completed.quote.rushFeeAmount).toBe(0)
-    expect(completed.quote.totalAmount).toBe(350000)
+    const events = await readEvents()
+    const tools = events.filter(event => event.type === 'CommissionToolCallRecorded')
+    expect(events).toHaveLength(9)
+    expect(events.filter(event => event.type === 'CommissionAnalysisStarted')).toHaveLength(1)
+    expect(tools.map(event => event.toolName).sort()).toEqual([
+      'CalculateQuote',
+      'CheckCapacity',
+      'ReadBrief',
+      'ReadServicePolicy',
+      'ReadStructuredPricing',
+      'ReadWorkingHours',
+      'ReadWorkload',
+    ])
+    const completed = events.find(event => event.type === 'CommissionAnalysisCompleted')!
+    expect(completed.quote).toMatchObject({
+      baseAmount: 350000,
+      rushFeeAmount: 0,
+      totalAmount: 350000,
+      usageRightsAmount: 0,
+    })
     expect(completed.schedule.projectedDeliveryDate).toBe('2027-01-12')
-
-    const checkpoints = await env.adminPool.query<{ status: string }>(
-      'SELECT status FROM agent_workflow.workflow_checkpoints WHERE run_id = $1',
-      [WORKSPACE_A.clearRunId],
-    )
-    expect(checkpoints.rows[0]?.status).toBe('Completed')
+    expect(completed.recommendation.summary).toContain('Rekomendasi draf')
   })
 
-  it('computes commercial %, add-on, rush %, and capacity overlaps for ambiguous Brief', async () => {
+  it('computes commercial usage, add-on, rush fee, and Capacity overlaps for an ambiguous Brief', async () => {
     await enqueueAnalyzeCommand(env.adminPool, {
       commandId: WORKSPACE_A.ambiguousCommandId,
       commissionId: WORKSPACE_A.ambiguousCommissionId,
       runId: WORKSPACE_A.ambiguousRunId,
       workspaceId: WORKSPACE_A.workspaceId,
     })
-
-    const worker = new CommissionWorker({
-      pool: env.agentPool,
-      workerId: 'test-worker-1',
+    const worker = createWorker({
       modelAdapter: createStubCommissionModelAdapter({
         overridesByCommissionId: {
           [WORKSPACE_A.ambiguousCommissionId]: {
@@ -121,319 +171,281 @@ describe.skipIf(!hasPostgres)('CommissionWorker command/event integration harnes
           },
         },
       }),
-      now: () => FIXTURE_REFERENCE_TIME,
     })
+    expect((await worker.processNextCommand()).status).toBe('Completed')
 
-    const outcome = await worker.processNextCommand()
-    expect(outcome.status).toBe('Completed')
-
-    const eventRows = await env.adminPool.query<{ payload: Record<string, unknown> }>(
-      `SELECT payload FROM agent_events WHERE event_type = 'CommissionAnalysisCompleted'`,
-    )
-    const completed = validateEvent(eventRows.rows[0]!.payload) as CommissionAnalysisCompletedEvent
-    expect(completed.type).toBe('CommissionAnalysisCompleted')
+    const completed = (await readEvents()).find(
+      event => event.type === 'CommissionAnalysisCompleted',
+    )!
     expect(completed.quote).toEqual({
+      addOns: [{ id: WORKSPACE_A.mascotAddOnId, amount: 150000, label: 'Format media sosial' }],
       baseAmount: 800000,
       currency: 'IDR',
       rushFeeAmount: 160000,
       totalAmount: 1350000,
       usageRightsAmount: 240000,
-      addOns: [
-        {
-          id: WORKSPACE_A.mascotAddOnId,
-          amount: 150000,
-          label: 'Format media sosial',
-        },
-      ],
     })
-    expect(completed.schedule.projectedDeliveryDate).toBe('2027-01-19')
-    expect(completed.schedule.earliestFeasibleDeliveryDate).toBe('2027-02-05')
+    expect(completed.schedule).toMatchObject({
+      capacity: { exceedsSoftLimit: true },
+      earliestFeasibleDeliveryDate: '2027-02-05',
+      projectedDeliveryDate: '2027-01-19',
+    })
     expect(completed.schedule.capacity.overlappingCommitments).toHaveLength(3)
-    expect(completed.schedule.capacity.exceedsSoftLimit).toBe(true)
-    expect(completed.warnings.map(w => w.code)).toContain('CapacityExceeded')
-    expect(completed.warnings.map(w => w.code)).toContain('RushDeadline')
+    expect(completed.warnings.map(w => w.code)).toEqual(
+      expect.arrayContaining(['CapacityExceeded', 'RushDeadline']),
+    )
   })
 
-  it('ensures FOR UPDATE SKIP LOCKED allows only one worker to claim a pending command', async () => {
-    await enqueueAnalyzeCommand(env.adminPool, {
-      commandId: WORKSPACE_A.clearCommandId,
-      commissionId: WORKSPACE_A.clearCommissionId,
-      runId: WORKSPACE_A.clearRunId,
-      workspaceId: WORKSPACE_A.workspaceId,
-    })
-
-    const [claimA, claimB] = await Promise.all([
-      claimNextCommand(env.agentPool, { leaseDurationMs: 60_000, workerId: 'worker-a' }),
-      claimNextCommand(env.agentPool, { leaseDurationMs: 60_000, workerId: 'worker-b' }),
-    ])
-
-    const claimed = [claimA, claimB].filter(c => c !== null)
-    expect(claimed).toHaveLength(1)
-    expect(claimed[0]?.id).toBe(WORKSPACE_A.clearCommandId)
+  it('allows only one concurrent claim of a pending command', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const claims = await Promise.all(
+      ['worker-a', 'worker-b'].map(workerId =>
+        claimNextCommand(env.agentPool, { leaseDurationMs: 60_000, workerId }),
+      ),
+    )
+    expect(claims.filter(claim => claim !== null)).toMatchObject([{ id: clear.commandId }])
   })
 
-  it('deduplicates replayed commands via agent_workflow.processed_commands', async () => {
-    await enqueueAnalyzeCommand(env.adminPool, {
-      commandId: WORKSPACE_A.clearCommandId,
-      commissionId: WORKSPACE_A.clearCommissionId,
-      runId: WORKSPACE_A.clearRunId,
-      workspaceId: WORKSPACE_A.workspaceId,
-    })
-
-    const worker = new CommissionWorker({
-      modelAdapter: createStubCommissionModelAdapter(),
-      pool: env.agentPool,
-      workerId: 'test-worker-1',
-      now: () => FIXTURE_REFERENCE_TIME,
-    })
-
+  it('deduplicates a completed replay even with a missing command payload', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const worker = createWorker()
     expect((await worker.processNextCommand()).alreadyProcessed).toBe(false)
+    const before = await readEvents()
+    await replayWithoutPayload()
 
-    const firstCountRow = await env.adminPool.query<{ count: string }>(
-      'SELECT count(*) FROM agent_events',
-    )
-    const firstEventCount = Number(firstCountRow.rows[0]?.count)
-    expect(firstEventCount).toBe(7)
-
-    // Simulate a replayed command already recorded in processed_commands
-    await env.adminPool.query(
-      `UPDATE agent_commands SET status = 'Pending', attempts = 0 WHERE id = $1`,
-      [WORKSPACE_A.clearCommandId],
-    )
-
-    const replay = await worker.processNextCommand()
-    expect(replay.alreadyProcessed).toBe(true)
-
-    const totalEvents = await env.adminPool.query<{ count: string }>(
-      'SELECT count(*) FROM agent_events',
-    )
-    expect(Number(totalEvents.rows[0]?.count)).toBe(firstEventCount)
-
-    const completedCount = await env.adminPool.query<{ count: string }>(
-      `SELECT count(*) FROM agent_events WHERE event_type = 'CommissionAnalysisCompleted'`,
-    )
-    expect(Number(completedCount.rows[0]?.count)).toBe(1)
-
-    const toolCallCount = await env.adminPool.query<{ count: string }>(
-      `SELECT count(*) FROM agent_events WHERE event_type = 'CommissionToolCallRecorded'`,
-    )
-    expect(Number(toolCallCount.rows[0]?.count)).toBe(5)
-  })
-
-  it('dead-letters invalid commands with CommissionAnalysisFailed and keeps Failed status on replay', async () => {
-    await env.adminPool.query(
-      `INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload)
-       VALUES ($1, 'AnalyzeCommission', 1, $2, $3, $4, '{"type":"AnalyzeCommission","schemaVersion":1}'::jsonb)`,
-      [
-        WORKSPACE_A.clearCommandId,
-        WORKSPACE_A.clearRunId,
-        WORKSPACE_A.clearCommissionId,
-        WORKSPACE_A.workspaceId,
-      ],
-    )
-
-    const worker = new CommissionWorker({
-      modelAdapter: createStubCommissionModelAdapter(),
-      pool: env.agentPool,
-      workerId: 'test-worker-1',
-      now: () => FIXTURE_REFERENCE_TIME,
-    })
-
-    const first = await worker.processNextCommand()
-    expect(first.status).toBe('Failed')
-
-    const cmdRow = await env.adminPool.query<{ status: string }>(
-      'SELECT status FROM agent_commands WHERE id = $1',
-      [WORKSPACE_A.clearCommandId],
-    )
-    expect(cmdRow.rows[0]?.status).toBe('DeadLettered')
-
-    const failedRows = await env.adminPool.query<{ payload: Record<string, unknown> }>(
-      `SELECT payload FROM agent_events WHERE event_type = 'CommissionAnalysisFailed'`,
-    )
-    expect(failedRows.rows).toHaveLength(1)
-    expect(validateEvent(failedRows.rows[0]!.payload).type).toBe('CommissionAnalysisFailed')
-
-    await env.adminPool.query(
-      `UPDATE agent_commands SET status = 'Pending', attempts = 0 WHERE id = $1`,
-      [WORKSPACE_A.clearCommandId],
-    )
-    const replay = await worker.processNextCommand()
-    expect(replay).toEqual({
+    expect(await worker.processNextCommand()).toMatchObject({
       alreadyProcessed: true,
-      claimed: true,
-      commandId: WORKSPACE_A.clearCommandId,
-      status: 'Failed',
+      status: 'Completed',
     })
-
-    const replayedCmdRow = await env.adminPool.query<{ status: string }>(
-      'SELECT status FROM agent_commands WHERE id = $1',
-      [WORKSPACE_A.clearCommandId],
+    expect(await readCommand()).toMatchObject({ status: 'Completed' })
+    expect((await readEvents()).map(event => event.eventId).sort()).toEqual(
+      before.map(event => event.eventId).sort(),
     )
-    expect(replayedCmdRow.rows[0]?.status).toBe('DeadLettered')
   })
 
-  it('retries transient ModelUnavailable with future available_at and succeeds without duplicating Started', async () => {
-    await enqueueAnalyzeCommand(env.adminPool, {
-      commandId: WORKSPACE_A.clearCommandId,
-      commissionId: WORKSPACE_A.clearCommissionId,
-      runId: WORKSPACE_A.clearRunId,
-      workspaceId: WORKSPACE_A.workspaceId,
-    })
-
-    const stub = createStubCommissionModelAdapter()
-    let calls = 0
-    const worker = new CommissionWorker({
-      pool: env.agentPool,
-      retryBaseDelayMs: 5000,
-      workerId: 'test-worker-retry',
-      modelAdapter: {
-        analyze: async ctx => {
-          calls += 1
-          if (calls === 1) {
-            await ctx.tools.ReadBrief.execute!({}, { requestContext: ctx.requestContext })
-            throw new ModelUnavailableError('429 rate limited', { retryable: true })
-          }
-          return stub.analyze(ctx)
+  it.each(['malformed payload', 'stale revision'])(
+    'dead-letters a %s and keeps Failed on replay',
+    async kind => {
+      await enqueueAnalyzeCommand(env.adminPool, { ...clear, briefVersion: 3 })
+      if (kind === 'malformed payload') {
+        await env.adminPool.query(
+          `UPDATE agent_commands SET payload = payload - 'commissionId' WHERE id = $1`,
+          clearId,
+        )
+      }
+      const worker = createWorker()
+      expect((await worker.processNextCommand()).status).toBe('Failed')
+      const before = await readCommand()
+      expect(before).toMatchObject({
+        attempts: 1,
+        last_error: 'Input: InputUnavailable',
+        status: 'DeadLettered',
+      })
+      const events = await readEvents()
+      expect(events).toMatchObject([
+        {
+          type: 'CommissionAnalysisFailed',
+          briefVersion: 3,
+          failure: { attempts: 1, code: 'InputUnavailable', stage: 'Input' },
         },
-      },
-      now: () => FIXTURE_REFERENCE_TIME,
-    })
+      ])
 
-    const first = await worker.processNextCommand()
-    expect(first).toEqual({
-      claimed: true,
-      commandId: WORKSPACE_A.clearCommandId,
+      await replayWithoutPayload()
+      expect(await worker.processNextCommand()).toMatchObject({
+        alreadyProcessed: true,
+        status: 'Failed',
+      })
+      expect(await readCommand()).toMatchObject({
+        last_error: before.last_error,
+        status: 'DeadLettered',
+      })
+      expect(await readEvents()).toEqual(events)
+    },
+  )
+
+  it('backs off a wrapped transport failure without persisting its tool log or adding another Started', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const stub = createStubCommissionModelAdapter()
+    const analyze = vi
+      .fn(stub.analyze)
+      .mockImplementationOnce(async ({ requestContext, tools }) => {
+        await tools.ReadBrief.execute!({}, { requestContext })
+        throw transportFailure()
+      })
+    const worker = createWorker({ modelAdapter: { analyze }, retryBaseDelayMs: 5000 })
+
+    expect(await worker.processNextCommand()).toMatchObject({
       retryDelayMs: 5000,
       status: 'Retried',
     })
+    expect(await readCommand()).toMatchObject({
+      attempts: 1,
+      claimed_by: null,
+      delay_ms: 5000,
+      is_future: true,
+      last_error: 'Model: ModelUnavailable',
+      status: 'Pending',
+    })
+    expect(await readCheckpoint()).toMatchObject({ state: { attempt: 1 }, status: 'Running' })
+    expect((await readEvents()).map(event => event.type)).toEqual(['CommissionAnalysisStarted'])
 
-    const pendingRow = await env.adminPool.query<{ is_future: boolean; status: string }>(
-      `SELECT status, available_at > now() AS is_future FROM agent_commands WHERE id = $1`,
-      [WORKSPACE_A.clearCommandId],
-    )
-    expect(pendingRow.rows[0]).toEqual({ is_future: true, status: 'Pending' })
-
-    // Make command immediately claimable to simulate elapsed backoff
-    await env.adminPool.query(`UPDATE agent_commands SET available_at = now() WHERE id = $1`, [
-      WORKSPACE_A.clearCommandId,
-    ])
-
-    const second = await worker.processNextCommand()
-    expect(second.status).toBe('Completed')
-
-    const startedCount = await env.adminPool.query<{ count: string }>(
-      `SELECT count(*) FROM agent_events WHERE event_type = 'CommissionAnalysisStarted'`,
-    )
-    expect(Number(startedCount.rows[0]?.count)).toBe(1)
-
-    const toolCount = await env.adminPool.query<{ count: string }>(
-      `SELECT count(*) FROM agent_events WHERE event_type = 'CommissionToolCallRecorded'`,
-    )
-    expect(Number(toolCount.rows[0]?.count)).toBe(5)
+    await makeAvailable()
+    expect((await worker.processNextCommand()).status).toBe('Completed')
+    const events = await readEvents()
+    expect(events.filter(event => event.type === 'CommissionAnalysisStarted')).toHaveLength(1)
+    expect(events.filter(event => event.type === 'CommissionToolCallRecorded')).toHaveLength(7)
+    expect(await readCommand()).toMatchObject({ attempts: 2, last_error: null })
   })
 
-  it('dead-letters transient ModelUnavailable after max_attempts and emits CommissionAnalysisFailed', async () => {
-    await enqueueAnalyzeCommand(env.adminPool, {
-      commandId: WORKSPACE_A.clearCommandId,
-      commissionId: WORKSPACE_A.clearCommissionId,
-      runId: WORKSPACE_A.clearRunId,
-      workspaceId: WORKSPACE_A.workspaceId,
-    })
-    await env.adminPool.query(`UPDATE agent_commands SET max_attempts = 3 WHERE id = $1`, [
-      WORKSPACE_A.clearCommandId,
-    ])
-
-    const worker = new CommissionWorker({
-      pool: env.agentPool,
-      retryBaseDelayMs: 1000,
-      workerId: 'test-worker-exhaust',
+  it('dead-letters a provider outage after the configured attempt limit', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    await env.adminPool.query('UPDATE agent_commands SET max_attempts = 3 WHERE id = $1', clearId)
+    const worker = createWorker({
       modelAdapter: {
         analyze: async () => {
-          throw new ModelUnavailableError('503 provider outage', { retryable: true })
+          throw Object.assign(new Error('provider detail'), { statusCode: 503 })
         },
       },
-      now: () => FIXTURE_REFERENCE_TIME,
     })
-
-    expect((await worker.processNextCommand()).status).toBe('Retried')
-    await env.adminPool.query(`UPDATE agent_commands SET available_at = now() WHERE id = $1`, [
-      WORKSPACE_A.clearCommandId,
-    ])
-    expect((await worker.processNextCommand()).status).toBe('Retried')
-    await env.adminPool.query(`UPDATE agent_commands SET available_at = now() WHERE id = $1`, [
-      WORKSPACE_A.clearCommandId,
-    ])
+    for (const retryDelayMs of [2000, 4000]) {
+      expect(await worker.processNextCommand()).toMatchObject({ retryDelayMs, status: 'Retried' })
+      await makeAvailable()
+    }
     expect((await worker.processNextCommand()).status).toBe('Failed')
-
-    const cmdRow = await env.adminPool.query<{ status: string }>(
-      'SELECT status FROM agent_commands WHERE id = $1',
-      [WORKSPACE_A.clearCommandId],
-    )
-    expect(cmdRow.rows[0]?.status).toBe('DeadLettered')
-
-    const failedRow = await env.adminPool.query<{ payload: Record<string, unknown> }>(
-      `SELECT payload FROM agent_events WHERE event_type = 'CommissionAnalysisFailed'`,
-    )
-    expect(failedRow.rows).toHaveLength(1)
-    const failedEvent = validateEvent(failedRow.rows[0]!.payload)
-    expect(failedEvent).toMatchObject({
-      type: 'CommissionAnalysisFailed',
-      failure: {
-        attempts: 3,
-        code: 'ModelUnavailable',
-        stage: 'Model',
-      },
+    expect(await readCommand()).toMatchObject({
+      attempts: 3,
+      last_error: 'Model: ModelUnavailable',
+      status: 'DeadLettered',
     })
-
-    const checkpoint = await env.adminPool.query<{ status: string }>(
-      'SELECT status FROM agent_workflow.workflow_checkpoints WHERE run_id = $1',
-      [WORKSPACE_A.clearRunId],
-    )
-    expect(checkpoint.rows[0]?.status).toBe('Failed')
+    const events = await readEvents()
+    expect(events).toHaveLength(2)
+    expect(events.find(event => event.type === 'CommissionAnalysisFailed')).toMatchObject({
+      failure: { attempts: 3, code: 'ModelUnavailable', stage: 'Model' },
+    })
+    expect(await readCheckpoint()).toMatchObject({
+      state: { attempts: 3, error: 'Model: ModelUnavailable' },
+      status: 'Failed',
+    })
   })
 
-  it('produces English Draft text for an English Brief while defaulting to Bahasa Indonesia', async () => {
+  it('persists a failed scoped read with the terminal failure event', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const read = vi
+      .spyOn(ScopedCommissionRepository.prototype, 'readStructuredPricing')
+      .mockRejectedValueOnce(new DataUnavailableError('missing pricing'))
+    try {
+      const worker = createWorker({
+        modelAdapter: {
+          analyze: async ({ tools, requestContext }) => {
+            await tools.ReadStructuredPricing.execute!({}, { requestContext })
+            throw new Error('expected scoped read to reject')
+          },
+        },
+      })
+      expect((await worker.processNextCommand()).status).toBe('Failed')
+      const events = await readEvents()
+      expect(events).toHaveLength(3)
+      expect(events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'CommissionToolCallRecorded',
+            outputSummary: { kind: 'NoResult' },
+            status: 'Failed',
+            toolName: 'ReadStructuredPricing',
+          }),
+          expect.objectContaining({
+            type: 'CommissionAnalysisFailed',
+            failure: { attempts: 1, code: 'DataUnavailable', stage: 'ReadData' },
+          }),
+        ]),
+      )
+    } finally {
+      read.mockRestore()
+    }
+  })
+
+  it.each([
+    {
+      code: 'InvalidRecommendation',
+      scenario: 'an invalid Draft',
+      stage: 'Recommendation',
+      analyze: async () => ({}) as AnalysisResult,
+    },
+    {
+      code: 'ModelUnavailable',
+      scenario: 'rejected provider credentials',
+      stage: 'Model',
+      analyze: async () => {
+        throw Object.assign(new Error('provider credentials rejected'), { statusCode: 401 })
+      },
+    },
+  ])('dead-letters $scenario without retrying', async ({ analyze, code, stage }) => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const worker = createWorker({ modelAdapter: { analyze } })
+    expect((await worker.processNextCommand()).status).toBe('Failed')
+    expect(
+      (await readEvents()).find(event => event.type === 'CommissionAnalysisFailed'),
+    ).toMatchObject({
+      failure: { attempts: 1, code, stage },
+    })
+  })
+
+  it('fences a stale worker when another worker reclaims its lease', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const onError = vi.fn()
+    const stub = createStubCommissionModelAdapter()
+    const lease = { leaseDurationMs: 60_000, workerId: 'worker-b' }
+    const worker = createWorker({
+      modelAdapter: {
+        analyze: async ctx => {
+          const result = await stub.analyze(ctx)
+          await env.adminPool.query(
+            'UPDATE agent_commands SET lease_expires_at = now() WHERE id = $1',
+            clearId,
+          )
+          expect(await claimNextCommand(env.agentPool, lease)).toMatchObject({
+            id: clear.commandId,
+            attempts: 2,
+          })
+          return result
+        },
+      },
+      onError,
+    })
+    expect((await worker.processNextCommand()).status).toBe('LeaseLost')
+    expect(onError).toHaveBeenCalledWith(expect.any(LeaseLostError))
+    expect(await readCommand()).toMatchObject({ claimed_by: lease.workerId, status: 'Claimed' })
+    expect(await readCheckpoint()).toMatchObject({ state: { attempt: 1 }, status: 'Running' })
+    expect((await readEvents()).map(event => event.type)).toEqual(['CommissionAnalysisStarted'])
+    const processed = await env.adminPool.query(
+      'SELECT command_id FROM agent_workflow.processed_commands',
+    )
+    expect(processed.rows).toHaveLength(0)
+  })
+
+  it('produces English Draft text for an English Brief', async () => {
     const original = await env.adminPool.query<{ description: string }>(
       'SELECT description FROM briefs WHERE id = $1',
       [WORKSPACE_A.clearBriefId],
     )
-    const originalDescription = original.rows[0]!.description
-
-    try {
-      await env.adminPool.query('UPDATE briefs SET description = $2 WHERE id = $1', [
+    const updateBrief = (description: string) =>
+      env.adminPool.query('UPDATE briefs SET description = $2 WHERE id = $1', [
         WORKSPACE_A.clearBriefId,
-        'I need a half-body character illustration for my personal streaming avatar.',
+        description,
       ])
-      await enqueueAnalyzeCommand(env.adminPool, {
-        commandId: WORKSPACE_A.clearCommandId,
-        commissionId: WORKSPACE_A.clearCommissionId,
-        runId: WORKSPACE_A.clearRunId,
-        workspaceId: WORKSPACE_A.workspaceId,
-      })
-
-      const worker = new CommissionWorker({
-        modelAdapter: createStubCommissionModelAdapter(),
-        pool: env.agentPool,
-        workerId: 'test-worker-lang',
-        now: () => FIXTURE_REFERENCE_TIME,
-      })
-
-      expect((await worker.processNextCommand()).status).toBe('Completed')
-
-      const completedRow = await env.adminPool.query<{ payload: Record<string, unknown> }>(
-        `SELECT payload FROM agent_events WHERE event_type = 'CommissionAnalysisCompleted'`,
+    try {
+      await updateBrief(
+        'I need a half-body character illustration for my personal streaming avatar.',
       )
-      const completed = validateEvent(
-        completedRow.rows[0]!.payload,
-      ) as CommissionAnalysisCompletedEvent
+      await enqueueAnalyzeCommand(env.adminPool, clear)
+      expect((await createWorker().processNextCommand()).status).toBe('Completed')
+      const completed = (await readEvents()).find(
+        event => event.type === 'CommissionAnalysisCompleted',
+      )!
       expect(completed.recommendation.summary).toContain('Draft recommendation')
       expect(completed.recommendation.usageRights.terms).toContain('personal use')
     } finally {
-      await env.adminPool.query('UPDATE briefs SET description = $2 WHERE id = $1', [
-        WORKSPACE_A.clearBriefId,
-        originalDescription,
-      ])
+      await updateBrief(original.rows[0]!.description)
     }
   })
 })

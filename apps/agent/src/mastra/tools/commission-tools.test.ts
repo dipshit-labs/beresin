@@ -1,12 +1,12 @@
 import type { CommissionScope } from '../../db/scoped-repository.ts'
 import type { CommissionReadPort } from './commission-tools.ts'
-import type { RecordedToolCall } from './tool-call-recorder.ts'
 
 import { isValidationError } from '@mastra/core/tools'
+import { setImmediate } from 'node:timers/promises'
 import { describe, expect, it, vi } from 'vitest'
 
 import { validateEvent } from '../../contracts/messages.ts'
-import { DataUnavailableError } from '../../errors.ts'
+import { createStubCommissionModelAdapter } from '../agents/model-adapter.ts'
 import { createCommissionRequestContext } from '../request-context.ts'
 import { createCommissionTools } from './commission-tools.ts'
 import {
@@ -92,86 +92,51 @@ function createFakeRepo(scope: CommissionScope): CommissionReadPort {
   }
 }
 
-describe('commission Mastra tools security and determinism', () => {
-  it('rejects arbitrary SQL and model-supplied entity IDs before calling the repository', async () => {
-    const createRepository = vi.fn((scope: CommissionScope) => createFakeRepo(scope))
+describe('scoped Mastra reads', () => {
+  it('rejects arbitrary SQL and model-supplied entity IDs before accessing data', async () => {
+    const createRepository = vi.fn(createFakeRepo)
     const tools = createCommissionTools({ createRepository })
     const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
-
-    const readOnlyTools = [
-      tools.ReadBrief,
-      tools.ReadClarificationReply,
-      tools.ReadServicePolicy,
-      tools.ReadStructuredPricing,
-      tools.ReadWorkingHours,
-      tools.ReadWorkload,
-    ]
-
-    for (const tool of readOnlyTools) {
-      const forbiddenInputs = [
-        { commissionId: '20000000-0000-4000-8000-000000000099' },
-        { workspaceId: '10000000-0000-4000-8000-000000000099' },
-        { serviceId: '11000000-0000-4000-8000-000000000099' },
+    for (const tool of Object.values(tools)) {
+      for (const input of [
+        { commissionId: SCOPE.commissionId },
+        { workspaceId: SCOPE.workspaceId },
+        { serviceId: 'untrusted-service' },
         { sql: 'SELECT * FROM designers' },
-      ]
-      for (const badInput of forbiddenInputs) {
-        const res = await tool.execute!(badInput as never, { requestContext })
-        expect(isValidationError(res)).toBe(true)
+      ]) {
+        expect(isValidationError(await tool.execute!(input as never, { requestContext }))).toBe(
+          true,
+        )
       }
+      expect(isValidationError(await tool.execute!({}))).toBe(true)
     }
-
-    const quoteBadInputs = [
-      { basePrice: 1, selectedAddOnIds: [], usageRights: 'Personal' },
-      {
-        commissionId: '20000000-0000-4000-8000-000000000099',
-        selectedAddOnIds: [],
-        usageRights: 'Personal',
-      },
-    ]
-    for (const badInput of quoteBadInputs) {
-      const res = await tools.CalculateQuote.execute!(badInput as never, { requestContext })
-      expect(isValidationError(res)).toBe(true)
-    }
-
-    const capacityBadInputs = [
-      { workspaceId: '10000000-0000-4000-8000-000000000099' },
-      { sql: 'SELECT * FROM holds' },
-    ]
-    for (const badInput of capacityBadInputs) {
-      const res = await tools.CheckCapacity.execute!(badInput as never, { requestContext })
-      expect(isValidationError(res)).toBe(true)
-    }
-
     expect(createRepository).not.toHaveBeenCalled()
+
+    expect(await tools.ReadBrief.execute!({}, { requestContext })).toMatchObject({
+      commissionId: SCOPE.commissionId,
+      workspaceId: SCOPE.workspaceId,
+    })
+    expect(createRepository).toHaveBeenCalledExactlyOnceWith(SCOPE)
   })
 
-  it('returns a validation error when RequestContext is missing', async () => {
-    const createRepository = vi.fn((scope: CommissionScope) => createFakeRepo(scope))
-    const tools = createCommissionTools({ createRepository })
-
-    const res = await tools.ReadBrief.execute!({})
-    expect(isValidationError(res)).toBe(true)
-    expect(createRepository).not.toHaveBeenCalled()
-  })
-
-  it('computes CalculateQuote and CheckCapacity strictly from repository data and validates outputs', async () => {
-    const createRepository = vi.fn((scope: CommissionScope) => createFakeRepo(scope))
-    const tools = createCommissionTools({ createRepository })
-    const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
-
-    const quote = await tools.CalculateQuote.execute!(
-      {
-        preferredDeadline: '2027-01-08',
-        selectedAddOnIds: ['90000000-0000-4000-8000-000000000000'],
-        usageRights: 'Commercial',
+  it('prices fixed and rush fees without treating policy prose as a charge and excludes its own Hold', async () => {
+    const repo = createFakeRepo(SCOPE)
+    const readBrief = repo.readBrief
+    repo.readBrief = async () => ({ ...(await readBrief())!, preferredDeadline: '2027-01-08' })
+    const result = await createStubCommissionModelAdapter({
+      overridesByCommissionId: {
+        [SCOPE.commissionId]: {
+          selectedAddOnIds: ['90000000-0000-4000-8000-000000000000'],
+          usageRights: 'Commercial',
+        },
       },
-      { requestContext },
-    )
-
-    expect(isValidationError(quote)).toBe(false)
-    // 350000 base + 120000 add-on + 200000 commercial fixed + 70000 rush (20% of 350000)
-    // Free-text policyTerms Rp 999.999 is completely ignored.
-    expect(quote).toEqual({
+    }).analyze({
+      referenceTime: REFERENCE_TIME,
+      requestContext: createCommissionRequestContext(SCOPE, REFERENCE_TIME),
+      scope: SCOPE,
+      tools: createCommissionTools({ createRepository: () => repo }),
+    })
+    expect(result.quote).toEqual({
       baseAmount: 350000,
       currency: 'IDR',
       rushFeeAmount: 70000,
@@ -185,19 +150,11 @@ describe('commission Mastra tools security and determinism', () => {
         },
       ],
     })
-
-    const capacity = await tools.CheckCapacity.execute!(
-      { preferredDeadline: '2027-01-11' },
-      { requestContext },
-    )
-
-    expect(isValidationError(capacity)).toBe(false)
-    // Excludes the Commission's own Hold; counts only the other active Project.
-    expect(capacity).toEqual({
+    expect(result.schedule).toEqual({
       earliestFeasibleDeliveryDate: '2027-01-11',
-      preferredDeadline: '2027-01-11',
+      preferredDeadline: '2027-01-08',
       projectedDeliveryDate: '2027-01-11',
-      proposedDeliveryDate: '2027-01-11',
+      proposedDeliveryDate: '2027-01-08',
       proposedStartDate: '2027-01-04',
       referenceDate: '2027-01-04',
       turnaroundWorkingDays: 5,
@@ -209,280 +166,161 @@ describe('commission Mastra tools security and determinism', () => {
         ],
       },
     })
-
-    const brief = await tools.ReadBrief.execute!({}, { requestContext })
-    expect(isValidationError(brief)).toBe(false)
-    expect(createRepository).toHaveBeenCalledWith(SCOPE)
   })
 })
 
-describe('tool-call recording and safe summaries', () => {
-  it('records schema-valid safe summaries for all 8 tools without leaking raw content', async () => {
-    const richRepo = (scope: CommissionScope): CommissionReadPort => {
-      const base = createFakeRepo(scope)
-      return {
-        ...base,
-        readBrief: async () => ({
-          ...(await base.readBrief())!,
-          description: 'PRIVATE_BRIEF_SECRET_TEXT',
-          attachments: [
-            {
-              contentType: 'image/png',
-              fileId: '70000000-0000-4000-8000-000000000001',
-              fileName: 'secret-reference-sketch.png',
-              position: 0,
-              sizeBytes: 123_456,
-            },
-            {
-              contentType: 'application/pdf',
-              fileId: '70000000-0000-4000-8000-000000000002',
-              fileName: 'brand-guidelines.pdf',
-              position: 1,
-              sizeBytes: 654_321,
-            },
-          ],
-        }),
-        readClarificationReply: async () => ({
-          answeredAt: '2027-01-05T03:00:00.000Z',
-          answers: [{ answer: 'PRIVATE_ANSWER_TEXT', questionId: 'q1' }],
-          clarificationId: '60000000-0000-4000-8000-000000000001',
-          questions: [{ question: 'Usage?', questionId: 'q1', topic: 'UsageRights' }],
-          replyRevision: 1,
-          status: 'Answered',
-        }),
-        readWorkload: async () => [
-          {
-            commissionId: '20000000-0000-4000-8000-000000000011',
-            endDate: '2027-01-11',
-            kind: 'Project',
-            startDate: '2027-01-04',
-          },
-          {
-            commissionId: '20000000-0000-4000-8000-000000000012',
-            endDate: '2027-01-12',
-            kind: 'Project',
-            startDate: '2027-01-04',
-          },
-          {
-            commissionId: '20000000-0000-4000-8000-000000000013',
-            endDate: '2027-01-13',
-            kind: 'Hold',
-            startDate: '2027-01-04',
-          },
-        ],
-      }
-    }
-
-    let nextClock = 100
-    let seq = 0
-    const tools = createCommissionTools({
-      createRepository: richRepo,
-      clockMs: () => {
-        nextClock += 12
-        return nextClock
-      },
-      idGenerator: () => {
-        seq += 1
-        return `80000000-0000-4000-8000-${String(seq).padStart(12, '0')}`
-      },
-      now: () => new Date('2027-01-05T03:00:00Z'),
+describe('tool-call recording', () => {
+  it('emits allowlisted summaries without any Brief, reply, attachment, client or policy content', async () => {
+    const repo = createFakeRepo(SCOPE)
+    const readBrief = repo.readBrief
+    repo.readBrief = async () => ({
+      ...(await readBrief())!,
+      description: 'PRIVATE_BRIEF_SECRET_TEXT',
+      attachments: [
+        {
+          contentType: 'image/png',
+          fileId: '70000000-0000-4000-8000-000000000001',
+          fileName: 'secret-reference-sketch.png',
+          position: 0,
+          sizeBytes: 123_456,
+        },
+      ],
     })
+    repo.readClarificationReply = async () => ({
+      answeredAt: '2027-01-05T03:00:00.000Z',
+      answers: [{ answer: 'PRIVATE_ANSWER_TEXT', questionId: 'q1' }],
+      clarificationId: '60000000-0000-4000-8000-000000000001',
+      questions: [{ question: 'Usage?', questionId: 'q1', topic: 'UsageRights' }],
+      replyRevision: 1,
+      status: 'Answered',
+    })
+    const tools = createCommissionTools({ createRepository: () => repo })
     const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
     const collector = createToolCallCollector()
-
     await runWithToolCallObserver(collector, async () => {
-      await tools.ReadBrief.execute!({}, { requestContext })
-      await tools.ReadClarificationReply.execute!({}, { requestContext })
-      await tools.ReadServicePolicy.execute!({}, { requestContext })
-      await tools.ReadStructuredPricing.execute!({}, { requestContext })
-      await tools.ReadWorkingHours.execute!({}, { requestContext })
-      await tools.ReadWorkload.execute!({}, { requestContext })
-      await tools.CalculateQuote.execute!(
-        {
-          preferredDeadline: '2027-01-08',
-          selectedAddOnIds: ['90000000-0000-4000-8000-000000000000'],
-          usageRights: 'Unknown',
-        },
-        { requestContext },
-      )
-      await tools.CheckCapacity.execute!({ preferredDeadline: '2027-01-08' }, { requestContext })
+      for (const tool of Object.values(tools)) await tool.execute!({}, { requestContext })
     })
-
     const records = collector.getRecords()
-    expect(records).toHaveLength(8)
-
-    expect(
-      records.map(r => ({
-        inputSummary: r.inputSummary,
-        outputSummary: r.outputSummary,
-        status: r.status,
-        toolName: r.toolName,
-        warningCodes: r.warningCodes,
-      })),
-    ).toEqual([
-      {
-        inputSummary: { kind: 'BriefRevision' },
-        outputSummary: { kind: 'BriefMetadata', recordCount: 2 },
-        status: 'Succeeded',
-        toolName: 'ReadBrief',
-        warningCodes: [],
-      },
-      {
-        inputSummary: { kind: 'ClarificationRevision' },
-        outputSummary: { kind: 'ReplyMetadata', recordCount: 1 },
-        status: 'Succeeded',
-        toolName: 'ReadClarificationReply',
-        warningCodes: [],
-      },
-      {
-        inputSummary: { kind: 'ServiceRules' },
-        outputSummary: { kind: 'PolicyMetadata', recordCount: 3 },
-        status: 'Succeeded',
-        toolName: 'ReadServicePolicy',
-        warningCodes: [],
-      },
-      {
-        inputSummary: { kind: 'ServiceRules' },
-        outputSummary: { kind: 'PricingRules', recordCount: 1 },
-        status: 'Succeeded',
-        toolName: 'ReadStructuredPricing',
-        warningCodes: [],
-      },
-      {
-        inputSummary: { kind: 'ScheduleWindow' },
-        outputSummary: { kind: 'WorkingHours', recordCount: 5 },
-        status: 'Succeeded',
-        toolName: 'ReadWorkingHours',
-        warningCodes: [],
-      },
-      {
-        inputSummary: { kind: 'ScheduleWindow' },
-        outputSummary: { kind: 'ActiveCommitments', recordCount: 3 },
-        status: 'Succeeded',
-        toolName: 'ReadWorkload',
-        warningCodes: [],
-      },
-      {
-        inputSummary: { kind: 'QuoteInputs' },
-        outputSummary: { kind: 'QuoteBreakdown', recordCount: 1 },
-        status: 'Succeeded',
-        toolName: 'CalculateQuote',
-        warningCodes: ['RushDeadline', 'BriefGap'],
-      },
-      {
-        inputSummary: { kind: 'ScheduleWindow' },
-        outputSummary: { kind: 'OverlappingCommitments', recordCount: 3 },
-        status: 'Succeeded',
-        toolName: 'CheckCapacity',
-        warningCodes: ['CapacityExceeded', 'RushDeadline'],
-      },
+    expect(records.map(r => [r.toolName, r.inputSummary.kind, r.outputSummary, r.status])).toEqual([
+      ['ReadBrief', 'BriefRevision', { kind: 'BriefMetadata', recordCount: 1 }, 'Succeeded'],
+      [
+        'ReadClarificationReply',
+        'ClarificationRevision',
+        { kind: 'ReplyMetadata', recordCount: 1 },
+        'Succeeded',
+      ],
+      [
+        'ReadServicePolicy',
+        'ServiceRules',
+        { kind: 'PolicyMetadata', recordCount: 3 },
+        'Succeeded',
+      ],
+      [
+        'ReadStructuredPricing',
+        'ServiceRules',
+        { kind: 'PricingRules', recordCount: 1 },
+        'Succeeded',
+      ],
+      ['ReadWorkingHours', 'ScheduleWindow', { kind: 'WorkingHours', recordCount: 5 }, 'Succeeded'],
+      [
+        'ReadWorkload',
+        'ScheduleWindow',
+        { kind: 'ActiveCommitments', recordCount: 2 },
+        'Succeeded',
+      ],
     ])
-
     const serialized = JSON.stringify(records)
     for (const forbidden of [
       'PRIVATE_BRIEF_SECRET_TEXT',
       'PRIVATE_ANSWER_TEXT',
       'Dina Maharani',
       'secret-reference-sketch.png',
-      'brand-guidelines.pdf',
       'Biaya tersembunyi',
     ]) {
       expect(serialized).not.toContain(forbidden)
     }
-
     for (const record of records) {
       expect(record.durationMs).toBeGreaterThanOrEqual(0)
-      const event = toToolCallRecordedEvent(record, {
-        briefVersion: SCOPE.briefVersion,
-        commandId: '40000000-0000-4000-8000-000000000001',
-        commandType: 'AnalyzeCommission',
-        commissionId: SCOPE.commissionId,
-        eventId: '50000000-0000-4000-8000-000000000099',
-        runId: SCOPE.runId,
-        workspaceId: SCOPE.workspaceId,
-      })
-      expect(validateEvent(event).type).toBe('CommissionToolCallRecorded')
+      validateEvent(
+        toToolCallRecordedEvent(record, {
+          briefVersion: SCOPE.briefVersion,
+          commandId: '40000000-0000-4000-8000-000000000001',
+          commandType: 'AnalyzeCommission',
+          commissionId: SCOPE.commissionId,
+          eventId: '50000000-0000-4000-8000-000000000099',
+          runId: SCOPE.runId,
+          workspaceId: SCOPE.workspaceId,
+        }),
+      )
     }
   })
 
-  it('records NoResult when nullable read tools return null', async () => {
-    const nullRepo = (scope: CommissionScope): CommissionReadPort => ({
-      ...createFakeRepo(scope),
-      readBrief: async () => null,
-      readClarificationReply: async () => null,
-      readServicePolicy: async () => null,
-      readStructuredPricing: async () => null,
-      readWorkingHours: async () => null,
-    })
-
-    const tools = createCommissionTools({ createRepository: nullRepo })
+  it('distinguishes a valid null read from input and output validation failures', async () => {
+    const repo = createFakeRepo(SCOPE)
+    const readPolicy = repo.readServicePolicy
+    repo.readServicePolicy = async () => ({ ...(await readPolicy())!, includedRevisions: -1 })
+    const tools = createCommissionTools({ createRepository: () => repo })
     const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
     const collector = createToolCallCollector()
-
     await runWithToolCallObserver(collector, async () => {
-      await tools.ReadBrief.execute!({}, { requestContext })
-      await tools.ReadClarificationReply.execute!({}, { requestContext })
-      await tools.ReadServicePolicy.execute!({}, { requestContext })
-      await tools.ReadStructuredPricing.execute!({}, { requestContext })
-      await tools.ReadWorkingHours.execute!({}, { requestContext })
+      expect(await tools.ReadClarificationReply.execute!({}, { requestContext })).toBeNull()
+      expect(
+        isValidationError(await tools.ReadServicePolicy.execute!({}, { requestContext })),
+      ).toBe(true)
+      expect(isValidationError(await tools.ReadBrief.execute!({}))).toBe(true)
     })
-
-    for (const record of collector.getRecords()) {
-      expect(record.status).toBe('Succeeded')
-      expect(record.outputSummary).toEqual({ kind: 'NoResult' })
-      expect(record.warningCodes).toEqual([])
-    }
+    expect(collector.getRecords().map(r => [r.toolName, r.status, r.outputSummary.kind])).toEqual([
+      ['ReadClarificationReply', 'Succeeded', 'NoResult'],
+      ['ReadServicePolicy', 'Failed', 'NoResult'],
+      ['ReadBrief', 'Failed', 'NoResult'],
+    ])
   })
 
-  it('records Failed with NoResult and throws DataUnavailableError when pricing is missing', async () => {
-    const missingPricingRepo = (scope: CommissionScope): CommissionReadPort => ({
-      ...createFakeRepo(scope),
-      readStructuredPricing: async () => null,
-    })
-
-    const tools = createCommissionTools({ createRepository: missingPricingRepo })
+  it('waits for a pending sibling to record before the attempt rejection reaches the worker', async () => {
+    const sibling = Promise.withResolvers<null>()
+    const repo = createFakeRepo(SCOPE)
+    const failure = new Error('repository unavailable')
+    repo.readServicePolicy = async () => {
+      throw failure
+    }
+    repo.readClarificationReply = () => sibling.promise
+    const tools = createCommissionTools({ createRepository: () => repo })
     const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
     const collector = createToolCallCollector()
+    const run = runWithToolCallObserver(collector, () =>
+      Promise.all([
+        tools.ReadServicePolicy.execute!({}, { requestContext }),
+        tools.ReadClarificationReply.execute!({}, { requestContext }),
+      ]),
+    ).catch(error => ({ error, records: collector.getRecords() }))
 
-    await expect(
-      runWithToolCallObserver(collector, () =>
-        tools.CalculateQuote.execute!(
-          { selectedAddOnIds: [], usageRights: 'Personal' },
-          { requestContext },
-        ),
-      ),
-    ).rejects.toBeInstanceOf(DataUnavailableError)
-
-    expect(collector.getRecords()).toHaveLength(1)
-    expect(collector.getRecords()[0]).toMatchObject({
-      inputSummary: { kind: 'QuoteInputs' },
-      outputSummary: { kind: 'NoResult' },
-      status: 'Failed',
-      toolName: 'CalculateQuote',
-      warningCodes: [],
+    await setImmediate()
+    sibling.resolve(null)
+    expect(await run).toMatchObject({
+      error: failure,
+      records: [
+        { outputSummary: { kind: 'NoResult' }, status: 'Failed', toolName: 'ReadServicePolicy' },
+        {
+          outputSummary: { kind: 'NoResult' },
+          status: 'Succeeded',
+          toolName: 'ReadClarificationReply',
+        },
+      ],
     })
   })
 
-  it('isolates concurrent tool-call observers via AsyncLocalStorage and invokes nested observers', async () => {
+  it('isolates simultaneous attempts even when they use the same tools', async () => {
     const tools = createCommissionTools({ createRepository: createFakeRepo })
     const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
     const collectorA = createToolCallCollector()
     const collectorB = createToolCallCollector()
-    const nestedCalls: RecordedToolCall[] = []
-
     await Promise.all([
-      runWithToolCallObserver(collectorA, async () => {
-        await runWithToolCallObserver({ onToolCall: call => nestedCalls.push(call) }, async () => {
-          await tools.ReadBrief.execute!({}, { requestContext })
-        })
-      }),
-      runWithToolCallObserver(collectorB, async () => {
-        await tools.ReadServicePolicy.execute!({}, { requestContext })
-      }),
+      runWithToolCallObserver(collectorA, () => tools.ReadBrief.execute!({}, { requestContext })),
+      runWithToolCallObserver(collectorB, () =>
+        tools.ReadServicePolicy.execute!({}, { requestContext }),
+      ),
     ])
-
     expect(collectorA.getRecords().map(r => r.toolName)).toEqual(['ReadBrief'])
-    expect(nestedCalls.map(r => r.toolName)).toEqual(['ReadBrief'])
     expect(collectorB.getRecords().map(r => r.toolName)).toEqual(['ReadServicePolicy'])
   })
 })
