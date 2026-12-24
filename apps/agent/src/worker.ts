@@ -82,21 +82,24 @@ function maintainLease(renew: () => Promise<void>, intervalMs: number, command: 
   }
 }
 
-function verifyCommandEnvelopeMatchesRow(
+function validateClaimedCommand(
   row: ClaimedCommandRow,
-  envelope: ReturnType<typeof validateAnalyzeCommission>,
-): void {
+): ReturnType<typeof validateAnalyzeCommission> {
+  const envelope = validateAnalyzeCommission(row.payload)
   if (
     envelope.commandId !== row.id ||
+    envelope.type !== row.command_type ||
+    envelope.schemaVersion !== row.schema_version ||
     envelope.runId !== row.run_id ||
     envelope.commissionId !== row.commission_id ||
     envelope.workspaceId !== row.workspace_id
   ) {
     throw new ContractValidationError(
       'AnalyzeCommission.schema.json',
-      'Command payload identifiers do not match queue row metadata',
+      'Command payload does not match queue row metadata',
     )
   }
+  return envelope
 }
 
 function readBriefVersionHint(payload: ClaimedCommandRow['payload']): number {
@@ -291,6 +294,27 @@ export class CommissionWorker {
         this.#failureOutcome(fields, command.attempt, { code, stage }, collector),
       )
       return { ...claimed, status: 'Failed' }
+    }
+  }
+
+  #failureEvent(
+    row: ClaimedCommandRow,
+    failure: Failure,
+    command?: ReturnType<typeof validateAnalyzeCommission>,
+  ): CommissionAnalysisFailedEvent {
+    return {
+      type: 'CommissionAnalysisFailed',
+      briefVersion: command?.briefVersion ?? 1,
+      commandId: row.id,
+      commandType: row.command_type,
+      commissionId: row.commission_id,
+      eventId: this.#eventIdGenerator(),
+      occurredAt: this.#now().toISOString(),
+      runId: row.run_id,
+      schemaVersion: 1,
+      workspaceId: row.workspace_id,
+      ...buildClarificationReplyFields(command),
+      failure: { ...failure, attempts: row.attempts },
     }
   }
 

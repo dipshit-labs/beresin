@@ -126,12 +126,21 @@ export function calculateCapacity(input: CalculateCapacityInput): Schedule {
   )
 
   const proposedStartDate = input.proposedStartDate ?? input.referenceDate
-  const defaultProposedDelivery =
+  const preferredDeliveryDate =
     input.preferredDeadline !== undefined &&
     compareLocalDates(input.preferredDeadline, proposedStartDate) >= 0
       ? input.preferredDeadline
-      : projectedDeliveryDate
-  const proposedDeliveryDate = input.proposedDeliveryDate ?? defaultProposedDelivery
+      : undefined
+  const proposedDeliveryDate =
+    input.proposedDeliveryDate ??
+    preferredDeliveryDate ??
+    (proposedStartDate === input.referenceDate
+      ? projectedDeliveryDate
+      : projectTurnaroundDate(
+          proposedStartDate,
+          input.turnaroundWorkingDays,
+          input.workingSchedule,
+        ))
 
   if (compareLocalDates(proposedDeliveryDate, proposedStartDate) < 0) {
     throw new Error(

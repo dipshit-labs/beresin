@@ -121,7 +121,7 @@ async function openAgentPoolWithFallback(
       await pool.query('SELECT 1')
       return pool
     } catch (err) {
-      await pool.end()
+      await pool.end().catch(() => undefined)
       throw err
     }
   }
@@ -150,35 +150,23 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
 
   const dbName = `beresin_agent_test_${randomBytes(6).toString('hex')}`
   const bootstrap = new pg.Client({ connectionString: adminUrl })
-  await bootstrap.connect()
   try {
+    await bootstrap.connect()
     await bootstrap.query(`CREATE DATABASE ${quoteIdentifier(dbName)}`)
-  } finally {
-    await bootstrap.end()
+  } catch (err) {
+    await bootstrap.end().catch(() => undefined)
+    throw err
   }
 
-  const databaseUrl = replaceDatabaseName(adminUrl, dbName)
-  const adminPool = createAgentPool(databaseUrl)
-
-  const migrationFiles = ['00001_mvp_schema.sql', '00002_agent_role_permissions.sql']
-  for (const file of migrationFiles) {
-    const raw = readFileSync(resolve(migrationsDir, file), 'utf8')
-    const upSql = extractGooseUpSql(raw)
-    await adminPool.query(upSql)
-  }
-
-  const { pool: agentPool, agentDatabaseUrl } = await openAgentPoolWithFallback(
-    databaseUrl,
-    adminUrl,
-  )
-
+  let adminPool: pg.Pool | undefined
+  let agentPool: pg.Pool | undefined
   const cleanup = async (): Promise<void> => {
-    await agentPool.end().catch(() => undefined)
-    await adminPool.end().catch(() => undefined)
+    await agentPool?.end().catch(() => undefined)
+    await adminPool?.end().catch(() => undefined)
 
     const dropClient = new pg.Client({ connectionString: adminUrl })
-    await dropClient.connect()
     try {
+      await dropClient.connect()
       await dropClient.query(
         'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
         [dbName],
@@ -189,11 +177,29 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
     }
   }
 
-  return {
-    adminPool,
-    agentDatabaseUrl,
-    agentPool,
-    cleanup,
-    databaseUrl,
+  try {
+    await bootstrap.end()
+    const databaseUrl = replaceDatabaseName(adminUrl, dbName)
+    adminPool = createAgentPool(databaseUrl)
+
+    const migrationFiles = ['00001_mvp_schema.sql', '00002_agent_role_permissions.sql']
+    for (const file of migrationFiles) {
+      const raw = readFileSync(resolve(migrationsDir, file), 'utf8')
+      const upSql = extractGooseUpSql(raw)
+      await adminPool.query(upSql)
+    }
+
+    const agent = await openAgentPoolWithFallback(databaseUrl, adminUrl)
+    agentPool = agent.pool
+    return {
+      adminPool,
+      agentDatabaseUrl: agent.agentDatabaseUrl,
+      agentPool,
+      cleanup,
+      databaseUrl,
+    }
+  } catch (err) {
+    await cleanup().catch(() => undefined)
+    throw err
   }
 }

@@ -227,6 +227,20 @@ describe('deterministic capacity and feasibility calculator', () => {
     expect(schedule.capacity.exceedsSoftLimit).toBe(true)
   })
 
+  it('projects a missing proposed delivery from the proposed start using Working Hours', () => {
+    const schedule = calculateCapacity({
+      commitments: [],
+      currentCommissionId: '20000000-0000-4000-8000-000000000002',
+      proposedStartDate: '2027-01-15',
+      referenceDate: '2027-01-05',
+      turnaroundWorkingDays: 2,
+      workingSchedule: monToFriJakarta,
+    })
+
+    expect(schedule.projectedDeliveryDate).toBe('2027-01-07')
+    expect(schedule.proposedDeliveryDate).toBe('2027-01-19')
+  })
+
   it('deduplicates multiple commitments sharing the same commissionId', () => {
     const schedule = calculateCapacity({
       currentCommissionId: '20000000-0000-4000-8000-000000000002',
