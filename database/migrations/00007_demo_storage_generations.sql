@@ -61,7 +61,7 @@ FOR EACH ROW EXECUTE FUNCTION public.enforce_demo_storage_generation();
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM public.demo_storage_cleanup) THEN
-        RAISE EXCEPTION 'Cannot roll back migration 00006 while public.demo_storage_cleanup contains pending retired demo storage generations; drain or reconcile them before dropping the ledger'
+        RAISE EXCEPTION 'Cannot roll back migration 00007 while public.demo_storage_cleanup contains pending retired demo storage generations; drain or reconcile them before dropping the ledger'
             USING ERRCODE = '23514';
     END IF;
 END;

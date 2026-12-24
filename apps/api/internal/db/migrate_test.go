@@ -389,7 +389,7 @@ func TestMigrationsPreservePublicPrivileges(t *testing.T) {
 	require.True(t, hasPublicSelect, "migration Down must preserve unrelated PUBLIC grants")
 }
 
-func TestMigration00006DownGuardProtectsCleanupLedger(t *testing.T) {
+func TestMigration00007DownGuardProtectsCleanupLedger(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
@@ -414,7 +414,7 @@ func TestMigration00006DownGuardProtectsCleanupLedger(t *testing.T) {
 	`, workspaceID, retiredGen)
 	require.NoError(t, err)
 
-	// Rolling back migration 00006 must fail while pending retired generations remain.
+	// Rolling back migration 00007 must fail while pending retired generations remain.
 	err = db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir)
 	requirePgErrorCode(t, err, "23514")
 
