@@ -332,48 +332,35 @@ export class ScopedCommissionRepository {
   }
 
   async readWorkload(asOf: Date = new Date()): Promise<ActiveCommitment[]> {
-    const commission = await this.#commissionQuery().select('c.id').executeTakeFirst()
-    if (!commission) return []
-
-    const [projectRows, holdRows] = await Promise.all([
-      this.#db
-        .selectFrom('projects')
-        .select(['commission_id', 'start_date', 'delivery_date'])
-        .where('workspace_id', '=', this.#scope.workspaceId)
-        .where('commission_id', '!=', this.#scope.commissionId)
-        .where('status', '!=', 'Completed')
-        .where('start_date', 'is not', null)
-        .where('delivery_date', 'is not', null)
-        .execute(),
-      this.#db
-        .selectFrom('holds')
-        .select(['commission_id', 'start_date', 'delivery_date'])
-        .where('workspace_id', '=', this.#scope.workspaceId)
-        .where('commission_id', '!=', this.#scope.commissionId)
-        .where('status', '=', 'Active')
-        .where('expires_at', '>', asOf)
-        .execute(),
-    ])
-
-    const commitments: ActiveCommitment[] = []
-    for (const p of projectRows) {
-      if (p.start_date !== null && p.delivery_date !== null) {
-        commitments.push({
-          commissionId: p.commission_id,
-          endDate: p.delivery_date,
-          kind: 'Project',
-          startDate: p.start_date,
-        })
-      }
-    }
-    for (const h of holdRows) {
-      commitments.push({
-        commissionId: h.commission_id,
-        endDate: h.delivery_date,
-        kind: 'Hold',
-        startDate: h.start_date,
-      })
-    }
-    return commitments
+    // Accepting a proposal locks its Hold and creates its Project in one transaction.
+    return this.#db
+      .with('workload_scope', () => this.#commissionQuery().select(['c.id', 'c.workspace_id']))
+      .selectFrom('projects as p')
+      .innerJoin('workload_scope as s', 's.workspace_id', 'p.workspace_id')
+      .select(eb => [
+        'p.commission_id as commissionId',
+        eb.ref('p.start_date').$notNull().as('startDate'),
+        eb.ref('p.delivery_date').$notNull().as('endDate'),
+        eb.val<ActiveCommitment['kind']>('Project').as('kind'),
+      ])
+      .whereRef('p.commission_id', '!=', 's.id')
+      .where('p.status', '!=', 'Completed')
+      .where('p.start_date', 'is not', null)
+      .where('p.delivery_date', 'is not', null)
+      .unionAll(eb =>
+        eb
+          .selectFrom('holds as h')
+          .innerJoin('workload_scope as s', 's.workspace_id', 'h.workspace_id')
+          .select(eb => [
+            'h.commission_id as commissionId',
+            'h.start_date as startDate',
+            'h.delivery_date as endDate',
+            eb.val<ActiveCommitment['kind']>('Hold').as('kind'),
+          ])
+          .whereRef('h.commission_id', '!=', 's.id')
+          .where('h.status', '=', 'Active')
+          .where('h.expires_at', '>', asOf),
+      )
+      .execute()
   }
 }

@@ -23,7 +23,15 @@ describe.skipIf(!hasPostgres)('beresin_agent database isolation and scoped repos
   })
 
   afterAll(async () => {
-    await env.cleanup()
+    await env?.cleanup()
+  })
+
+  it('applies a server-side statement timeout to the restricted pool', async () => {
+    const result = await env.agentPool.query<{ statement_timeout: string }>(
+      'SHOW statement_timeout',
+    )
+
+    expect(result.rows).toEqual([{ statement_timeout: '10s' }])
   })
 
   it('assertAgentRole accepts beresin_agent and rejects the privileged owner role', async () => {
@@ -80,12 +88,27 @@ describe.skipIf(!hasPostgres)('beresin_agent database isolation and scoped repos
 
     const workload = await mascotRepo.readWorkload(FIXTURE_REFERENCE_TIME)
     expect(workload).toHaveLength(3)
-    expect(workload.map(w => w.commissionId).sort()).toEqual(
-      [
-        WORKSPACE_A.project1CommissionId,
-        WORKSPACE_A.project2CommissionId,
-        WORKSPACE_A.activeHoldCommissionId,
-      ].sort(),
+    expect(workload).toEqual(
+      expect.arrayContaining([
+        {
+          commissionId: WORKSPACE_A.project1CommissionId,
+          endDate: '2027-01-21',
+          kind: 'Project',
+          startDate: '2027-01-12',
+        },
+        {
+          commissionId: WORKSPACE_A.project2CommissionId,
+          endDate: '2027-01-26',
+          kind: 'Project',
+          startDate: '2027-01-12',
+        },
+        {
+          commissionId: WORKSPACE_A.activeHoldCommissionId,
+          endDate: '2027-01-27',
+          kind: 'Hold',
+          startDate: '2027-01-14',
+        },
+      ]),
     )
   })
 
