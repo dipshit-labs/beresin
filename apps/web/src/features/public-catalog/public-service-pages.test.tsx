@@ -1,5 +1,4 @@
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { createMockApiTransport, MOCK_DESIGNER_SLUG } from '@/lib/api'
@@ -22,9 +21,8 @@ describe('Unauthenticated public Service pages (QR target)', () => {
     expect(screen.getByText('Mata uang katalog: USD')).toBeInTheDocument()
   })
 
-  it('renders open service detail with gallery, policy summary, brief questions, and active CTA', async () => {
+  it('renders open service detail with gallery, policy summary, brief questions, and active brief CTA link', async () => {
     const api = createMockApiTransport()
-    const user = userEvent.setup()
 
     render(
       <PublicServiceDetailView
@@ -43,12 +41,11 @@ describe('Unauthenticated public Service pages (QR target)', () => {
       screen.getByText(/Apakah ilustrasi ini untuk penggunaan pribadi atau komersial/i),
     ).toBeInTheDocument()
 
-    const ctaButton = screen.getByRole('button', { name: 'Ajukan brief' })
-    expect(ctaButton).toBeEnabled()
-    await user.click(ctaButton)
-    expect(
-      await screen.findByRole('dialog', { name: 'Ajukan brief untuk Ilustrasi Avatar Karakter' }),
-    ).toBeInTheDocument()
+    const ctaLink = screen.getByRole('link', { name: 'Ajukan brief' })
+    expect(ctaLink).toHaveAttribute(
+      'href',
+      `/designers/${MOCK_DESIGNER_SLUG}/services/ilustrasi-avatar/brief`,
+    )
   })
 
   it('shows closed intake banner and disables CTA without hiding service details when service intake is closed', async () => {

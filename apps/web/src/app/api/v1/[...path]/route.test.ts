@@ -134,4 +134,98 @@ describe('/api/v1/[...path] runtime proxy route', () => {
     const problem = (await res.json()) as { code: string }
     expect(problem.code).toBe('invalid_path')
   })
+
+  it('enforces Cache-Control: no-store and Vary: Cookie on private guest commission and demo session endpoints', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'comm-1', status: 'Open' }), {
+          status: 200,
+          headers: {
+            'cache-control': 'public, max-age=300',
+            'content-type': 'application/json',
+            vary: 'Accept-Encoding',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 204,
+          headers: {
+            'set-cookie': 'guest_session=opaque; Path=/api/v1; HttpOnly; Secure; SameSite=Lax',
+          },
+        }),
+      )
+
+    const commissionReq = new NextRequest('http://localhost:3000/api/v1/commissions/comm-1', {
+      method: 'GET',
+    })
+    const commissionRes = await GET(commissionReq, {
+      params: Promise.resolve({ path: ['commissions', 'comm-1'] }),
+    })
+
+    expect(commissionRes.status).toBe(200)
+    expect(commissionRes.headers.get('cache-control')).toBe('no-store')
+    expect(commissionRes.headers.get('vary')).toBe('Accept-Encoding, Cookie')
+
+    const verifyReq = new NextRequest('http://localhost:3000/api/v1/commissions/comm-1/verify', {
+      body: JSON.stringify({ token: 'tok-123' }),
+      headers: { 'content-type': 'application/json' },
+      method: 'POST',
+    })
+    const verifyRes = await POST(verifyReq, {
+      params: Promise.resolve({ path: ['commissions', 'comm-1', 'verify'] }),
+    })
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(verifyRes.status).toBe(204)
+    expect(verifyRes.headers.get('cache-control')).toBe('no-store')
+    expect(verifyRes.headers.get('vary')).toBe('Cookie')
+    expect(verifyRes.headers.getSetCookie()).toStrictEqual([
+      'guest_session=opaque; Path=/api/v1; HttpOnly; Secure; SameSite=Lax',
+    ])
+  })
+
+  it('applies Cache-Control: no-store and Vary: Cookie on /demo routes without mutating public catalog caching', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            clientUrl: '/designers/demo-studio',
+            designerUrl: '/demo?role=designer',
+            nextResetAt: '2026-12-25T00:00:00Z',
+          }),
+          {
+            headers: { 'content-type': 'application/json' },
+            status: 200,
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ services: [], workspaceIntakeOpen: true }), {
+          status: 200,
+          headers: {
+            'cache-control': 'public, max-age=60',
+            'content-type': 'application/json',
+          },
+        }),
+      )
+
+    const demoReq = new NextRequest('http://localhost:3000/api/v1/demo', { method: 'GET' })
+    const demoRes = await GET(demoReq, { params: Promise.resolve({ path: ['demo'] }) })
+    expect(demoRes.status).toBe(200)
+    expect(demoRes.headers.get('cache-control')).toBe('no-store')
+    expect(demoRes.headers.get('vary')).toBe('Cookie')
+
+    const publicReq = new NextRequest(
+      'http://localhost:3000/api/v1/public/designers/demo-studio/services',
+      { method: 'GET' },
+    )
+    const publicRes = await GET(publicReq, {
+      params: Promise.resolve({ path: ['public', 'designers', 'demo-studio', 'services'] }),
+    })
+    expect(publicRes.status).toBe(200)
+    expect(publicRes.headers.get('cache-control')).toBe('public, max-age=60')
+    expect(publicRes.headers.get('vary')).toBeNull()
+  })
 })

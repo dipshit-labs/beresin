@@ -50,6 +50,12 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 className="bg-brand-primary text-brand-primary-foreground hover:bg-brand-primary-hover focus-visible:outline-ring-focus inline-flex h-10 items-center justify-center rounded-lg px-4 text-sm font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                href="/demo"
+              >
+                Buka peluncur demo
+              </Link>
+              <Link
+                className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex h-10 items-center justify-center rounded-lg border px-4 text-sm font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
                 href="/login"
               >
                 Masuk sebagai Desainer

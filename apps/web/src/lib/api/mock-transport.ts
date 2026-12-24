@@ -1,8 +1,22 @@
+import type { PendingBriefUpload } from './mock-guest-state'
 import type { ApiTransport } from './transport'
 import type {
+  BriefReceipt,
+  BriefSubmission,
+  BriefUploadReservation,
+  Clarification,
+  ClarificationReply,
+  DeclineProposalVersion,
+  DemoLauncher,
   DesignerCredentials,
   DesignerSession,
+  GuestCommission,
+  GuestVerification,
+  GuestVerificationResendReceipt,
+  PresignedDownload,
   PresignedUpload,
+  ProposalAcceptance,
+  ProposalVersion,
   PublicService,
   PublicServiceList,
   PublicServiceSummary,
@@ -14,6 +28,7 @@ import type {
   ServiceSample,
   ServiceSampleContentType,
   ServiceSampleUpload,
+  UploadFile,
   Workspace,
   WorkspacePatch,
 } from './types'
@@ -28,6 +43,25 @@ import {
 } from '@/lib/catalog-helpers'
 import { MAX_ATTACHMENT_SIZE_BYTES } from '@/lib/file-validation'
 
+import {
+  applyClarificationReply,
+  applyProposalAccept,
+  applyProposalDecline,
+  buildBriefUploadReservation,
+  createInitialMockCommissions,
+  createInitialMockTokens,
+  createMockSvgDataUrl,
+  expireActiveProposalIfNeeded,
+  loadPersistedMockGuestState,
+  MAGIC_LINK_TTL_MS,
+  MOCK_EXPIRED_TOKEN,
+  MOCK_RATE_LIMIT_COMMISSION_ID,
+  MOCK_RATE_LIMIT_TOKEN,
+  MOCK_USED_TOKEN,
+  savePersistedMockGuestState,
+  validateBriefSubmissionPayload,
+  validateBriefUploadRequest,
+} from './mock-guest-state'
 import { ApiError } from './problem'
 
 export const MOCK_DESIGNER_EMAIL = 'demo@beresin.app'
@@ -37,34 +71,8 @@ export const MOCK_DESIGNER_SLUG = 'demo-studio'
 
 const MOCK_SESSION_STORAGE_KEY = 'beresin.mock.designer_session'
 
-function escapeXml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;')
-}
-
 function createSampleSvgDataUrl(title: string, subtitle: string, accentHex: string): string {
-  const safeTitle = escapeXml(title)
-  const safeSubtitle = escapeXml(subtitle)
-  const safeAccent = escapeXml(accentHex)
-  const svg = [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" role="img">',
-    `<rect width="800" height="520" fill="${safeAccent}" fill-opacity="0.12"/>`,
-    `<rect x="36" y="36" width="728" height="448" rx="28" fill="#ffffff" stroke="${safeAccent}" stroke-opacity="0.35" stroke-width="3"/>`,
-    `<circle cx="132" cy="148" r="56" fill="${safeAccent}" fill-opacity="0.22"/>`,
-    `<circle cx="672" cy="380" r="88" fill="${safeAccent}" fill-opacity="0.16"/>`,
-    `<rect x="96" y="246" width="380" height="24" rx="12" fill="${safeAccent}" fill-opacity="0.85"/>`,
-    `<rect x="96" y="292" width="520" height="16" rx="8" fill="#94a3b8" fill-opacity="0.5"/>`,
-    `<rect x="96" y="324" width="440" height="16" rx="8" fill="#94a3b8" fill-opacity="0.35"/>`,
-    `<text x="96" y="138" font-family="system-ui, sans-serif" font-size="28" font-weight="700" fill="#0f172a">${safeTitle}</text>`,
-    `<text x="96" y="176" font-family="system-ui, sans-serif" font-size="18" fill="#475569">${safeSubtitle}</text>`,
-    '</svg>',
-  ].join('')
-
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  return createMockSvgDataUrl(title, subtitle, accentHex)
 }
 
 const DEFAULT_SESSION: DesignerSession = {
@@ -270,6 +278,8 @@ interface PendingSampleUpload {
 
 export interface MockApiTransportOptions {
   readonly initiallyAuthenticated?: boolean
+  readonly initiallyVerifiedCommissionIds?: readonly string[]
+  readonly now?: () => number
   readonly persistSession?: boolean
 }
 
@@ -611,12 +621,35 @@ function mergeServicePatch(
 
 export function createMockApiTransport(options: MockApiTransportOptions = {}): ApiTransport {
   const persistSession = options.persistSession ?? false
+  const getNowMs = options.now ?? (() => Date.now())
   let authenticated =
     options.initiallyAuthenticated ?? (persistSession ? readPersistedAuth() : false)
   let workspace: Workspace = createInitialWorkspace()
   let services: Service[] = createInitialServices()
   const pendingUploads = new Map<string, PendingSampleUpload>()
-  let idCounter = 1
+  const pendingBriefUploads = new Map<string, PendingBriefUpload>()
+  const initialGuestState = persistSession ? loadPersistedMockGuestState(getNowMs()) : null
+  const commissions = initialGuestState?.commissions ?? createInitialMockCommissions(getNowMs())
+  const magicTokens = initialGuestState?.magicTokens ?? createInitialMockTokens(getNowMs())
+  const verifiedCommissions = new Set<string>(
+    options.initiallyVerifiedCommissionIds ??
+      (initialGuestState ? [...initialGuestState.verifiedCommissions] : []),
+  )
+  let idCounter = initialGuestState?.idCounter ?? 1
+  let tokenCounter = initialGuestState?.tokenCounter ?? 1
+
+  function persistGuestState(): void {
+    if (!persistSession) {
+      return
+    }
+    savePersistedMockGuestState({
+      commissions,
+      idCounter,
+      magicTokens,
+      tokenCounter,
+      verifiedCommissions,
+    })
+  }
 
   function requireAuth(): void {
     if (!authenticated) {
@@ -627,6 +660,67 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         title: 'Unauthorized',
       })
     }
+  }
+
+  function requireGuestSession(commissionId: string): void {
+    if (!verifiedCommissions.has(commissionId)) {
+      throw new ApiError({
+        code: 'unauthorized',
+        detail: 'Sesi verifikasi tamu diperlukan untuk mengakses komisi ini.',
+        status: 401,
+        title: 'Unauthorized',
+      })
+    }
+  }
+
+  function requireOpenPublicService(designerSlug: string, serviceSlug: string): Service {
+    if (designerSlug !== workspace.designerSlug) {
+      throw new ApiError({
+        code: 'not_found',
+        detail: 'Halaman desainer tidak ditemukan.',
+        status: 404,
+        title: 'Not Found',
+      })
+    }
+    const found = services.find(
+      service => service.slug === serviceSlug && service.archivedAt === null,
+    )
+    if (!found) {
+      throw new ApiError({
+        code: 'not_found',
+        detail: 'Layanan tidak ditemukan atau sudah diarsipkan.',
+        status: 404,
+        title: 'Not Found',
+      })
+    }
+    if (!workspace.intakeOpen) {
+      throw new ApiError({
+        code: 'workspace_intake_closed',
+        detail: 'Penerimaan permintaan di ruang kerja desainer sedang ditutup.',
+        status: 409,
+        title: 'Conflict',
+      })
+    }
+    if (!found.intakeOpen) {
+      throw new ApiError({
+        code: 'service_intake_closed',
+        detail: 'Penerimaan brief untuk layanan ini sedang ditutup.',
+        status: 409,
+        title: 'Conflict',
+      })
+    }
+    return found
+  }
+
+  function issueDemoToken(commissionId: string): string {
+    const token = `demo-magic-${tokenCounter++}-${commissionId.slice(-6)}`
+    magicTokens.set(token, {
+      commissionId,
+      expiresAt: new Date(getNowMs() + MAGIC_LINK_TTL_MS).toISOString(),
+      token,
+      used: false,
+    })
+    return token
   }
 
   function resolveEffectivePolicy(service: Service): ServicePolicy {
@@ -887,7 +981,9 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
     },
 
     async uploadFileToPresignedUrl(upload: PresignedUpload, file: Blob | File): Promise<void> {
-      const pending = pendingUploads.get(upload.fileId)
+      const pendingSample = pendingUploads.get(upload.fileId)
+      const pendingBrief = pendingBriefUploads.get(upload.fileId)
+      const pending = pendingSample ?? pendingBrief
       if (!pending) {
         throw new ApiError({
           code: 'storage_unavailable',
@@ -916,7 +1012,10 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         })
       }
 
-      pending.url = await fileToPreviewUrl(file, pending.fileName)
+      pending.url =
+        pending.contentType === 'application/pdf'
+          ? createSampleSvgDataUrl(pending.fileName, 'Lampiran PDF terunggah', '#0f766e')
+          : await fileToPreviewUrl(file, pending.fileName)
       pending.completed = true
     },
 
@@ -968,6 +1067,332 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         policySummary: resolveEffectivePolicy(found),
         workspaceIntakeOpen: workspace.intakeOpen,
       }
+    },
+
+    async createBriefUpload(
+      designerSlug: string,
+      serviceSlug: string,
+      payload: UploadFile,
+    ): Promise<BriefUploadReservation> {
+      requireOpenPublicService(designerSlug, serviceSlug)
+      validateBriefUploadRequest(payload)
+
+      const nowMs = getNowMs()
+      const fileId = generateMockUuid(2000 + idCounter++)
+      const claimToken = `claim-${fileId.slice(-8)}-${tokenCounter++}`
+      const reservation = buildBriefUploadReservation(
+        fileId,
+        claimToken,
+        payload.contentType,
+        nowMs,
+      )
+
+      pendingBriefUploads.set(fileId, {
+        claimed: false,
+        claimExpiresAt: reservation.claimExpiresAt,
+        claimToken,
+        completed: false,
+        contentType: payload.contentType,
+        fileId,
+        fileName: payload.fileName,
+        serviceSlug,
+        sizeBytes: payload.sizeBytes,
+        url: createSampleSvgDataUrl(payload.fileName, 'Lampiran referensi brief', '#2563eb'),
+      })
+
+      return reservation
+    },
+
+    async submitBrief(
+      designerSlug: string,
+      serviceSlug: string,
+      payload: BriefSubmission,
+    ): Promise<BriefReceipt> {
+      const service = requireOpenPublicService(designerSlug, serviceSlug)
+      const nowMs = getNowMs()
+      const { answers, attachments, claimedUploads } = validateBriefSubmissionPayload(
+        payload,
+        service,
+        workspace,
+        pendingBriefUploads,
+        nowMs,
+      )
+
+      const commissionId = generateMockUuid(3000 + idCounter++)
+      const fileUrls = new Map<string, string>()
+      for (const claimed of claimedUploads) {
+        claimed.claimed = true
+        fileUrls.set(claimed.fileId, claimed.url)
+      }
+
+      const commission: GuestCommission = {
+        id: commissionId,
+        serviceTitle: service.title,
+        status: 'Open',
+        brief: {
+          answers,
+          attachments,
+          clientEmail: payload.clientEmail.trim(),
+          clientName: payload.clientName.trim(),
+          description: payload.description.trim(),
+          submittedAt: new Date(nowMs).toISOString(),
+          version: 1,
+          ...(payload.preferredDeadline ? { preferredDeadline: payload.preferredDeadline } : {}),
+          ...(payload.budget ? { budget: structuredClone(payload.budget) } : {}),
+        },
+      }
+
+      commissions.set(commissionId, { commission, fileUrls })
+      const token = issueDemoToken(commissionId)
+      persistGuestState()
+
+      return {
+        commissionId,
+        commissionUrl: `/commissions/${commissionId}`,
+        demoVerificationUrl: `/commissions/${commissionId}/verify?token=${encodeURIComponent(token)}`,
+      }
+    },
+
+    async getDemoLauncher(): Promise<DemoLauncher> {
+      const nextResetAt = new Date(getNowMs() + 24 * 60 * 60 * 1000).toISOString()
+      return {
+        clientUrl: `/designers/${workspace.designerSlug}`,
+        designerUrl: '/demo?role=designer',
+        nextResetAt,
+      }
+    },
+
+    async startDemoDesignerSession(): Promise<void> {
+      authenticated = true
+      if (persistSession) {
+        writePersistedAuth(true)
+      }
+    },
+
+    async verifyGuestClient(commissionId: string, payload: GuestVerification): Promise<void> {
+      const token = payload.token.trim()
+      if (!token) {
+        throw new ApiError({
+          code: 'validation_failed',
+          detail: 'Token verifikasi wajib disertakan.',
+          errors: [{ message: 'Token verifikasi kosong.', pointer: '/token' }],
+          status: 400,
+          title: 'Bad Request',
+        })
+      }
+
+      if (token === MOCK_RATE_LIMIT_TOKEN) {
+        throw new ApiError({
+          code: 'rate_limited',
+          detail: 'Terlalu banyak percobaan verifikasi.',
+          retryAfterSeconds: 30,
+          status: 429,
+          title: 'Too Many Requests',
+        })
+      }
+      if (token === MOCK_EXPIRED_TOKEN) {
+        throw new ApiError({
+          code: 'token_expired',
+          detail: 'Tautan verifikasi sudah kedaluwarsa.',
+          status: 401,
+          title: 'Unauthorized',
+        })
+      }
+      if (token === MOCK_USED_TOKEN) {
+        throw new ApiError({
+          code: 'token_used',
+          detail: 'Tautan verifikasi sudah pernah digunakan.',
+          status: 401,
+          title: 'Unauthorized',
+        })
+      }
+
+      const record = magicTokens.get(token)
+      if (!record || record.commissionId !== commissionId) {
+        throw new ApiError({
+          code: 'invalid_verification_token',
+          detail: 'Tautan verifikasi tidak valid untuk komisi ini.',
+          status: 401,
+          title: 'Unauthorized',
+        })
+      }
+      if (record.used) {
+        throw new ApiError({
+          code: 'token_used',
+          detail: 'Tautan verifikasi hanya dapat digunakan satu kali.',
+          status: 401,
+          title: 'Unauthorized',
+        })
+      }
+      if (Date.parse(record.expiresAt) <= getNowMs()) {
+        throw new ApiError({
+          code: 'token_expired',
+          detail: 'Tautan verifikasi telah kedaluwarsa.',
+          status: 401,
+          title: 'Unauthorized',
+        })
+      }
+
+      record.used = true
+      verifiedCommissions.add(commissionId)
+      persistGuestState()
+    },
+
+    async resendGuestVerification(commissionId: string): Promise<GuestVerificationResendReceipt> {
+      if (commissionId === MOCK_RATE_LIMIT_COMMISSION_ID) {
+        throw new ApiError({
+          code: 'rate_limited',
+          detail: 'Terlalu banyak permintaan kirim ulang tautan.',
+          retryAfterSeconds: 30,
+          status: 429,
+          title: 'Too Many Requests',
+        })
+      }
+
+      if (!commissions.has(commissionId)) {
+        // Per contract: return 202 empty object without revealing whether ID exists
+        return {}
+      }
+
+      const token = issueDemoToken(commissionId)
+      persistGuestState()
+      return {
+        demoVerificationUrl: `/commissions/${commissionId}/verify?token=${encodeURIComponent(token)}`,
+      }
+    },
+
+    async getGuestCommission(commissionId: string): Promise<GuestCommission> {
+      requireGuestSession(commissionId)
+      const record = commissions.get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+
+      record.commission = expireActiveProposalIfNeeded(record.commission, getNowMs())
+      return structuredClone(record.commission)
+    },
+
+    async getCommissionFileDownload(
+      commissionId: string,
+      fileId: string,
+    ): Promise<PresignedDownload> {
+      if (!authenticated && !verifiedCommissions.has(commissionId)) {
+        throw new ApiError({
+          code: 'unauthorized',
+          detail: 'Akses terverifikasi diperlukan untuk mengunduh berkas privat.',
+          status: 401,
+          title: 'Unauthorized',
+        })
+      }
+
+      const record = commissions.get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Berkas tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+
+      const fileMeta = record.commission.brief.attachments.find(item => item.id === fileId)
+      const fileUrl = record.fileUrls.get(fileId)
+      if (!fileMeta || !fileUrl) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Berkas lampiran tidak ditemukan pada komisi ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+
+      return {
+        expiresAt: new Date(getNowMs() + 10 * 60 * 1000).toISOString(),
+        url: fileUrl,
+      }
+    },
+
+    async replyToCommissionClarification(
+      commissionId: string,
+      payload: ClarificationReply,
+    ): Promise<Clarification> {
+      requireGuestSession(commissionId)
+      const record = commissions.get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+
+      const { nextClarification, nextCommission } = applyClarificationReply(
+        record.commission,
+        payload,
+        getNowMs(),
+      )
+      record.commission = nextCommission
+      persistGuestState()
+      return structuredClone(nextClarification)
+    },
+
+    async declineProposalVersion(
+      commissionId: string,
+      proposalVersionId: string,
+      payload: DeclineProposalVersion,
+    ): Promise<ProposalVersion> {
+      requireGuestSession(commissionId)
+      const record = commissions.get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+
+      const { declined, nextCommission } = applyProposalDecline(
+        record.commission,
+        proposalVersionId,
+        payload,
+        getNowMs(),
+      )
+      record.commission = nextCommission
+      persistGuestState()
+      return structuredClone(declined)
+    },
+
+    async acceptProposalVersion(
+      commissionId: string,
+      proposalVersionId: string,
+    ): Promise<ProposalAcceptance> {
+      requireGuestSession(commissionId)
+      const record = commissions.get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+
+      const { acceptance, nextCommission } = applyProposalAccept(
+        record.commission,
+        proposalVersionId,
+        getNowMs(),
+        () => generateMockUuid(4000 + idCounter++),
+      )
+      record.commission = nextCommission
+      persistGuestState()
+      return structuredClone(acceptance)
     },
   }
 }

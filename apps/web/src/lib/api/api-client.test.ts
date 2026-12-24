@@ -6,10 +6,20 @@ import {
   createMockApiTransport,
   isApiError,
   mapProblemFieldErrors,
+  MOCK_CLARIFICATION_COMMISSION_ID,
+  MOCK_CLARIFICATION_ID,
+  MOCK_CLARIFICATION_TOKEN,
   MOCK_DESIGNER_EMAIL,
   MOCK_DESIGNER_PASSWORD,
   MOCK_DESIGNER_SLUG,
+  MOCK_EXPIRED_TOKEN,
+  MOCK_PROPOSAL_COMMISSION_ID,
+  MOCK_PROPOSAL_TOKEN,
+  MOCK_PROPOSAL_VERSION_ID,
+  MOCK_RATE_LIMIT_COMMISSION_ID,
   MOCK_RATE_LIMIT_EMAIL,
+  MOCK_RATE_LIMIT_TOKEN,
+  MOCK_USED_TOKEN,
   normalizeApiError,
   normalizeJsonPointer,
   parseProblemResponse,
@@ -263,5 +273,225 @@ describe('createMockApiTransport', () => {
     })
     const archivedRecord = await mock.getService(created.id)
     expect(archivedRecord.archivedAt).not.toBeNull()
+  })
+
+  it('supports D2 HTTP transport private cache: no-store and Problem normalization', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: MOCK_PROPOSAL_COMMISSION_ID,
+            serviceTitle: 'Ilustrasi Avatar Karakter',
+            status: 'Open',
+            brief: {
+              answers: [],
+              attachments: [],
+              clientEmail: 'dina@example.com',
+              clientName: 'Dina',
+              description: 'Avatar editorial',
+              submittedAt: '2026-12-23T10:00:00Z',
+              version: 1,
+            },
+          }),
+          { headers: { 'content-type': 'application/json' }, status: 200 },
+        ),
+      )
+
+    const client = createHttpApiTransport({ fetchImpl: fetchMock })
+    await client.verifyGuestClient(MOCK_PROPOSAL_COMMISSION_ID, { token: 'tok-abc' })
+    const commission = await client.getGuestCommission(MOCK_PROPOSAL_COMMISSION_ID)
+
+    expect(commission.id).toBe(MOCK_PROPOSAL_COMMISSION_ID)
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      `/api/v1/commissions/${MOCK_PROPOSAL_COMMISSION_ID}/verify`,
+      expect.objectContaining({
+        cache: 'no-store',
+        credentials: 'include',
+        method: 'POST',
+      }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      `/api/v1/commissions/${MOCK_PROPOSAL_COMMISSION_ID}`,
+      expect.objectContaining({
+        cache: 'no-store',
+        credentials: 'include',
+        method: 'GET',
+      }),
+    )
+
+    const expiredErr = new ApiError({
+      code: 'token_expired',
+      status: 401,
+      title: 'Unauthorized',
+    })
+    expect(normalizeApiError(expiredErr, 'guest_verify').message).toContain('15 menit')
+
+    const goneErr = new ApiError({
+      code: 'gone',
+      status: 410,
+      title: 'Gone',
+    })
+    expect(normalizeApiError(goneErr, 'guest_verify').message).toContain('kedaluwarsa')
+
+    const proposalErr = new ApiError({
+      code: 'proposal_version_not_valid',
+      status: 409,
+      title: 'Conflict',
+    })
+    expect(normalizeApiError(proposalErr, 'proposal').message).toContain('tidak lagi berlaku')
+  })
+
+  it('exercises D2 mock end-to-end: brief upload validation, submit, magic-link verification, clarification, and proposal accept/decline', async () => {
+    const mock = createMockApiTransport()
+
+    // Unauthenticated guest access must fail with 401
+    await expect(mock.getGuestCommission(MOCK_PROPOSAL_COMMISSION_ID)).rejects.toMatchObject({
+      status: 401,
+    })
+
+    // Reserve a PDF reference upload with special XML characters in filename
+    const pdfBlob = new Blob(['%PDF-1.7 sample'], { type: 'application/pdf' })
+    const reservation = await mock.createBriefUpload(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', {
+      contentType: 'application/pdf',
+      fileName: 'brief <a&b>.pdf',
+      sizeBytes: pdfBlob.size,
+    })
+
+    // Reject size & type mismatches with 422 without completing upload
+    await expect(
+      mock.uploadFileToPresignedUrl(
+        reservation.upload,
+        new Blob(['x'], { type: 'application/pdf' }),
+      ),
+    ).rejects.toMatchObject({ code: 'upload_incomplete', status: 422 })
+    await expect(
+      mock.uploadFileToPresignedUrl(
+        reservation.upload,
+        new Blob(['%PDF-1.7 sample'], { type: 'image/png' }),
+      ),
+    ).rejects.toMatchObject({ code: 'upload_invalid_media_type', status: 422 })
+
+    await mock.uploadFileToPresignedUrl(reservation.upload, pdfBlob)
+
+    // Submit brief
+    const receipt = await mock.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', {
+      answers: [{ questionKey: 'tujuan-penggunaan', value: 'Pribadi' }],
+      attachments: [{ claimToken: reservation.claimToken, fileId: reservation.upload.fileId }],
+      budget: { amount: 450_000, currency: 'IDR' },
+      clientEmail: 'sari@example.com',
+      clientName: 'Sari Wulandari',
+      description: 'Avatar editorial bergaya hangat untuk profil pribadi.',
+      preferredDeadline: '2026-12-30',
+    })
+    expect(receipt.commissionUrl).toBe(`/commissions/${receipt.commissionId}`)
+    expect(receipt.demoVerificationUrl).toContain(
+      `/commissions/${receipt.commissionId}/verify?token=`,
+    )
+
+    // Extract single-use token and verify
+    const issuedToken = new URL(
+      `https://beresin.local${receipt.demoVerificationUrl!}`,
+    ).searchParams.get('token')!
+    await mock.verifyGuestClient(receipt.commissionId, { token: issuedToken })
+    // Second use of the same single-use token must fail
+    await expect(
+      mock.verifyGuestClient(receipt.commissionId, { token: issuedToken }),
+    ).rejects.toMatchObject({ code: 'token_used', status: 401 })
+
+    // Verify downloaded attachment escapes XML properly
+    const download = await mock.getCommissionFileDownload(
+      receipt.commissionId,
+      reservation.upload.fileId,
+    )
+    const decodedSvg = decodeURIComponent(download.url)
+    expect(decodedSvg).toContain('&lt;a&amp;b&gt;')
+
+    // Test simulated expired, used, and rate-limited tokens + resend
+    await expect(
+      mock.verifyGuestClient(MOCK_PROPOSAL_COMMISSION_ID, { token: MOCK_EXPIRED_TOKEN }),
+    ).rejects.toMatchObject({ code: 'token_expired', status: 401 })
+    await expect(
+      mock.verifyGuestClient(MOCK_PROPOSAL_COMMISSION_ID, { token: MOCK_USED_TOKEN }),
+    ).rejects.toMatchObject({ code: 'token_used', status: 401 })
+    await expect(
+      mock.verifyGuestClient(MOCK_PROPOSAL_COMMISSION_ID, { token: MOCK_RATE_LIMIT_TOKEN }),
+    ).rejects.toMatchObject({ code: 'rate_limited', retryAfterSeconds: 30, status: 429 })
+    await expect(mock.resendGuestVerification(MOCK_RATE_LIMIT_COMMISSION_ID)).rejects.toMatchObject(
+      { code: 'rate_limited', retryAfterSeconds: 30, status: 429 },
+    )
+    // Unknown commission ID returns empty 202 receipt without leaking existence
+    expect(
+      await mock.resendGuestVerification('99999999-0000-4000-8000-000000000000'),
+    ).toStrictEqual({})
+
+    // Clarification flow
+    await mock.verifyGuestClient(MOCK_CLARIFICATION_COMMISSION_ID, {
+      token: MOCK_CLARIFICATION_TOKEN,
+    })
+    const replied = await mock.replyToCommissionClarification(MOCK_CLARIFICATION_COMMISSION_ID, {
+      clarificationId: MOCK_CLARIFICATION_ID,
+      answers: [
+        {
+          answer: 'Untuk promosi kedai kopi di Instagram dan menu cetak.',
+          questionId: '70000000-0000-4000-8000-000000000001',
+        },
+      ],
+    })
+    expect(replied.status).toBe('Answered')
+
+    // Proposal accept + idempotency
+    await mock.verifyGuestClient(MOCK_PROPOSAL_COMMISSION_ID, { token: MOCK_PROPOSAL_TOKEN })
+    const accepted1 = await mock.acceptProposalVersion(
+      MOCK_PROPOSAL_COMMISSION_ID,
+      MOCK_PROPOSAL_VERSION_ID,
+    )
+    const accepted2 = await mock.acceptProposalVersion(
+      MOCK_PROPOSAL_COMMISSION_ID,
+      MOCK_PROPOSAL_VERSION_ID,
+    )
+    expect(accepted1.agreement.id).toBe(accepted2.agreement.id)
+    expect(accepted1.project.status).toBe('To Do')
+  })
+
+  it('persists mock commissions, tokens, and verified guest sessions together across reloads when persistSession is true', async () => {
+    globalThis.window.sessionStorage.clear()
+    try {
+      const mock1 = createMockApiTransport({ persistSession: true })
+      const receipt = await mock1.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', {
+        answers: [{ questionKey: 'tujuan-penggunaan', value: 'Pribadi' }],
+        clientEmail: 'reload@example.com',
+        clientName: 'Riko Reload',
+        description: 'Uji persistensi brief saat muat ulang browser.',
+      })
+
+      const token = new URL(
+        `https://beresin.local${receipt.demoVerificationUrl!}`,
+      ).searchParams.get('token')!
+      await mock1.verifyGuestClient(receipt.commissionId, { token })
+
+      // Simulate browser reload with a fresh transport instance
+      const mock2 = createMockApiTransport({ persistSession: true })
+      const restored = await mock2.getGuestCommission(receipt.commissionId)
+      expect(restored.brief.clientName).toBe('Riko Reload')
+
+      // Submitting another brief after reload allocates a distinct Commission ID (no ID reuse)
+      const secondReceipt = await mock2.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', {
+        answers: [{ questionKey: 'tujuan-penggunaan', value: 'Pribadi' }],
+        clientEmail: 'kedua@example.com',
+        clientName: 'Klien Kedua',
+        description: 'Brief kedua pasca reload.',
+      })
+      expect(secondReceipt.commissionId).not.toBe(receipt.commissionId)
+      // Unverified second Commission still rejects with 401
+      await expect(mock2.getGuestCommission(secondReceipt.commissionId)).rejects.toMatchObject({
+        status: 401,
+      })
+    } finally {
+      globalThis.window.sessionStorage.clear()
+    }
   })
 })

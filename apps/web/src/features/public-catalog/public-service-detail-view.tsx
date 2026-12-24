@@ -23,7 +23,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  Dialog,
   EmptyState,
   ErrorState,
   Skeleton,
@@ -141,7 +140,6 @@ export function PublicServiceDetailView({
   const client = api ?? getApiClient()
   const [state, setState] = useState<DetailState>({ status: 'loading' })
   const [reloadCount, setReloadCount] = useState(0)
-  const [briefDialogOpen, setBriefDialogOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -320,16 +318,25 @@ export function PublicServiceDetailView({
       </dl>
 
       <div className="space-y-2.5">
-        <Button
-          fullWidth
-          disabled={!effectiveIntakeOpen}
-          onClick={() => setBriefDialogOpen(true)}
-          rightIcon={
+        {effectiveIntakeOpen ? (
+          <Link
+            className="bg-brand-primary text-brand-primary-foreground hover:bg-brand-primary-hover focus-visible:outline-ring-focus inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+            href={`/designers/${designerSlug}/services/${service.slug}/brief`}
+          >
+            <span>Ajukan brief</span>
             <ArrowRight aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-          }
-        >
-          {effectiveIntakeOpen ? 'Ajukan brief' : 'Penerimaan sedang ditutup'}
-        </Button>
+          </Link>
+        ) : (
+          <Button
+            disabled
+            fullWidth
+            rightIcon={
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+            }
+          >
+            Penerimaan sedang ditutup
+          </Button>
+        )}
 
         <p className="text-ink-muted text-xs leading-relaxed text-pretty">
           Estimasi hari kerja bukan janji tanggal selesai tetap. Mengajukan brief tidak langsung
@@ -475,25 +482,6 @@ export function PublicServiceDetailView({
           </Card>
         ) : null}
       </div>
-
-      <Dialog
-        description="Halaman publik layanan sudah siap dihubungkan ke formulir pengajuan brief pada tahap D2."
-        open={briefDialogOpen}
-        size="sm"
-        title={`Ajukan brief untuk ${service.title}`}
-        onClose={() => setBriefDialogOpen(false)}
-        footer={
-          <Button variant="primary" onClick={() => setBriefDialogOpen(false)}>
-            Mengerti
-          </Button>
-        }
-      >
-        <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
-          Formulir pengajuan brief interaktif (unggah referensi hingga 5 berkas, pertanyaan khusus,
-          dan tautan verifikasi tamu) diimplementasikan pada modul D2 (#16). Pengajuan brief tidak
-          langsung mengonfirmasi pemesanan sebelum Proposal disepakati.
-        </p>
-      </Dialog>
     </PublicServiceShell>
   )
 }
