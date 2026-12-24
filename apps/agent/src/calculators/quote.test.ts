@@ -1,19 +1,32 @@
+import type { CalculateQuoteInput } from './quote.ts'
+
 import { describe, expect, it } from 'vitest'
 
+import { WORKSPACE_A } from '../../test/fixtures.ts'
 import { calculateQuote, InvalidQuoteInputError } from './quote.ts'
+
+const firstAddOn = WORKSPACE_A.mascotAddOnId
+const secondAddOn = '90000000-0000-4000-8000-000000000002'
+
+function quoteFor(overrides: Partial<CalculateQuoteInput>) {
+  return calculateQuote({
+    availableAddOns: [],
+    basePrice: 350000,
+    commercialUsageFee: { type: 'fixed', amount: 200000 },
+    currency: 'IDR',
+    projectedDeliveryDate: '2027-01-11',
+    rushFee: null,
+    selectedAddOnIds: [],
+    usageRights: 'Personal',
+    ...overrides,
+  })
+}
 
 describe('deterministic quote calculator', () => {
   it('matches clear-brief fixture for Personal usage with no add-ons or rush', () => {
-    const quote = calculateQuote({
-      availableAddOns: [],
-      basePrice: 350000,
-      commercialUsageFee: { type: 'fixed', amount: 200000 },
-      currency: 'IDR',
+    const quote = quoteFor({
       preferredDeadline: '2027-01-11',
-      projectedDeliveryDate: '2027-01-11',
       rushFee: { type: 'percentage', basisPoints: 2000 },
-      selectedAddOnIds: [],
-      usageRights: 'Personal',
     })
 
     expect(quote).toEqual({
@@ -27,22 +40,15 @@ describe('deterministic quote calculator', () => {
   })
 
   it('matches ambiguous-commercial-overlap fixture: commercial % + add-on + rush % on basePrice only', () => {
-    const quote = calculateQuote({
+    const quote = quoteFor({
+      availableAddOns: [{ id: firstAddOn, label: 'Format media sosial', price: 150000 }],
       basePrice: 800000,
       commercialUsageFee: { type: 'percentage', basisPoints: 3000 },
-      currency: 'IDR',
       preferredDeadline: '2027-01-15',
       projectedDeliveryDate: '2027-01-19',
       rushFee: { type: 'percentage', basisPoints: 2000 },
-      selectedAddOnIds: ['90000000-0000-4000-8000-000000000001'],
+      selectedAddOnIds: [firstAddOn],
       usageRights: 'Commercial',
-      availableAddOns: [
-        {
-          id: '90000000-0000-4000-8000-000000000001',
-          label: 'Format media sosial',
-          price: 150000,
-        },
-      ],
     })
 
     expect(quote).toEqual({
@@ -53,7 +59,7 @@ describe('deterministic quote calculator', () => {
       usageRightsAmount: 240000,
       addOns: [
         {
-          id: '90000000-0000-4000-8000-000000000001',
+          id: firstAddOn,
           amount: 150000,
           label: 'Format media sosial',
         },
@@ -62,15 +68,12 @@ describe('deterministic quote calculator', () => {
   })
 
   it('supports fixed commercial usage and fixed rush fees', () => {
-    const quote = calculateQuote({
-      availableAddOns: [],
+    const quote = quoteFor({
       basePrice: 1200000,
       commercialUsageFee: { type: 'fixed', amount: 400000 },
-      currency: 'IDR',
       preferredDeadline: '2027-01-08',
       projectedDeliveryDate: '2027-01-12',
       rushFee: { type: 'fixed', amount: 250000 },
-      selectedAddOnIds: [],
       usageRights: 'Commercial',
     })
 
@@ -80,14 +83,10 @@ describe('deterministic quote calculator', () => {
   })
 
   it('rounds exact halves up per catalog Fee specification (5 at 1000 bps = 1)', () => {
-    const quote = calculateQuote({
-      availableAddOns: [],
+    const quote = quoteFor({
       basePrice: 5,
       commercialUsageFee: { type: 'percentage', basisPoints: 1000 },
-      currency: 'IDR',
       projectedDeliveryDate: '2027-01-12',
-      rushFee: null,
-      selectedAddOnIds: [],
       usageRights: 'Commercial',
     })
 
@@ -97,46 +96,32 @@ describe('deterministic quote calculator', () => {
   })
 
   it('returns zero rush fee when rush is disabled or deadline does not precede projection', () => {
-    const disabled = calculateQuote({
-      availableAddOns: [],
+    const base = {
       basePrice: 500000,
       commercialUsageFee: { type: 'fixed', amount: 100000 },
-      currency: 'IDR',
-      preferredDeadline: '2027-01-06',
       projectedDeliveryDate: '2027-01-12',
-      rushFee: null,
-      selectedAddOnIds: [],
-      usageRights: 'Personal',
-    })
+    } as const
+    const disabled = quoteFor({ ...base, preferredDeadline: '2027-01-06' })
     expect(disabled.rushFeeAmount).toBe(0)
 
-    const onTime = calculateQuote({
-      availableAddOns: [],
-      basePrice: 500000,
-      commercialUsageFee: { type: 'fixed', amount: 100000 },
-      currency: 'IDR',
+    const onTime = quoteFor({
+      ...base,
       preferredDeadline: '2027-01-12',
-      projectedDeliveryDate: '2027-01-12',
       rushFee: { type: 'fixed', amount: 200000 },
-      selectedAddOnIds: [],
-      usageRights: 'Personal',
     })
     expect(onTime.rushFeeAmount).toBe(0)
   })
 
   it('sets usageRightsAmount and totalAmount to null when usage rights are Unknown', () => {
-    const quote = calculateQuote({
+    const quote = quoteFor({
+      availableAddOns: [{ id: firstAddOn, label: 'Extra', price: 100000 }],
       basePrice: 800000,
       commercialUsageFee: { type: 'percentage', basisPoints: 3000 },
-      currency: 'IDR',
       preferredDeadline: '2027-01-10',
       projectedDeliveryDate: '2027-01-15',
       rushFee: { type: 'fixed', amount: 150000 },
-      selectedAddOnIds: ['90000000-0000-4000-8000-000000000001'],
+      selectedAddOnIds: [firstAddOn],
       usageRights: 'Unknown',
-      availableAddOns: [
-        { id: '90000000-0000-4000-8000-000000000001', label: 'Extra', price: 100000 },
-      ],
     })
 
     expect(quote.usageRightsAmount).toBeNull()
@@ -146,40 +131,20 @@ describe('deterministic quote calculator', () => {
 
   it('rejects unknown add-on IDs and deduplicates repeated add-on IDs in catalog order', () => {
     expect(() =>
-      calculateQuote({
-        availableAddOns: [],
-        basePrice: 350000,
-        commercialUsageFee: { type: 'fixed', amount: 200000 },
-        currency: 'IDR',
-        projectedDeliveryDate: '2027-01-11',
-        rushFee: null,
+      quoteFor({
         selectedAddOnIds: ['90000000-0000-4000-8000-000000000099'],
-        usageRights: 'Personal',
       }),
     ).toThrow(InvalidQuoteInputError)
 
-    const quote = calculateQuote({
-      basePrice: 350000,
-      commercialUsageFee: { type: 'fixed', amount: 200000 },
-      currency: 'IDR',
-      projectedDeliveryDate: '2027-01-11',
-      rushFee: null,
-      usageRights: 'Personal',
+    const quote = quoteFor({
+      selectedAddOnIds: [secondAddOn, firstAddOn, secondAddOn],
       availableAddOns: [
-        { id: '90000000-0000-4000-8000-000000000001', label: 'First', price: 50000 },
-        { id: '90000000-0000-4000-8000-000000000002', label: 'Second', price: 75000 },
-      ],
-      selectedAddOnIds: [
-        '90000000-0000-4000-8000-000000000002',
-        '90000000-0000-4000-8000-000000000001',
-        '90000000-0000-4000-8000-000000000002',
+        { id: firstAddOn, label: 'First', price: 50000 },
+        { id: secondAddOn, label: 'Second', price: 75000 },
       ],
     })
 
-    expect(quote.addOns.map(a => a.id)).toEqual([
-      '90000000-0000-4000-8000-000000000001',
-      '90000000-0000-4000-8000-000000000002',
-    ])
+    expect(quote.addOns.map(a => a.id)).toEqual([firstAddOn, secondAddOn])
     expect(quote.totalAmount).toBe(475000)
   })
 })

@@ -11,8 +11,6 @@ const AGENT_ROLE_PROVISION_LOCK_ID = '7492816350123456'
 const migrationsDir = fileURLToPath(new URL('../../../database/migrations', import.meta.url))
 
 export interface IsolatedAgentTestEnv {
-  databaseUrl: string
-  agentDatabaseUrl: string
   adminPool: pg.Pool
   agentPool: pg.Pool
   cleanup: () => Promise<void>
@@ -33,14 +31,6 @@ function buildAgentDatabaseUrl(dbUrl: string, password: string): string {
   parsed.username = AGENT_ROLE_NAME
   parsed.password = password
   return parsed.toString()
-}
-
-function quoteIdentifier(identifier: string): string {
-  return `"${identifier.replaceAll('"', '""')}"`
-}
-
-function quoteLiteral(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`
 }
 
 /**
@@ -94,7 +84,7 @@ async function provisionPasswordlessAgentRole(
 
     if (passwordIsNull) {
       await client.query(
-        `ALTER ROLE ${quoteIdentifier(AGENT_ROLE_NAME)} WITH LOGIN PASSWORD ${quoteLiteral(agentPassword)}`,
+        `ALTER ROLE ${pg.escapeIdentifier(AGENT_ROLE_NAME)} WITH LOGIN PASSWORD ${pg.escapeLiteral(agentPassword)}`,
       )
     }
 
@@ -108,10 +98,7 @@ async function provisionPasswordlessAgentRole(
   }
 }
 
-async function openAgentPoolWithFallback(
-  dbUrl: string,
-  adminUrl: string,
-): Promise<{ agentDatabaseUrl: string; pool: pg.Pool }> {
+async function openAgentPoolWithFallback(dbUrl: string, adminUrl: string): Promise<pg.Pool> {
   const agentPassword = process.env.AGENT_DB_PASSWORD || 'beresin_agent'
   const agentDatabaseUrl = buildAgentDatabaseUrl(dbUrl, agentPassword)
 
@@ -125,15 +112,14 @@ async function openAgentPoolWithFallback(
       throw err
     }
   }
-
   try {
-    return { agentDatabaseUrl, pool: await connectOnce() }
+    return await connectOnce()
   } catch (err) {
     const pgCode = (err as { code?: string }).code
     if (pgCode === '28P01') {
       const shouldRetry = await provisionPasswordlessAgentRole(adminUrl, agentPassword)
       if (shouldRetry) {
-        return { agentDatabaseUrl, pool: await connectOnce() }
+        return await connectOnce()
       }
     }
     throw err
@@ -152,7 +138,7 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
   const bootstrap = new pg.Client({ connectionString: adminUrl })
   await bootstrap.connect()
   try {
-    await bootstrap.query(`CREATE DATABASE ${quoteIdentifier(dbName)}`)
+    await bootstrap.query(`CREATE DATABASE ${pg.escapeIdentifier(dbName)}`)
   } finally {
     await bootstrap.end()
   }
@@ -167,10 +153,7 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
     await adminPool.query(upSql)
   }
 
-  const { pool: agentPool, agentDatabaseUrl } = await openAgentPoolWithFallback(
-    databaseUrl,
-    adminUrl,
-  )
+  const agentPool = await openAgentPoolWithFallback(databaseUrl, adminUrl)
 
   const cleanup = async (): Promise<void> => {
     await agentPool.end().catch(() => undefined)
@@ -183,17 +166,11 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
         'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
         [dbName],
       )
-      await dropClient.query(`DROP DATABASE IF EXISTS ${quoteIdentifier(dbName)}`)
+      await dropClient.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(dbName)}`)
     } finally {
       await dropClient.end()
     }
   }
 
-  return {
-    adminPool,
-    agentDatabaseUrl,
-    agentPool,
-    cleanup,
-    databaseUrl,
-  }
+  return { adminPool, agentPool, cleanup }
 }

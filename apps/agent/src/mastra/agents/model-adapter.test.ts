@@ -43,7 +43,6 @@ function createRepo(
   } = {},
 ): CommissionReadPort {
   return {
-    scope,
     readBrief: async () =>
       options.missingBrief
         ? null

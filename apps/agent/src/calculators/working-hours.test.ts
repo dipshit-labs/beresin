@@ -2,19 +2,8 @@ import type { WorkingSchedule } from './working-hours.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import { MON_TO_FRI_JAKARTA as monToFriJakarta } from '../../test/fixtures.ts'
 import { isWorkingDay, projectTurnaroundDate } from './working-hours.ts'
-
-const monToFriJakarta: WorkingSchedule = {
-  calendarExceptions: [],
-  timeZone: 'Asia/Jakarta',
-  workingHours: [
-    { dayOfWeek: 'monday', endTime: '17:00', startTime: '09:00' },
-    { dayOfWeek: 'tuesday', endTime: '17:00', startTime: '09:00' },
-    { dayOfWeek: 'wednesday', endTime: '17:00', startTime: '09:00' },
-    { dayOfWeek: 'thursday', endTime: '17:00', startTime: '09:00' },
-    { dayOfWeek: 'friday', endTime: '17:00', startTime: '09:00' },
-  ],
-}
 
 describe('working hours and calendar exceptions calculator', () => {
   it('matches clear-brief fixture: 2027-01-04 + 5 Mon-Fri working days = 2027-01-11', () => {
@@ -54,6 +43,17 @@ describe('working hours and calendar exceptions calculator', () => {
       calendarExceptions: [{ endsAt: '2027-01-06T06:00:00Z', startsAt: '2027-01-06T05:00:00Z' }],
     }
     expect(isWorkingDay('2027-01-06', partialWindowBlocked)).toBe(true)
+  })
+
+  it('counts a day only if some working time remains after all exceptions', () => {
+    const schedule = {
+      ...monToFriJakarta,
+      calendarExceptions: [
+        { endsAt: '2027-01-06T10:00:00Z', startsAt: '2027-01-06T06:00:00Z' },
+        { endsAt: '2027-01-06T06:00:00Z', startsAt: '2027-01-06T02:00:00Z' },
+      ],
+    }
+    expect(projectTurnaroundDate('2027-01-05', 1, schedule)).toBe('2027-01-07')
   })
 
   it('handles multi-day holiday spans and non-standard Tue-Sat working schedules', () => {

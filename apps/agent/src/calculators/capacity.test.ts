@@ -1,30 +1,46 @@
-import type { WorkingSchedule } from './working-hours.ts'
+import type { ActiveCommitment, CalculateCapacityInput } from './capacity.ts'
 
 import { describe, expect, it } from 'vitest'
 
+import { MON_TO_FRI_JAKARTA, WORKSPACE_A } from '../../test/fixtures.ts'
 import { calculateCapacity } from './capacity.ts'
 
-const monToFriJakarta: WorkingSchedule = {
-  calendarExceptions: [],
-  timeZone: 'Asia/Jakarta',
-  workingHours: [
-    { dayOfWeek: 'monday', endTime: '17:00', startTime: '09:00' },
-    { dayOfWeek: 'tuesday', endTime: '17:00', startTime: '09:00' },
-    { dayOfWeek: 'wednesday', endTime: '17:00', startTime: '09:00' },
-    { dayOfWeek: 'thursday', endTime: '17:00', startTime: '09:00' },
-    { dayOfWeek: 'friday', endTime: '17:00', startTime: '09:00' },
-  ],
+const a = WORKSPACE_A
+
+function capacity(overrides: Partial<CalculateCapacityInput>) {
+  return calculateCapacity({
+    commitments: [],
+    currentCommissionId: a.ambiguousCommissionId,
+    referenceDate: '2027-01-05',
+    softLimit: 2,
+    turnaroundWorkingDays: 5,
+    workingSchedule: MON_TO_FRI_JAKARTA,
+    ...overrides,
+  })
 }
+
+function commitment(
+  commissionId: string,
+  kind: ActiveCommitment['kind'],
+  startDate: string,
+  endDate: string,
+): ActiveCommitment {
+  return { commissionId, endDate, kind, startDate }
+}
+
+const ambiguousCommitments = [
+  commitment(a.project1CommissionId, 'Project', '2027-01-12', '2027-01-21'),
+  commitment(a.project2CommissionId, 'Project', '2027-01-12', '2027-01-26'),
+  commitment(a.activeHoldCommissionId, 'Hold', '2027-01-14', '2027-01-27'),
+]
 
 describe('deterministic capacity and feasibility calculator', () => {
   it('matches clear-brief fixture with zero overlaps', () => {
-    const schedule = calculateCapacity({
-      commitments: [],
-      currentCommissionId: '20000000-0000-4000-8000-000000000001',
+    const schedule = capacity({
+      currentCommissionId: a.clearCommissionId,
       preferredDeadline: '2027-01-11',
       referenceDate: '2027-01-04',
-      turnaroundWorkingDays: 5,
-      workingSchedule: monToFriJakarta,
+      softLimit: undefined,
     })
 
     expect(schedule).toEqual({
@@ -44,33 +60,10 @@ describe('deterministic capacity and feasibility calculator', () => {
   })
 
   it('matches ambiguous-commercial-overlap fixture exactly', () => {
-    const schedule = calculateCapacity({
-      currentCommissionId: '20000000-0000-4000-8000-000000000002',
+    const schedule = capacity({
+      commitments: ambiguousCommitments,
       preferredDeadline: '2027-01-15',
-      referenceDate: '2027-01-05',
-      softLimit: 2,
       turnaroundWorkingDays: 10,
-      workingSchedule: monToFriJakarta,
-      commitments: [
-        {
-          commissionId: '20000000-0000-4000-8000-000000000011',
-          endDate: '2027-01-21',
-          kind: 'Project',
-          startDate: '2027-01-12',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000012',
-          endDate: '2027-01-26',
-          kind: 'Project',
-          startDate: '2027-01-12',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000013',
-          endDate: '2027-01-27',
-          kind: 'Hold',
-          startDate: '2027-01-14',
-        },
-      ],
     })
 
     expect(schedule).toEqual({
@@ -94,26 +87,11 @@ describe('deterministic capacity and feasibility calculator', () => {
   })
 
   it('does not warn when overlap count equals the soft limit', () => {
-    const schedule = calculateCapacity({
-      currentCommissionId: '20000000-0000-4000-8000-000000000002',
+    const schedule = capacity({
       preferredDeadline: '2027-01-15',
-      referenceDate: '2027-01-05',
-      softLimit: 2,
-      turnaroundWorkingDays: 5,
-      workingSchedule: monToFriJakarta,
       commitments: [
-        {
-          commissionId: '20000000-0000-4000-8000-000000000011',
-          endDate: '2027-01-16',
-          kind: 'Project',
-          startDate: '2027-01-10',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000012',
-          endDate: '2027-01-20',
-          kind: 'Hold',
-          startDate: '2027-01-12',
-        },
+        commitment(a.project1CommissionId, 'Project', '2027-01-10', '2027-01-16'),
+        commitment(a.project2CommissionId, 'Hold', '2027-01-12', '2027-01-20'),
       ],
     })
 
@@ -123,33 +101,11 @@ describe('deterministic capacity and feasibility calculator', () => {
   })
 
   it('disables warnings and feasibility push-out when softLimit is null while still listing overlaps', () => {
-    const schedule = calculateCapacity({
-      currentCommissionId: '20000000-0000-4000-8000-000000000002',
+    const schedule = capacity({
+      commitments: ambiguousCommitments,
       preferredDeadline: '2027-01-15',
-      referenceDate: '2027-01-05',
       softLimit: null,
       turnaroundWorkingDays: 10,
-      workingSchedule: monToFriJakarta,
-      commitments: [
-        {
-          commissionId: '20000000-0000-4000-8000-000000000011',
-          endDate: '2027-01-21',
-          kind: 'Project',
-          startDate: '2027-01-12',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000012',
-          endDate: '2027-01-26',
-          kind: 'Project',
-          startDate: '2027-01-12',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000013',
-          endDate: '2027-01-27',
-          kind: 'Hold',
-          startDate: '2027-01-14',
-        },
-      ],
     })
 
     expect(schedule.capacity.softLimit).toBeNull()
@@ -159,31 +115,11 @@ describe('deterministic capacity and feasibility calculator', () => {
   })
 
   it('excludes the current Commission own Hold from overlap count', () => {
-    const schedule = calculateCapacity({
-      currentCommissionId: '20000000-0000-4000-8000-000000000002',
-      referenceDate: '2027-01-05',
-      softLimit: 2,
-      turnaroundWorkingDays: 5,
-      workingSchedule: monToFriJakarta,
+    const schedule = capacity({
       commitments: [
-        {
-          commissionId: '20000000-0000-4000-8000-000000000002',
-          endDate: '2027-01-12',
-          kind: 'Hold',
-          startDate: '2027-01-05',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000011',
-          endDate: '2027-01-12',
-          kind: 'Project',
-          startDate: '2027-01-05',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000012',
-          endDate: '2027-01-12',
-          kind: 'Project',
-          startDate: '2027-01-05',
-        },
+        commitment(a.ambiguousCommissionId, 'Hold', '2027-01-05', '2027-01-12'),
+        commitment(a.project1CommissionId, 'Project', '2027-01-05', '2027-01-12'),
+        commitment(a.project2CommissionId, 'Project', '2027-01-05', '2027-01-12'),
       ],
     })
 
@@ -193,30 +129,18 @@ describe('deterministic capacity and feasibility calculator', () => {
 
   it('respects calendar exceptions for both projected and earliest feasible dates', () => {
     // Block 2027-01-06 full day WIB (2027-01-05T17:00:00Z .. 2027-01-06T17:00:00Z)
-    const withHoliday: WorkingSchedule = {
-      ...monToFriJakarta,
+    const workingSchedule = {
+      ...MON_TO_FRI_JAKARTA,
       calendarExceptions: [{ endsAt: '2027-01-06T17:00:00Z', startsAt: '2027-01-05T17:00:00Z' }],
     }
 
-    const schedule = calculateCapacity({
-      currentCommissionId: '20000000-0000-4000-8000-000000000002',
+    const schedule = capacity({
       referenceDate: '2027-01-04',
       softLimit: 1,
-      turnaroundWorkingDays: 5,
-      workingSchedule: withHoliday,
+      workingSchedule,
       commitments: [
-        {
-          commissionId: '20000000-0000-4000-8000-000000000011',
-          endDate: '2027-01-08',
-          kind: 'Project',
-          startDate: '2027-01-04',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000012',
-          endDate: '2027-01-08',
-          kind: 'Project',
-          startDate: '2027-01-04',
-        },
+        commitment(a.project1CommissionId, 'Project', '2027-01-04', '2027-01-08'),
+        commitment(a.project2CommissionId, 'Project', '2027-01-04', '2027-01-08'),
       ],
     })
 
@@ -228,29 +152,30 @@ describe('deterministic capacity and feasibility calculator', () => {
   })
 
   it('deduplicates multiple commitments sharing the same commissionId', () => {
-    const schedule = calculateCapacity({
-      currentCommissionId: '20000000-0000-4000-8000-000000000002',
-      referenceDate: '2027-01-05',
+    const schedule = capacity({
       softLimit: 1,
-      turnaroundWorkingDays: 5,
-      workingSchedule: monToFriJakarta,
       commitments: [
-        {
-          commissionId: '20000000-0000-4000-8000-000000000011',
-          endDate: '2027-01-12',
-          kind: 'Project',
-          startDate: '2027-01-05',
-        },
-        {
-          commissionId: '20000000-0000-4000-8000-000000000011',
-          endDate: '2027-01-12',
-          kind: 'Hold',
-          startDate: '2027-01-05',
-        },
+        commitment(a.project1CommissionId, 'Project', '2027-01-05', '2027-01-12'),
+        commitment(a.project1CommissionId, 'Hold', '2027-01-05', '2027-01-12'),
       ],
     })
 
     expect(schedule.capacity.overlappingCommitments).toHaveLength(1)
     expect(schedule.capacity.exceedsSoftLimit).toBe(false)
+  })
+
+  it('counts commitments touching either end of the proposed window', () => {
+    const schedule = capacity({
+      proposedDeliveryDate: '2027-01-12',
+      proposedStartDate: '2027-01-08',
+      commitments: [
+        commitment(a.project1CommissionId, 'Project', '2027-01-05', '2027-01-08'),
+        commitment(a.activeHoldCommissionId, 'Hold', '2027-01-12', '2027-01-14'),
+      ],
+    })
+    expect(schedule.capacity.overlappingCommitments).toEqual([
+      { endDate: '2027-01-08', kind: 'Project', startDate: '2027-01-05' },
+      { endDate: '2027-01-14', kind: 'Hold', startDate: '2027-01-12' },
+    ])
   })
 })

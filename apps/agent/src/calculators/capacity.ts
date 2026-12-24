@@ -1,18 +1,13 @@
 import type { OverlappingCommitment, Schedule } from '../contracts/messages.ts'
 import type { WorkingSchedule } from './working-hours.ts'
 
-import { areIntervalsOverlapping } from 'date-fns'
-
 import { addCalendarDays, compareLocalDates, parseLocalDate } from '../lib/date.ts'
 import { projectTurnaroundDate } from './working-hours.ts'
 
 export const DEFAULT_CAPACITY_SOFT_LIMIT = 2
 
-export interface ActiveCommitment {
+export interface ActiveCommitment extends OverlappingCommitment {
   commissionId: string
-  kind: 'Project' | 'Hold'
-  startDate: string
-  endDate: string
 }
 
 export interface CalculateCapacityInput {
@@ -32,26 +27,17 @@ const MAX_FEASIBILITY_ITERATIONS = 3650
 function findOverlappingCommitments(
   windowStart: string,
   windowEnd: string,
-  currentCommissionId: string,
-  commitments: ActiveCommitment[],
+  { currentCommissionId, commitments }: CalculateCapacityInput,
 ): ActiveCommitment[] {
   const seen = new Set<string>()
   const overlapping: ActiveCommitment[] = []
-  const windowInterval = {
-    end: parseLocalDate(windowEnd),
-    start: parseLocalDate(windowStart),
-  }
+  const start = +parseLocalDate(windowStart)
+  const end = +parseLocalDate(windowEnd)
   for (const c of commitments) {
     if (c.commissionId === currentCommissionId || seen.has(c.commissionId)) continue
-    const commitmentInterval = {
-      end: parseLocalDate(c.endDate),
-      start: parseLocalDate(c.startDate),
-    }
-    if (
-      areIntervalsOverlapping(commitmentInterval, windowInterval, {
-        inclusive: true,
-      })
-    ) {
+    const first = +parseLocalDate(c.endDate)
+    const last = +parseLocalDate(c.startDate)
+    if (Math.min(first, last) <= end && Math.max(first, last) >= start) {
       seen.add(c.commissionId)
       overlapping.push(c)
     }
@@ -60,46 +46,29 @@ function findOverlappingCommitments(
 }
 
 function findEarliestFeasibleDeliveryDate(
-  referenceDate: string,
-  turnaroundWorkingDays: number,
-  workingSchedule: WorkingSchedule,
-  softLimit: number | null,
-  currentCommissionId: string,
-  commitments: ActiveCommitment[],
+  input: CalculateCapacityInput,
+  softLimit: number,
   projectedDeliveryDate: string,
 ): string {
-  if (softLimit === null) {
-    return projectedDeliveryDate
-  }
-
+  const { referenceDate, turnaroundWorkingDays, workingSchedule } = input
   let candidateStart = referenceDate
   let candidateDelivery = projectedDeliveryDate
 
   for (let i = 0; i < MAX_FEASIBILITY_ITERATIONS; i++) {
-    const overlaps = findOverlappingCommitments(
-      candidateStart,
-      candidateDelivery,
-      currentCommissionId,
-      commitments,
-    )
-    if (overlaps.length <= softLimit) {
-      return candidateDelivery
-    }
+    const overlaps = findOverlappingCommitments(candidateStart, candidateDelivery, input)
+    if (overlaps.length <= softLimit) return candidateDelivery
 
     let earliestEnd = overlaps[0]!.endDate
     for (let j = 1; j < overlaps.length; j++) {
       const endDate = overlaps[j]!.endDate
-      if (compareLocalDates(endDate, earliestEnd) < 0) {
-        earliestEnd = endDate
-      }
+      if (endDate < earliestEnd) earliestEnd = endDate
     }
 
     const afterEarliestEnd = addCalendarDays(earliestEnd, 1)
-    const nextStart =
+    candidateStart =
       compareLocalDates(afterEarliestEnd, candidateStart) > 0
         ? afterEarliestEnd
         : addCalendarDays(candidateStart, 1)
-    candidateStart = nextStart
     candidateDelivery = projectTurnaroundDate(
       candidateStart,
       turnaroundWorkingDays,
@@ -139,28 +108,17 @@ export function calculateCapacity(input: CalculateCapacityInput): Schedule {
     )
   }
 
-  const overlapping = findOverlappingCommitments(
+  const overlappingCommitments = findOverlappingCommitments(
     proposedStartDate,
     proposedDeliveryDate,
-    input.currentCommissionId,
-    input.commitments,
-  )
-  const overlappingCommitments: OverlappingCommitment[] = overlapping.map(c => ({
-    endDate: c.endDate,
-    kind: c.kind,
-    startDate: c.startDate,
-  }))
+    input,
+  ).map(({ endDate, kind, startDate }) => ({ endDate, kind, startDate }))
 
   const exceedsSoftLimit = softLimit !== null && overlappingCommitments.length > softLimit
-  const earliestFeasibleDeliveryDate = findEarliestFeasibleDeliveryDate(
-    input.referenceDate,
-    input.turnaroundWorkingDays,
-    input.workingSchedule,
-    softLimit,
-    input.currentCommissionId,
-    input.commitments,
-    projectedDeliveryDate,
-  )
+  const earliestFeasibleDeliveryDate =
+    softLimit === null
+      ? projectedDeliveryDate
+      : findEarliestFeasibleDeliveryDate(input, softLimit, projectedDeliveryDate)
 
   const schedule: Schedule = {
     earliestFeasibleDeliveryDate,

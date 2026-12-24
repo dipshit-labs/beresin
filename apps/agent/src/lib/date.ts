@@ -35,12 +35,8 @@ export function parseLocalDate(isoDate: string): TZDate {
   return parsed
 }
 
-export function formatLocalDate(date: Date): string {
-  return format(date, 'yyyy-MM-dd', { in: utcTz })
-}
-
 export function addCalendarDays(isoDate: string, days: number): string {
-  return formatLocalDate(addDays(parseLocalDate(isoDate), days, { in: utcTz }))
+  return format(addDays(parseLocalDate(isoDate), days, { in: utcTz }), 'yyyy-MM-dd', { in: utcTz })
 }
 
 export function compareLocalDates(left: string, right: string): number {

@@ -26,7 +26,6 @@ const REFERENCE_TIME = new Date('2027-01-04T02:00:00Z')
 
 function createFakeRepo(scope: CommissionScope): CommissionReadPort {
   return {
-    scope,
     readBrief: async () => ({
       answers: [],
       attachments: [],
