@@ -21,7 +21,13 @@ import {
 } from './contracts/messages.ts'
 import { createAgentDb } from './db/client.ts'
 import { ScopedCommissionRepository } from './db/scoped-repository.ts'
-import { classifyWorkerError, computeRetryDelayMs, sanitizeErrorSummary } from './errors.ts'
+import {
+  classifyWorkerError,
+  computeRetryDelayMs,
+  DEFAULT_RETRY_BASE_DELAY_MS,
+  DEFAULT_RETRY_MAX_DELAY_MS,
+  sanitizeErrorSummary,
+} from './errors.ts'
 import { createCommissionRequestContext } from './mastra/request-context.ts'
 import { createCommissionTools } from './mastra/tools/commission-tools.ts'
 import {
@@ -55,8 +61,9 @@ export interface ProcessResult {
   retryDelayMs?: number
 }
 
-const DEFAULT_RETRY_BASE_DELAY_MS = 2000
-const DEFAULT_RETRY_MAX_DELAY_MS = 60_000
+type ClarificationReplyFields =
+  | { clarificationId: string; replyRevision: number }
+  | Record<string, never>
 
 function verifyCommandEnvelopeMatchesRow(
   row: ClaimedCommandRow,
@@ -75,10 +82,21 @@ function verifyCommandEnvelopeMatchesRow(
   }
 }
 
+function readBriefVersionHint(payload: unknown): number {
+  if (typeof payload !== 'object' || payload === null || !('briefVersion' in payload)) {
+    return 1
+  }
+  const value = (payload as { briefVersion?: unknown }).briefVersion
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1) {
+    return value
+  }
+  return 1
+}
+
 function buildClarificationReplyFields(command: {
   clarificationId?: string
   replyRevision?: number
-}): { clarificationId: string; replyRevision: number } | Record<string, never> {
+}): ClarificationReplyFields {
   if (command.clarificationId !== undefined && command.replyRevision !== undefined) {
     return {
       clarificationId: command.clarificationId,
@@ -136,7 +154,7 @@ export class CommissionWorker {
       runId: string
       workspaceId: string
     },
-    replyFields: { clarificationId: string; replyRevision: number } | Record<string, never>,
+    replyFields: ClarificationReplyFields,
   ): AgentEvent[] {
     return records.map(record =>
       toToolCallRecordedEvent(record, {
@@ -146,6 +164,11 @@ export class CommissionWorker {
         eventId: this.#eventIdGenerator(),
       }),
     )
+  }
+
+  #handleLeaseLost(err: LeaseLostError, commandId: string): ProcessResult {
+    this.#onError(err)
+    return { claimed: true, commandId, status: 'LeaseLost' }
   }
 
   async #finalizeReplay(
@@ -175,15 +198,14 @@ export class CommissionWorker {
     err: unknown,
     context: {
       briefVersion: number
-      replyFields: { clarificationId: string; replyRevision: number } | Record<string, never>
+      replyFields: ClarificationReplyFields
       row: ClaimedCommandRow
       started: boolean
       toolRecords: RecordedToolCall[]
     },
   ): Promise<ProcessResult> {
     if (err instanceof LeaseLostError) {
-      this.#onError(err)
-      return { claimed: true, commandId: context.row.id, status: 'LeaseLost' }
+      return this.#handleLeaseLost(err, context.row.id)
     }
 
     const { code, retryable, stage } = classifyWorkerError(err)
@@ -270,8 +292,7 @@ export class CommissionWorker {
       }
     } catch (queueErr) {
       if (queueErr instanceof LeaseLostError) {
-        this.#onError(queueErr)
-        return { claimed: true, commandId: context.row.id, status: 'LeaseLost' }
+        return this.#handleLeaseLost(queueErr, context.row.id)
       }
       throw queueErr
     }
@@ -294,16 +315,15 @@ export class CommissionWorker {
         return await this.#finalizeReplay(row, processedStatus)
       } catch (err) {
         if (err instanceof LeaseLostError) {
-          this.#onError(err)
-          return { claimed: true, commandId: row.id, status: 'LeaseLost' }
+          return this.#handleLeaseLost(err, row.id)
         }
         throw err
       }
     }
 
     const collector = createToolCallCollector()
-    let briefVersion = 1
-    let replyFields: { clarificationId: string; replyRevision: number } | Record<string, never> = {}
+    let briefVersion = readBriefVersionHint(row.payload)
+    let replyFields: ClarificationReplyFields = {}
     let started = false
 
     try {

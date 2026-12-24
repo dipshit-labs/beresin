@@ -3,6 +3,7 @@ import type pg from 'pg'
 import type { AgentEvent, CommandType, FailureCode, FailureStage } from '../contracts/messages.ts'
 
 import { validateEvent } from '../contracts/messages.ts'
+import { DEFAULT_RETRY_BASE_DELAY_MS } from '../errors.ts'
 
 export interface ClaimedCommandRow {
   id: string
@@ -217,7 +218,7 @@ async function finalizeCommandStatus(
     UPDATE public.agent_commands
     SET status = $2,
         lease_expires_at = NULL,
-        last_error = $3,
+        last_error = CASE WHEN $2 = 'DeadLettered' AND $3::text IS NULL THEN last_error ELSE $3 END,
         updated_at = now(),
         completed_at = now()
     WHERE id = $1
@@ -392,7 +393,7 @@ async function requeueCommandWithBackoff(
   client: pg.PoolClient,
   params: FailCommandParams,
 ): Promise<void> {
-  const delaySeconds = Math.max(0, (params.retryDelayMs ?? 2000) / 1000)
+  const delaySeconds = Math.max(0, (params.retryDelayMs ?? DEFAULT_RETRY_BASE_DELAY_MS) / 1000)
   const updated = await client.query(
     `
     UPDATE public.agent_commands

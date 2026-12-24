@@ -41,6 +41,7 @@ describe('detectBriefLanguage', () => {
     expect(detectBriefLanguage('Avatar')).toBe('id')
     expect(detectBriefLanguage('Logo mascot avatar 1x PNG')).toBe('id')
     expect(detectBriefLanguage('Mascot coffee shop brand')).toBe('id')
+    expect(detectBriefLanguage('Ilustrasi commercial untuk social media promotion')).toBe('id')
   })
 })
 

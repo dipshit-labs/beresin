@@ -20,8 +20,8 @@ export interface WorkerStageErrorOptions {
   retryable?: boolean
 }
 
-const DEFAULT_RETRY_BASE_DELAY_MS = 2000
-const DEFAULT_RETRY_MAX_DELAY_MS = 60_000
+export const DEFAULT_RETRY_BASE_DELAY_MS = 2000
+export const DEFAULT_RETRY_MAX_DELAY_MS = 60_000
 const MAX_ERROR_SUMMARY_LENGTH = 200
 
 const TRANSIENT_PG_SQLSTATES = new Set([
@@ -169,6 +169,22 @@ function classifyProviderFailure(err: unknown): WorkerErrorClassification | null
   return null
 }
 
+function classifyContractValidationError(err: ContractValidationError): WorkerErrorClassification {
+  if (
+    err.schemaName.includes('AnalyzeCommission') ||
+    err.schemaName.includes('ResumeCommissionAnalysis')
+  ) {
+    return { code: 'InputUnavailable', retryable: false, stage: 'Input' }
+  }
+  if (
+    err.schemaName === 'analysis-result.schema.json' ||
+    err.schemaName.includes('CommissionAnalysisCompleted')
+  ) {
+    return { code: 'InvalidRecommendation', retryable: false, stage: 'Recommendation' }
+  }
+  return { code: 'WorkflowFailed', retryable: false, stage: 'Workflow' }
+}
+
 export function classifyWorkerError(err: unknown): WorkerErrorClassification {
   if (err instanceof MastraNonRetryableError) {
     const inner = err.cause ? classifyWorkerError(err.cause) : null
@@ -183,13 +199,7 @@ export function classifyWorkerError(err: unknown): WorkerErrorClassification {
   }
 
   if (err instanceof ContractValidationError) {
-    if (
-      err.schemaName.includes('AnalyzeCommission') ||
-      err.schemaName.includes('ResumeCommissionAnalysis')
-    ) {
-      return { code: 'InputUnavailable', retryable: false, stage: 'Input' }
-    }
-    return { code: 'InvalidRecommendation', retryable: false, stage: 'Recommendation' }
+    return classifyContractValidationError(err)
   }
 
   const pgCode = readStringCode(err)
@@ -200,6 +210,10 @@ export function classifyWorkerError(err: unknown): WorkerErrorClassification {
   const provider = classifyProviderFailure(err)
   if (provider) {
     return provider
+  }
+
+  if (err instanceof MastraError && err.cause !== undefined) {
+    return classifyWorkerError(err.cause)
   }
 
   return { code: 'WorkflowFailed', retryable: false, stage: 'Workflow' }

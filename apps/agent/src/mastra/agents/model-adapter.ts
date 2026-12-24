@@ -8,7 +8,12 @@ import type {
   UsageRightsKind,
   WarningItem,
 } from '../../contracts/messages.ts'
-import type { CommissionScope, ScopedBrief } from '../../db/scoped-repository.ts'
+import type {
+  CommissionScope,
+  ScopedBrief,
+  ScopedServicePolicy,
+  ScopedStructuredPricing,
+} from '../../db/scoped-repository.ts'
 import type { BriefLanguage } from '../../lib/language.ts'
 import type { CommissionRequestContext } from '../request-context.ts'
 import type { CommissionTools } from '../tools/commission-tools.ts'
@@ -17,7 +22,6 @@ import { isValidationError } from '@mastra/core/tools'
 
 import { validateAnalysisResult } from '../../contracts/messages.ts'
 import { DataUnavailableError, ToolExecutionError } from '../../errors.ts'
-import { compareLocalDates } from '../../lib/date.ts'
 import {
   detectBriefLanguage,
   formatDeterministicWarning,
@@ -26,6 +30,7 @@ import {
   getDefaultExclusions,
   getDefaultMilestoneLabels,
 } from '../../lib/language.ts'
+import { isRushDeadline } from '../tools/tool-call-recorder.ts'
 
 export interface AnalyzeCommissionContext {
   scope: CommissionScope
@@ -90,6 +95,50 @@ function inferUsageRights(brief: ScopedBrief): UsageRightsKind {
   return 'Unknown'
 }
 
+export async function loadAnalysisInputs(
+  tools: CommissionTools,
+  requestContext: CommissionRequestContext,
+  scope: CommissionScope,
+): Promise<{
+  brief: ScopedBrief
+  language: BriefLanguage
+  policy: ScopedServicePolicy
+  pricing: ScopedStructuredPricing
+}> {
+  const [brief, policy, pricing] = await Promise.all([
+    executeToolOrThrow('ReadBrief', tools.ReadBrief.execute!({}, { requestContext })),
+    executeToolOrThrow(
+      'ReadServicePolicy',
+      tools.ReadServicePolicy.execute!({}, { requestContext }),
+    ),
+    executeToolOrThrow(
+      'ReadStructuredPricing',
+      tools.ReadStructuredPricing.execute!({}, { requestContext }),
+    ),
+  ])
+
+  if (!brief) {
+    throw new DataUnavailableError(`Brief not found for scoped Commission ${scope.commissionId}`)
+  }
+  if (!policy) {
+    throw new DataUnavailableError(
+      `Service Policy not found for scoped Commission ${scope.commissionId}`,
+    )
+  }
+  if (!pricing) {
+    throw new DataUnavailableError(
+      `Structured pricing not found for scoped Commission ${scope.commissionId}`,
+    )
+  }
+
+  const language = detectBriefLanguage(
+    brief.description,
+    brief.answers.map(a => a.value),
+  )
+
+  return { brief, language, policy, pricing }
+}
+
 export function buildDeterministicWarnings(
   brief: ScopedBrief,
   quote: Quote,
@@ -107,10 +156,7 @@ export function buildDeterministicWarnings(
       }),
     )
   }
-  if (
-    schedule.preferredDeadline !== undefined &&
-    compareLocalDates(schedule.preferredDeadline, schedule.projectedDeliveryDate) < 0
-  ) {
+  if (isRushDeadline(schedule) && schedule.preferredDeadline !== undefined) {
     warnings.push(
       formatDeterministicWarning(language, {
         code: 'RushDeadline',
@@ -164,38 +210,7 @@ export function createStubCommissionModelAdapter(
 ): CommissionModelAdapter {
   return {
     async analyze({ requestContext, scope, tools }) {
-      const [brief, policy, pricing] = await Promise.all([
-        executeToolOrThrow('ReadBrief', tools.ReadBrief.execute!({}, { requestContext })),
-        executeToolOrThrow(
-          'ReadServicePolicy',
-          tools.ReadServicePolicy.execute!({}, { requestContext }),
-        ),
-        executeToolOrThrow(
-          'ReadStructuredPricing',
-          tools.ReadStructuredPricing.execute!({}, { requestContext }),
-        ),
-      ])
-
-      if (!brief) {
-        throw new DataUnavailableError(
-          `Brief not found for scoped Commission ${scope.commissionId}`,
-        )
-      }
-      if (!policy) {
-        throw new DataUnavailableError(
-          `Service Policy not found for scoped Commission ${scope.commissionId}`,
-        )
-      }
-      if (!pricing) {
-        throw new DataUnavailableError(
-          `Structured pricing not found for scoped Commission ${scope.commissionId}`,
-        )
-      }
-
-      const language = detectBriefLanguage(
-        brief.description,
-        brief.answers.map(a => a.value),
-      )
+      const { brief, language, policy } = await loadAnalysisInputs(tools, requestContext, scope)
       const override = options.overridesByCommissionId?.[scope.commissionId]
       const usageRights = override?.usageRights ?? inferUsageRights(brief)
       const selectedAddOnIds = override?.selectedAddOnIds ?? []

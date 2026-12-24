@@ -566,4 +566,24 @@ describe('CommissionWorker C2 unit behavior', () => {
     expect(state.commands[0]?.status).toBe('Completed')
     expect(state.events.some(e => e.type === 'CommissionAnalysisCompleted')).toBe(true)
   })
+
+  it('preserves valid briefVersion hint when an invalid command payload fails validation', async () => {
+    const { port, state } = createInMemoryQueue([
+      { payload: { type: 'AnalyzeCommission', briefVersion: 3, schemaVersion: 1 } },
+    ])
+    const worker = new CommissionWorker({
+      modelAdapter: { analyze: async () => makeValidResult() },
+      pool: makeFakePool(),
+      queue: port,
+      tools: createFakeTools(),
+      workerId: 'w1',
+      verifyRunInput: async () => undefined,
+    })
+
+    expect((await worker.processNextCommand()).status).toBe('Failed')
+    expect(state.events[0]).toMatchObject({
+      type: 'CommissionAnalysisFailed',
+      briefVersion: 3,
+    })
+  })
 })

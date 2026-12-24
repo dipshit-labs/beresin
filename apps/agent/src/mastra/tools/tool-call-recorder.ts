@@ -45,7 +45,6 @@ export interface ToolCallObserver {
 
 export interface ToolCallCollector extends ToolCallObserver {
   getRecords: () => RecordedToolCall[]
-  clear: () => void
 }
 
 export interface ToolCallEventEnvelope {
@@ -96,14 +95,20 @@ export function runWithToolCallObserver<T>(
 export function createToolCallCollector(): ToolCallCollector {
   const records: RecordedToolCall[] = []
   return {
-    clear: () => {
-      records.length = 0
-    },
     getRecords: () => [...records],
     onToolCall: record => {
       records.push(record)
     },
   }
+}
+
+export function isRushDeadline(
+  schedule: Pick<Schedule, 'preferredDeadline' | 'projectedDeliveryDate'>,
+): boolean {
+  return (
+    schedule.preferredDeadline !== undefined &&
+    compareLocalDates(schedule.preferredDeadline, schedule.projectedDeliveryDate) < 0
+  )
 }
 
 function summarizeQuote(quote: Quote): {
@@ -131,10 +136,7 @@ function summarizeCapacity(schedule: Schedule): {
   if (schedule.capacity.exceedsSoftLimit) {
     warningCodes.push('CapacityExceeded')
   }
-  if (
-    schedule.preferredDeadline !== undefined &&
-    compareLocalDates(schedule.preferredDeadline, schedule.projectedDeliveryDate) < 0
-  ) {
+  if (isRushDeadline(schedule)) {
     warningCodes.push('RushDeadline')
   }
   return {

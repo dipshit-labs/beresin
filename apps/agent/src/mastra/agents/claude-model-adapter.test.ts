@@ -264,6 +264,43 @@ describe('createClaudeCommissionModelAdapter', () => {
     expect(collector.getRecords().filter(r => r.toolName === 'CheckCapacity')).toHaveLength(1)
   })
 
+  it('recomputes CheckCapacity when agent supplies shifted proposedStartDate or proposedDeliveryDate', async () => {
+    const tools = createCommissionTools({
+      createRepository: scope => createRepo(scope, {}, { overload: true }),
+    })
+    const requestContext = createCommissionRequestContext(SCOPE, REFERENCE_TIME)
+    const collector = createToolCallCollector()
+
+    const generate = vi.fn<CommissionAgentLike['generate']>(async () => {
+      // Agent tries to shift the window into the future to avoid overlapping commitments
+      await tools.CheckCapacity.execute!(
+        {
+          preferredDeadline: '2027-01-15',
+          proposedDeliveryDate: '2027-06-15',
+          proposedStartDate: '2027-06-01',
+        },
+        { requestContext },
+      )
+      return {
+        object: validDraftObject({
+          selectedAddOnIds: [],
+          unknowns: [],
+          usageRights: { kind: 'Personal', terms: 'Pribadi.' },
+        }),
+      }
+    })
+
+    const adapter = createClaudeCommissionModelAdapter({ agent: { generate } })
+    const result = await runWithToolCallObserver(collector, () =>
+      adapter.analyze({ referenceTime: REFERENCE_TIME, requestContext, scope: SCOPE, tools }),
+    )
+
+    expect(result.schedule.capacity.exceedsSoftLimit).toBe(true)
+    expect(result.schedule.capacity.overlappingCommitments).toHaveLength(3)
+    expect(result.warnings.map(w => w.code)).toContain('CapacityExceeded')
+    expect(collector.getRecords().filter(r => r.toolName === 'CheckCapacity')).toHaveLength(2)
+  })
+
   it('uses English deterministic warnings and unknowns for an English Brief', async () => {
     const tools = createCommissionTools({
       createRepository: scope =>
@@ -348,7 +385,9 @@ describe('createClaudeCommissionModelAdapter', () => {
         scope: SCOPE,
         tools,
       }),
-    ).rejects.toBeInstanceOf(InvalidRecommendationError)
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('root:'),
+    })
   })
 
   it('throws DataUnavailableError when Brief, policy, or pricing is missing and preserves provider errors', async () => {

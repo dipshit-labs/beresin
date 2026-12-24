@@ -83,6 +83,32 @@ describe('classifyWorkerError', () => {
       retryable: false,
       stage: 'Recommendation',
     })
+    expect(
+      classifyWorkerError(
+        new ContractValidationError('CommissionToolCallRecorded.schema.json', 'bad summary'),
+      ),
+    ).toEqual({
+      code: 'WorkflowFailed',
+      retryable: false,
+      stage: 'Workflow',
+    })
+  })
+
+  it('unwraps cause on non-LLM MastraError wrappers', () => {
+    const wrapped = new MastraError(
+      {
+        id: 'AGENT_RUN_FAILED',
+        category: ErrorCategory.SYSTEM,
+        domain: ErrorDomain.AGENT,
+        text: 'Agent execution failed',
+      },
+      new ModelUnavailableError('transient 503', { retryable: true }),
+    )
+    expect(classifyWorkerError(wrapped)).toEqual({
+      code: 'ModelUnavailable',
+      retryable: true,
+      stage: 'Model',
+    })
   })
 
   it.each(['08006', '40001', '40P01', '53300', '57P01'])(

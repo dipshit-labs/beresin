@@ -7,15 +7,18 @@ import type { CommissionModelAdapter } from './model-adapter.ts'
 import { z } from 'zod'
 
 import { validateAnalysisResult } from '../../contracts/messages.ts'
-import { DataUnavailableError, InvalidRecommendationError } from '../../errors.ts'
+import { InvalidRecommendationError } from '../../errors.ts'
 import {
-  detectBriefLanguage,
   formatUnknownUsageRightsDescription,
   formatUsageRightsTerms,
   getDefaultMilestoneLabels,
 } from '../../lib/language.ts'
 import { runWithToolCallObserver } from '../tools/tool-call-recorder.ts'
-import { buildDeterministicWarnings, executeToolOrThrow } from './model-adapter.ts'
+import {
+  buildDeterministicWarnings,
+  executeToolOrThrow,
+  loadAnalysisInputs,
+} from './model-adapter.ts'
 
 const briefGapTopicSchema = z.enum([
   'UsageRights',
@@ -73,17 +76,23 @@ export interface ClaudeModelAdapterOptions {
   maxSteps?: number
 }
 
+interface CapturedQuoteCall {
+  preferredDeadline: string | undefined
+  result: Quote
+  selectedAddOnIds: string[]
+  usageRights: 'Personal' | 'Commercial' | 'Unknown'
+}
+
+interface CapturedScheduleCall {
+  preferredDeadline: string | undefined
+  proposedDeliveryDate: string | undefined
+  proposedStartDate: string | undefined
+  result: Schedule
+}
+
 interface CapturedDeterministicCalls {
-  quote?: {
-    preferredDeadline: string | undefined
-    result: Quote
-    selectedAddOnIds: string[]
-    usageRights: 'Personal' | 'Commercial' | 'Unknown'
-  }
-  schedule?: {
-    preferredDeadline: string | undefined
-    result: Schedule
-  }
+  quotes: CapturedQuoteCall[]
+  schedules: CapturedScheduleCall[]
 }
 
 const DEFAULT_MAX_STEPS = 8
@@ -103,7 +112,10 @@ function sameIdSet(a: string[], b: string[]): boolean {
  * metadata (never image/vision content blocks).
  */
 export function buildCommissionAnalysisPrompt(brief: ScopedBrief, language: BriefLanguage): string {
-  const languageLabel = language === 'en' ? 'English' : 'Bahasa Indonesia'
+  const languageDirective =
+    language === 'en'
+      ? 'Write narrative fields in English (matching the Brief).'
+      : 'Write narrative fields in the same language as the Brief (defaulting to Bahasa Indonesia if unclear).'
   const answerLines =
     brief.answers.length === 0 ? ['- (none)'] : brief.answers.map(a => `- ${a.prompt}: ${a.value}`)
   const attachmentLines =
@@ -112,7 +124,7 @@ export function buildCommissionAnalysisPrompt(brief: ScopedBrief, language: Brie
       : brief.attachments.map(a => `- ${a.fileName} (${a.contentType}, ${a.sizeBytes} bytes)`)
 
   return [
-    `Analyze this Commission Request and produce a structured private Draft recommendation in ${languageLabel}.`,
+    `Analyze this Commission Request and produce a structured private Draft recommendation. ${languageDirective}`,
     'Call the scoped read-only tools as needed to verify Service Policy, structured pricing, Working Hours, and workload.',
     'Always call CalculateQuote and CheckCapacity for prices and schedules. Never infer charges from free-text Service Policy prose.',
     'Do not perform visual or image analysis on attachments. Use only text and the metadata listed below.',
@@ -149,41 +161,14 @@ export function createClaudeCommissionModelAdapter(
 
   return {
     async analyze({ requestContext, scope, tools }) {
-      const [brief, policy, pricing] = await Promise.all([
-        executeToolOrThrow('ReadBrief', tools.ReadBrief.execute!({}, { requestContext })),
-        executeToolOrThrow(
-          'ReadServicePolicy',
-          tools.ReadServicePolicy.execute!({}, { requestContext }),
-        ),
-        executeToolOrThrow(
-          'ReadStructuredPricing',
-          tools.ReadStructuredPricing.execute!({}, { requestContext }),
-        ),
-      ])
-
-      if (!brief) {
-        throw new DataUnavailableError(
-          `Brief not found for scoped Commission ${scope.commissionId}`,
-        )
-      }
-      if (!policy) {
-        throw new DataUnavailableError(
-          `Service Policy not found for scoped Commission ${scope.commissionId}`,
-        )
-      }
-      if (!pricing) {
-        throw new DataUnavailableError(
-          `Structured pricing not found for scoped Commission ${scope.commissionId}`,
-        )
-      }
-
-      const language = detectBriefLanguage(
-        brief.description,
-        brief.answers.map(a => a.value),
+      const { brief, language, policy, pricing } = await loadAnalysisInputs(
+        tools,
+        requestContext,
+        scope,
       )
       const prompt = buildCommissionAnalysisPrompt(brief, language)
       const preferredDeadline = brief.preferredDeadline ?? undefined
-      const captured: CapturedDeterministicCalls = {}
+      const captured: CapturedDeterministicCalls = { quotes: [], schedules: [] }
 
       const response = await runWithToolCallObserver(
         {
@@ -199,12 +184,12 @@ export function createClaudeCommissionModelAdapter(
                 selectedAddOnIds?: string[]
                 usageRights: 'Personal' | 'Commercial' | 'Unknown'
               }
-              captured.quote = {
+              captured.quotes.push({
                 preferredDeadline: args.preferredDeadline,
                 result: result as Quote,
                 selectedAddOnIds: args.selectedAddOnIds ?? [],
                 usageRights: args.usageRights,
-              }
+              })
             }
             if (
               toolName === 'CheckCapacity' &&
@@ -212,11 +197,17 @@ export function createClaudeCommissionModelAdapter(
               typeof input === 'object' &&
               input !== null
             ) {
-              const args = input as { preferredDeadline?: string }
-              captured.schedule = {
-                preferredDeadline: args.preferredDeadline,
-                result: result as Schedule,
+              const args = input as {
+                preferredDeadline?: string
+                proposedDeliveryDate?: string
+                proposedStartDate?: string
               }
+              captured.schedules.push({
+                preferredDeadline: args.preferredDeadline,
+                proposedDeliveryDate: args.proposedDeliveryDate,
+                proposedStartDate: args.proposedStartDate,
+                result: result as Schedule,
+              })
             }
           },
         },
@@ -234,8 +225,11 @@ export function createClaudeCommissionModelAdapter(
 
       const parsed = claudeDraftOutputSchema.safeParse(response.object)
       if (!parsed.success) {
+        const issueSummary = parsed.error.issues
+          .map(issue => `${issue.path.join('.') || 'root'}: ${issue.message}`)
+          .join('; ')
         throw new InvalidRecommendationError(
-          `Claude structured output failed validation: ${parsed.error.message}`,
+          `Claude structured output failed validation: ${issueSummary}`,
         )
       }
 
@@ -243,18 +237,23 @@ export function createClaudeCommissionModelAdapter(
       const selectedAddOnIds = normalizeIdList(draft.selectedAddOnIds)
       assertKnownAddOns(selectedAddOnIds, pricing)
 
-      const quoteMatches =
-        captured.quote !== undefined &&
-        captured.quote.usageRights === draft.usageRights.kind &&
-        captured.quote.preferredDeadline === preferredDeadline &&
-        sameIdSet(captured.quote.selectedAddOnIds, selectedAddOnIds)
+      const matchedQuote = captured.quotes.find(
+        q =>
+          q.usageRights === draft.usageRights.kind &&
+          q.preferredDeadline === preferredDeadline &&
+          sameIdSet(q.selectedAddOnIds, selectedAddOnIds),
+      )
 
-      const scheduleMatches =
-        captured.schedule !== undefined && captured.schedule.preferredDeadline === preferredDeadline
+      const matchedSchedule = captured.schedules.find(
+        s =>
+          s.preferredDeadline === preferredDeadline &&
+          s.proposedStartDate === undefined &&
+          s.proposedDeliveryDate === undefined,
+      )
 
       const [quote, schedule] = await Promise.all([
-        quoteMatches
-          ? Promise.resolve(captured.quote!.result)
+        matchedQuote
+          ? Promise.resolve(matchedQuote.result)
           : executeToolOrThrow(
               'CalculateQuote',
               tools.CalculateQuote.execute!(
@@ -266,8 +265,8 @@ export function createClaudeCommissionModelAdapter(
                 { requestContext },
               ),
             ),
-        scheduleMatches
-          ? Promise.resolve(captured.schedule!.result)
+        matchedSchedule
+          ? Promise.resolve(matchedSchedule.result)
           : executeToolOrThrow(
               'CheckCapacity',
               tools.CheckCapacity.execute!(
