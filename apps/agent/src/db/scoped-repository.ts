@@ -387,45 +387,34 @@ export class ScopedCommissionRepository {
     const commission = await this.#verifyCommissionRow()
     if (!commission) return []
 
-    const [projectRows, holdRows] = await Promise.all([
-      this.#db
-        .selectFrom('projects')
-        .select(['commission_id', 'start_date', 'delivery_date'])
-        .where('workspace_id', '=', this.#scope.workspaceId)
-        .where('commission_id', '!=', this.#scope.commissionId)
-        .where('status', '!=', 'Completed')
-        .where('start_date', 'is not', null)
-        .where('delivery_date', 'is not', null)
-        .execute(),
-      this.#db
-        .selectFrom('holds')
-        .select(['commission_id', 'start_date', 'delivery_date'])
-        .where('workspace_id', '=', this.#scope.workspaceId)
-        .where('commission_id', '!=', this.#scope.commissionId)
-        .where('status', '=', 'Active')
-        .where('expires_at', '>', asOf)
-        .execute(),
-    ])
-
-    const commitments: ActiveCommitment[] = []
-    for (const p of projectRows) {
-      if (p.start_date !== null && p.delivery_date !== null) {
-        commitments.push({
-          commissionId: p.commission_id,
-          endDate: p.delivery_date,
-          kind: 'Project',
-          startDate: p.start_date,
-        })
-      }
-    }
-    for (const h of holdRows) {
-      commitments.push({
-        commissionId: h.commission_id,
-        endDate: h.delivery_date,
-        kind: 'Hold',
-        startDate: h.start_date,
-      })
-    }
-    return commitments
+    // Accepting a proposal locks its Hold and creates its Project in one transaction.
+    return this.#db
+      .selectFrom('projects')
+      .select(eb => [
+        'commission_id as commissionId',
+        eb.ref('start_date').$notNull().as('startDate'),
+        eb.ref('delivery_date').$notNull().as('endDate'),
+        eb.val<ActiveCommitment['kind']>('Project').as('kind'),
+      ])
+      .where('workspace_id', '=', this.#scope.workspaceId)
+      .where('commission_id', '!=', this.#scope.commissionId)
+      .where('status', '!=', 'Completed')
+      .where('start_date', 'is not', null)
+      .where('delivery_date', 'is not', null)
+      .unionAll(
+        this.#db
+          .selectFrom('holds')
+          .select(eb => [
+            'commission_id as commissionId',
+            'start_date as startDate',
+            'delivery_date as endDate',
+            eb.val<ActiveCommitment['kind']>('Hold').as('kind'),
+          ])
+          .where('workspace_id', '=', this.#scope.workspaceId)
+          .where('commission_id', '!=', this.#scope.commissionId)
+          .where('status', '=', 'Active')
+          .where('expires_at', '>', asOf),
+      )
+      .execute()
   }
 }

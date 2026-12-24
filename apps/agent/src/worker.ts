@@ -1,6 +1,5 @@
-import type pg from 'pg'
-
 import type {
+  CommandType,
   CommissionAnalysisCompletedEvent,
   CommissionAnalysisFailedEvent,
   CommissionAnalysisStartedEvent,
@@ -10,9 +9,11 @@ import type {
 import type { CommissionScope } from './db/scoped-repository.ts'
 import type { CommissionModelAdapter } from './mastra/agents/model-adapter.ts'
 import type { CommissionTools } from './mastra/tools/commission-tools.ts'
-import type { ClaimedCommandRow } from './queue/command-queue.ts'
+import type { ClaimedCommandRow, CommandClaim } from './queue/command-queue.ts'
 
 import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
+import pg from 'pg'
 
 import { ContractValidationError, validateAnalyzeCommission } from './contracts/messages.ts'
 import { createAgentDb } from './db/client.ts'
@@ -23,8 +24,11 @@ import {
   claimNextCommand,
   completeCommandTransaction,
   failCommandTransaction,
+  finishProcessedCommand,
   getProcessedCommandStatus,
-  insertAgentEvent,
+  LeaseLostError,
+  recoverExpiredCommand,
+  startCommandTransaction,
 } from './queue/command-queue.ts'
 
 export interface CommissionWorkerOptions {
@@ -41,42 +45,72 @@ export interface CommissionWorkerOptions {
 export interface ProcessResult {
   claimed: boolean
   commandId?: string
-  status?: 'Completed' | 'Failed'
+  status?: 'Completed' | 'Failed' | 'LeaseLost' | 'Retried'
   alreadyProcessed?: boolean
 }
 
-function classifyError(err: unknown): { code: FailureCode; stage: FailureStage } {
+const COMMAND_TYPES: CommandType[] = ['AnalyzeCommission']
+const TRANSIENT_PG_CODES = new Set([
+  '08000',
+  '08003',
+  '08006',
+  '40001',
+  '40P01',
+  '53300',
+  '57P01',
+  '57P02',
+  '57P03',
+])
+
+interface Failure {
+  code: FailureCode
+  stage: FailureStage
+}
+
+function isTransientDatabaseError(err: unknown): boolean {
+  return err instanceof pg.DatabaseError && !!err.code && TRANSIENT_PG_CODES.has(err.code)
+}
+
+function classifyError(err: unknown): Failure {
   if (err instanceof ContractValidationError) {
-    if (err.schemaName.includes('AnalyzeCommission')) {
+    if (err.schemaName === 'AnalyzeCommission.schema.json') {
       return { code: 'InputUnavailable', stage: 'Input' }
     }
-    return { code: 'InvalidRecommendation', stage: 'Recommendation' }
+    if (err.schemaName === 'CommissionAnalysisCompleted.schema.json') {
+      return { code: 'InvalidRecommendation', stage: 'Recommendation' }
+    }
+  }
+  if (isTransientDatabaseError(err)) {
+    return { code: 'DataUnavailable', stage: 'ReadData' }
   }
   return { code: 'WorkflowFailed', stage: 'Workflow' }
 }
 
-function verifyCommandEnvelopeMatchesRow(
+function validateClaimedCommand(
   row: ClaimedCommandRow,
-  envelope: ReturnType<typeof validateAnalyzeCommission>,
-): void {
+): ReturnType<typeof validateAnalyzeCommission> {
+  const envelope = validateAnalyzeCommission(row.payload)
   if (
     envelope.commandId !== row.id ||
+    envelope.type !== row.command_type ||
+    envelope.schemaVersion !== row.schema_version ||
     envelope.runId !== row.run_id ||
     envelope.commissionId !== row.commission_id ||
     envelope.workspaceId !== row.workspace_id
   ) {
     throw new ContractValidationError(
       'AnalyzeCommission.schema.json',
-      'Command payload identifiers do not match queue row metadata',
+      'Command payload does not match queue row metadata',
     )
   }
+  return envelope
 }
 
-function buildClarificationReplyFields(command: {
+function buildClarificationReplyFields(command?: {
   clarificationId?: string
   replyRevision?: number
 }): { clarificationId: string; replyRevision: number } | Record<string, never> {
-  if (command.clarificationId !== undefined && command.replyRevision !== undefined) {
+  if (command?.clarificationId !== undefined && command.replyRevision !== undefined) {
     return {
       clarificationId: command.clarificationId,
       replyRevision: command.replyRevision,
@@ -113,47 +147,85 @@ export class CommissionWorker {
     this.#eventIdGenerator = options.eventIdGenerator ?? (() => randomUUID())
   }
 
+  #failureEvent(
+    row: ClaimedCommandRow,
+    failure: Failure,
+    command?: ReturnType<typeof validateAnalyzeCommission>,
+  ): CommissionAnalysisFailedEvent {
+    return {
+      type: 'CommissionAnalysisFailed',
+      briefVersion: command?.briefVersion ?? 1,
+      commandId: row.id,
+      commandType: row.command_type,
+      commissionId: row.commission_id,
+      eventId: this.#eventIdGenerator(),
+      occurredAt: this.#now().toISOString(),
+      runId: row.run_id,
+      schemaVersion: 1,
+      workspaceId: row.workspace_id,
+      ...buildClarificationReplyFields(command),
+      failure: { ...failure, attempts: row.attempts },
+    }
+  }
+
   async processNextCommand(): Promise<ProcessResult> {
+    const recovered = await recoverExpiredCommand(this.#pool, COMMAND_TYPES, row => {
+      let command: ReturnType<typeof validateAnalyzeCommission> | undefined
+      try {
+        command = validateClaimedCommand(row)
+      } catch (err) {
+        if (!(err instanceof ContractValidationError)) throw err
+      }
+      return {
+        errorSummary: 'Workflow: WorkflowFailed',
+        failureEvent: this.#failureEvent(
+          row,
+          { code: 'WorkflowFailed', stage: 'Workflow' },
+          command,
+        ),
+      }
+    })
+    if (recovered) return { claimed: true, ...recovered }
+
     const row = await claimNextCommand(this.#pool, {
-      commandTypes: ['AnalyzeCommission'],
+      commandTypes: COMMAND_TYPES,
       leaseDurationMs: this.#leaseDurationMs,
       workerId: this.#workerId,
     })
-
-    if (!row) {
-      return { claimed: false }
-    }
-
-    const processedStatus = await getProcessedCommandStatus(this.#pool, row.id)
-    if (processedStatus !== null) {
-      await completeCommandTransaction(this.#pool, {
-        checkpointState: {},
-        checkpointStatus: processedStatus,
-        claimedBy: this.#workerId,
-        commandId: row.id,
-        commandType: row.command_type,
-        commissionId: row.commission_id,
-        events: [],
-        runId: row.run_id,
-        workspaceId: row.workspace_id,
-      })
-      return {
-        alreadyProcessed: true,
-        claimed: true,
-        commandId: row.id,
-        status: processedStatus,
-      }
-    }
-
-    const occurredAt = this.#now().toISOString()
-    let briefVersion = 1
-    let replyFields: { clarificationId: string; replyRevision: number } | Record<string, never> = {}
+    if (!row) return { claimed: false }
 
     try {
-      const command = validateAnalyzeCommission(row.payload)
-      verifyCommandEnvelopeMatchesRow(row, command)
-      briefVersion = command.briefVersion
-      replyFields = buildClarificationReplyFields(command)
+      return await this.#processClaim(row, {
+        attempt: row.attempts,
+        claimedBy: this.#workerId,
+        commandId: row.id,
+      })
+    } catch (err) {
+      if (!(err instanceof LeaseLostError)) throw err
+      return { claimed: true, commandId: row.id, status: 'LeaseLost' }
+    }
+  }
+
+  async #processClaim(row: ClaimedCommandRow, claim: CommandClaim): Promise<ProcessResult> {
+    const metadata = {
+      ...claim,
+      commandType: row.command_type,
+      commissionId: row.commission_id,
+      runId: row.run_id,
+      workspaceId: row.workspace_id,
+    }
+    let command: ReturnType<typeof validateAnalyzeCommission> | undefined
+
+    try {
+      const status = await getProcessedCommandStatus(this.#pool, row.id)
+      if (status) {
+        await finishProcessedCommand(this.#pool, claim, status)
+        return { alreadyProcessed: true, claimed: true, commandId: row.id, status }
+      }
+
+      const occurredAt = this.#now().toISOString()
+      command = validateClaimedCommand(row)
+      const replyFields = buildClarificationReplyFields(command)
 
       const scope: CommissionScope = {
         briefVersion: command.briefVersion,
@@ -179,7 +251,7 @@ export class CommissionWorker {
         ...replyFields,
         occurredAt,
       }
-      await insertAgentEvent(this.#pool, startedEvent)
+      await startCommandTransaction(this.#pool, claim, startedEvent)
 
       const referenceTime = this.#now()
       const requestContext = createCommissionRequestContext(scope, referenceTime)
@@ -203,18 +275,16 @@ export class CommissionWorker {
         workspaceId: command.workspaceId,
         ...replyFields,
         occurredAt: this.#now().toISOString(),
-        ...result,
+        quote: result.quote,
+        recommendation: result.recommendation,
+        schedule: result.schedule,
+        unknowns: result.unknowns,
+        warnings: result.warnings,
       }
 
       const { alreadyProcessed } = await completeCommandTransaction(this.#pool, {
-        checkpointStatus: 'Completed',
-        claimedBy: this.#workerId,
-        commandId: command.commandId,
-        commandType: 'AnalyzeCommission',
-        commissionId: command.commissionId,
+        ...metadata,
         events: [completedEvent],
-        runId: command.runId,
-        workspaceId: command.workspaceId,
         checkpointState: {
           briefVersion: command.briefVersion,
           exceedsSoftLimit: result.schedule.capacity.exceedsSoftLimit,
@@ -229,37 +299,25 @@ export class CommissionWorker {
         status: 'Completed',
       }
     } catch (err) {
-      const { code, stage } = classifyError(err)
-      const message = err instanceof Error ? err.message : String(err)
-      const failureEvent: CommissionAnalysisFailedEvent = {
-        type: 'CommissionAnalysisFailed',
-        briefVersion,
-        commandId: row.id,
-        commandType: 'AnalyzeCommission',
-        commissionId: row.commission_id,
-        eventId: this.#eventIdGenerator(),
-        occurredAt: this.#now().toISOString(),
-        runId: row.run_id,
-        schemaVersion: 1,
-        workspaceId: row.workspace_id,
-        ...replyFields,
-        failure: {
-          attempts: row.attempts,
-          code,
-          stage,
-        },
+      if (err instanceof LeaseLostError) throw err
+
+      const failure = classifyError(err)
+      const errorSummary = `${failure.stage}: ${failure.code}`
+      if (failure.code === 'DataUnavailable' && row.attempts < row.max_attempts) {
+        await failCommandTransaction(this.#pool, {
+          ...metadata,
+          errorSummary,
+          retryable: true,
+          retryDelayMs: Math.min(60_000, 2000 * 2 ** (row.attempts - 1)),
+        })
+        return { claimed: true, commandId: row.id, status: 'Retried' }
       }
 
       await failCommandTransaction(this.#pool, {
-        claimedBy: this.#workerId,
-        commandId: row.id,
-        commandType: 'AnalyzeCommission',
-        commissionId: row.commission_id,
-        errorSummary: message.slice(0, 500),
-        failureEvent,
+        ...metadata,
+        errorSummary,
+        failureEvent: this.#failureEvent(row, failure, command),
         retryable: false,
-        runId: row.run_id,
-        workspaceId: row.workspace_id,
       })
 
       return {
@@ -276,17 +334,11 @@ export class CommissionWorker {
     while (shouldContinue()) {
       const result = await this.processNextCommand()
       if (!result.claimed && shouldContinue()) {
-        await new Promise<void>(resolve => {
-          const timer = setTimeout(resolve, this.#pollIntervalMs)
-          signal?.addEventListener(
-            'abort',
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true },
-          )
-        })
+        try {
+          await sleep(this.#pollIntervalMs, undefined, { signal })
+        } catch (err) {
+          if (!signal?.aborted) throw err
+        }
       }
     }
   }
