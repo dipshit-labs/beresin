@@ -2,9 +2,7 @@ import type { FeeRule, Quote, QuotedAddOn, UsageRightsKind } from '../contracts/
 
 import { compareLocalDates } from '../lib/date.ts'
 
-export interface CatalogAddOn {
-  id: string
-  label: string
+export interface CatalogAddOn extends Omit<QuotedAddOn, 'amount'> {
   price: number
 }
 
@@ -60,15 +58,14 @@ function selectAddOns(
   availableAddOns: CatalogAddOn[],
   selectedAddOnIds: string[],
 ): { addOns: QuotedAddOn[]; total: bigint } {
-  const catalogById = new Map<string, CatalogAddOn>()
+  const catalogIds = new Set<string>()
   for (const addOn of availableAddOns) {
     assertNonNegativeSafeInteger(`addOn.${addOn.id}.price`, addOn.price)
-    catalogById.set(addOn.id, addOn)
+    catalogIds.add(addOn.id)
   }
-
   const selectedSet = new Set<string>()
   for (const id of selectedAddOnIds) {
-    if (!catalogById.has(id)) {
+    if (!catalogIds.has(id)) {
       throw new InvalidQuoteInputError(`Unknown Add-on ID for this Service: ${id}`)
     }
     selectedSet.add(id)

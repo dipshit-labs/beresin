@@ -83,6 +83,10 @@ function parseSafeNonNegativeInt(raw: string | number, label: string): number {
   return num
 }
 
+function parseNullableAmount(raw: string | number | null, label: string): number | null {
+  return raw === null ? null : parseSafeNonNegativeInt(raw, label)
+}
+
 function toFeeRule(
   type: 'fixed' | 'percentage',
   amount: string | number | null,
@@ -115,17 +119,33 @@ export class ScopedCommissionRepository {
     this.#scope = scope
   }
 
-  get scope(): CommissionScope {
-    return this.#scope
+  #commissionQuery() {
+    return this.#db
+      .selectFrom('commissions as c')
+      .where('c.id', '=', this.#scope.commissionId)
+      .where('c.workspace_id', '=', this.#scope.workspaceId)
   }
 
-  async #verifyCommissionRow() {
-    return this.#db
-      .selectFrom('commissions')
-      .select(['id', 'workspace_id', 'service_id', 'service_title_snapshot'])
-      .where('id', '=', this.#scope.commissionId)
-      .where('workspace_id', '=', this.#scope.workspaceId)
-      .executeTakeFirst()
+  #workspaceQuery() {
+    return this.#commissionQuery().innerJoin('workspaces as w', 'w.id', 'c.workspace_id')
+  }
+
+  #serviceQuery() {
+    return this.#workspaceQuery().innerJoin('services as s', join =>
+      join.onRef('s.id', '=', 'c.service_id').onRef('s.workspace_id', '=', 'c.workspace_id'),
+    )
+  }
+
+  #clarificationQuery() {
+    const { clarificationId, replyRevision } = this.#scope
+    let query = this.#commissionQuery().innerJoin(
+      'clarifications as cl',
+      'cl.commission_id',
+      'c.id',
+    )
+    if (clarificationId !== undefined) query = query.where('cl.id', '=', clarificationId)
+    if (replyRevision !== undefined) query = query.where('cl.reply_revision', '=', replyRevision)
+    return query
   }
 
   async verifyRunInput(): Promise<void> {
@@ -145,15 +165,7 @@ export class ScopedCommissionRepository {
     }
 
     if (this.#scope.clarificationId !== undefined && this.#scope.replyRevision !== undefined) {
-      const clarification = await this.#db
-        .selectFrom('clarifications as cl')
-        .innerJoin('commissions as c', 'c.id', 'cl.commission_id')
-        .select(['cl.id'])
-        .where('cl.id', '=', this.#scope.clarificationId)
-        .where('cl.commission_id', '=', this.#scope.commissionId)
-        .where('c.workspace_id', '=', this.#scope.workspaceId)
-        .where('cl.reply_revision', '=', this.#scope.replyRevision)
-        .executeTakeFirst()
+      const clarification = await this.#clarificationQuery().select('cl.id').executeTakeFirst()
 
       if (!clarification) {
         throw new InputUnavailableError(
@@ -164,107 +176,70 @@ export class ScopedCommissionRepository {
   }
 
   async readBrief(): Promise<ScopedBrief | null> {
-    const commission = await this.#verifyCommissionRow()
-    if (!commission) return null
-
-    const brief = await this.#db
-      .selectFrom('agent_briefs')
+    const brief = await this.#commissionQuery()
+      .innerJoin('agent_briefs as b', join =>
+        join.onRef('b.commission_id', '=', 'c.id').onRef('b.workspace_id', '=', 'c.workspace_id'),
+      )
       .select([
-        'id',
-        'commission_id',
-        'workspace_id',
-        'version',
-        'client_name',
-        'description',
-        'preferred_deadline',
-        'budget_amount',
-        'budget_currency',
-        'answers',
-        'submitted_at',
+        'b.id',
+        'b.commission_id as commissionId',
+        'b.workspace_id as workspaceId',
+        'b.version',
+        'b.client_name as clientName',
+        'b.description',
+        'b.preferred_deadline as preferredDeadline',
+        'b.budget_amount as budgetAmount',
+        'b.budget_currency as budgetCurrency',
+        'b.answers',
+        'b.submitted_at as submittedAt',
+        'c.service_title_snapshot as serviceTitle',
       ])
-      .where('commission_id', '=', this.#scope.commissionId)
-      .where('workspace_id', '=', this.#scope.workspaceId)
-      .where('version', '=', this.#scope.briefVersion)
+      .where('b.version', '=', this.#scope.briefVersion)
       .executeTakeFirst()
 
     if (!brief) return null
 
-    const attachmentRows = await this.#db
+    const attachments = await this.#db
       .selectFrom('agent_brief_attachments')
-      .select(['file_id', 'file_name', 'content_type', 'size_bytes', 'position'])
+      .select([
+        'file_id as fileId',
+        'file_name as fileName',
+        'content_type as contentType',
+        'size_bytes as sizeBytes',
+        'position',
+      ])
       .where('commission_id', '=', this.#scope.commissionId)
       .where('workspace_id', '=', this.#scope.workspaceId)
       .where('brief_id', '=', brief.id)
       .orderBy('position', 'asc')
       .execute()
 
+    const { id: _id, submittedAt, budgetAmount, ...rest } = brief
     return {
-      answers: brief.answers,
-      budgetCurrency: brief.budget_currency,
-      clientName: brief.client_name,
-      commissionId: brief.commission_id,
-      description: brief.description,
-      preferredDeadline: brief.preferred_deadline,
-      serviceTitle: commission.service_title_snapshot,
-      submittedAt: brief.submitted_at.toISOString(),
-      version: brief.version,
-      workspaceId: brief.workspace_id,
-      attachments: attachmentRows.map(row => ({
-        contentType: row.content_type,
-        fileId: row.file_id,
-        fileName: row.file_name,
-        position: row.position,
-        sizeBytes: row.size_bytes,
-      })),
-      budgetAmount:
-        brief.budget_amount === null
-          ? null
-          : parseSafeNonNegativeInt(brief.budget_amount, 'brief.budget_amount'),
+      ...rest,
+      attachments,
+      budgetAmount: parseNullableAmount(budgetAmount, 'brief.budget_amount'),
+      submittedAt: submittedAt.toISOString(),
     }
   }
 
   async readClarificationReply(): Promise<ScopedClarificationReply | null> {
-    let query = this.#db
-      .selectFrom('clarifications as cl')
-      .innerJoin('commissions as c', 'c.id', 'cl.commission_id')
+    const row = await this.#clarificationQuery()
       .select([
-        'cl.id',
+        'cl.id as clarificationId',
         'cl.status',
-        'cl.reply_revision',
+        'cl.reply_revision as replyRevision',
         'cl.questions',
         'cl.answers',
-        'cl.answered_at',
+        'cl.answered_at as answeredAt',
       ])
-      .where('cl.commission_id', '=', this.#scope.commissionId)
-      .where('c.workspace_id', '=', this.#scope.workspaceId)
-
-    if (this.#scope.clarificationId !== undefined) {
-      query = query.where('cl.id', '=', this.#scope.clarificationId)
-    }
-    if (this.#scope.replyRevision !== undefined) {
-      query = query.where('cl.reply_revision', '=', this.#scope.replyRevision)
-    }
-
-    const row = await query.executeTakeFirst()
+      .executeTakeFirst()
     if (!row) return null
-
-    return {
-      answeredAt: row.answered_at ? row.answered_at.toISOString() : null,
-      answers: row.answers,
-      clarificationId: row.id,
-      questions: row.questions,
-      replyRevision: row.reply_revision,
-      status: row.status,
-    }
+    return { ...row, answeredAt: row.answeredAt?.toISOString() ?? null }
   }
 
   async readServicePolicy(): Promise<ScopedServicePolicy | null> {
-    const row = await this.#db
-      .selectFrom('commissions as c')
-      .innerJoin('services as s', join =>
-        join.onRef('s.id', '=', 'c.service_id').onRef('s.workspace_id', '=', 'c.workspace_id'),
-      )
-      .innerJoin('workspaces as w', 'w.id', 'c.workspace_id')
+    const row = await this.#serviceQuery()
       .select([
         's.policy_source',
         's.policy_included_revisions',
@@ -275,50 +250,29 @@ export class ScopedCommissionRepository {
         'w.default_policy_extra_revision_price',
         'w.default_policy_terms',
       ])
-      .where('c.id', '=', this.#scope.commissionId)
-      .where('c.workspace_id', '=', this.#scope.workspaceId)
       .executeTakeFirst()
 
     if (!row) return null
 
-    if (row.policy_source === 'serviceSpecific') {
-      return {
-        defaultMilestoneLabels: row.default_milestone_labels,
-        includedRevisions: row.policy_included_revisions ?? 0,
-        policySource: 'serviceSpecific',
-        terms: row.policy_terms ?? '',
-        extraRevisionPrice:
-          row.policy_extra_revision_price === null
-            ? null
-            : parseSafeNonNegativeInt(
-                row.policy_extra_revision_price,
-                'policy_extra_revision_price',
-              ),
-      }
-    }
-
+    const serviceSpecific = row.policy_source === 'serviceSpecific'
     return {
       defaultMilestoneLabels: row.default_milestone_labels,
-      includedRevisions: row.default_policy_included_revisions,
-      policySource: 'workspaceDefault',
-      terms: row.default_policy_terms,
-      extraRevisionPrice:
-        row.default_policy_extra_revision_price === null
-          ? null
-          : parseSafeNonNegativeInt(
-              row.default_policy_extra_revision_price,
-              'default_policy_extra_revision_price',
-            ),
+      policySource: row.policy_source,
+      terms: serviceSpecific ? (row.policy_terms ?? '') : row.default_policy_terms,
+      extraRevisionPrice: serviceSpecific
+        ? parseNullableAmount(row.policy_extra_revision_price, 'policy_extra_revision_price')
+        : parseNullableAmount(
+            row.default_policy_extra_revision_price,
+            'default_policy_extra_revision_price',
+          ),
+      includedRevisions: serviceSpecific
+        ? (row.policy_included_revisions ?? 0)
+        : row.default_policy_included_revisions,
     }
   }
 
   async readStructuredPricing(): Promise<ScopedStructuredPricing | null> {
-    const row = await this.#db
-      .selectFrom('commissions as c')
-      .innerJoin('services as s', join =>
-        join.onRef('s.id', '=', 'c.service_id').onRef('s.workspace_id', '=', 'c.workspace_id'),
-      )
-      .innerJoin('workspaces as w', 'w.id', 'c.workspace_id')
+    const row = await this.#serviceQuery()
       .select([
         's.id as service_id',
         'w.currency',
@@ -331,8 +285,6 @@ export class ScopedCommissionRepository {
         's.rush_fee_amount',
         's.rush_fee_basis_points',
       ])
-      .where('c.id', '=', this.#scope.commissionId)
-      .where('c.workspace_id', '=', this.#scope.workspaceId)
       .executeTakeFirst()
 
     if (!row) return null
@@ -367,55 +319,47 @@ export class ScopedCommissionRepository {
   }
 
   async readWorkingHours(): Promise<ScopedWorkingHours | null> {
-    const row = await this.#db
-      .selectFrom('commissions as c')
-      .innerJoin('workspaces as w', 'w.id', 'c.workspace_id')
-      .select(['w.time_zone', 'w.working_hours', 'w.calendar_exceptions', 'w.capacity_soft_limit'])
-      .where('c.id', '=', this.#scope.commissionId)
-      .where('c.workspace_id', '=', this.#scope.workspaceId)
-      .executeTakeFirst()
-
-    if (!row) return null
-
-    return {
-      calendarExceptions: row.calendar_exceptions,
-      capacitySoftLimit: row.capacity_soft_limit,
-      timeZone: row.time_zone,
-      workingHours: row.working_hours,
-    }
+    return (
+      (await this.#workspaceQuery()
+        .select([
+          'w.time_zone as timeZone',
+          'w.working_hours as workingHours',
+          'w.calendar_exceptions as calendarExceptions',
+          'w.capacity_soft_limit as capacitySoftLimit',
+        ])
+        .executeTakeFirst()) ?? null
+    )
   }
 
   async readWorkload(asOf: Date = new Date()): Promise<ActiveCommitment[]> {
-    const commission = await this.#verifyCommissionRow()
-    if (!commission) return []
-
     // Accepting a proposal locks its Hold and creates its Project in one transaction.
     return this.#db
-      .selectFrom('projects')
+      .with('workload_scope', () => this.#commissionQuery().select(['c.id', 'c.workspace_id']))
+      .selectFrom('projects as p')
+      .innerJoin('workload_scope as s', 's.workspace_id', 'p.workspace_id')
       .select(eb => [
-        'commission_id as commissionId',
-        eb.ref('start_date').$notNull().as('startDate'),
-        eb.ref('delivery_date').$notNull().as('endDate'),
+        'p.commission_id as commissionId',
+        eb.ref('p.start_date').$notNull().as('startDate'),
+        eb.ref('p.delivery_date').$notNull().as('endDate'),
         eb.val<ActiveCommitment['kind']>('Project').as('kind'),
       ])
-      .where('workspace_id', '=', this.#scope.workspaceId)
-      .where('commission_id', '!=', this.#scope.commissionId)
-      .where('status', '!=', 'Completed')
-      .where('start_date', 'is not', null)
-      .where('delivery_date', 'is not', null)
-      .unionAll(
-        this.#db
-          .selectFrom('holds')
+      .whereRef('p.commission_id', '!=', 's.id')
+      .where('p.status', '!=', 'Completed')
+      .where('p.start_date', 'is not', null)
+      .where('p.delivery_date', 'is not', null)
+      .unionAll(eb =>
+        eb
+          .selectFrom('holds as h')
+          .innerJoin('workload_scope as s', 's.workspace_id', 'h.workspace_id')
           .select(eb => [
-            'commission_id as commissionId',
-            'start_date as startDate',
-            'delivery_date as endDate',
+            'h.commission_id as commissionId',
+            'h.start_date as startDate',
+            'h.delivery_date as endDate',
             eb.val<ActiveCommitment['kind']>('Hold').as('kind'),
           ])
-          .where('workspace_id', '=', this.#scope.workspaceId)
-          .where('commission_id', '!=', this.#scope.commissionId)
-          .where('status', '=', 'Active')
-          .where('expires_at', '>', asOf),
+          .whereRef('h.commission_id', '!=', 's.id')
+          .where('h.status', '=', 'Active')
+          .where('h.expires_at', '>', asOf),
       )
       .execute()
   }

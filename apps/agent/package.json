@@ -13,7 +13,6 @@
   "dependencies": {
     "@date-fns/tz": "catalog:agent",
     "@mastra/core": "catalog:agent",
-    "@mastra/pg": "catalog:agent",
     "@t3-oss/env-core": "catalog:agent",
     "ajv": "catalog:contracts",
     "ajv-formats": "catalog:contracts",

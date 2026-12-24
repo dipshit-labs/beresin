@@ -11,10 +11,9 @@ const AGENT_ROLE_PROVISION_LOCK_ID = '7492816350123456'
 const migrationsDir = fileURLToPath(new URL('../../../database/migrations', import.meta.url))
 
 export interface IsolatedAgentTestEnv {
-  databaseUrl: string
-  agentDatabaseUrl: string
   adminPool: pg.Pool
   agentPool: pg.Pool
+  agentDatabaseUrl: string
   cleanup: () => Promise<void>
 }
 
@@ -33,14 +32,6 @@ function buildAgentDatabaseUrl(dbUrl: string, password: string): string {
   parsed.username = AGENT_ROLE_NAME
   parsed.password = password
   return parsed.toString()
-}
-
-function quoteIdentifier(identifier: string): string {
-  return `"${identifier.replaceAll('"', '""')}"`
-}
-
-function quoteLiteral(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`
 }
 
 /**
@@ -94,7 +85,7 @@ async function provisionPasswordlessAgentRole(
 
     if (passwordIsNull) {
       await client.query(
-        `ALTER ROLE ${quoteIdentifier(AGENT_ROLE_NAME)} WITH LOGIN PASSWORD ${quoteLiteral(agentPassword)}`,
+        `ALTER ROLE ${pg.escapeIdentifier(AGENT_ROLE_NAME)} WITH LOGIN PASSWORD ${pg.escapeLiteral(agentPassword)}`,
       )
     }
 
@@ -125,7 +116,6 @@ async function openAgentPoolWithFallback(
       throw err
     }
   }
-
   try {
     return { agentDatabaseUrl, pool: await connectOnce() }
   } catch (err) {
@@ -152,7 +142,7 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
   const bootstrap = new pg.Client({ connectionString: adminUrl })
   try {
     await bootstrap.connect()
-    await bootstrap.query(`CREATE DATABASE ${quoteIdentifier(dbName)}`)
+    await bootstrap.query(`CREATE DATABASE ${pg.escapeIdentifier(dbName)}`)
   } catch (err) {
     await bootstrap.end().catch(() => undefined)
     throw err
@@ -160,6 +150,7 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
 
   let adminPool: pg.Pool | undefined
   let agentPool: pg.Pool | undefined
+
   const cleanup = async (): Promise<void> => {
     await agentPool?.end().catch(() => undefined)
     await adminPool?.end().catch(() => undefined)
@@ -171,7 +162,7 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
         'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
         [dbName],
       )
-      await dropClient.query(`DROP DATABASE IF EXISTS ${quoteIdentifier(dbName)}`)
+      await dropClient.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(dbName)}`)
     } finally {
       await dropClient.end()
     }
@@ -189,15 +180,9 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
       await adminPool.query(upSql)
     }
 
-    const agent = await openAgentPoolWithFallback(databaseUrl, adminUrl)
-    agentPool = agent.pool
-    return {
-      adminPool,
-      agentDatabaseUrl: agent.agentDatabaseUrl,
-      agentPool,
-      cleanup,
-      databaseUrl,
-    }
+    const { pool, agentDatabaseUrl } = await openAgentPoolWithFallback(databaseUrl, adminUrl)
+    agentPool = pool
+    return { adminPool, agentDatabaseUrl, agentPool, cleanup }
   } catch (err) {
     await cleanup().catch(() => undefined)
     throw err

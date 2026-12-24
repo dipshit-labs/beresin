@@ -17,7 +17,6 @@ import { commissionRequestContextSchema, readCommissionRequestContext } from '..
 import { observeToolCall } from './tool-call-recorder.ts'
 
 export interface CommissionReadPort {
-  readonly scope: CommissionScope
   readBrief: () => Promise<ScopedBrief | null>
   readClarificationReply: () => Promise<ScopedClarificationReply | null>
   readServicePolicy: () => Promise<ScopedServicePolicy | null>

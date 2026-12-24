@@ -45,27 +45,22 @@ export function readCommissionRequestContext(requestContext: {
   referenceTime: Date
   scope: CommissionScope
 } {
-  const parsed = commissionRequestContextSchema.parse({
-    briefVersion: requestContext.get('briefVersion'),
-    clarificationId: requestContext.get('clarificationId'),
-    commissionId: requestContext.get('commissionId'),
-    referenceTimeIso: requestContext.get('referenceTimeIso'),
-    replyRevision: requestContext.get('replyRevision'),
-    runId: requestContext.get('runId'),
-    workspaceId: requestContext.get('workspaceId'),
-  })
-
-  const scope: CommissionScope = {
-    briefVersion: parsed.briefVersion,
-    commissionId: parsed.commissionId,
-    runId: parsed.runId,
-    workspaceId: parsed.workspaceId,
-    ...(parsed.clarificationId !== undefined ? { clarificationId: parsed.clarificationId } : {}),
-    ...(parsed.replyRevision !== undefined ? { replyRevision: parsed.replyRevision } : {}),
-  }
-
+  const { referenceTimeIso, clarificationId, replyRevision, ...scope } =
+    commissionRequestContextSchema.parse({
+      briefVersion: requestContext.get('briefVersion'),
+      clarificationId: requestContext.get('clarificationId'),
+      commissionId: requestContext.get('commissionId'),
+      referenceTimeIso: requestContext.get('referenceTimeIso'),
+      replyRevision: requestContext.get('replyRevision'),
+      runId: requestContext.get('runId'),
+      workspaceId: requestContext.get('workspaceId'),
+    })
   return {
-    referenceTime: new Date(parsed.referenceTimeIso),
-    scope,
+    referenceTime: new Date(referenceTimeIso),
+    scope: {
+      ...scope,
+      ...(clarificationId !== undefined ? { clarificationId } : {}),
+      ...(replyRevision !== undefined ? { replyRevision } : {}),
+    },
   }
 }

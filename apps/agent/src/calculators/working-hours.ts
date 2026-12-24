@@ -1,6 +1,6 @@
 import type { DayOfWeek } from '../lib/date.ts'
 
-import { isAfter, isValid, parseISO } from 'date-fns'
+import { parseISO } from 'date-fns'
 
 import { addCalendarDays, getDayOfWeek, localDateTimeToUtcMs, parseLocalDate } from '../lib/date.ts'
 
@@ -47,39 +47,35 @@ function parseTimeMinutes(time: string, allow24Hour: boolean): number {
 }
 
 function parseExceptionIntervals(exceptions: CalendarException[]): EpochInterval[] {
-  return exceptions.map(ex => {
-    const start = parseISO(ex.startsAt)
-    const end = parseISO(ex.endsAt)
-    if (!isValid(start) || !isValid(end) || !isAfter(end, start)) {
+  return exceptions
+    .map(ex => {
+      const startMs = +parseISO(ex.startsAt)
+      const endMs = +parseISO(ex.endsAt)
+      if (endMs > startMs) return { endMs, startMs }
       throw new Error(`Invalid calendar exception interval: ${ex.startsAt}..${ex.endsAt}`)
-    }
-    return { endMs: end.getTime(), startMs: start.getTime() }
-  })
+    })
+    .sort((left, right) => left.startMs - right.startMs)
 }
 
-function subtractIntervals(base: EpochInterval[], blockers: EpochInterval[]): EpochInterval[] {
-  let remaining = base
+function hasUnblockedTime({ startMs, endMs }: EpochInterval, blockers: EpochInterval[]): boolean {
+  if (endMs <= startMs || Number.isNaN(startMs) || Number.isNaN(endMs)) return false
   for (const block of blockers) {
-    const next: EpochInterval[] = []
-    for (const seg of remaining) {
-      if (block.endMs <= seg.startMs || block.startMs >= seg.endMs) {
-        next.push(seg)
-        continue
-      }
-      if (block.startMs > seg.startMs) {
-        next.push({ endMs: block.startMs, startMs: seg.startMs })
-      }
-      if (block.endMs < seg.endMs) {
-        next.push({ endMs: seg.endMs, startMs: block.endMs })
-      }
-    }
-    remaining = next
-    if (remaining.length === 0) break
+    if (block.startMs > startMs) return true
+    startMs = Math.max(startMs, block.endMs)
+    if (startMs >= endMs) return false
   }
-  return remaining
+  return true
 }
 
 export function isWorkingDay(isoDate: string, schedule: WorkingSchedule): boolean {
+  return workingDay(isoDate, schedule, () => parseExceptionIntervals(schedule.calendarExceptions))
+}
+
+function workingDay(
+  isoDate: string,
+  schedule: WorkingSchedule,
+  getBlockers: () => EpochInterval[],
+): boolean {
   const dayOfWeek = getDayOfWeek(isoDate)
   const periods = schedule.workingHours.filter(p => p.dayOfWeek === dayOfWeek)
   if (periods.length === 0) {
@@ -100,9 +96,8 @@ export function isWorkingDay(isoDate: string, schedule: WorkingSchedule): boolea
     }
   })
 
-  const blockers = parseExceptionIntervals(schedule.calendarExceptions)
-  const remaining = subtractIntervals(baseIntervals, blockers)
-  return remaining.some(interval => interval.endMs > interval.startMs)
+  const blockers = getBlockers()
+  return baseIntervals.some(interval => hasUnblockedTime(interval, blockers))
 }
 
 export function projectTurnaroundDate(
@@ -120,16 +115,13 @@ export function projectTurnaroundDate(
   }
   parseLocalDate(startDate)
 
+  let blockers: EpochInterval[] | undefined
+  const getBlockers = () => (blockers ??= parseExceptionIntervals(schedule.calendarExceptions))
   let cursor = startDate
   let remaining = turnaroundWorkingDays
   for (let scanned = 0; scanned < MAX_TURNAROUND_SCAN_DAYS; scanned++) {
     cursor = addCalendarDays(cursor, 1)
-    if (isWorkingDay(cursor, schedule)) {
-      remaining -= 1
-      if (remaining === 0) {
-        return cursor
-      }
-    }
+    if (workingDay(cursor, schedule, getBlockers) && --remaining === 0) return cursor
   }
 
   throw new Error(

@@ -23,7 +23,7 @@ describe.skipIf(!hasPostgres)('beresin_agent database isolation and scoped repos
   })
 
   afterAll(async () => {
-    await env.cleanup()
+    await env?.cleanup()
   })
 
   it('applies a server-side statement timeout to the restricted pool', async () => {
@@ -110,6 +110,83 @@ describe.skipIf(!hasPostgres)('beresin_agent database isolation and scoped repos
         },
       ]),
     )
+  })
+
+  it('reads attachment metadata in Brief order without exposing storage keys', async () => {
+    const pdfId = '80000000-0000-4000-8000-000000000001'
+    const pngId = '80000000-0000-4000-8000-000000000002'
+    await env.adminPool.query(
+      `INSERT INTO file_uploads (id, workspace_id, scope, file_name, content_type, size_bytes, storage_key)
+       VALUES ($1, $3, 'brief_attachment', 'Reference.pdf', 'application/pdf', 20, 'private/pdf'),
+              ($2, $3, 'brief_attachment', 'Sketch.png', 'image/png', 30, 'private/png')`,
+      [pdfId, pngId, WORKSPACE_A.workspaceId],
+    )
+    await env.adminPool.query(
+      'INSERT INTO brief_attachments (brief_id, file_id, position) VALUES ($1, $2, 1), ($1, $3, 0)',
+      [WORKSPACE_A.clearBriefId, pdfId, pngId],
+    )
+    const repo = new ScopedCommissionRepository(createAgentDb(env.agentPool), {
+      briefVersion: 1,
+      commissionId: WORKSPACE_A.clearCommissionId,
+      runId: WORKSPACE_A.clearRunId,
+      workspaceId: WORKSPACE_A.workspaceId,
+    })
+    expect((await repo.readBrief())?.attachments).toEqual([
+      {
+        contentType: 'image/png',
+        fileId: pngId,
+        fileName: 'Sketch.png',
+        position: 0,
+        sizeBytes: 30,
+      },
+      {
+        contentType: 'application/pdf',
+        fileId: pdfId,
+        fileName: 'Reference.pdf',
+        position: 1,
+        sizeBytes: 20,
+      },
+    ])
+  })
+
+  it('reads only the requested Clarification revision and rejects a stale run input', async () => {
+    const clarificationId = '70000000-0000-4000-8000-000000000001'
+    const questionId = '70000000-0000-4000-8000-000000000002'
+    const questions = [{ question: 'Apa tujuan penggunaan?', questionId, topic: 'UsageRights' }]
+    const answers = [{ answer: 'Untuk promosi', questionId }]
+    const answeredAt = '2027-01-05T04:00:00.000Z'
+    await env.adminPool.query(
+      `INSERT INTO clarifications (id, commission_id, run_id, status, reply_revision, questions, answers, answered_at)
+       VALUES ($1, $2, $3, 'Answered', 2, $4::jsonb, $5::jsonb, $6)`,
+      [
+        clarificationId,
+        WORKSPACE_A.ambiguousCommissionId,
+        WORKSPACE_A.ambiguousRunId,
+        JSON.stringify(questions),
+        JSON.stringify(answers),
+        answeredAt,
+      ],
+    )
+    const db = createAgentDb(env.agentPool)
+    const scope = {
+      briefVersion: 1,
+      clarificationId,
+      commissionId: WORKSPACE_A.ambiguousCommissionId,
+      replyRevision: 2,
+      runId: WORKSPACE_A.ambiguousRunId,
+      workspaceId: WORKSPACE_A.workspaceId,
+    }
+    expect(await new ScopedCommissionRepository(db, scope).readClarificationReply()).toEqual({
+      answeredAt,
+      answers,
+      clarificationId,
+      questions,
+      replyRevision: 2,
+      status: 'Answered',
+    })
+    const stale = new ScopedCommissionRepository(db, { ...scope, replyRevision: 1 })
+    await expect(stale.readClarificationReply()).resolves.toBeNull()
+    await expect(stale.verifyRunInput()).rejects.toThrow(/Referenced Clarification reply/)
   })
 
   it('denies beresin_agent reads on sensitive tables and all writes to business tables with SQLSTATE 42501', async () => {
