@@ -34,6 +34,14 @@ describe.skipIf(!hasPostgres)('beresin_agent database isolation and scoped repos
     expect(result.rows).toEqual([{ statement_timeout: '10s' }])
   })
 
+  it('applies a server-side statement timeout to the restricted pool', async () => {
+    const result = await env.agentPool.query<{ statement_timeout: string }>(
+      'SHOW statement_timeout',
+    )
+
+    expect(result.rows).toEqual([{ statement_timeout: '10s' }])
+  })
+
   it('assertAgentRole accepts beresin_agent and rejects the privileged owner role', async () => {
     await expect(assertAgentRole(env.agentPool)).resolves.toBeUndefined()
     await expect(assertAgentRole(env.adminPool)).rejects.toThrow(/beresin_agent/)

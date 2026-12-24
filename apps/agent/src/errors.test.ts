@@ -58,13 +58,16 @@ describe('classifyWorkerError', () => {
     })
   })
 
-  it.each(['08006', '40001', '40P01', '53300', '57P01'])('retries PostgreSQL SQLSTATE %s', code => {
-    expect(classifyWorkerError({ code })).toEqual({
-      code: 'DataUnavailable',
-      retryable: true,
-      stage: 'ReadData',
-    })
-  })
+  it.each(['08006', '40001', '40P01', '53300', '57014', '57P01'])(
+    'retries PostgreSQL SQLSTATE %s',
+    code => {
+      expect(classifyWorkerError({ code })).toEqual({
+        code: 'DataUnavailable',
+        retryable: true,
+        stage: 'ReadData',
+      })
+    },
+  )
 
   it.each([
     { statusCode: 429 },

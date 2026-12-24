@@ -10,6 +10,7 @@ import type {
 } from '../../db/scoped-repository.ts'
 
 import { createTool } from '@mastra/core/tools'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { z } from 'zod'
 
 import { commissionRequestContextSchema, readCommissionRequestContext } from '../request-context.ts'
@@ -26,6 +27,20 @@ export interface CommissionReadPort {
 
 interface CreateCommissionToolsOptions {
   createRepository: (scope: CommissionScope) => CommissionReadPort
+}
+
+// Mastra may copy the RequestContext. Keep validated reads in the attempt's async scope
+// so the tools can reuse them without putting the Client reply in the RequestContext.
+interface CommissionDraftReads {
+  runId: string
+  pricing: ScopedStructuredPricing
+  reply: ScopedClarificationReply | null
+}
+
+const draftReads = new AsyncLocalStorage<CommissionDraftReads>()
+
+export function runWithCommissionDraftReads<T>(reads: CommissionDraftReads, generate: () => T): T {
+  return draftReads.run(reads, generate)
 }
 
 const EMPTY_STRICT_INPUT = z.object({}).strict()
@@ -168,7 +183,7 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
     id: ToolName,
     description: string,
     outputSchema: z.ZodType<T>,
-    read: (repo: CommissionReadPort, referenceTime: Date) => Promise<NoInfer<T>>,
+    read: (scope: CommissionScope, referenceTime: Date) => NoInfer<T> | Promise<NoInfer<T>>,
   ) {
     const tool = createTool({
       id,
@@ -178,7 +193,7 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
       requestContextSchema: commissionRequestContextSchema,
       execute: async (_, { requestContext }) => {
         const { scope, referenceTime } = readCommissionRequestContext(requestContext)
-        return read(createRepository(scope), referenceTime)
+        return read(scope, referenceTime)
       },
     })
     // Wrap the SDK's execute, not the repository callback, to record output validation failures.
@@ -192,37 +207,57 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
       'ReadBrief',
       'Read the scoped Commission Brief and text-only attachment metadata.',
       scopedBriefOutputSchema,
-      repo => repo.readBrief(),
+      scope => createRepository(scope).readBrief(),
     ),
     ReadClarificationReply: readTool(
       'ReadClarificationReply',
-      'Read the scoped Clarification round and Client reply, if any exists.',
+      'Read the exact Answered Client reply bound to this run, if one was selected.',
       scopedClarificationReplyOutputSchema,
-      repo => repo.readClarificationReply(),
+      async scope => {
+        const { clarificationId, replyRevision } = scope
+        if (clarificationId === undefined || replyRevision === undefined) return null
+
+        const snapshot = draftReads.getStore()
+        const reply =
+          snapshot?.runId === scope.runId
+            ? snapshot.reply
+            : await createRepository(scope).readClarificationReply()
+        return reply?.status === 'Answered' &&
+          reply.clarificationId === clarificationId &&
+          reply.replyRevision === replyRevision &&
+          reply.answers !== null
+          ? reply
+          : null
+      },
     ),
     ReadServicePolicy: readTool(
       'ReadServicePolicy',
       'Read Service Policy and default Milestone labels. Policy text is never a pricing rule.',
       scopedServicePolicyOutputSchema,
-      repo => repo.readServicePolicy(),
+      scope => createRepository(scope).readServicePolicy(),
     ),
     ReadStructuredPricing: readTool(
       'ReadStructuredPricing',
       'Read Designer-set structured pricing, Add-on catalog IDs and labels, and turnaround days.',
       scopedStructuredPricingOutputSchema,
-      repo => repo.readStructuredPricing(),
+      scope => {
+        const snapshot = draftReads.getStore()
+        return snapshot?.runId === scope.runId
+          ? snapshot.pricing
+          : createRepository(scope).readStructuredPricing()
+      },
     ),
     ReadWorkingHours: readTool(
       'ReadWorkingHours',
       'Read the Workspace time zone, Working Hours, Calendar Exceptions, and Capacity soft limit.',
       scopedWorkingHoursOutputSchema,
-      repo => repo.readWorkingHours(),
+      scope => createRepository(scope).readWorkingHours(),
     ),
     ReadWorkload: readTool(
       'ReadWorkload',
       'Read active Projects and Holds in the scoped Workspace, excluding this Commission.',
       activeCommitmentsOutputSchema,
-      (repo, referenceTime) => repo.readWorkload(referenceTime),
+      (scope, referenceTime) => createRepository(scope).readWorkload(referenceTime),
     ),
   }
 }

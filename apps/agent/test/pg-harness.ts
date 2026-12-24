@@ -108,7 +108,7 @@ async function openAgentPoolWithFallback(dbUrl: string, adminUrl: string): Promi
       await pool.query('SELECT 1')
       return pool
     } catch (err) {
-      await pool.end()
+      await pool.end().catch(() => undefined)
       throw err
     }
   }
