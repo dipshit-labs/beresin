@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url'
 
 import { assertAgentRole, createAgentDb, createAgentPool } from './db/client.ts'
 import { env } from './lib/env.ts'
+import { createClaudeCommissionModelAdapter } from './mastra/agents/claude-model-adapter.ts'
 import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter.ts'
 import { createMastraRuntime } from './mastra/index.ts'
 import { CommissionWorker } from './worker.ts'
@@ -22,9 +23,15 @@ async function main(): Promise<void> {
   process.once('SIGINT', shutdown)
   process.once('SIGTERM', shutdown)
 
+  const modelAdapter = env.ANTHROPIC_API_KEY
+    ? createClaudeCommissionModelAdapter({
+        agent: runtime.mastra.getAgentById('commission-agent'),
+      })
+    : createStubCommissionModelAdapter()
+
   const worker = new CommissionWorker({
     leaseDurationMs: env.LEASE_DURATION_MS,
-    modelAdapter: createStubCommissionModelAdapter(),
+    modelAdapter,
     pollIntervalMs: env.POLL_INTERVAL_MS,
     pool,
     tools: runtime.tools,

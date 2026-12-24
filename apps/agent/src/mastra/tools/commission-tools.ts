@@ -1,4 +1,5 @@
 import type { ActiveCommitment } from '../../calculators/capacity.ts'
+import type { ToolName } from '../../contracts/messages.ts'
 import type {
   CommissionScope,
   ScopedBrief,
@@ -7,15 +8,23 @@ import type {
   ScopedStructuredPricing,
   ScopedWorkingHours,
 } from '../../db/scoped-repository.ts'
+import type { RecordedToolCall } from './tool-call-recorder.ts'
 
 import { createTool } from '@mastra/core/tools'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 
 import { calculateCapacity } from '../../calculators/capacity.ts'
 import { calculateQuote } from '../../calculators/quote.ts'
 import { projectTurnaroundDate } from '../../calculators/working-hours.ts'
+import { DataUnavailableError } from '../../errors.ts'
 import { getLocalDateInTimeZone } from '../../lib/date.ts'
 import { commissionRequestContextSchema, readCommissionRequestContext } from '../request-context.ts'
+import {
+  getActiveToolCallObservers,
+  getToolCallInputSummary,
+  summarizeToolCallResult,
+} from './tool-call-recorder.ts'
 
 export interface CommissionReadPort {
   readonly scope: CommissionScope
@@ -29,6 +38,10 @@ export interface CommissionReadPort {
 
 export interface CreateCommissionToolsOptions {
   createRepository: (scope: CommissionScope) => CommissionReadPort
+  onToolCall?: (record: RecordedToolCall) => void
+  now?: () => Date
+  clockMs?: () => number
+  idGenerator?: () => string
 }
 
 const ISO_DATE_SCHEMA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD local date')
@@ -222,7 +235,79 @@ function resolveExecutionContext(
   }
 }
 
-export function createCommissionTools({ createRepository }: CreateCommissionToolsOptions) {
+interface ObservedToolConfig {
+  clockMs: () => number
+  createRepository: (scope: CommissionScope) => CommissionReadPort
+  idGenerator: () => string
+  now: () => Date
+  onToolCall?: (record: RecordedToolCall) => void
+}
+
+async function executeObservedTool<T>(
+  config: ObservedToolConfig,
+  toolName: ToolName,
+  input: unknown,
+  requestContext: Parameters<typeof readCommissionRequestContext>[0] | undefined,
+  run: (resolved: {
+    referenceTime: Date
+    repo: CommissionReadPort
+    scope: CommissionScope
+  }) => Promise<T>,
+): Promise<T> {
+  const startedAt = config.clockMs()
+  const observers = getActiveToolCallObservers()
+
+  const emit = (record: RecordedToolCall) => {
+    config.onToolCall?.(record)
+    for (const observer of observers) {
+      observer.onToolCall?.(record)
+    }
+  }
+
+  try {
+    const resolved = resolveExecutionContext(config.createRepository, requestContext)
+    const result = await run(resolved)
+    const durationMs = Math.max(0, Math.round(config.clockMs() - startedAt))
+    const summary = summarizeToolCallResult(toolName, result)
+    emit({
+      durationMs,
+      inputSummary: summary.inputSummary,
+      occurredAt: config.now().toISOString(),
+      outputSummary: summary.outputSummary,
+      status: 'Succeeded',
+      toolCallId: config.idGenerator(),
+      toolName,
+      warningCodes: summary.warningCodes,
+    })
+    for (const observer of observers) {
+      observer.onToolResult?.(toolName, input, result)
+    }
+    return result
+  } catch (err) {
+    const durationMs = Math.max(0, Math.round(config.clockMs() - startedAt))
+    emit({
+      durationMs,
+      inputSummary: getToolCallInputSummary(toolName),
+      occurredAt: config.now().toISOString(),
+      outputSummary: { kind: 'NoResult' },
+      status: 'Failed',
+      toolCallId: config.idGenerator(),
+      toolName,
+      warningCodes: [],
+    })
+    throw err
+  }
+}
+
+export function createCommissionTools(options: CreateCommissionToolsOptions) {
+  const config: ObservedToolConfig = {
+    clockMs: options.clockMs ?? (() => performance.now()),
+    createRepository: options.createRepository,
+    idGenerator: options.idGenerator ?? (() => randomUUID()),
+    now: options.now ?? (() => new Date()),
+    onToolCall: options.onToolCall,
+  }
+
   const readBrief = createTool({
     id: 'ReadBrief',
     inputSchema: EMPTY_STRICT_INPUT,
@@ -230,10 +315,10 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
     requestContextSchema: commissionRequestContextSchema,
     description:
       'Read the scoped Commission Brief (without client email PII) and attachment metadata.',
-    execute: async (_inputData, context) => {
-      const { repo } = resolveExecutionContext(createRepository, context?.requestContext)
-      return repo.readBrief()
-    },
+    execute: async (inputData, context) =>
+      executeObservedTool(config, 'ReadBrief', inputData, context?.requestContext, ({ repo }) =>
+        repo.readBrief(),
+      ),
   })
 
   const readClarificationReply = createTool({
@@ -242,10 +327,14 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
     inputSchema: EMPTY_STRICT_INPUT,
     outputSchema: scopedClarificationReplyOutputSchema,
     requestContextSchema: commissionRequestContextSchema,
-    execute: async (_inputData, context) => {
-      const { repo } = resolveExecutionContext(createRepository, context?.requestContext)
-      return repo.readClarificationReply()
-    },
+    execute: async (inputData, context) =>
+      executeObservedTool(
+        config,
+        'ReadClarificationReply',
+        inputData,
+        context?.requestContext,
+        ({ repo }) => repo.readClarificationReply(),
+      ),
   })
 
   const readServicePolicy = createTool({
@@ -255,10 +344,14 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
     requestContextSchema: commissionRequestContextSchema,
     description:
       'Read the effective Service Policy (workspaceDefault or serviceSpecific) and default Milestone labels. Policy text is display context only, never a pricing rule.',
-    execute: async (_inputData, context) => {
-      const { repo } = resolveExecutionContext(createRepository, context?.requestContext)
-      return repo.readServicePolicy()
-    },
+    execute: async (inputData, context) =>
+      executeObservedTool(
+        config,
+        'ReadServicePolicy',
+        inputData,
+        context?.requestContext,
+        ({ repo }) => repo.readServicePolicy(),
+      ),
   })
 
   const readStructuredPricing = createTool({
@@ -268,10 +361,14 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
     requestContextSchema: commissionRequestContextSchema,
     description:
       'Read structured Service pricing rules (base price, fixed Add-ons, commercial usage fee, rush fee, turnaround days) without free-text policy terms.',
-    execute: async (_inputData, context) => {
-      const { repo } = resolveExecutionContext(createRepository, context?.requestContext)
-      return repo.readStructuredPricing()
-    },
+    execute: async (inputData, context) =>
+      executeObservedTool(
+        config,
+        'ReadStructuredPricing',
+        inputData,
+        context?.requestContext,
+        ({ repo }) => repo.readStructuredPricing(),
+      ),
   })
 
   const readWorkingHours = createTool({
@@ -281,10 +378,14 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
     requestContextSchema: commissionRequestContextSchema,
     description:
       'Read the Workspace time zone, weekly Working Hours, Calendar Exceptions, and Capacity soft limit.',
-    execute: async (_inputData, context) => {
-      const { repo } = resolveExecutionContext(createRepository, context?.requestContext)
-      return repo.readWorkingHours()
-    },
+    execute: async (inputData, context) =>
+      executeObservedTool(
+        config,
+        'ReadWorkingHours',
+        inputData,
+        context?.requestContext,
+        ({ repo }) => repo.readWorkingHours(),
+      ),
   })
 
   const readWorkload = createTool({
@@ -294,13 +395,14 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
     requestContextSchema: commissionRequestContextSchema,
     description:
       'Read active non-completed Projects and non-expired active Holds in the scoped Workspace (excluding this Commission).',
-    execute: async (_inputData, context) => {
-      const { referenceTime, repo } = resolveExecutionContext(
-        createRepository,
+    execute: async (inputData, context) =>
+      executeObservedTool(
+        config,
+        'ReadWorkload',
+        inputData,
         context?.requestContext,
-      )
-      return repo.readWorkload(referenceTime)
-    },
+        ({ referenceTime, repo }) => repo.readWorkload(referenceTime),
+      ),
   })
 
   const calculateQuoteTool = createTool({
@@ -325,41 +427,44 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
           ),
       })
       .strict(),
-    execute: async (input, context) => {
-      const { referenceTime, repo } = resolveExecutionContext(
-        createRepository,
+    execute: async (input, context) =>
+      executeObservedTool(
+        config,
+        'CalculateQuote',
+        input,
         context?.requestContext,
-      )
-      const [pricing, workingHours] = await Promise.all([
-        repo.readStructuredPricing(),
-        repo.readWorkingHours(),
-      ])
-      if (!pricing) {
-        throw new Error('Structured pricing unavailable for scoped Commission')
-      }
-      if (!workingHours) {
-        throw new Error('Working hours unavailable for scoped Commission')
-      }
+        async ({ referenceTime, repo }) => {
+          const [pricing, workingHours] = await Promise.all([
+            repo.readStructuredPricing(),
+            repo.readWorkingHours(),
+          ])
+          if (!pricing) {
+            throw new DataUnavailableError('Structured pricing unavailable for scoped Commission')
+          }
+          if (!workingHours) {
+            throw new DataUnavailableError('Working hours unavailable for scoped Commission')
+          }
 
-      const referenceDate = getLocalDateInTimeZone(referenceTime, workingHours.timeZone)
-      const projectedDeliveryDate = projectTurnaroundDate(
-        referenceDate,
-        pricing.estimatedTurnaroundDays,
-        workingHours,
-      )
+          const referenceDate = getLocalDateInTimeZone(referenceTime, workingHours.timeZone)
+          const projectedDeliveryDate = projectTurnaroundDate(
+            referenceDate,
+            pricing.estimatedTurnaroundDays,
+            workingHours,
+          )
 
-      return calculateQuote({
-        availableAddOns: pricing.addOns,
-        basePrice: pricing.basePrice,
-        commercialUsageFee: pricing.commercialUsageFee,
-        currency: pricing.currency,
-        preferredDeadline: input.preferredDeadline,
-        projectedDeliveryDate,
-        rushFee: pricing.rushFee,
-        selectedAddOnIds: input.selectedAddOnIds,
-        usageRights: input.usageRights,
-      })
-    },
+          return calculateQuote({
+            availableAddOns: pricing.addOns,
+            basePrice: pricing.basePrice,
+            commercialUsageFee: pricing.commercialUsageFee,
+            currency: pricing.currency,
+            preferredDeadline: input.preferredDeadline,
+            projectedDeliveryDate,
+            rushFee: pricing.rushFee,
+            selectedAddOnIds: input.selectedAddOnIds,
+            usageRights: input.usageRights,
+          })
+        },
+      ),
   })
 
   const checkCapacityTool = createTool({
@@ -381,36 +486,39 @@ export function createCommissionTools({ createRepository }: CreateCommissionTool
         ),
       })
       .strict(),
-    execute: async (input, context) => {
-      const { referenceTime, repo, scope } = resolveExecutionContext(
-        createRepository,
+    execute: async (input, context) =>
+      executeObservedTool(
+        config,
+        'CheckCapacity',
+        input,
         context?.requestContext,
-      )
-      const [pricing, workingHours, commitments] = await Promise.all([
-        repo.readStructuredPricing(),
-        repo.readWorkingHours(),
-        repo.readWorkload(referenceTime),
-      ])
-      if (!pricing) {
-        throw new Error('Structured pricing unavailable for scoped Commission')
-      }
-      if (!workingHours) {
-        throw new Error('Working hours unavailable for scoped Commission')
-      }
+        async ({ referenceTime, repo, scope }) => {
+          const [pricing, workingHours, commitments] = await Promise.all([
+            repo.readStructuredPricing(),
+            repo.readWorkingHours(),
+            repo.readWorkload(referenceTime),
+          ])
+          if (!pricing) {
+            throw new DataUnavailableError('Structured pricing unavailable for scoped Commission')
+          }
+          if (!workingHours) {
+            throw new DataUnavailableError('Working hours unavailable for scoped Commission')
+          }
 
-      const referenceDate = getLocalDateInTimeZone(referenceTime, workingHours.timeZone)
-      return calculateCapacity({
-        commitments,
-        currentCommissionId: scope.commissionId,
-        preferredDeadline: input.preferredDeadline,
-        proposedDeliveryDate: input.proposedDeliveryDate,
-        proposedStartDate: input.proposedStartDate,
-        referenceDate,
-        softLimit: workingHours.capacitySoftLimit,
-        turnaroundWorkingDays: pricing.estimatedTurnaroundDays,
-        workingSchedule: workingHours,
-      })
-    },
+          const referenceDate = getLocalDateInTimeZone(referenceTime, workingHours.timeZone)
+          return calculateCapacity({
+            commitments,
+            currentCommissionId: scope.commissionId,
+            preferredDeadline: input.preferredDeadline,
+            proposedDeliveryDate: input.proposedDeliveryDate,
+            proposedStartDate: input.proposedStartDate,
+            referenceDate,
+            softLimit: workingHours.capacitySoftLimit,
+            turnaroundWorkingDays: pricing.estimatedTurnaroundDays,
+            workingSchedule: workingHours,
+          })
+        },
+      ),
   })
 
   return {

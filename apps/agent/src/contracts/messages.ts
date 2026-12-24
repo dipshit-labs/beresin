@@ -274,6 +274,11 @@ export function validateAnalyzeCommission(payload: unknown): AnalyzeCommissionCo
   return payload as AnalyzeCommissionCommand
 }
 
+export function validateAnalysisResult(payload: unknown): AnalysisResult {
+  assertValid('analysis-result.schema.json', payload)
+  return payload as AnalysisResult
+}
+
 export function validateEvent(event: unknown): AgentEvent {
   if (typeof event !== 'object' || event === null || !('type' in event)) {
     throw new ContractValidationError('Event', 'Expected object with string type property')

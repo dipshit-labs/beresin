@@ -1,59 +1,62 @@
 import type pg from 'pg'
 
 import type {
+  AgentEvent,
   CommissionAnalysisCompletedEvent,
   CommissionAnalysisFailedEvent,
   CommissionAnalysisStartedEvent,
-  FailureCode,
-  FailureStage,
 } from './contracts/messages.ts'
 import type { CommissionScope } from './db/scoped-repository.ts'
 import type { CommissionModelAdapter } from './mastra/agents/model-adapter.ts'
 import type { CommissionTools } from './mastra/tools/commission-tools.ts'
-import type { ClaimedCommandRow } from './queue/command-queue.ts'
+import type { RecordedToolCall } from './mastra/tools/tool-call-recorder.ts'
+import type { ClaimedCommandRow, CommandQueuePort } from './queue/command-queue.ts'
 
 import { randomUUID } from 'node:crypto'
 
-import { ContractValidationError, validateAnalyzeCommission } from './contracts/messages.ts'
+import {
+  ContractValidationError,
+  validateAnalysisResult,
+  validateAnalyzeCommission,
+} from './contracts/messages.ts'
 import { createAgentDb } from './db/client.ts'
 import { ScopedCommissionRepository } from './db/scoped-repository.ts'
+import { classifyWorkerError, computeRetryDelayMs, sanitizeErrorSummary } from './errors.ts'
 import { createCommissionRequestContext } from './mastra/request-context.ts'
 import { createCommissionTools } from './mastra/tools/commission-tools.ts'
 import {
-  claimNextCommand,
-  completeCommandTransaction,
-  failCommandTransaction,
-  getProcessedCommandStatus,
-  insertAgentEvent,
-} from './queue/command-queue.ts'
+  createToolCallCollector,
+  runWithToolCallObserver,
+  toToolCallRecordedEvent,
+} from './mastra/tools/tool-call-recorder.ts'
+import { createPgCommandQueue, LeaseLostError } from './queue/command-queue.ts'
 
 export interface CommissionWorkerOptions {
   pool: pg.Pool
   modelAdapter: CommissionModelAdapter
   workerId: string
   tools?: CommissionTools
+  queue?: CommandQueuePort
+  verifyRunInput?: (scope: CommissionScope) => Promise<void>
   pollIntervalMs?: number
   leaseDurationMs?: number
+  retryBaseDelayMs?: number
+  retryMaxDelayMs?: number
   now?: () => Date
   eventIdGenerator?: () => string
+  onError?: (err: unknown) => void
 }
 
 export interface ProcessResult {
   claimed: boolean
   commandId?: string
-  status?: 'Completed' | 'Failed'
+  status?: 'Completed' | 'Retried' | 'Failed' | 'LeaseLost'
   alreadyProcessed?: boolean
+  retryDelayMs?: number
 }
 
-function classifyError(err: unknown): { code: FailureCode; stage: FailureStage } {
-  if (err instanceof ContractValidationError) {
-    if (err.schemaName.includes('AnalyzeCommission')) {
-      return { code: 'InputUnavailable', stage: 'Input' }
-    }
-    return { code: 'InvalidRecommendation', stage: 'Recommendation' }
-  }
-  return { code: 'WorkflowFailed', stage: 'Workflow' }
-}
+const DEFAULT_RETRY_BASE_DELAY_MS = 2000
+const DEFAULT_RETRY_MAX_DELAY_MS = 60_000
 
 function verifyCommandEnvelopeMatchesRow(
   row: ClaimedCommandRow,
@@ -86,19 +89,22 @@ function buildClarificationReplyFields(command: {
 }
 
 export class CommissionWorker {
-  readonly #pool: pg.Pool
   readonly #db: ReturnType<typeof createAgentDb>
   readonly #modelAdapter: CommissionModelAdapter
   readonly #tools: CommissionTools
+  readonly #queue: CommandQueuePort
+  readonly #verifyRunInput: (scope: CommissionScope) => Promise<void>
   readonly #workerId: string
   readonly #pollIntervalMs: number
   readonly #leaseDurationMs: number
+  readonly #retryBaseDelayMs: number
+  readonly #retryMaxDelayMs: number
   readonly #now: () => Date
   readonly #eventIdGenerator: () => string
+  readonly #onError: (err: unknown) => void
   #running = false
 
   constructor(options: CommissionWorkerOptions) {
-    this.#pool = options.pool
     this.#db = createAgentDb(options.pool)
     this.#modelAdapter = options.modelAdapter
     this.#tools =
@@ -106,15 +112,173 @@ export class CommissionWorker {
       createCommissionTools({
         createRepository: scope => new ScopedCommissionRepository(this.#db, scope),
       })
+    this.#queue = options.queue ?? createPgCommandQueue(options.pool)
+    this.#verifyRunInput =
+      options.verifyRunInput ??
+      (scope => new ScopedCommissionRepository(this.#db, scope).verifyRunInput())
     this.#workerId = options.workerId
     this.#pollIntervalMs = options.pollIntervalMs ?? 1000
     this.#leaseDurationMs = options.leaseDurationMs ?? 60_000
+    this.#retryBaseDelayMs = options.retryBaseDelayMs ?? DEFAULT_RETRY_BASE_DELAY_MS
+    this.#retryMaxDelayMs = options.retryMaxDelayMs ?? DEFAULT_RETRY_MAX_DELAY_MS
     this.#now = options.now ?? (() => new Date())
     this.#eventIdGenerator = options.eventIdGenerator ?? (() => randomUUID())
+    this.#onError =
+      options.onError ?? (err => console.error(`[commission-worker] ${sanitizeErrorSummary(err)}`))
+  }
+
+  #buildToolCallEvents(
+    records: RecordedToolCall[],
+    base: {
+      briefVersion: number
+      commandId: string
+      commissionId: string
+      runId: string
+      workspaceId: string
+    },
+    replyFields: { clarificationId: string; replyRevision: number } | Record<string, never>,
+  ): AgentEvent[] {
+    return records.map(record =>
+      toToolCallRecordedEvent(record, {
+        ...base,
+        ...replyFields,
+        commandType: 'AnalyzeCommission',
+        eventId: this.#eventIdGenerator(),
+      }),
+    )
+  }
+
+  async #finalizeReplay(
+    row: ClaimedCommandRow,
+    processedStatus: 'Completed' | 'Failed',
+  ): Promise<ProcessResult> {
+    await this.#queue.completeCommandTransaction({
+      checkpointState: {},
+      checkpointStatus: processedStatus,
+      claimedBy: this.#workerId,
+      commandId: row.id,
+      commandType: row.command_type,
+      commissionId: row.commission_id,
+      events: [],
+      runId: row.run_id,
+      workspaceId: row.workspace_id,
+    })
+    return {
+      alreadyProcessed: true,
+      claimed: true,
+      commandId: row.id,
+      status: processedStatus,
+    }
+  }
+
+  async #handleFailure(
+    err: unknown,
+    context: {
+      briefVersion: number
+      replyFields: { clarificationId: string; replyRevision: number } | Record<string, never>
+      row: ClaimedCommandRow
+      started: boolean
+      toolRecords: RecordedToolCall[]
+    },
+  ): Promise<ProcessResult> {
+    if (err instanceof LeaseLostError) {
+      this.#onError(err)
+      return { claimed: true, commandId: context.row.id, status: 'LeaseLost' }
+    }
+
+    const { code, retryable, stage } = classifyWorkerError(err)
+    const errorSummary = sanitizeErrorSummary(err)
+    const shouldRetry = retryable && context.row.attempts < context.row.max_attempts
+
+    try {
+      if (shouldRetry) {
+        const retryDelayMs = computeRetryDelayMs(context.row.attempts, {
+          baseDelayMs: this.#retryBaseDelayMs,
+          maxDelayMs: this.#retryMaxDelayMs,
+        })
+        await this.#queue.failCommandTransaction({
+          claimedBy: this.#workerId,
+          commandId: context.row.id,
+          commandType: 'AnalyzeCommission',
+          commissionId: context.row.commission_id,
+          errorSummary,
+          retryable: true,
+          retryDelayMs,
+          runId: context.row.run_id,
+          workspaceId: context.row.workspace_id,
+        })
+        return {
+          claimed: true,
+          commandId: context.row.id,
+          retryDelayMs,
+          status: 'Retried',
+        }
+      }
+
+      const toolEvents = context.started
+        ? this.#buildToolCallEvents(
+            context.toolRecords,
+            {
+              briefVersion: context.briefVersion,
+              commandId: context.row.id,
+              commissionId: context.row.commission_id,
+              runId: context.row.run_id,
+              workspaceId: context.row.workspace_id,
+            },
+            context.replyFields,
+          )
+        : []
+
+      const failureEvent: CommissionAnalysisFailedEvent = {
+        type: 'CommissionAnalysisFailed',
+        briefVersion: context.briefVersion,
+        commandId: context.row.id,
+        commandType: 'AnalyzeCommission',
+        commissionId: context.row.commission_id,
+        eventId: this.#eventIdGenerator(),
+        occurredAt: this.#now().toISOString(),
+        runId: context.row.run_id,
+        schemaVersion: 1,
+        workspaceId: context.row.workspace_id,
+        ...context.replyFields,
+        failure: {
+          attempts: context.row.attempts,
+          code,
+          stage,
+        },
+      }
+
+      await this.#queue.failCommandTransaction({
+        attempts: context.row.attempts,
+        claimedBy: this.#workerId,
+        commandId: context.row.id,
+        commandType: 'AnalyzeCommission',
+        commissionId: context.row.commission_id,
+        errorSummary,
+        events: [...toolEvents, failureEvent],
+        failureCode: code,
+        failureStage: stage,
+        retryable: false,
+        runId: context.row.run_id,
+        workspaceId: context.row.workspace_id,
+      })
+
+      return {
+        claimed: true,
+        commandId: context.row.id,
+        status: 'Failed',
+      }
+    } catch (queueErr) {
+      if (queueErr instanceof LeaseLostError) {
+        this.#onError(queueErr)
+        return { claimed: true, commandId: context.row.id, status: 'LeaseLost' }
+      }
+      throw queueErr
+    }
   }
 
   async processNextCommand(): Promise<ProcessResult> {
-    const row = await claimNextCommand(this.#pool, {
+    const row = await this.#queue.claimNextCommand({
       commandTypes: ['AnalyzeCommission'],
       leaseDurationMs: this.#leaseDurationMs,
       workerId: this.#workerId,
@@ -124,30 +288,23 @@ export class CommissionWorker {
       return { claimed: false }
     }
 
-    const processedStatus = await getProcessedCommandStatus(this.#pool, row.id)
+    const processedStatus = await this.#queue.getProcessedCommandStatus(row.id)
     if (processedStatus !== null) {
-      await completeCommandTransaction(this.#pool, {
-        checkpointState: {},
-        checkpointStatus: processedStatus,
-        claimedBy: this.#workerId,
-        commandId: row.id,
-        commandType: row.command_type,
-        commissionId: row.commission_id,
-        events: [],
-        runId: row.run_id,
-        workspaceId: row.workspace_id,
-      })
-      return {
-        alreadyProcessed: true,
-        claimed: true,
-        commandId: row.id,
-        status: processedStatus,
+      try {
+        return await this.#finalizeReplay(row, processedStatus)
+      } catch (err) {
+        if (err instanceof LeaseLostError) {
+          this.#onError(err)
+          return { claimed: true, commandId: row.id, status: 'LeaseLost' }
+        }
+        throw err
       }
     }
 
-    const occurredAt = this.#now().toISOString()
+    const collector = createToolCallCollector()
     let briefVersion = 1
     let replyFields: { clarificationId: string; replyRevision: number } | Record<string, never> = {}
+    let started = false
 
     try {
       const command = validateAnalyzeCommission(row.payload)
@@ -163,8 +320,7 @@ export class CommissionWorker {
         ...replyFields,
       }
 
-      const repo = new ScopedCommissionRepository(this.#db, scope)
-      await repo.verifyRunInput()
+      await this.#verifyRunInput(scope)
 
       const startedEvent: CommissionAnalysisStartedEvent = {
         type: 'CommissionAnalysisStarted',
@@ -173,23 +329,52 @@ export class CommissionWorker {
         commandType: 'AnalyzeCommission',
         commissionId: command.commissionId,
         eventId: this.#eventIdGenerator(),
+        occurredAt: this.#now().toISOString(),
         runId: command.runId,
         schemaVersion: 1,
         workspaceId: command.workspaceId,
         ...replyFields,
-        occurredAt,
       }
-      await insertAgentEvent(this.#pool, startedEvent)
+
+      const startResult = await this.#queue.startCommandTransaction({
+        checkpointState: { attempt: row.attempts, briefVersion: command.briefVersion },
+        claimedBy: this.#workerId,
+        commandId: command.commandId,
+        commissionId: command.commissionId,
+        runId: command.runId,
+        startedEvent,
+        workspaceId: command.workspaceId,
+      })
+
+      if (startResult.alreadyProcessed) {
+        return await this.#finalizeReplay(row, startResult.existingStatus ?? 'Completed')
+      }
+      started = true
 
       const referenceTime = this.#now()
       const requestContext = createCommissionRequestContext(scope, referenceTime)
 
-      const result = await this.#modelAdapter.analyze({
-        referenceTime,
-        requestContext,
-        scope,
-        tools: this.#tools,
-      })
+      const rawResult = await runWithToolCallObserver(collector, () =>
+        this.#modelAdapter.analyze({
+          referenceTime,
+          requestContext,
+          scope,
+          tools: this.#tools,
+        }),
+      )
+      const result = validateAnalysisResult(rawResult)
+
+      const toolEvents = this.#buildToolCallEvents(
+        collector.getRecords(),
+        {
+          briefVersion: command.briefVersion,
+          commandId: command.commandId,
+          commissionId: command.commissionId,
+          runId: command.runId,
+          workspaceId: command.workspaceId,
+        },
+        replyFields,
+      )
 
       const completedEvent: CommissionAnalysisCompletedEvent = {
         type: 'CommissionAnalysisCompleted',
@@ -198,26 +383,28 @@ export class CommissionWorker {
         commandType: 'AnalyzeCommission',
         commissionId: command.commissionId,
         eventId: this.#eventIdGenerator(),
+        occurredAt: this.#now().toISOString(),
         runId: command.runId,
         schemaVersion: 1,
         workspaceId: command.workspaceId,
         ...replyFields,
-        occurredAt: this.#now().toISOString(),
         ...result,
       }
 
-      const { alreadyProcessed } = await completeCommandTransaction(this.#pool, {
+      const { alreadyProcessed } = await this.#queue.completeCommandTransaction({
         checkpointStatus: 'Completed',
         claimedBy: this.#workerId,
         commandId: command.commandId,
         commandType: 'AnalyzeCommission',
         commissionId: command.commissionId,
-        events: [completedEvent],
+        events: [...toolEvents, completedEvent],
         runId: command.runId,
         workspaceId: command.workspaceId,
         checkpointState: {
+          attempt: row.attempts,
           briefVersion: command.briefVersion,
           exceedsSoftLimit: result.schedule.capacity.exceedsSoftLimit,
+          toolCallCount: toolEvents.length,
           usageRights: result.recommendation.usageRights.kind,
         },
       })
@@ -229,64 +416,44 @@ export class CommissionWorker {
         status: 'Completed',
       }
     } catch (err) {
-      const { code, stage } = classifyError(err)
-      const message = err instanceof Error ? err.message : String(err)
-      const failureEvent: CommissionAnalysisFailedEvent = {
-        type: 'CommissionAnalysisFailed',
+      return this.#handleFailure(err, {
         briefVersion,
-        commandId: row.id,
-        commandType: 'AnalyzeCommission',
-        commissionId: row.commission_id,
-        eventId: this.#eventIdGenerator(),
-        occurredAt: this.#now().toISOString(),
-        runId: row.run_id,
-        schemaVersion: 1,
-        workspaceId: row.workspace_id,
-        ...replyFields,
-        failure: {
-          attempts: row.attempts,
-          code,
-          stage,
-        },
-      }
-
-      await failCommandTransaction(this.#pool, {
-        claimedBy: this.#workerId,
-        commandId: row.id,
-        commandType: 'AnalyzeCommission',
-        commissionId: row.commission_id,
-        errorSummary: message.slice(0, 500),
-        failureEvent,
-        retryable: false,
-        runId: row.run_id,
-        workspaceId: row.workspace_id,
+        replyFields,
+        row,
+        started,
+        toolRecords: collector.getRecords(),
       })
-
-      return {
-        claimed: true,
-        commandId: row.id,
-        status: 'Failed',
-      }
     }
   }
 
   async start(signal?: AbortSignal): Promise<void> {
     this.#running = true
     const shouldContinue = () => this.#running && !signal?.aborted
+    const waitPollInterval = async () => {
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, this.#pollIntervalMs)
+        signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            resolve()
+          },
+          { once: true },
+        )
+      })
+    }
+
     while (shouldContinue()) {
-      const result = await this.processNextCommand()
-      if (!result.claimed && shouldContinue()) {
-        await new Promise<void>(resolve => {
-          const timer = setTimeout(resolve, this.#pollIntervalMs)
-          signal?.addEventListener(
-            'abort',
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true },
-          )
-        })
+      try {
+        const result = await this.processNextCommand()
+        if (!result.claimed && shouldContinue()) {
+          await waitPollInterval()
+        }
+      } catch (err) {
+        this.#onError(err)
+        if (shouldContinue()) {
+          await waitPollInterval()
+        }
       }
     }
   }
