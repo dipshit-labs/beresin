@@ -75,11 +75,12 @@ func (s *Store) ReserveServiceSampleUpload(ctx context.Context, workspaceID, ser
 
 	// Verify Service exists in this Workspace and is not archived before touching storage.
 	var archivedAt *time.Time
+	var generation *uuid.UUID
 	err := s.pool.QueryRow(ctx, `
-		SELECT archived_at
-		FROM services
-		WHERE workspace_id = $1 AND id = $2
-	`, workspaceID, serviceID).Scan(&archivedAt)
+		SELECT s.archived_at, w.demo_storage_generation
+		FROM services s JOIN workspaces w ON w.id = s.workspace_id
+		WHERE s.workspace_id = $1 AND s.id = $2
+	`, workspaceID, serviceID).Scan(&archivedAt, &generation)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return PresignedUpload{}, ErrNotFound
@@ -98,7 +99,7 @@ func (s *Store) ReserveServiceSampleUpload(ctx context.Context, workspaceID, ser
 	}
 
 	fileID := uuid.New()
-	storageKey := stagingSampleKey(workspaceID, serviceID, fileID, ext)
+	storageKey := stagingSampleKey(workspaceID, serviceID, fileID, generation, ext)
 
 	signed, err := s.storage.PresignUpload(ctx, boundaries.UploadPresignRequest{
 		Key:         storageKey,
@@ -110,16 +111,24 @@ func (s *Store) ReserveServiceSampleUpload(ctx context.Context, workspaceID, ser
 		return PresignedUpload{}, fmt.Errorf("%w: %w", ErrStorageUnavailable, err)
 	}
 
-	if _, err := s.pool.Exec(ctx, `
+	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO file_uploads (
 			id, workspace_id, scope, service_id, is_public,
 			file_name, content_type, size_bytes, storage_key, status, created_at
-		) VALUES (
-			$1, $2, 'service_sample', $3, FALSE,
-			$4, $5, $6, $7, 'Pending', $8
 		)
-	`, fileID, workspaceID, serviceID, in.FileName, in.ContentType, in.SizeBytes, storageKey, time.Now().UTC()); err != nil {
+		SELECT $1, w.id, 'service_sample', s.id, FALSE, $4, $5, $6, $7, 'Pending', $8
+		FROM workspaces w JOIN services s ON s.workspace_id = w.id
+		WHERE w.id = $2 AND s.id = $3 AND s.archived_at IS NULL
+		  AND w.demo_storage_generation IS NOT DISTINCT FROM $9
+		FOR SHARE OF w, s
+	`, fileID, workspaceID, serviceID, in.FileName, in.ContentType, in.SizeBytes, storageKey, time.Now().UTC(), generation)
+	if err != nil {
 		return PresignedUpload{}, fmt.Errorf("recording sample upload reservation: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return PresignedUpload{}, &ConflictError{
+			Code: "sample_upload_unavailable", Message: "The Service changed before the sample could be reserved.",
+		}
 	}
 
 	headers := signed.Headers
@@ -175,11 +184,12 @@ func (s *Store) verifySampleUploadsBeforeTx(ctx context.Context, workspaceID, se
 
 	// Verify Service exists and is not archived before running remote storage checks.
 	var archivedAt *time.Time
+	var generation *uuid.UUID
 	err := s.pool.QueryRow(ctx, `
-		SELECT archived_at
-		FROM services
-		WHERE workspace_id = $1 AND id = $2
-	`, workspaceID, serviceID).Scan(&archivedAt)
+		SELECT s.archived_at, w.demo_storage_generation
+		FROM services s JOIN workspaces w ON w.id = s.workspace_id
+		WHERE s.workspace_id = $1 AND s.id = $2
+	`, workspaceID, serviceID).Scan(&archivedAt, &generation)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -263,7 +273,7 @@ func (s *Store) verifySampleUploadsBeforeTx(ctx context.Context, workspaceID, se
 
 		// Copy the validated object to a fresh immutable public key outside the presigned PUT scope,
 		// guarded by If-Match ETag so concurrent overwrites via the earlier upload grant are rejected.
-		publishedKey := publishedSampleKey(workspaceID, serviceID, fid, uuid.NewString(), ext)
+		publishedKey := publishedSampleKey(workspaceID, serviceID, fid, generation, uuid.NewString(), ext)
 
 		copyCtx, cancelCopy := context.WithTimeout(ctx, sampleVerifyTimeout)
 		copyErr := s.storage.CopyObject(copyCtx, boundaries.CopyObjectRequest{
@@ -488,14 +498,14 @@ func (s *Store) cleanupStorageKeys(ctx context.Context, keys []string) {
 	}
 }
 
-func stagingSampleKey(workspaceID, serviceID, fileID uuid.UUID, ext string) string {
-	return fmt.Sprintf("%s/workspaces/%s/services/%s/samples/%s%s",
-		sampleStagingPrefix, workspaceID.String(), serviceID.String(), fileID.String(), ext)
+func stagingSampleKey(workspaceID, serviceID, fileID uuid.UUID, generation *uuid.UUID, ext string) string {
+	return boundaries.WorkspaceStorageKey(sampleStagingPrefix, "workspaces", workspaceID, generation,
+		"services/"+serviceID.String()+"/samples/"+fileID.String()+ext)
 }
 
-func publishedSampleKey(workspaceID, serviceID, fileID uuid.UUID, publishID, ext string) string {
-	return fmt.Sprintf("%s/workspaces/%s/services/%s/samples/%s-%s%s",
-		samplePublicPrefix, workspaceID.String(), serviceID.String(), fileID.String(), publishID, ext)
+func publishedSampleKey(workspaceID, serviceID, fileID uuid.UUID, generation *uuid.UUID, publishID, ext string) string {
+	return boundaries.WorkspaceStorageKey(samplePublicPrefix, "workspaces", workspaceID, generation,
+		"services/"+serviceID.String()+"/samples/"+fileID.String()+"-"+publishID+ext)
 }
 
 func loadAttachedSamples(ctx context.Context, q dbQuerier, serviceID uuid.UUID) (map[uuid.UUID]string, error) {

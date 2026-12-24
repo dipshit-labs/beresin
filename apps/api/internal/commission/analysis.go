@@ -170,13 +170,14 @@ type ClarificationAnswer struct {
 	Answer     string    `json:"answer"`
 }
 
-func (s *Store) ReplyToClarification(ctx context.Context, id, clarificationID uuid.UUID, answers []ClarificationAnswer) (json.RawMessage, error) {
+func (s *Store) ReplyToClarification(ctx context.Context, guest GuestAccess, clarificationID uuid.UUID, answers []ClarificationAnswer) (json.RawMessage, error) {
+	id := guest.CommissionID
 	if len(answers) == 0 {
 		return nil, &InvalidField{"/answers", "provide at least one answer"}
 	}
 	var result json.RawMessage
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		c, err := lockCommission(ctx, tx, id, nil)
+		c, err := lockGuestCommission(ctx, tx, guest)
 		if err != nil {
 			return err
 		}

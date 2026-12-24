@@ -116,6 +116,7 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	var jobs sync.WaitGroup
 	jobs.Go(func() { consumeAgentEvents(jobCtx, consumer, logger) })
 	jobs.Go(func() { sweepExpiredProposals(jobCtx, commission.NewStore(pool, privateStorage), logger) })
+	jobs.Go(func() { runDemoResets(jobCtx, seed.NewResetter(pool, storage, privateStorage), logger) })
 	defer func() {
 		stopJobs()
 		jobs.Wait()
@@ -123,15 +124,16 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 
 	var emailPending sync.WaitGroup
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:             pool,
-		Storage:        storage,
-		PrivateStorage: privateStorage,
-		Email:          email,
-		EmailPending:   &emailPending,
-		WebBaseURL:     cfg.WebBaseURL,
-		Logger:         logger,
-		AllowedOrigins: cfg.AllowedOrigins,
-		TrustedProxies: cfg.TrustedProxies,
+		DB:                pool,
+		DemoOperatorToken: cfg.DemoOperatorToken,
+		Storage:           storage,
+		PrivateStorage:    privateStorage,
+		Email:             email,
+		EmailPending:      &emailPending,
+		WebBaseURL:        cfg.WebBaseURL,
+		Logger:            logger,
+		AllowedOrigins:    cfg.AllowedOrigins,
+		TrustedProxies:    cfg.TrustedProxies,
 	})
 
 	srv := &http.Server{

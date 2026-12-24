@@ -23,38 +23,38 @@ func (h *commissionHandlers) designerCommissionIDs(w http.ResponseWriter, r *htt
 	return identity.WorkspaceID, id, true
 }
 
-func (h *commissionHandlers) verifiedCommissionID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+func (h *commissionHandlers) verifiedGuest(w http.ResponseWriter, r *http.Request) (commission.GuestAccess, bool) {
 	if !h.available(w) {
-		return uuid.Nil, false
+		return commission.GuestAccess{}, false
 	}
-	verifiedID, err := h.guestCommissionID(r)
+	guest, err := h.guestAccess(r)
 	if err != nil {
 		h.writeError(w, r, err)
-		return uuid.Nil, false
+		return commission.GuestAccess{}, false
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "commissionId"))
 	if err != nil {
 		h.writeError(w, r, commission.ErrNotFound)
-		return uuid.Nil, false
+		return commission.GuestAccess{}, false
 	}
-	if id != verifiedID {
+	if id != guest.CommissionID {
 		writeProblem(w, h.logger, http.StatusForbidden, "forbidden", "Forbidden", "This session does not authorize access to this Commission.")
-		return uuid.Nil, false
+		return commission.GuestAccess{}, false
 	}
-	return id, true
+	return guest, true
 }
 
-func (h *commissionHandlers) proposalIDs(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, bool) {
-	id, ok := h.verifiedCommissionID(w, r)
+func (h *commissionHandlers) proposalIDs(w http.ResponseWriter, r *http.Request) (commission.GuestAccess, uuid.UUID, bool) {
+	guest, ok := h.verifiedGuest(w, r)
 	if !ok {
-		return uuid.Nil, uuid.Nil, false
+		return commission.GuestAccess{}, uuid.Nil, false
 	}
 	version, err := uuid.Parse(chi.URLParam(r, "proposalVersionId"))
 	if err != nil {
 		h.writeError(w, r, commission.ErrNotFound)
-		return uuid.Nil, uuid.Nil, false
+		return commission.GuestAccess{}, uuid.Nil, false
 	}
-	return id, version, true
+	return guest, version, true
 }
 
 func (h *commissionHandlers) saveDraft(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +126,7 @@ func (h *commissionHandlers) closeCommission(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *commissionHandlers) declineProposal(w http.ResponseWriter, r *http.Request) {
-	id, version, ok := h.proposalIDs(w, r)
+	guest, version, ok := h.proposalIDs(w, r)
 	if !ok {
 		return
 	}
@@ -142,16 +142,16 @@ func (h *commissionHandlers) declineProposal(w http.ResponseWriter, r *http.Requ
 	if input.Note.Present {
 		note = &input.Note.Value
 	}
-	proposal, err := h.store.DeclineProposal(r.Context(), id, version, input.Decision, note)
+	proposal, err := h.store.DeclineProposal(r.Context(), guest, version, input.Decision, note)
 	h.respond(w, r, http.StatusOK, proposal, err)
 }
 
 func (h *commissionHandlers) acceptProposal(w http.ResponseWriter, r *http.Request) {
-	id, version, ok := h.proposalIDs(w, r)
+	guest, version, ok := h.proposalIDs(w, r)
 	if !ok {
 		return
 	}
-	result, err := h.store.AcceptProposal(r.Context(), id, version)
+	result, err := h.store.AcceptProposal(r.Context(), guest, version)
 	h.respond(w, r, http.StatusOK, result, err)
 }
 

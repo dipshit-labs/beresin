@@ -18,22 +18,24 @@ import (
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
+	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
 )
 
 const healthCheckTimeout = 2 * time.Second
 
 // Dependencies holds the runtime boundaries wired into the HTTP router.
 type Dependencies struct {
-	DB              *pgxpool.Pool
-	Email           boundaries.EmailSender
-	EmailPending    *sync.WaitGroup
-	Storage         boundaries.ObjectStorage
-	PrivateStorage  boundaries.ObjectStorage
-	WebBaseURL      string
-	Logger          *slog.Logger
-	SignInRateLimit int
-	AllowedOrigins  []string
-	TrustedProxies  []netip.Prefix
+	DB                *pgxpool.Pool
+	Email             boundaries.EmailSender
+	EmailPending      *sync.WaitGroup
+	Storage           boundaries.ObjectStorage
+	PrivateStorage    boundaries.ObjectStorage
+	WebBaseURL        string
+	Logger            *slog.Logger
+	DemoOperatorToken string
+	SignInRateLimit   int
+	AllowedOrigins    []string
+	TrustedProxies    []netip.Prefix
 }
 
 type healthResponse struct {
@@ -65,6 +67,10 @@ func NewRouter(deps Dependencies) http.Handler {
 		logger:         logger,
 		limiter:        newRateLimiter(signInLimit, defaultSignInRateWindow),
 		trustedProxies: deps.TrustedProxies,
+	}
+	demoH := demoHandlers{auth: authH, operator: deps.DemoOperatorToken}
+	if deps.DB != nil {
+		demoH.resetter = seed.NewResetter(deps.DB, deps.Storage, deps.PrivateStorage)
 	}
 	catalogH := &catalogHandlers{
 		catalog: catalogStore,
@@ -110,6 +116,9 @@ func NewRouter(deps Dependencies) http.Handler {
 			api.Use(corsMiddleware(allowedOrigins))
 		}
 		api.Use(crossOrigin.Handler)
+		api.Get("/demo", demoH.launcher)
+		api.Post("/demo/designer-session", demoH.startDesignerSession)
+		api.Post("/demo/reset", demoH.reset)
 		api.Post("/designer/session", authH.handleSignIn)
 		api.Get("/public/designers/{designerSlug}/services", catalogH.handleListPublicServices)
 		api.Get("/public/designers/{designerSlug}/services/{serviceSlug}", catalogH.handleGetPublicService)
@@ -119,6 +128,10 @@ func NewRouter(deps Dependencies) http.Handler {
 		api.Post("/commissions/{commissionId}/verify", commissionH.verifyGuest)
 		api.Post("/commissions/{commissionId}/verification-resend", commissionH.resendVerification)
 		api.Get("/commissions/{commissionId}", commissionH.getGuestCommission)
+		api.Post("/commissions/{commissionId}/work-versions/{workVersionId}/comments", commissionH.guestWorkVersionComment)
+		api.Post("/commissions/{commissionId}/reviews/{reviewId}/decision", commissionH.decideProjectReview)
+		api.Post("/commissions/{commissionId}/final-delivery/accept", commissionH.acceptFinalDelivery)
+		api.Post("/commissions/{commissionId}/change-offers/{changeOfferId}/decision", commissionH.decideChangeOffer)
 		api.Post("/commissions/{commissionId}/clarification-reply", commissionH.replyToClarification)
 		api.Post("/commissions/{commissionId}/proposal-versions/{proposalVersionId}/decline", commissionH.declineProposal)
 		api.Post("/commissions/{commissionId}/proposal-versions/{proposalVersionId}/accept", commissionH.acceptProposal)
@@ -137,6 +150,16 @@ func NewRouter(deps Dependencies) http.Handler {
 			designer.Post("/designer/commissions/{commissionId}/clarifications/bypass", commissionH.bypassClarification)
 			designer.Post("/designer/commissions/{commissionId}/close", commissionH.closeCommission)
 			designer.Post("/designer/commissions/{commissionId}/proposal-versions", commissionH.sendProposal)
+			designer.Get("/designer/projects", commissionH.listProjects)
+			designer.Get("/designer/projects/{projectId}", commissionH.getProject)
+			designer.Patch("/designer/projects/{projectId}", commissionH.setProjectStatus)
+			designer.Patch("/designer/projects/{projectId}/milestones/{milestoneId}", commissionH.setMilestoneStatus)
+			designer.Post("/designer/projects/{projectId}/uploads", commissionH.reserveProjectUpload)
+			designer.Post("/designer/projects/{projectId}/work-versions", commissionH.postWorkVersion)
+			designer.Post("/designer/projects/{projectId}/work-versions/{workVersionId}/comments", commissionH.designerWorkVersionComment)
+			designer.Post("/designer/projects/{projectId}/work-versions/{workVersionId}/reviews", commissionH.requestProjectReview)
+			designer.Post("/designer/projects/{projectId}/final-delivery", commissionH.submitFinalDelivery)
+			designer.Post("/designer/projects/{projectId}/change-offers", commissionH.sendChangeOffer)
 			designer.Get("/designer/workspace", catalogH.handleGetWorkspace)
 			designer.Patch("/designer/workspace", catalogH.handleUpdateWorkspace)
 			designer.Get("/designer/services", catalogH.handleListServices)

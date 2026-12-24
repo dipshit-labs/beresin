@@ -86,6 +86,10 @@ type Options struct {
 // SeedDemo idempotently resets and populates the isolated shared demo Workspace.
 // Non-demo Workspaces and their records are never modified.
 func SeedDemo(ctx context.Context, pool *pgxpool.Pool, opts Options) error {
+	return NewResetter(pool, nil, nil).run(ctx, opts, initialSeed)
+}
+
+func (s *Resetter) seed(ctx context.Context, conn *pgxpool.Conn, opts Options, mode resetMode) error {
 	jakarta, err := time.LoadLocation(DemoTimeZone)
 	if err != nil {
 		return fmt.Errorf("loading timezone %s: %w", DemoTimeZone, err)
@@ -99,13 +103,17 @@ func SeedDemo(ctx context.Context, pool *pgxpool.Pool, opts Options) error {
 	}
 	refDate := time.Date(ref.Year(), ref.Month(), ref.Day(), 0, 0, 0, 0, jakarta)
 
-	tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
+	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("starting demo seed transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err := verifyDemoOwnership(ctx, tx); err != nil {
+	proceed, err := s.prepareReset(ctx, tx, ref, mode)
+	if err != nil || !proceed {
+		return err
+	}
+	if err := s.scheduleStorageCleanup(ctx, tx); err != nil {
 		return err
 	}
 	if err := clearDemoWorkspaceData(ctx, tx); err != nil {
@@ -218,6 +226,21 @@ func clearDemoWorkspaceData(ctx context.Context, tx pgx.Tx) error {
 		return fmt.Errorf("clearing demo workflow checkpoints: %w", err)
 	}
 
+	// Remove links before the Commission cascade deletes both the Projects'
+	// version history and their uploads, whose foreign keys protect attached files.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM work_version_files f USING work_versions v, projects p
+		WHERE f.work_version_id = v.id AND v.project_id = p.id AND p.workspace_id = $1
+	`, DemoWorkspaceID); err != nil {
+		return fmt.Errorf("clearing demo work version attachments: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM final_delivery_files f USING final_deliveries d, projects p
+		WHERE f.final_delivery_id = d.id AND d.project_id = p.id AND p.workspace_id = $1
+	`, DemoWorkspaceID); err != nil {
+		return fmt.Errorf("clearing demo final delivery attachments: %w", err)
+	}
+
 	// Clear demo Commissions (cascades to briefs, runs, clarifications, drafts, proposals, holds, agreements, projects).
 	if _, err := tx.Exec(ctx, `DELETE FROM commissions WHERE workspace_id = $1`, DemoWorkspaceID); err != nil {
 		return fmt.Errorf("clearing demo commissions: %w", err)
@@ -236,11 +259,7 @@ func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref time.Time) error {
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO designers (id, email, password_hash, is_demo_locked, created_at, updated_at)
 		VALUES ($1, $2, $3, TRUE, $4, $4)
-		ON CONFLICT (id) DO UPDATE
-		SET email = EXCLUDED.email,
-		    password_hash = EXCLUDED.password_hash,
-		    is_demo_locked = TRUE,
-		    updated_at = EXCLUDED.updated_at
+		ON CONFLICT (id) DO NOTHING
 	`, DemoDesignerID, DemoDesignerEmail, passwordHash, ref); err != nil {
 		return fmt.Errorf("upserting demo designer: %w", err)
 	}
@@ -258,14 +277,14 @@ func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref time.Time) error {
 			id, designer_id, designer_slug, is_demo, currency, intake_open,
 			time_zone, working_hours, calendar_exceptions, capacity_soft_limit,
 			default_policy_included_revisions, default_policy_extra_revision_price,
-			default_policy_terms, demo_last_reset_at, created_at, updated_at
+			default_policy_terms, demo_last_reset_at, created_at, updated_at, demo_storage_generation
 		)
 		VALUES (
 			$1, $2, $3, TRUE, $4, TRUE,
 			$5, $6::jsonb, '[]'::jsonb, 2,
 			2, 75000,
 			'Harga mencakup revisi minor sesuai kuota. Waktu pengerjaan dihitung sejak Proposal diterima oleh klien.',
-			$7, $7, $7
+			$7, $7, $7, $8
 		)
 		ON CONFLICT (id) DO UPDATE
 		SET designer_slug = EXCLUDED.designer_slug,
@@ -280,8 +299,9 @@ func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref time.Time) error {
 		    default_policy_extra_revision_price = EXCLUDED.default_policy_extra_revision_price,
 		    default_policy_terms = EXCLUDED.default_policy_terms,
 		    demo_last_reset_at = EXCLUDED.demo_last_reset_at,
+		    demo_storage_generation = EXCLUDED.demo_storage_generation,
 		    updated_at = EXCLUDED.updated_at
-	`, DemoWorkspaceID, DemoDesignerID, DemoDesignerSlug, DemoCurrency, DemoTimeZone, workingHours, ref); err != nil {
+	`, DemoWorkspaceID, DemoDesignerID, DemoDesignerSlug, DemoCurrency, DemoTimeZone, workingHours, ref, uuid.New()); err != nil {
 		return fmt.Errorf("upserting demo workspace: %w", err)
 	}
 

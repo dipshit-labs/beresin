@@ -198,11 +198,12 @@ func lockProposal(ctx context.Context, tx pgx.Tx, id, versionID uuid.UUID) (lock
 	return p, err
 }
 
-func (s *Store) decideProposal(ctx context.Context, id, versionID uuid.UUID, repeatAccept bool,
+func (s *Store) decideProposal(ctx context.Context, guest GuestAccess, versionID uuid.UUID, repeatAccept bool,
 	decide func(pgx.Tx, lockedCommission, lockedProposal, time.Time) error) error {
+	id := guest.CommissionID
 	var rejection error
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		c, err := lockCommission(ctx, tx, id, nil)
+		c, err := lockGuestCommission(ctx, tx, guest)
 		if err != nil {
 			return err
 		}
@@ -233,7 +234,8 @@ func (s *Store) decideProposal(ctx context.Context, id, versionID uuid.UUID, rep
 	return rejection
 }
 
-func (s *Store) DeclineProposal(ctx context.Context, id, versionID uuid.UUID, decision string, note *string) (json.RawMessage, error) {
+func (s *Store) DeclineProposal(ctx context.Context, guest GuestAccess, versionID uuid.UUID, decision string, note *string) (json.RawMessage, error) {
+	id := guest.CommissionID
 	if decision != "Decline" && decision != "RequestChanges" {
 		return nil, &InvalidField{"/decision", "must be Decline or RequestChanges"}
 	}
@@ -242,7 +244,7 @@ func (s *Store) DeclineProposal(ctx context.Context, id, versionID uuid.UUID, de
 		return nil, &InvalidField{"/note", "provide a note of 1 to 1000 characters"}
 	}
 	var result json.RawMessage
-	err := s.decideProposal(ctx, id, versionID, false, func(tx pgx.Tx, _ lockedCommission, _ lockedProposal, now time.Time) error {
+	err := s.decideProposal(ctx, guest, versionID, false, func(tx pgx.Tx, _ lockedCommission, _ lockedProposal, now time.Time) error {
 		if _, err := tx.Exec(ctx, `UPDATE proposal_versions SET status = 'Declined', decline_decision = $2,
 			decline_note = $3, declined_at = $4 WHERE id = $1`, versionID, decision, note, now); err != nil {
 			return err
@@ -263,16 +265,17 @@ type ProposalAcceptance struct {
 	Project   json.RawMessage `json:"project"`
 }
 
-func (s *Store) AcceptProposal(ctx context.Context, id, versionID uuid.UUID) (ProposalAcceptance, error) {
+func (s *Store) AcceptProposal(ctx context.Context, guest GuestAccess, versionID uuid.UUID) (ProposalAcceptance, error) {
+	id := guest.CommissionID
 	var result ProposalAcceptance
-	err := s.decideProposal(ctx, id, versionID, true, func(tx pgx.Tx, c lockedCommission, p lockedProposal, now time.Time) error {
+	err := s.decideProposal(ctx, guest, versionID, true, func(tx pgx.Tx, c lockedCommission, p lockedProposal, now time.Time) error {
 		if p.status == "Valid" {
 			if err := acceptProposal(ctx, tx, c.workspaceID, id, versionID, p, now); err != nil {
 				return err
 			}
 		}
 		var err error
-		_, result.Agreement, result.Project, err = readAgreedCommission(ctx, tx, id)
+		result.Agreement, result.Project, err = readAgreedCommission(ctx, tx, id)
 		return err
 	})
 	return result, err

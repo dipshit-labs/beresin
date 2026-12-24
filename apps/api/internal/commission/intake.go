@@ -56,6 +56,7 @@ type service struct {
 	title       string
 	currency    string
 	demo        bool
+	generation  *uuid.UUID
 }
 
 type queryRower interface {
@@ -64,7 +65,7 @@ type queryRower interface {
 
 func openService(ctx context.Context, q queryRower, slugs ServiceSlugs, lock bool) (service, error) {
 	query := `
-		SELECT w.id, s.id, s.title, w.currency, w.is_demo, w.intake_open AND s.intake_open
+		SELECT w.id, s.id, s.title, w.currency, w.is_demo, w.demo_storage_generation, w.intake_open AND s.intake_open
 		FROM workspaces w
 		JOIN services s ON s.workspace_id = w.id
 		WHERE w.designer_slug = $1 AND s.slug = $2 AND s.archived_at IS NULL
@@ -75,7 +76,7 @@ func openService(ctx context.Context, q queryRower, slugs ServiceSlugs, lock boo
 	var row service
 	var open bool
 	err := q.QueryRow(ctx, query, slugs.Designer, slugs.Service).
-		Scan(&row.workspaceID, &row.id, &row.title, &row.currency, &row.demo, &open)
+		Scan(&row.workspaceID, &row.id, &row.title, &row.currency, &row.demo, &row.generation, &open)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return service{}, ErrNotFound
 	}
