@@ -144,6 +144,7 @@ func parseJSONInt(data []byte) (int64, error) {
 
 type jsonTime struct {
 	time.Time
+	Present bool
 }
 
 func (t *jsonTime) UnmarshalJSON(data []byte) error {
@@ -159,13 +160,11 @@ func (t *jsonTime) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	t.Time = parsed
+	t.Present = true
 	return nil
 }
 
 func sameMicrosecond(a, b time.Time) bool {
-	if a.IsZero() || b.IsZero() {
-		return false
-	}
 	return a.Truncate(time.Microsecond).Equal(b) || a.Round(time.Microsecond).Equal(b)
 }
 
@@ -216,7 +215,7 @@ func (c *EventConsumer) decode(row queuedEvent) (event analysisEvent, matchingEn
 	}
 	matchingEnvelope = env.ID == row.ID && env.Type == row.Type && int64(env.SchemaVersion) == int64(row.Version) &&
 		env.CommandID == row.CommandID && env.analysisScope == row.analysisScope &&
-		sameMicrosecond(env.OccurredAt.Time, row.OccurredAt)
+		env.OccurredAt.Present && sameMicrosecond(env.OccurredAt.Time, row.OccurredAt)
 	if !matchingEnvelope {
 		return event, false, false
 	}
@@ -226,6 +225,12 @@ func (c *EventConsumer) decode(row queuedEvent) (event analysisEvent, matchingEn
 		return event, true, false
 	}
 	if json.Unmarshal(row.Payload, &event) != nil {
+		return event, true, false
+	}
+	if event.BriefVersion < 1 || event.BriefVersion > math.MaxInt32 {
+		return event, true, false
+	}
+	if _, ok := event.reply(); !ok {
 		return event, true, false
 	}
 	return event, true, true

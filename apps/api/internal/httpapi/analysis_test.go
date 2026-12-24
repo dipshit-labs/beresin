@@ -370,12 +370,32 @@ func TestMalformedTerminalEventRespectsReplyRevision(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.run()["failure"], &failure))
 	require.Equal(t, "InvalidRecommendation", failure.Code)
 	w.request(http.MethodPost, w.designerURL+"/analysis", nil, w.designer, http.StatusAccepted)
+
+	// A schema-valid terminal event with replyRevision above int32 also fails the run instead of stranding it.
+	rerun := w.command("AnalyzeCommission")
+	oversizedReply := w.event("ambiguous-commercial-overlap/07-analysis-completed.json", rerun)
+	oversizedReply["replyRevision"] = int64(2147483648)
+	w.publish(oversizedReply)
+	w.consume()
+	require.JSONEq(t, `"Failed"`, string(w.run()["status"]))
+	var status string
+	require.NoError(t, w.env.AgentPool.QueryRow(t.Context(), `SELECT status FROM public.agent_events WHERE id = $1`,
+		oversizedReply["eventId"]).Scan(&status))
+	require.Equal(t, "DeadLettered", status)
+	w.request(http.MethodPost, w.designerURL+"/analysis", nil, w.designer, http.StatusAccepted)
 }
 
 func TestEventConsumerAcceptsSchemaValidIntegralDecimals(t *testing.T) {
 	t.Parallel()
 	w := newAnalysisWorkflow(t)
 	command := w.command("AnalyzeCommission")
+	tool := w.event("clear-brief/03-tool-call-recorded.json", command)
+	tool["durationMs"] = int64(3000000000)
+	tool["occurredAt"] = "0001-01-01T00:00:00Z"
+	w.publish(tool)
+	w.consume()
+	require.Contains(t, string(w.run()["toolCalls"]), `"durationMs":3000000000`)
+
 	event := w.event("clear-brief/04-analysis-completed.json", command)
 	event["schemaVersion"] = json.RawMessage("1.0")
 	event["briefVersion"] = json.RawMessage("1e0")
