@@ -65,7 +65,7 @@
           "additionalProperties": false,
           "required": ["includedRevisions"],
           "properties": {
-            "includedRevisions": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" },
+            "includedRevisions": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
             "extraRevisionPrice": { "$ref": "common.schema.json#/$defs/PricingAmount" }
           }
         },

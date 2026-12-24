@@ -382,6 +382,18 @@ briefs:
       Any budget must use the current Workspace currency. The submission can claim up to five distinct completed uploads. Check each claim token, its file ID and scope, and the uploaded file's type and size.
       Atomically create an Open Commission, the Request, its immutable original Brief with attachment metadata, and a pending analysis command. Consume attachment claims only if creation commits.
       Return without waiting for the worker or the model. Send a verification link to the submitted email address. Submission does not book work, reserve Capacity, or grant private access.
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        description: >-
+          Generate a fresh random UUIDv4 before submitting and keep it until a receipt is confirmed.
+          If the response is lost, retry the same Service and Brief (including attachment claims) with the same key.
+          A saved submission returns its original Commission ID and URL with 201, without issuing another link.
+          Use the resend endpoint if the verification link is missing. Using the key for a different submission returns 409.
+        schema:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
     requestBody:
       required: true
       content:
@@ -405,6 +417,8 @@ briefs:
         $ref: ../responses.yaml#/Unprocessable
       '429':
         $ref: ../responses.yaml#/TooManyRequests
+      '503':
+        $ref: ../responses.yaml#/Unavailable
       default:
         $ref: ../responses.yaml#/Unexpected
 
@@ -418,6 +432,7 @@ guestVerification:
     security: []
     description: >-
       Redeem an unused magic-link token within 15 minutes of issuance and only for its Commission. Consume the token once and issue a Guest Client session authorized for that Commission alone.
+      The verification link places the token in the web page URL fragment. The web page sends that token in the request body.
       Missing, expired, used, or mismatched credentials do not reveal Commission data. A private page URL alone never grants access.
     requestBody:
       required: true
