@@ -1,0 +1,361 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  ApiError,
+  createHttpApiTransport,
+  createMockApiTransport,
+  MOCK_AGREED_COMMISSION_ID,
+  MOCK_COMPLETED_PROJECT_ID,
+  MOCK_FINAL_DELIVERY_COMMISSION_ID,
+  MOCK_FINAL_DELIVERY_PROJECT_ID,
+  MOCK_IN_PROGRESS_PROJECT_ID,
+  MOCK_IN_REVIEW_COMMISSION_ID,
+  MOCK_IN_REVIEW_PROJECT_ID,
+  MOCK_PENDING_CHANGE_OFFER_ID,
+  MOCK_PENDING_FINAL_DELIVERY_ID,
+  MOCK_PENDING_REVIEW_ID,
+  MOCK_PROPOSAL_COMMISSION_ID,
+  MOCK_PROPOSAL_VERSION_ID,
+  MOCK_TODO_COMMISSION_ID,
+  MOCK_TODO_PROJECT_ID,
+  normalizeApiError,
+} from './index'
+
+describe('D4 HTTP transport & Problem normalization', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  })
+
+  it('uses credentials: include and cache: no-store for D4 endpoints and preserves AbortError while reading error body', async () => {
+    const abortedResponse = {
+      headers: new Headers({ 'content-type': 'application/problem+json' }),
+      json: vi.fn().mockRejectedValueOnce(new DOMException('Aborted', 'AbortError')),
+      ok: false,
+      status: 500,
+      statusText: 'Internal Server Error',
+    } as unknown as Response
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ projects: [] }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: '29000000-0000-4000-8000-000000000099',
+            proposedTerms: { amount: 600_000 },
+            sentAt: '2026-12-24T08:00:00Z',
+            status: 'Pending',
+          }),
+          {
+            headers: { 'content-type': 'application/json' },
+            status: 201,
+          },
+        ),
+      )
+      .mockResolvedValueOnce(abortedResponse)
+
+    const client = createHttpApiTransport({ fetchImpl: fetchMock })
+    const controller = new AbortController()
+
+    const tracker = await client.listDesignerProjects({ signal: controller.signal })
+    expect(tracker.projects).toStrictEqual([])
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/designer/projects',
+      expect.objectContaining({
+        cache: 'no-store',
+        credentials: 'include',
+        method: 'GET',
+        signal: controller.signal,
+      }),
+    )
+
+    const offer = await client.sendProjectChangeOffer(MOCK_IN_PROGRESS_PROJECT_ID, {
+      amount: 600_000,
+    })
+    expect(offer.status).toBe('Pending')
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      `/api/v1/designer/projects/${MOCK_IN_PROGRESS_PROJECT_ID}/change-offers`,
+      expect.objectContaining({
+        cache: 'no-store',
+        credentials: 'include',
+        method: 'POST',
+      }),
+    )
+
+    await expect(
+      client.getDesignerProject(MOCK_IN_PROGRESS_PROJECT_ID, { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('normalizes D4 conflict, validation, rate-limit, and unavailable Problem codes in Indonesian', () => {
+    expect(
+      normalizeApiError(
+        new ApiError({ code: 'change_offer_already_pending', status: 409, title: 'Conflict' }),
+        'change_offer',
+      ).message,
+    ).toContain('Hanya satu Penawaran Perubahan')
+
+    expect(
+      normalizeApiError(
+        new ApiError({ code: 'final_delivery_pending', status: 409, title: 'Conflict' }),
+        'project',
+      ).message,
+    ).toContain('Dalam peninjauan')
+
+    expect(
+      normalizeApiError(
+        new ApiError({ code: 'project_completed', status: 409, title: 'Conflict' }),
+        'project',
+      ).message,
+    ).toContain('telah selesai')
+
+    expect(
+      normalizeApiError(
+        new ApiError({ code: 'invalid_project_status', status: 400, title: 'Bad Request' }),
+        'project',
+      ).message,
+    ).toContain('menerima penyerahan akhir')
+  })
+})
+
+describe('D4 mock-project-state & bidirectional Designer/Client/Inbox synchronization', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    window.sessionStorage.clear()
+  })
+
+  it('seeds all five D4 project scenarios and enforces status, milestone, comment, review, change offer, and final delivery rules', async () => {
+    const api = createMockApiTransport({
+      initiallyAuthenticated: true,
+      initiallyVerifiedCommissionIds: [
+        MOCK_AGREED_COMMISSION_ID,
+        MOCK_TODO_COMMISSION_ID,
+        MOCK_IN_REVIEW_COMMISSION_ID,
+        MOCK_FINAL_DELIVERY_COMMISSION_ID,
+      ],
+    })
+
+    const tracker = await api.listDesignerProjects()
+    expect(tracker.projects.map(p => p.status)).toEqual(
+      expect.arrayContaining(['To Do', 'In Progress', 'In Review', 'Completed']),
+    )
+    expect(tracker.projects).toHaveLength(5)
+
+    // 1. Update milestone on To Do project without completing project
+    const todoProject = await api.getDesignerProject(MOCK_TODO_PROJECT_ID)
+    const pendingMilestone = todoProject.milestones.find(m => m.status === 'Pending')!
+    const updatedMilestone = await api.updateProjectMilestone(
+      MOCK_TODO_PROJECT_ID,
+      pendingMilestone.id,
+      { status: 'Done' },
+    )
+    expect(updatedMilestone.status).toBe('Done')
+
+    // Designer cannot move a project with pending final delivery out of In Review
+    await expect(
+      api.updateProjectStatus(MOCK_FINAL_DELIVERY_PROJECT_ID, { status: 'In Progress' }),
+    ).rejects.toMatchObject({ code: 'final_delivery_pending', status: 409 })
+
+    // Designer cannot edit Completed project
+    await expect(
+      api.updateProjectStatus(MOCK_COMPLETED_PROJECT_ID, { status: 'In Progress' }),
+    ).rejects.toMatchObject({ code: 'project_completed', status: 409 })
+
+    // 2. Upload validation in mock transport (size & MIME mismatch -> 422)
+    const uploadReservation = await api.createProjectUpload(MOCK_IN_PROGRESS_PROJECT_ID, {
+      contentType: 'application/pdf',
+      fileName: 'revisi-final.pdf',
+      sizeBytes: 12,
+    })
+    await expect(
+      api.uploadFileToPresignedUrl(
+        uploadReservation,
+        new Blob(['wrong-size'], { type: 'application/pdf' }),
+      ),
+    ).rejects.toMatchObject({ code: 'upload_incomplete', status: 422 })
+
+    await expect(
+      api.uploadFileToPresignedUrl(
+        uploadReservation,
+        new Blob(['123456789012'], { type: 'image/png' }),
+      ),
+    ).rejects.toMatchObject({ code: 'upload_invalid_media_type', status: 422 })
+
+    await api.uploadFileToPresignedUrl(
+      uploadReservation,
+      new Blob(['123456789012'], { type: 'application/pdf' }),
+    )
+
+    const newVersion = await api.createProjectWorkVersion(MOCK_IN_PROGRESS_PROJECT_ID, {
+      fileIds: [uploadReservation.fileId],
+      note: 'Pembaruan rutin dengan PDF',
+    })
+    expect(newVersion.versionNumber).toBe(3)
+    expect(newVersion.files).toHaveLength(1)
+
+    // Private file download works for uploaded work version file and escapes XML in SVG mock
+    const download = await api.getCommissionFileDownload(
+      MOCK_AGREED_COMMISSION_ID,
+      uploadReservation.fileId,
+    )
+    expect(download.url).toContain('data:image/svg+xml')
+
+    // Routine comments (Designer & Client) do NOT increment usedRevisions
+    const beforeComments = await api.getDesignerProject(MOCK_IN_PROGRESS_PROJECT_ID)
+    await api.createDesignerWorkVersionComment(MOCK_IN_PROGRESS_PROJECT_ID, newVersion.id, {
+      body: 'Komentar rutin desainer',
+    })
+    await api.createGuestWorkVersionComment(MOCK_AGREED_COMMISSION_ID, newVersion.id, {
+      body: 'Komentar rutin klien',
+    })
+    const afterComments = await api.getDesignerProject(MOCK_IN_PROGRESS_PROJECT_ID)
+    expect(afterComments.usedRevisions).toBe(beforeComments.usedRevisions)
+
+    // 3. One pending Change Offer at a time (409 conflict)
+    await expect(
+      api.sendProjectChangeOffer(MOCK_IN_REVIEW_PROJECT_ID, { amount: 700_000 }),
+    ).rejects.toMatchObject({ code: 'change_offer_already_pending', status: 409 })
+
+    // Client accepts pending Change Offer -> updates currentTerms, preserves original Agreement
+    const guestBeforeOffer = await api.getGuestCommission(MOCK_IN_REVIEW_COMMISSION_ID)
+    const originalAgreementAmount = guestBeforeOffer.agreement!.terms.amount
+    const afterAcceptOffer = await api.decideProjectChangeOffer(
+      MOCK_IN_REVIEW_COMMISSION_ID,
+      MOCK_PENDING_CHANGE_OFFER_ID,
+      { decision: 'accept' },
+    )
+    expect(afterAcceptOffer.currentTerms.amount).toBe(525_000)
+    const guestAfterOffer = await api.getGuestCommission(MOCK_IN_REVIEW_COMMISSION_ID)
+    expect(guestAfterOffer.agreement!.terms.amount).toBe(originalAgreementAmount)
+    expect(guestAfterOffer.project!.currentTerms.amount).toBe(525_000)
+
+    // Formal review: Request changes increments usedRevisions and triggers revisionLimitReached
+    const afterReview = await api.decideProjectReview(
+      MOCK_IN_REVIEW_COMMISSION_ID,
+      MOCK_PENDING_REVIEW_ID,
+      { decision: 'requestChanges', note: 'Mohon sesuaikan warna latar.' },
+    )
+    expect(afterReview.usedRevisions).toBe(2)
+    expect(afterReview.revisionLimitReached).toBe(true)
+
+    // 4. Final Delivery acceptance marks Project & Commission Completed and syncs to Inbox
+    const acceptance = await api.acceptProjectFinalDelivery(MOCK_FINAL_DELIVERY_COMMISSION_ID, {
+      deliveryId: MOCK_PENDING_FINAL_DELIVERY_ID,
+    })
+    expect(acceptance.commissionStatus).toBe('Completed')
+    expect(acceptance.project.status).toBe('Completed')
+    expect(acceptance.project.finalDelivery.status).toBe('Accepted')
+
+    // Idempotent repeat acceptance returns identical result
+    const repeated = await api.acceptProjectFinalDelivery(MOCK_FINAL_DELIVERY_COMMISSION_ID, {
+      deliveryId: MOCK_PENDING_FINAL_DELIVERY_ID,
+    })
+    expect(repeated.commissionStatus).toBe('Completed')
+
+    // Synced to Designer Inbox and Project Tracker
+    const inbox = await api.listInboxCommissions()
+    const inboxEntry = inbox.items.find(item => item.id === MOCK_FINAL_DELIVERY_COMMISSION_ID)
+    expect(inboxEntry?.status).toBe('Completed')
+
+    const designerProject = await api.getDesignerProject(MOCK_FINAL_DELIVERY_PROJECT_ID)
+    expect(designerProject.status).toBe('Completed')
+  })
+
+  it('falls back safely to stripped data URLs when sessionStorage quota is exceeded during persistGuestState', async () => {
+    const originalSetItem = Storage.prototype.setItem
+    let calls = 0
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      calls += 1
+      if (calls === 1) {
+        throw new DOMException('QuotaExceededError', 'QuotaExceededError')
+      }
+      originalSetItem.call(this, key, value)
+    })
+
+    const api = createMockApiTransport({
+      initiallyAuthenticated: true,
+      persistSession: true,
+    })
+
+    const upload = await api.createProjectUpload(MOCK_TODO_PROJECT_ID, {
+      contentType: 'image/png',
+      fileName: 'besar<script>.png',
+      sizeBytes: 12_000,
+    })
+    await api.uploadFileToPresignedUrl(
+      upload,
+      new Blob([new Uint8Array(12_000)], { type: 'image/png' }),
+    )
+
+    // Must not throw even when first setItem throws QuotaExceededError
+    const created = await api.createProjectWorkVersion(MOCK_TODO_PROJECT_ID, {
+      fileIds: [upload.fileId],
+      note: 'Unggahan besar untuk uji fallback kuota',
+    })
+    expect(created.files).toHaveLength(1)
+    expect(setItemSpy).toHaveBeenCalledTimes(2)
+    // Second call used stripped compact SVG with XML escaping on the data URL
+    const persistedJson = JSON.parse(setItemSpy.mock.calls[1]?.[1] ?? '{}') as {
+      commissions?: { fileUrls: [string, string][] }[]
+    }
+    const storedUrl = persistedJson.commissions
+      ?.flatMap(entry => entry.fileUrls)
+      .find(([fileId]) => fileId === upload.fileId)?.[1]
+    expect(storedUrl).toBeDefined()
+    expect(storedUrl).toContain('data:image/svg+xml')
+    expect(decodeURIComponent(storedUrl ?? '')).toContain('&lt;script&gt;')
+    expect(decodeURIComponent(storedUrl ?? '')).not.toContain('<script>')
+  })
+
+  it('registers newly accepted Proposal projects in Project Tracker and persists them across persistSession reloads without ID reuse', async () => {
+    const firstSession = createMockApiTransport({
+      initiallyAuthenticated: true,
+      initiallyVerifiedCommissionIds: [MOCK_PROPOSAL_COMMISSION_ID],
+      persistSession: true,
+    })
+
+    const acceptance = await firstSession.acceptProposalVersion(
+      MOCK_PROPOSAL_COMMISSION_ID,
+      MOCK_PROPOSAL_VERSION_ID,
+    )
+    expect(acceptance.project.status).toBe('To Do')
+
+    // Newly accepted project appears in Project Tracker and can be mutated
+    const trackerBeforeReload = await firstSession.listDesignerProjects()
+    expect(trackerBeforeReload.projects.some(p => p.id === acceptance.project.id)).toBe(true)
+
+    const moved = await firstSession.updateProjectStatus(acceptance.project.id, {
+      status: 'In Progress',
+    })
+    expect(moved.status).toBe('In Progress')
+
+    // Simulate reload with a fresh transport instance backed by sessionStorage
+    const reloadedSession = createMockApiTransport({
+      initiallyAuthenticated: true,
+      persistSession: true,
+    })
+
+    const persistedProject = await reloadedSession.getDesignerProject(acceptance.project.id)
+    expect(persistedProject.status).toBe('In Progress')
+
+    // Creating a new work version after reload allocates a distinct, non-colliding ID
+    const createdVersion = await reloadedSession.createProjectWorkVersion(acceptance.project.id, {
+      note: 'Progres pasca muat ulang',
+    })
+    expect(createdVersion.id).not.toBe(acceptance.project.id)
+    expect(createdVersion.versionNumber).toBe(1)
+  })
+})

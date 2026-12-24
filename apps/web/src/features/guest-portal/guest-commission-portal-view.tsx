@@ -3,9 +3,12 @@
 import type {
   ApiTransport,
   Clarification,
+  FinalDeliveryAcceptance,
   GuestCommission,
+  Project,
   ProposalAcceptance,
   ProposalVersion,
+  WorkVersionComment,
 } from '@/lib/api'
 
 import { Clock, RefreshCw } from 'lucide-react'
@@ -35,7 +38,10 @@ import { formatDateId, formatDateTimeWib } from '@/lib/format'
 import { AgreementSummaryCard } from './agreement-summary-card'
 import { BriefSummaryCard } from './brief-summary-card'
 import { ClarificationPanel } from './clarification-panel'
+import { GuestChangeOfferSection } from './guest-change-offer-section'
+import { GuestFinalDeliverySection } from './guest-final-delivery-section'
 import { GuestVerificationView } from './guest-verification-view'
+import { GuestWorkVersionsSection } from './guest-work-versions-section'
 import { ProposalVersionCard } from './proposal-version-card'
 
 export interface GuestCommissionPortalViewProps {
@@ -83,6 +89,16 @@ function PortalSummarySidebar({ commission }: { readonly commission: GuestCommis
             <dt className="text-ink-muted">Penawaran aktif</dt>
             <dd className="text-ink-primary font-semibold tabular-nums">
               {formatMoneyAmount(activeProposal.terms.amount, activeProposal.terms.currency)}
+            </dd>
+          </div>
+        ) : commission.project ? (
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-ink-muted">Nilai aktif</dt>
+            <dd className="text-ink-primary font-semibold tabular-nums">
+              {formatMoneyAmount(
+                commission.project.currentTerms.amount,
+                commission.project.currentTerms.currency,
+              )}
             </dd>
           </div>
         ) : commission.agreement ? (
@@ -402,6 +418,71 @@ export function GuestCommissionPortalView({
     setExpiredProposalId(proposalId)
   }, [])
 
+  const handleProjectUpdated = useCallback((updatedProject: Project) => {
+    requestVersionRef.current += 1
+    setRefreshError(null)
+    setState(prev =>
+      prev.status === 'ready'
+        ? {
+            status: 'ready',
+            data: {
+              ...prev.data,
+              project: updatedProject,
+            },
+          }
+        : prev,
+    )
+  }, [])
+
+  const handleWorkVersionCommentAdded = useCallback(
+    (workVersionId: string, comment: WorkVersionComment) => {
+      requestVersionRef.current += 1
+      setRefreshError(null)
+      setState(prev => {
+        if (prev.status !== 'ready' || !prev.data.project) {
+          return prev
+        }
+        return {
+          status: 'ready',
+          data: {
+            ...prev.data,
+            project: {
+              ...prev.data.project,
+              workVersions: prev.data.project.workVersions.map(version =>
+                version.id === workVersionId
+                  ? { ...version, comments: [...version.comments, comment] }
+                  : version,
+              ),
+            },
+          },
+        }
+      })
+    },
+    [],
+  )
+
+  const handleFinalDeliveryAccepted = useCallback((acceptance: FinalDeliveryAcceptance) => {
+    requestVersionRef.current += 1
+    setRefreshError(null)
+    setState(prev =>
+      prev.status === 'ready'
+        ? {
+            status: 'ready',
+            data: {
+              ...prev.data,
+              project: acceptance.project,
+              status: acceptance.commissionStatus,
+            },
+          }
+        : prev,
+    )
+  }, [])
+
+  const handleGuestUnauthorized = useCallback(() => {
+    requestVersionRef.current += 1
+    setState({ status: 'unauthenticated' })
+  }, [])
+
   if (state.status !== 'ready') {
     return (
       <NonReadyPortalView
@@ -471,7 +552,39 @@ export function GuestCommissionPortalView({
         ) : null}
 
         {commission.agreement && commission.project ? (
-          <AgreementSummaryCard agreement={commission.agreement} project={commission.project} />
+          <>
+            <AgreementSummaryCard agreement={commission.agreement} project={commission.project} />
+
+            <GuestFinalDeliverySection
+              api={client}
+              commissionId={commission.id}
+              project={commission.project}
+              onConflictReload={refreshCommission}
+              onDownloadFile={onDownloadFile}
+              onFinalDeliveryAccepted={handleFinalDeliveryAccepted}
+              onUnauthorized={handleGuestUnauthorized}
+            />
+
+            <GuestChangeOfferSection
+              api={client}
+              commissionId={commission.id}
+              project={commission.project}
+              onConflictReload={refreshCommission}
+              onProjectUpdated={handleProjectUpdated}
+              onUnauthorized={handleGuestUnauthorized}
+            />
+
+            <GuestWorkVersionsSection
+              api={client}
+              commissionId={commission.id}
+              project={commission.project}
+              onCommentAdded={handleWorkVersionCommentAdded}
+              onConflictReload={refreshCommission}
+              onDownloadFile={onDownloadFile}
+              onProjectUpdated={handleProjectUpdated}
+              onUnauthorized={handleGuestUnauthorized}
+            />
+          </>
         ) : null}
 
         {activeProposal ? (

@@ -1,14 +1,22 @@
 import type { PendingBriefUpload } from './mock-guest-state'
 import type { MockDesignerCommissionRecord } from './mock-inbox-state'
+import type { MockProjectRecord, PendingProjectUpload } from './mock-project-state'
 import type { ApiTransport, RequestSignalOptions } from './transport'
 import type {
+  AcceptFinalDelivery,
   AgentRun,
   ApplyRecommendation,
   BriefReceipt,
   BriefSubmission,
   BriefUploadReservation,
+  ChangeOffer,
+  ChangeOfferTerms,
   Clarification,
   ClarificationReply,
+  CreateWorkVersion,
+  CreateWorkVersionComment,
+  DecideChangeOffer,
+  DecideReview,
   DeclineProposalVersion,
   DemoLauncher,
   DesignerCommission,
@@ -16,17 +24,22 @@ import type {
   DesignerSession,
   Draft,
   DraftWrite,
+  FinalDeliveryAcceptance,
   GuestCommission,
   GuestVerification,
   GuestVerificationResendReceipt,
   Inbox,
+  Milestone,
   PresignedDownload,
   PresignedUpload,
+  Project,
+  ProjectTracker,
   ProposalAcceptance,
   ProposalVersion,
   PublicService,
   PublicServiceList,
   PublicServiceSummary,
+  Review,
   SendProposalVersion,
   Service,
   ServiceCreate,
@@ -36,9 +49,14 @@ import type {
   ServiceSample,
   ServiceSampleContentType,
   ServiceSampleUpload,
+  SubmitFinalDelivery,
+  UpdateMilestoneStatus,
+  UpdateProjectStatus,
   UploadFile,
   Workspace,
   WorkspacePatch,
+  WorkVersion,
+  WorkVersionComment,
 } from './types'
 
 import {
@@ -87,6 +105,25 @@ import {
   syncGuestClarificationReplyToDesigner,
   syncGuestDeclineToDesigner,
 } from './mock-inbox-state'
+import {
+  acceptMockFinalDelivery,
+  buildGuestRecordFromProjectRecord,
+  buildInboxRecordFromProjectRecord,
+  buildMockProjectTracker,
+  createInitialMockProjectRecords,
+  createMockProjectReview,
+  createMockProjectTokens,
+  createMockWorkVersion,
+  createMockWorkVersionComment,
+  decideMockChangeOffer,
+  decideMockProjectReview,
+  findProjectFileMeta,
+  reserveMockProjectUpload,
+  sendMockChangeOffer,
+  submitMockFinalDelivery,
+  updateMockProjectMilestone,
+  updateMockProjectStatus,
+} from './mock-project-state'
 import { ApiError } from './problem'
 
 export const MOCK_DESIGNER_EMAIL = 'demo@beresin.app'
@@ -653,11 +690,110 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
   let services: Service[] = createInitialServices()
   const pendingUploads = new Map<string, PendingSampleUpload>()
   const pendingBriefUploads = new Map<string, PendingBriefUpload>()
+  const pendingProjectUploads = new Map<string, PendingProjectUpload>()
   const initialGuestState = persistSession ? loadPersistedMockGuestState(getNowMs()) : null
   const commissions = initialGuestState?.commissions ?? createInitialMockCommissions(getNowMs())
   let inboxRecords: Map<string, MockDesignerCommissionRecord> | null = null
+  let projectRecords: Map<string, MockProjectRecord> | null = null
   const deferredInboxRecords: MockDesignerCommissionRecord[] = []
   const magicTokens = initialGuestState?.magicTokens ?? createInitialMockTokens(getNowMs())
+
+  function registerSeededProjectsInGuestStore(records: Map<string, MockProjectRecord>): void {
+    for (const record of records.values()) {
+      const existingGuest = commissions.get(record.project.commissionId)
+      if (initialGuestState && existingGuest?.commission.project) {
+        record.project = structuredClone(existingGuest.commission.project)
+        for (const [fileId, url] of existingGuest.fileUrls.entries()) {
+          record.fileUrls.set(fileId, url)
+        }
+      } else {
+        commissions.set(
+          record.project.commissionId,
+          buildGuestRecordFromProjectRecord(record, existingGuest),
+        )
+      }
+    }
+  }
+
+  function includeDynamicGuestProjects(records: Map<string, MockProjectRecord>): void {
+    for (const guestRec of commissions.values()) {
+      const proj = guestRec.commission.project
+      const agr = guestRec.commission.agreement
+      if (!proj || !agr || records.has(proj.id)) {
+        continue
+      }
+      const matchingService = services.find(
+        service => service.title === guestRec.commission.serviceTitle,
+      )
+      records.set(proj.id, {
+        agreement: structuredClone(agr),
+        clientEmail: guestRec.commission.brief.clientEmail,
+        clientName: guestRec.commission.brief.clientName,
+        fileUrls: new Map(guestRec.fileUrls),
+        project: structuredClone(proj),
+        serviceId: matchingService?.id ?? services[0]?.id ?? '11000000-0000-4000-8000-000000000001',
+        serviceTitle: guestRec.commission.serviceTitle,
+      })
+    }
+  }
+
+  function getProjectRecords(): Map<string, MockProjectRecord> {
+    if (!projectRecords) {
+      const nowMs = getNowMs()
+      projectRecords = createInitialMockProjectRecords(nowMs)
+
+      for (const [token, tokenRec] of createMockProjectTokens(nowMs).entries()) {
+        if (!magicTokens.has(token)) {
+          magicTokens.set(token, tokenRec)
+        }
+      }
+
+      registerSeededProjectsInGuestStore(projectRecords)
+      includeDynamicGuestProjects(projectRecords)
+    }
+    return projectRecords
+  }
+
+  function findProjectByCommissionId(commissionId: string): MockProjectRecord | undefined {
+    for (const record of getProjectRecords().values()) {
+      if (record.project.commissionId === commissionId) {
+        return record
+      }
+    }
+    return undefined
+  }
+
+  function syncProjectIntoInboxRecord(
+    records: Map<string, MockDesignerCommissionRecord>,
+    projectRecord: MockProjectRecord,
+  ): void {
+    const commissionId = projectRecord.project.commissionId
+    const existing = records.get(commissionId)
+    if (!existing) {
+      records.set(commissionId, buildInboxRecordFromProjectRecord(projectRecord))
+      return
+    }
+    existing.commission = {
+      ...existing.commission,
+      projectId: projectRecord.project.id,
+      status: projectRecord.project.status === 'Completed' ? 'Completed' : 'Agreed',
+    }
+    for (const [fileId, url] of projectRecord.fileUrls.entries()) {
+      existing.fileUrls.set(fileId, url)
+    }
+  }
+
+  function syncProjectRecordToStores(record: MockProjectRecord): void {
+    const commissionId = record.project.commissionId
+    const existingGuest = commissions.get(commissionId)
+    commissions.set(commissionId, buildGuestRecordFromProjectRecord(record, existingGuest))
+
+    if (inboxRecords) {
+      syncProjectIntoInboxRecord(inboxRecords, record)
+    }
+
+    persistGuestState()
+  }
 
   function getInboxRecords(): Map<string, MockDesignerCommissionRecord> {
     if (!inboxRecords) {
@@ -666,6 +802,10 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         inboxRecords.set(deferred.commission.id, deferred)
       }
       deferredInboxRecords.length = 0
+
+      for (const projectRecord of getProjectRecords().values()) {
+        syncProjectIntoInboxRecord(inboxRecords, projectRecord)
+      }
     }
     return inboxRecords
   }
@@ -1021,7 +1161,8 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
     async uploadFileToPresignedUrl(upload: PresignedUpload, file: Blob | File): Promise<void> {
       const pendingSample = pendingUploads.get(upload.fileId)
       const pendingBrief = pendingBriefUploads.get(upload.fileId)
-      const pending = pendingSample ?? pendingBrief
+      const pendingProject = pendingProjectUploads.get(upload.fileId)
+      const pending = pendingSample ?? pendingBrief ?? pendingProject
       if (!pending) {
         throw new ApiError({
           code: 'storage_unavailable',
@@ -1223,6 +1364,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
     },
 
     async verifyGuestClient(commissionId: string, payload: GuestVerification): Promise<void> {
+      getProjectRecords()
       const token = payload.token.trim()
       if (!token) {
         throw new ApiError({
@@ -1292,6 +1434,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
     },
 
     async resendGuestVerification(commissionId: string): Promise<GuestVerificationResendReceipt> {
+      getProjectRecords()
       if (commissionId === MOCK_RATE_LIMIT_COMMISSION_ID) {
         throw new ApiError({
           code: 'rate_limited',
@@ -1315,6 +1458,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
     },
 
     async getGuestCommission(commissionId: string): Promise<GuestCommission> {
+      getProjectRecords()
       requireGuestSession(commissionId)
       const record = commissions.get(commissionId)
       if (!record) {
@@ -1334,6 +1478,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       commissionId: string,
       fileId: string,
     ): Promise<PresignedDownload> {
+      getProjectRecords()
       if (!authenticated && !verifiedCommissions.has(commissionId)) {
         throw new ApiError({
           code: 'unauthorized',
@@ -1345,19 +1490,18 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
 
       const record = commissions.get(commissionId)
       const inboxRecord = authenticated ? getInboxRecords().get(commissionId) : undefined
+      const projectRecord = findProjectByCommissionId(commissionId)
       const resolvedBrief = record?.commission.brief ?? inboxRecord?.commission.brief
-      const resolvedFileUrls = record?.fileUrls ?? inboxRecord?.fileUrls
-      if (!resolvedBrief || !resolvedFileUrls) {
-        throw new ApiError({
-          code: 'not_found',
-          detail: 'Berkas tidak ditemukan.',
-          status: 404,
-          title: 'Not Found',
-        })
-      }
+      const resolvedProject = record?.commission.project ?? projectRecord?.project
 
-      const fileMeta = resolvedBrief.attachments.find(item => item.id === fileId)
-      const fileUrl = resolvedFileUrls.get(fileId)
+      const fileMeta =
+        resolvedBrief?.attachments.find(item => item.id === fileId) ??
+        (resolvedProject ? findProjectFileMeta(resolvedProject, fileId) : undefined)
+      const fileUrl =
+        record?.fileUrls.get(fileId) ??
+        projectRecord?.fileUrls.get(fileId) ??
+        inboxRecord?.fileUrls.get(fileId)
+
       if (!fileMeta || !fileUrl) {
         throw new ApiError({
           code: 'not_found',
@@ -1463,6 +1607,24 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       const designerRecord = getInboxRecords().get(commissionId)
       if (designerRecord) {
         syncGuestAcceptToDesigner(designerRecord, acceptance)
+      }
+      const projectsMap = getProjectRecords()
+      if (!projectsMap.has(acceptance.project.id)) {
+        const matchingService = services.find(
+          service => service.title === nextCommission.serviceTitle,
+        )
+        projectsMap.set(acceptance.project.id, {
+          agreement: structuredClone(acceptance.agreement),
+          clientEmail: nextCommission.brief.clientEmail,
+          clientName: nextCommission.brief.clientName,
+          fileUrls: new Map(record.fileUrls),
+          project: structuredClone(acceptance.project),
+          serviceTitle: nextCommission.serviceTitle,
+          serviceId:
+            designerRecord?.commission.serviceId ??
+            matchingService?.id ??
+            '11000000-0000-4000-8000-000000000001',
+        })
       }
       persistGuestState()
       return structuredClone(acceptance)
@@ -1629,6 +1791,293 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       })
       persistGuestState()
       return sent
+    },
+
+    async listDesignerProjects(_options?: RequestSignalOptions): Promise<ProjectTracker> {
+      requireAuth()
+      return buildMockProjectTracker(getProjectRecords())
+    },
+
+    async getDesignerProject(projectId: string, _options?: RequestSignalOptions): Promise<Project> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      return structuredClone(record.project)
+    },
+
+    async updateProjectStatus(projectId: string, payload: UpdateProjectStatus): Promise<Project> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const updated = updateMockProjectStatus(record, payload)
+      syncProjectRecordToStores(record)
+      return updated
+    },
+
+    async updateProjectMilestone(
+      projectId: string,
+      milestoneId: string,
+      payload: UpdateMilestoneStatus,
+    ): Promise<Milestone> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const updated = updateMockProjectMilestone(record, milestoneId, payload)
+      syncProjectRecordToStores(record)
+      return updated
+    },
+
+    async createProjectUpload(projectId: string, payload: UploadFile): Promise<PresignedUpload> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      return reserveMockProjectUpload(
+        record,
+        payload,
+        generateMockUuid(7000 + idCounter++),
+        getNowMs(),
+        pendingProjectUploads,
+      )
+    },
+
+    async createProjectWorkVersion(
+      projectId: string,
+      payload: CreateWorkVersion,
+    ): Promise<WorkVersion> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const created = createMockWorkVersion(
+        record,
+        payload,
+        pendingProjectUploads,
+        getNowMs(),
+        generateMockUuid(7500 + idCounter++),
+      )
+      syncProjectRecordToStores(record)
+      return created
+    },
+
+    async createDesignerWorkVersionComment(
+      projectId: string,
+      workVersionId: string,
+      payload: CreateWorkVersionComment,
+    ): Promise<WorkVersionComment> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const created = createMockWorkVersionComment(
+        record,
+        workVersionId,
+        'designer',
+        payload,
+        getNowMs(),
+        generateMockUuid(8000 + idCounter++),
+      )
+      syncProjectRecordToStores(record)
+      return created
+    },
+
+    async createGuestWorkVersionComment(
+      commissionId: string,
+      workVersionId: string,
+      payload: CreateWorkVersionComment,
+    ): Promise<WorkVersionComment> {
+      getProjectRecords()
+      requireGuestSession(commissionId)
+      const record = findProjectByCommissionId(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek untuk komisi ini tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const created = createMockWorkVersionComment(
+        record,
+        workVersionId,
+        'client',
+        payload,
+        getNowMs(),
+        generateMockUuid(8200 + idCounter++),
+      )
+      syncProjectRecordToStores(record)
+      return created
+    },
+
+    async createProjectReview(projectId: string, workVersionId: string): Promise<Review> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const created = createMockProjectReview(
+        record,
+        workVersionId,
+        getNowMs(),
+        generateMockUuid(8400 + idCounter++),
+      )
+      syncProjectRecordToStores(record)
+      return created
+    },
+
+    async decideProjectReview(
+      commissionId: string,
+      reviewId: string,
+      payload: DecideReview,
+    ): Promise<Project> {
+      getProjectRecords()
+      requireGuestSession(commissionId)
+      const record = findProjectByCommissionId(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek untuk komisi ini tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const updated = decideMockProjectReview(record, reviewId, payload, getNowMs())
+      syncProjectRecordToStores(record)
+      return updated
+    },
+
+    async sendProjectChangeOffer(
+      projectId: string,
+      payload: ChangeOfferTerms,
+    ): Promise<ChangeOffer> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const created = sendMockChangeOffer(
+        record,
+        payload,
+        getNowMs(),
+        generateMockUuid(8600 + idCounter++),
+      )
+      syncProjectRecordToStores(record)
+      return created
+    },
+
+    async decideProjectChangeOffer(
+      commissionId: string,
+      changeOfferId: string,
+      payload: DecideChangeOffer,
+    ): Promise<Project> {
+      getProjectRecords()
+      requireGuestSession(commissionId)
+      const record = findProjectByCommissionId(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek untuk komisi ini tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const updated = decideMockChangeOffer(record, changeOfferId, payload, getNowMs())
+      syncProjectRecordToStores(record)
+      return updated
+    },
+
+    async submitProjectFinalDelivery(
+      projectId: string,
+      payload: SubmitFinalDelivery,
+    ): Promise<Project> {
+      requireAuth()
+      const record = getProjectRecords().get(projectId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek tidak ditemukan di ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const updated = submitMockFinalDelivery(
+        record,
+        payload,
+        pendingProjectUploads,
+        getNowMs(),
+        generateMockUuid(8800 + idCounter++),
+      )
+      syncProjectRecordToStores(record)
+      return updated
+    },
+
+    async acceptProjectFinalDelivery(
+      commissionId: string,
+      payload: AcceptFinalDelivery,
+    ): Promise<FinalDeliveryAcceptance> {
+      getProjectRecords()
+      requireGuestSession(commissionId)
+      const record = findProjectByCommissionId(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Proyek untuk komisi ini tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const acceptance = acceptMockFinalDelivery(record, payload, getNowMs())
+      syncProjectRecordToStores(record)
+      return acceptance
     },
   }
 }

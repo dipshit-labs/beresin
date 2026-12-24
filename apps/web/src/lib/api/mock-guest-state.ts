@@ -894,9 +894,14 @@ function serializeMockGuestState(
       if (!stripLargeDataUrls || url.length <= 8192) {
         return [fileId, url]
       }
-      const fileMeta = record.commission.brief.attachments.find(item => item.id === fileId)
+      const fileMeta =
+        record.commission.brief.attachments.find(item => item.id === fileId) ??
+        record.commission.project?.workVersions
+          .flatMap(version => version.files)
+          .find(item => item.id === fileId) ??
+        record.commission.project?.finalDelivery?.files.find(item => item.id === fileId)
       const fallbackUrl = createMockSvgDataUrl(
-        fileMeta?.fileName ?? 'Lampiran brief',
+        fileMeta?.fileName ?? 'Lampiran privat',
         'Lampiran referensi privat',
         '#2563eb',
       )

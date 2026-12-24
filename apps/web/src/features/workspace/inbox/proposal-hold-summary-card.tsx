@@ -102,7 +102,7 @@ export function ProposalHoldSummaryCard({
               projectId ? (
                 <Link
                   className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-                  href="/workspace/projects"
+                  href={`/workspace/projects/${projectId}`}
                 >
                   <span>Buka Pelacak Proyek</span>
                   <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />

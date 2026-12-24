@@ -4,15 +4,19 @@ export type ErrorDisplayContext =
   | 'analysis'
   | 'auth'
   | 'brief'
+  | 'change_offer'
   | 'clarification'
   | 'demo'
   | 'draft'
+  | 'final_delivery'
   | 'general'
   | 'guest_portal'
   | 'guest_verify'
   | 'inbox'
+  | 'project'
   | 'proposal'
   | 'public'
+  | 'review'
   | 'service'
   | 'upload'
   | 'workspace'
@@ -256,6 +260,7 @@ export function mapProblemFieldErrors(
 }
 
 const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
+  project_not_active: 'Tindakan ini hanya dapat dilakukan pada proyek yang masih aktif.',
   rate_limited: 'Terlalu banyak percobaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.',
   slug_conflict: 'Slug layanan sudah digunakan di ruang kerja ini. Pilih slug lain yang unik.',
   upload_too_large: 'Ukuran berkas melebihi batas maksimal 10 MB. Kompres berkas lalu unggah lagi.',
@@ -267,6 +272,10 @@ const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
     'Lampiran referensi tidak valid atau belum selesai diunggah. Periksa daftar berkas lalu coba kirim lagi.',
   capacity_confirmation_required:
     'Jadwal yang ditawarkan melewati batas kapasitas lunak ruang kerja. Tinjau ringkasan beban aktif lalu centang konfirmasi sebelum mengirim Proposal.',
+  change_offer_already_pending:
+    'Sudah ada Penawaran Perubahan yang masih menunggu keputusan klien. Hanya satu Penawaran Perubahan yang dapat aktif pada satu waktu.',
+  change_offer_not_pending:
+    'Penawaran Perubahan ini sudah diputuskan sebelumnya. Muat ulang halaman untuk melihat ketentuan terbaru.',
   clarification_not_pending:
     'Klarifikasi ini sudah dijawab atau dilewati oleh desainer. Muat ulang halaman untuk melihat status terbaru.',
   commission_not_open:
@@ -277,12 +286,20 @@ const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
     'Lingkungan demo sedang tidak tersedia sementara waktu. Coba lagi beberapa saat lagi.',
   draft_currency_mismatch:
     'Mata uang Draf berbeda dengan mata uang ruang kerja aktif. Sesuaikan mata uang Draf dan masukkan nominal dalam mata uang aktif lalu simpan kembali.',
+  final_delivery_pending:
+    'Proyek memiliki penyerahan akhir yang menunggu persetujuan klien sehingga status harus tetap Dalam peninjauan.',
+  final_delivery_stale:
+    'Penyerahan akhir yang dipilih sudah digantikan oleh unggahan terbaru. Muat ulang halaman untuk meninjau berkas final terbaru.',
   intake_closed:
     'Penerimaan brief untuk layanan ini baru saja ditutup oleh desainer. Anda belum dapat mengirim permintaan baru saat ini.',
   invalid_credentials:
     'Email atau kata sandi tidak cocok. Periksa kembali kredensial Anda lalu coba masuk lagi.',
+  invalid_project_status:
+    'Status Selesai hanya dapat ditetapkan setelah klien menerima penyerahan akhir secara eksplisit.',
   invalid_verification_token:
     'Tautan verifikasi tidak valid, sudah pernah digunakan, atau telah kedaluwarsa. Minta tautan verifikasi baru untuk mengakses portal komisi.',
+  project_completed:
+    'Proyek ini telah selesai dan bersifat arsip sehingga tidak dapat diubah lagi.',
   proposal_expired:
     'Masa berlaku versi proposal ini sudah habis. Hubungi desainer untuk mendapatkan versi proposal terbaru.',
   proposal_version_not_valid:
@@ -291,6 +308,10 @@ const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
     'Kandidat rekomendasi menggunakan mata uang yang berbeda dari ruang kerja aktif. Jalankan analisis ulang atau sunting Draf secara manual.',
   recommendation_not_applicable:
     'Kandidat rekomendasi ini sudah tidak berlaku untuk diterapkan ke revisi Draf saat ini. Muat ulang halaman untuk memeriksa status terbaru.',
+  review_already_pending:
+    'Versi karya ini sudah memiliki permintaan tinjauan formal yang masih menunggu keputusan klien.',
+  review_not_pending:
+    'Tinjauan formal ini sudah diputuskan sebelumnya. Muat ulang halaman untuk melihat status terbaru.',
   service_archived:
     'Layanan yang sudah diarsipkan tidak dapat diubah. Buat layanan baru jika ingin menawarkan paket serupa.',
   service_intake_closed:
@@ -325,11 +346,15 @@ export interface NormalizedProblemMessage {
 const NOT_FOUND_MESSAGES: Partial<Readonly<Record<ErrorDisplayContext, string>>> = {
   analysis: 'Riwayat analisis untuk komisi ini tidak ditemukan.',
   brief: 'Halaman layanan yang dicari tidak tersedia atau sudah diarsipkan.',
+  change_offer: 'Penawaran Perubahan yang diminta tidak ditemukan pada proyek ini.',
   demo: 'Lingkungan demo tidak ditemukan atau sedang tidak aktif.',
   draft: 'Komisi atau draf yang diminta tidak ditemukan di ruang kerja ini.',
+  final_delivery: 'Data penyerahan akhir tidak ditemukan pada proyek ini.',
   guest_portal: 'Portal komisi yang diminta tidak ditemukan.',
   inbox: 'Komisi yang diminta tidak ditemukan di kotak masuk ruang kerja ini.',
+  project: 'Proyek yang diminta tidak ditemukan di ruang kerja ini.',
   public: 'Halaman layanan yang dicari tidak tersedia atau sudah diarsipkan.',
+  review: 'Permintaan tinjauan formal yang diminta tidak ditemukan.',
 }
 
 const CONFLICT_MESSAGES: Partial<Readonly<Record<ErrorDisplayContext, string>>> = {
@@ -337,14 +362,22 @@ const CONFLICT_MESSAGES: Partial<Readonly<Record<ErrorDisplayContext, string>>> 
     'Analisis ulang belum dapat dimulai karena komisi tidak terbuka atau analisis masih aktif/menunggu klarifikasi.',
   brief:
     'Penerimaan brief baru saja ditutup oleh desainer. Anda belum dapat mengirim permintaan baru saat ini.',
+  change_offer:
+    'Penawaran Perubahan tidak dapat diproses karena sudah ada penawaran aktif lain atau statusnya telah berubah. Muat ulang halaman lalu coba lagi.',
   clarification:
     'Klarifikasi ini sudah dijawab atau dilewati. Muat ulang halaman untuk melihat status terbaru.',
   draft:
     'Revisi Draf atau status komisi telah berubah. Muat ulang halaman sebelum menyimpan kembali.',
+  final_delivery:
+    'Penyerahan akhir tidak dapat diproses karena status proyek telah berubah atau data penyerahan tidak lagi sesuai. Muat ulang halaman.',
   inbox:
     'Status komisi telah berubah di tempat lain. Muat ulang halaman untuk melihat kondisi terbaru.',
+  project:
+    'Status proyek tidak dapat diubah saat ini. Muat ulang halaman untuk melihat kondisi terbaru.',
   proposal:
     'Versi proposal ini tidak lagi berlaku. Muat ulang halaman untuk melihat penawaran terbaru.',
+  review:
+    'Tinjauan formal tidak dapat diproses karena status tinjauan atau proyek telah berubah. Muat ulang halaman.',
   service:
     'Perubahan bertentangan dengan status layanan saat ini. Pastikan slug unik dan layanan belum diarsipkan.',
 }
