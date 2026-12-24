@@ -8,9 +8,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
+	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
 	"github.com/dipshit-labs/beresin/apps/api/internal/config"
 	"github.com/dipshit-labs/beresin/apps/api/internal/db"
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
@@ -73,9 +77,63 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	var storage boundaries.ObjectStorage
+	if cfg.Storage.IsConfigured() && cfg.Storage.PublicBaseURL != "" {
+		s3Store, err := boundaries.NewS3ObjectStorage(cfg.Storage)
+		if err != nil {
+			return fmt.Errorf("configuring object storage: %w", err)
+		}
+		storage = s3Store
+	}
+
+	var privateStorage boundaries.ObjectStorage
+	if cfg.PrivateBucket != "" {
+		if cfg.PrivateBucket == cfg.Storage.Bucket {
+			return errors.New("STORAGE_PRIVATE_BUCKET must be distinct from STORAGE_BUCKET")
+		}
+		privateConfig := cfg.Storage
+		privateConfig.Bucket = cfg.PrivateBucket
+		privateConfig.PublicBaseURL = ""
+		privateStorage, err = boundaries.NewS3ObjectStorage(privateConfig)
+		if err != nil {
+			return fmt.Errorf("configuring private object storage: %w", err)
+		}
+	}
+	email, err := boundaries.NewEmailSender(cfg.Email, cfg.WebBaseURL, logger)
+	if err != nil {
+		return fmt.Errorf("configuring Guest Client email: %w", err)
+	}
+
+	schemasDir := os.Getenv("AGENT_EVENT_SCHEMAS_DIR")
+	if schemasDir == "" {
+		schemasDir = filepath.Join(cfg.MigrationsDir, "..", "..", "contracts", "messaging", "v1", "schemas")
+	}
+	consumer, err := commission.NewEventConsumer(pool, os.DirFS(schemasDir))
+	if err != nil {
+		return fmt.Errorf("loading agent event schemas: %w", err)
+	}
+	jobCtx, stopJobs := context.WithCancel(ctx)
+	var jobs sync.WaitGroup
+	jobs.Go(func() { consumeAgentEvents(jobCtx, consumer, logger) })
+	jobs.Go(func() { sweepExpiredProposals(jobCtx, commission.NewStore(pool, privateStorage), logger) })
+	jobs.Go(func() { runDemoResets(jobCtx, seed.NewResetter(pool, storage, privateStorage), logger) })
+	defer func() {
+		stopJobs()
+		jobs.Wait()
+	}()
+
+	var emailPending sync.WaitGroup
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:     pool,
-		Logger: logger,
+		DB:                pool,
+		DemoOperatorToken: cfg.DemoOperatorToken,
+		Storage:           storage,
+		PrivateStorage:    privateStorage,
+		Email:             email,
+		EmailPending:      &emailPending,
+		WebBaseURL:        cfg.WebBaseURL,
+		Logger:            logger,
+		AllowedOrigins:    cfg.AllowedOrigins,
+		TrustedProxies:    cfg.TrustedProxies,
 	})
 
 	srv := &http.Server{
@@ -98,7 +156,20 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		logger.Info("shutting down Beresin API server")
-		return srv.Shutdown(shutdownCtx)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+		emailDone := make(chan struct{})
+		go func() {
+			emailPending.Wait()
+			close(emailDone)
+		}()
+		select {
+		case <-emailDone:
+			return nil
+		case <-shutdownCtx.Done():
+			return shutdownCtx.Err()
+		}
 	case listenErr := <-errCh:
 		return listenErr
 	}

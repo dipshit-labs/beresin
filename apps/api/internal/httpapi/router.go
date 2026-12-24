@@ -5,23 +5,37 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
+	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
+	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
 )
 
 const healthCheckTimeout = 2 * time.Second
 
 // Dependencies holds the runtime boundaries wired into the HTTP router.
 type Dependencies struct {
-	DB      *pgxpool.Pool
-	Email   boundaries.EmailSender
-	Storage boundaries.ObjectStorage
-	Logger  *slog.Logger
+	DB                *pgxpool.Pool
+	Email             boundaries.EmailSender
+	EmailPending      *sync.WaitGroup
+	Storage           boundaries.ObjectStorage
+	PrivateStorage    boundaries.ObjectStorage
+	WebBaseURL        string
+	Logger            *slog.Logger
+	DemoOperatorToken string
+	SignInRateLimit   int
+	AllowedOrigins    []string
+	TrustedProxies    []netip.Prefix
 }
 
 type healthResponse struct {
@@ -36,10 +50,126 @@ func NewRouter(deps Dependencies) http.Handler {
 		logger = slog.Default()
 	}
 
+	var authSvc *auth.Service
+	var catalogStore *catalog.Store
+	var commissionStore *commission.Store
+	if deps.DB != nil {
+		authSvc = auth.NewService(deps.DB)
+		catalogStore = catalog.NewStore(deps.DB, deps.Storage)
+		commissionStore = commission.NewStore(deps.DB, deps.PrivateStorage)
+	}
+	signInLimit := deps.SignInRateLimit
+	if signInLimit <= 0 {
+		signInLimit = defaultSignInRateLimit
+	}
+	authH := &authHandlers{
+		auth:           authSvc,
+		logger:         logger,
+		limiter:        newRateLimiter(signInLimit, defaultSignInRateWindow),
+		trustedProxies: deps.TrustedProxies,
+	}
+	demoH := demoHandlers{auth: authH, operator: deps.DemoOperatorToken}
+	if deps.DB != nil {
+		demoH.resetter = seed.NewResetter(deps.DB, deps.Storage, deps.PrivateStorage)
+	}
+	catalogH := &catalogHandlers{
+		catalog: catalogStore,
+		logger:  logger,
+	}
+
+	emailPending := deps.EmailPending
+	if emailPending == nil {
+		emailPending = &sync.WaitGroup{}
+	}
+	commissionH := &commissionHandlers{
+		store: commissionStore, auth: authSvc, email: deps.Email, logger: logger,
+		webBaseURL: strings.TrimRight(deps.WebBaseURL, "/"), trustedProxies: deps.TrustedProxies,
+		submitLimit: newRateLimiter(12, time.Minute), uploadLimit: newRateLimiter(60, time.Minute),
+		verifyLimit: newRateLimiter(30, time.Minute), resendLimit: newRateLimiter(10, time.Minute),
+		emailSlots: make(chan struct{}, 16), emailPending: emailPending,
+	}
+
+	crossOrigin := http.NewCrossOriginProtection()
+	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, logger, http.StatusForbidden, "cross_origin_forbidden", "Forbidden", "Cross-origin requests from this origin are not allowed.")
+	}))
+	allowedOrigins := make(map[string]struct{}, len(deps.AllowedOrigins))
+	for _, rawOrigin := range deps.AllowedOrigins {
+		origin := strings.TrimSpace(rawOrigin)
+		if origin == "" {
+			continue
+		}
+		if err := crossOrigin.AddTrustedOrigin(origin); err != nil {
+			logger.Error("ignoring invalid allowed origin", "origin", origin, "error", err)
+			continue
+		}
+		allowedOrigins[origin] = struct{}{}
+	}
+
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 
 	r.Get("/healthz", handleHealthz(deps.DB, logger))
+
+	r.Route("/api/v1", func(api chi.Router) {
+		if len(allowedOrigins) > 0 {
+			api.Use(corsMiddleware(allowedOrigins))
+		}
+		api.Use(crossOrigin.Handler)
+		api.Get("/demo", demoH.launcher)
+		api.Post("/demo/designer-session", demoH.startDesignerSession)
+		api.Post("/demo/reset", demoH.reset)
+		api.Post("/designer/session", authH.handleSignIn)
+		api.Get("/public/designers/{designerSlug}/services", catalogH.handleListPublicServices)
+		api.Get("/public/designers/{designerSlug}/services/{serviceSlug}", catalogH.handleGetPublicService)
+
+		api.Post("/public/designers/{designerSlug}/services/{serviceSlug}/brief-uploads", commissionH.reserveBriefUpload)
+		api.Post("/public/designers/{designerSlug}/services/{serviceSlug}/briefs", commissionH.submitBrief)
+		api.Post("/commissions/{commissionId}/verify", commissionH.verifyGuest)
+		api.Post("/commissions/{commissionId}/verification-resend", commissionH.resendVerification)
+		api.Get("/commissions/{commissionId}", commissionH.getGuestCommission)
+		api.Post("/commissions/{commissionId}/work-versions/{workVersionId}/comments", commissionH.guestWorkVersionComment)
+		api.Post("/commissions/{commissionId}/reviews/{reviewId}/decision", commissionH.decideProjectReview)
+		api.Post("/commissions/{commissionId}/final-delivery/accept", commissionH.acceptFinalDelivery)
+		api.Post("/commissions/{commissionId}/change-offers/{changeOfferId}/decision", commissionH.decideChangeOffer)
+		api.Post("/commissions/{commissionId}/clarification-reply", commissionH.replyToClarification)
+		api.Post("/commissions/{commissionId}/proposal-versions/{proposalVersionId}/decline", commissionH.declineProposal)
+		api.Post("/commissions/{commissionId}/proposal-versions/{proposalVersionId}/accept", commissionH.acceptProposal)
+		api.Get("/commissions/{commissionId}/files/{fileId}/download", commissionH.downloadCommissionFile)
+
+		api.Group(func(designer chi.Router) {
+			designer.Use(authH.requireDesignerSession)
+			designer.Get("/designer/session", authH.handleGetSession)
+			designer.Delete("/designer/session", authH.handleSignOut)
+			designer.Get("/designer/inbox", commissionH.listInbox)
+			designer.Get("/designer/commissions/{commissionId}", commissionH.getDesignerCommission)
+			designer.Get("/designer/commissions/{commissionId}/analysis", commissionH.getAnalysis)
+			designer.Post("/designer/commissions/{commissionId}/analysis", commissionH.rerunAnalysis)
+			designer.Put("/designer/commissions/{commissionId}/draft", commissionH.saveDraft)
+			designer.Post("/designer/commissions/{commissionId}/draft/apply-recommendation", commissionH.applyRecommendation)
+			designer.Post("/designer/commissions/{commissionId}/clarifications/bypass", commissionH.bypassClarification)
+			designer.Post("/designer/commissions/{commissionId}/close", commissionH.closeCommission)
+			designer.Post("/designer/commissions/{commissionId}/proposal-versions", commissionH.sendProposal)
+			designer.Get("/designer/projects", commissionH.listProjects)
+			designer.Get("/designer/projects/{projectId}", commissionH.getProject)
+			designer.Patch("/designer/projects/{projectId}", commissionH.setProjectStatus)
+			designer.Patch("/designer/projects/{projectId}/milestones/{milestoneId}", commissionH.setMilestoneStatus)
+			designer.Post("/designer/projects/{projectId}/uploads", commissionH.reserveProjectUpload)
+			designer.Post("/designer/projects/{projectId}/work-versions", commissionH.postWorkVersion)
+			designer.Post("/designer/projects/{projectId}/work-versions/{workVersionId}/comments", commissionH.designerWorkVersionComment)
+			designer.Post("/designer/projects/{projectId}/work-versions/{workVersionId}/reviews", commissionH.requestProjectReview)
+			designer.Post("/designer/projects/{projectId}/final-delivery", commissionH.submitFinalDelivery)
+			designer.Post("/designer/projects/{projectId}/change-offers", commissionH.sendChangeOffer)
+			designer.Get("/designer/workspace", catalogH.handleGetWorkspace)
+			designer.Patch("/designer/workspace", catalogH.handleUpdateWorkspace)
+			designer.Get("/designer/services", catalogH.handleListServices)
+			designer.Post("/designer/services", catalogH.handleCreateService)
+			designer.Get("/designer/services/{serviceId}", catalogH.handleGetService)
+			designer.Patch("/designer/services/{serviceId}", catalogH.handleUpdateService)
+			designer.Delete("/designer/services/{serviceId}", catalogH.handleArchiveService)
+			designer.Post("/designer/services/{serviceId}/sample-uploads", catalogH.handleCreateServiceSampleUpload)
+		})
+	})
 
 	return r
 }
@@ -85,5 +215,36 @@ func writeJSON(w http.ResponseWriter, logger *slog.Logger, status int, payload a
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
 		logger.Error("writing JSON response", "error", err)
+	}
+}
+
+func writeJSONResponse(w http.ResponseWriter, logger *slog.Logger, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, logger, status, payload)
+}
+
+func corsMiddleware(allowedOrigins map[string]struct{}) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Add("Vary", "Origin")
+			origin := r.Header.Get("Origin")
+			if origin != "" {
+				if _, ok := allowedOrigins[origin]; ok {
+					w.Header().Set("Access-Control-Allow-Origin", origin)
+					w.Header().Set("Access-Control-Allow-Credentials", "true")
+					if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+						w.Header().Add("Vary", "Access-Control-Request-Method")
+						w.Header().Add("Vary", "Access-Control-Request-Headers")
+						w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+						w.Header().Set("Access-Control-Allow-Headers", "Content-Type, "+briefSubmissionKeyHeader)
+						w.Header().Set("Access-Control-Max-Age", "600")
+						w.WriteHeader(http.StatusNoContent)
+						return
+					}
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
 }
