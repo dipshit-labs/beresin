@@ -6,9 +6,26 @@
   "scripts": {
     "dev": "node --watch src/index.ts",
     "start": "node src/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@date-fns/tz": "catalog:agent",
+    "@mastra/core": "catalog:agent",
+    "@mastra/pg": "catalog:agent",
+    "@t3-oss/env-core": "catalog:agent",
+    "ajv": "catalog:contracts",
+    "ajv-formats": "catalog:contracts",
+    "date-fns": "catalog:agent",
+    "kysely": "catalog:agent",
+    "pg": "catalog:agent",
+    "zod": "catalog:agent"
+  },
   "devDependencies": {
-    "typescript": "catalog:types"
+    "@types/node": "catalog:types",
+    "@types/pg": "catalog:types",
+    "typescript": "catalog:types",
+    "vitest": "catalog:testing"
   }
 }
