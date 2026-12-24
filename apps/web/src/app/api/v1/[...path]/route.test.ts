@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DELETE, GET, POST } from './route'
+import { DELETE, GET, POST, PUT } from './route'
 
 describe('/api/v1/[...path] runtime proxy route', () => {
   afterEach(() => {
@@ -227,5 +227,115 @@ describe('/api/v1/[...path] runtime proxy route', () => {
     expect(publicRes.status).toBe(200)
     expect(publicRes.headers.get('cache-control')).toBe('public, max-age=60')
     expect(publicRes.headers.get('vary')).toBeNull()
+  })
+
+  it('forwards PUT /designer/commissions/{id}/draft with cookie and enforces no-store + Vary: Cookie', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ revision: 2, terms: { currency: 'IDR' }, validityHours: 72 }), {
+        headers: { 'content-type': 'application/json' },
+        status: 200,
+      }),
+    )
+
+    const payload = JSON.stringify({
+      draftRevision: 1,
+      terms: { amount: 450_000, currency: 'IDR' },
+      validityHours: 72,
+    })
+    const req = new NextRequest(
+      'http://localhost:3000/api/v1/designer/commissions/20000000-0000-4000-8000-000000000001/draft',
+      {
+        body: payload,
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          cookie: 'designer_session=abc',
+        },
+      },
+    )
+
+    const res = await PUT(req, {
+      params: Promise.resolve({
+        path: ['designer', 'commissions', '20000000-0000-4000-8000-000000000001', 'draft'],
+      }),
+    })
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const [targetUrl, init] = fetchSpy.mock.calls[0] ?? []
+    expect(targetUrl).toBe(
+      'http://127.0.0.1:8080/api/v1/designer/commissions/20000000-0000-4000-8000-000000000001/draft',
+    )
+    expect(init?.method).toBe('PUT')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(res.headers.get('vary')).toBe('Cookie')
+  })
+
+  it('forwards POST /designer/commissions/{id}/close (204) and 409 capacity_confirmation_required problem payload intact', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: 'https://beresin.app/problems/capacity',
+            capacity: { overlappingHolds: 1, overlappingProjects: 2, softLimit: 2 },
+            code: 'capacity_confirmation_required',
+            status: 409,
+            title: 'Conflict',
+          }),
+          {
+            headers: { 'content-type': 'application/problem+json' },
+            status: 409,
+          },
+        ),
+      )
+
+    const closeReq = new NextRequest(
+      'http://localhost:3000/api/v1/designer/commissions/20000000-0000-4000-8000-000000000003/close',
+      { headers: { cookie: 'designer_session=abc' }, method: 'POST' },
+    )
+    const closeRes = await POST(closeReq, {
+      params: Promise.resolve({
+        path: ['designer', 'commissions', '20000000-0000-4000-8000-000000000003', 'close'],
+      }),
+    })
+    expect(closeRes.status).toBe(204)
+    expect(closeRes.body).toBeNull()
+    expect(closeRes.headers.get('cache-control')).toBe('no-store')
+    expect(closeRes.headers.get('vary')).toBe('Cookie')
+
+    const approveReq = new NextRequest(
+      'http://localhost:3000/api/v1/designer/commissions/20000000-0000-4000-8000-000000000003/proposal-versions',
+      {
+        body: JSON.stringify({ confirmOverCapacity: false, draftRevision: 1 }),
+        headers: { 'content-type': 'application/json', cookie: 'designer_session=abc' },
+        method: 'POST',
+      },
+    )
+    const approveRes = await POST(approveReq, {
+      params: Promise.resolve({
+        path: [
+          'designer',
+          'commissions',
+          '20000000-0000-4000-8000-000000000003',
+          'proposal-versions',
+        ],
+      }),
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(approveRes.status).toBe(409)
+    expect(approveRes.headers.get('cache-control')).toBe('no-store')
+    expect(approveRes.headers.get('vary')).toBe('Cookie')
+    const problem = (await approveRes.json()) as {
+      capacity: { overlappingHolds: number; overlappingProjects: number; softLimit: number }
+      code: string
+    }
+    expect(problem.code).toBe('capacity_confirmation_required')
+    expect(problem.capacity).toStrictEqual({
+      overlappingHolds: 1,
+      overlappingProjects: 2,
+      softLimit: 2,
+    })
   })
 })

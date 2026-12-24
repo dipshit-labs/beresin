@@ -1,5 +1,7 @@
-import type { ApiTransport } from './transport'
+import type { ApiTransport, RequestSignalOptions } from './transport'
 import type {
+  AgentRun,
+  ApplyRecommendation,
   BriefReceipt,
   BriefSubmission,
   BriefUploadReservation,
@@ -7,17 +9,22 @@ import type {
   ClarificationReply,
   DeclineProposalVersion,
   DemoLauncher,
+  DesignerCommission,
   DesignerCredentials,
   DesignerSession,
+  Draft,
+  DraftWrite,
   GuestCommission,
   GuestVerification,
   GuestVerificationResendReceipt,
+  Inbox,
   PresignedDownload,
   PresignedUpload,
   ProposalAcceptance,
   ProposalVersion,
   PublicService,
   PublicServiceList,
+  SendProposalVersion,
   Service,
   ServiceCreate,
   ServiceList,
@@ -39,8 +46,18 @@ interface RequestOptions {
   readonly authenticated: boolean
   readonly body?: unknown
   readonly cache?: RequestCache
-  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   readonly path: string
+  readonly signal?: AbortSignal
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (typeof DOMException !== 'undefined' &&
+      error instanceof DOMException &&
+      error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
 }
 
 function createNetworkError(message: string): ApiError {
@@ -51,6 +68,40 @@ function createNetworkError(message: string): ApiError {
     status: 503,
     title: 'Network Error',
   })
+}
+
+function createAbortError(signal?: AbortSignal): unknown {
+  const reason: unknown = signal?.reason
+  if (
+    reason instanceof Error ||
+    (typeof DOMException !== 'undefined' && reason instanceof DOMException)
+  ) {
+    return reason
+  }
+  return new DOMException('The operation was aborted.', 'AbortError')
+}
+
+async function parseJsonOrAbort<T>(response: Response, signal?: AbortSignal): Promise<T> {
+  if (!response.ok) {
+    const apiError = await parseProblemResponse(response)
+    if (signal?.aborted) {
+      throw createAbortError(signal)
+    }
+    throw apiError
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  try {
+    return (await response.json()) as T
+  } catch (error) {
+    if (isAbortError(error) || signal?.aborted) {
+      throw isAbortError(error) ? error : createAbortError(signal)
+    }
+    throw error
+  }
 }
 
 export function createHttpApiTransport(options: HttpApiTransportOptions = {}): ApiTransport {
@@ -73,20 +124,16 @@ export function createHttpApiTransport(options: HttpApiTransportOptions = {}): A
         credentials: req.authenticated ? 'include' : 'same-origin',
         headers,
         method: req.method,
+        ...(req.signal ? { signal: req.signal } : {}),
       })
-    } catch {
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw error
+      }
       throw createNetworkError('Gagal terhubung ke server API.')
     }
 
-    if (!response.ok) {
-      throw await parseProblemResponse(response)
-    }
-
-    if (response.status === 204) {
-      return undefined as T
-    }
-
-    return (await response.json()) as T
+    return parseJsonOrAbort<T>(response, req.signal)
   }
 
   return {
@@ -343,6 +390,105 @@ export function createHttpApiTransport(options: HttpApiTransportOptions = {}): A
         cache: 'no-store',
         method: 'POST',
         path: `/commissions/${encodeURIComponent(commissionId)}/proposal-versions/${encodeURIComponent(proposalVersionId)}/accept`,
+      })
+    },
+
+    listInboxCommissions(reqOptions?: RequestSignalOptions): Promise<Inbox> {
+      return requestJson<Inbox>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'GET',
+        path: '/designer/inbox',
+        signal: reqOptions?.signal,
+      })
+    },
+
+    getDesignerCommission(
+      commissionId: string,
+      reqOptions?: RequestSignalOptions,
+    ): Promise<DesignerCommission> {
+      return requestJson<DesignerCommission>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'GET',
+        path: `/designer/commissions/${encodeURIComponent(commissionId)}`,
+        signal: reqOptions?.signal,
+      })
+    },
+
+    getCommissionAnalysis(
+      commissionId: string,
+      reqOptions?: RequestSignalOptions,
+    ): Promise<AgentRun> {
+      return requestJson<AgentRun>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'GET',
+        path: `/designer/commissions/${encodeURIComponent(commissionId)}/analysis`,
+        signal: reqOptions?.signal,
+      })
+    },
+
+    rerunCommissionAnalysis(commissionId: string): Promise<AgentRun> {
+      return requestJson<AgentRun>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/commissions/${encodeURIComponent(commissionId)}/analysis`,
+      })
+    },
+
+    saveCommissionDraft(commissionId: string, payload: DraftWrite): Promise<Draft> {
+      return requestJson<Draft>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'PUT',
+        path: `/designer/commissions/${encodeURIComponent(commissionId)}/draft`,
+      })
+    },
+
+    applyCommissionRecommendation(
+      commissionId: string,
+      payload: ApplyRecommendation,
+    ): Promise<Draft> {
+      return requestJson<Draft>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/commissions/${encodeURIComponent(commissionId)}/draft/apply-recommendation`,
+      })
+    },
+
+    closeCommission(commissionId: string): Promise<void> {
+      return requestJson<void>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/commissions/${encodeURIComponent(commissionId)}/close`,
+      })
+    },
+
+    bypassCommissionClarification(commissionId: string): Promise<Clarification> {
+      return requestJson<Clarification>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/commissions/${encodeURIComponent(commissionId)}/clarifications/bypass`,
+      })
+    },
+
+    sendProposalVersion(
+      commissionId: string,
+      payload: SendProposalVersion,
+    ): Promise<ProposalVersion> {
+      return requestJson<ProposalVersion>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/commissions/${encodeURIComponent(commissionId)}/proposal-versions`,
       })
     },
   }

@@ -1,13 +1,16 @@
-import type { Problem, ProblemFieldError } from './types'
+import type { Problem, ProblemCapacity, ProblemFieldError } from './types'
 
 export type ErrorDisplayContext =
+  | 'analysis'
   | 'auth'
   | 'brief'
   | 'clarification'
   | 'demo'
+  | 'draft'
   | 'general'
   | 'guest_portal'
   | 'guest_verify'
+  | 'inbox'
   | 'proposal'
   | 'public'
   | 'service'
@@ -15,6 +18,7 @@ export type ErrorDisplayContext =
   | 'workspace'
 
 export interface ApiErrorOptions {
+  readonly capacity?: ProblemCapacity
   readonly code: string
   readonly detail?: string
   readonly errors?: readonly ProblemFieldError[]
@@ -30,6 +34,7 @@ export interface ApiErrorOptions {
  * failures without leaking raw internal traces to UI.
  */
 export class ApiError extends Error {
+  readonly capacity?: ProblemCapacity
   readonly code: string
   readonly detail?: string
   readonly errors: readonly ProblemFieldError[]
@@ -49,6 +54,7 @@ export class ApiError extends Error {
     this.errors = options.errors ?? []
     this.retryAfterSeconds = options.retryAfterSeconds
     this.problem = options.problem
+    this.capacity = options.capacity ?? options.problem?.capacity
     this.isNetworkError = options.isNetworkError ?? false
   }
 }
@@ -92,6 +98,28 @@ function parseRetryAfter(headerValue: string | null): number | undefined {
   return undefined
 }
 
+function parseProblemCapacity(value: unknown): ProblemCapacity | undefined {
+  if (!isRecord(value)) {
+    return undefined
+  }
+
+  const { overlappingHolds, overlappingProjects, softLimit } = value
+  if (
+    typeof overlappingProjects === 'number' &&
+    Number.isInteger(overlappingProjects) &&
+    overlappingProjects >= 0 &&
+    typeof overlappingHolds === 'number' &&
+    Number.isInteger(overlappingHolds) &&
+    overlappingHolds >= 0 &&
+    typeof softLimit === 'number' &&
+    Number.isInteger(softLimit) &&
+    softLimit >= 1
+  ) {
+    return { overlappingHolds, overlappingProjects, softLimit }
+  }
+  return undefined
+}
+
 export function parseProblemPayload(payload: unknown, fallbackStatus: number): Problem | undefined {
   if (!isRecord(payload)) {
     return undefined
@@ -113,15 +141,26 @@ export function parseProblemPayload(payload: unknown, fallbackStatus: number): P
   const detail =
     typeof payload.detail === 'string' && payload.detail.length > 0 ? payload.detail : undefined
   const errors = parseFieldErrors(payload.errors)
+  const capacity = parseProblemCapacity(payload.capacity)
 
   return {
     code,
+    ...(capacity ? { capacity } : {}),
     ...(detail ? { detail } : {}),
     ...(errors.length > 0 ? { errors } : {}),
     type,
     status,
     title,
   }
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (typeof DOMException !== 'undefined' &&
+      error instanceof DOMException &&
+      error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
 }
 
 export async function parseProblemResponse(response: Response): Promise<ApiError> {
@@ -132,7 +171,10 @@ export async function parseProblemResponse(response: Response): Promise<ApiError
   if (contentType.includes('json')) {
     try {
       rawPayload = await response.json()
-    } catch {
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw error
+      }
       rawPayload = undefined
     }
   }
@@ -140,6 +182,7 @@ export async function parseProblemResponse(response: Response): Promise<ApiError
   const problem = parseProblemPayload(rawPayload, response.status)
   if (problem) {
     return new ApiError({
+      capacity: problem.capacity,
       code: problem.code,
       detail: problem.detail,
       errors: problem.errors,
@@ -216,10 +259,14 @@ const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
   rate_limited: 'Terlalu banyak percobaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.',
   slug_conflict: 'Slug layanan sudah digunakan di ruang kerja ini. Pilih slug lain yang unik.',
   upload_too_large: 'Ukuran berkas melebihi batas maksimal 10 MB. Kompres berkas lalu unggah lagi.',
+  analysis_already_active:
+    'Analisis sedang berjalan atau masih menunggu jawaban klarifikasi klien. Tunggu selesai atau lewati klarifikasi sebelum menjalankan analisis ulang.',
   brief_upload_claim_expired:
     'Reservasi unggahan referensi telah kedaluwarsa. Unggah ulang berkas referensi lalu kirim kembali brief Anda.',
   brief_upload_claim_invalid:
     'Lampiran referensi tidak valid atau belum selesai diunggah. Periksa daftar berkas lalu coba kirim lagi.',
+  capacity_confirmation_required:
+    'Jadwal yang ditawarkan melewati batas kapasitas lunak ruang kerja. Tinjau ringkasan beban aktif lalu centang konfirmasi sebelum mengirim Proposal.',
   clarification_not_pending:
     'Klarifikasi ini sudah dijawab atau dilewati oleh desainer. Muat ulang halaman untuk melihat status terbaru.',
   commission_not_open:
@@ -228,6 +275,8 @@ const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
     'Lingkungan demo sedang direset otomatis. Tunggu beberapa saat lalu muat ulang halaman.',
   demo_unavailable:
     'Lingkungan demo sedang tidak tersedia sementara waktu. Coba lagi beberapa saat lagi.',
+  draft_currency_mismatch:
+    'Mata uang Draf berbeda dengan mata uang ruang kerja aktif. Sesuaikan mata uang Draf dan masukkan nominal dalam mata uang aktif lalu simpan kembali.',
   intake_closed:
     'Penerimaan brief untuk layanan ini baru saja ditutup oleh desainer. Anda belum dapat mengirim permintaan baru saat ini.',
   invalid_credentials:
@@ -238,12 +287,18 @@ const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
     'Masa berlaku versi proposal ini sudah habis. Hubungi desainer untuk mendapatkan versi proposal terbaru.',
   proposal_version_not_valid:
     'Versi proposal ini tidak lagi berlaku (sudah digantikan, ditolak, atau kedaluwarsa). Muat ulang halaman untuk melihat penawaran terbaru.',
+  recommendation_currency_mismatch:
+    'Kandidat rekomendasi menggunakan mata uang yang berbeda dari ruang kerja aktif. Jalankan analisis ulang atau sunting Draf secara manual.',
+  recommendation_not_applicable:
+    'Kandidat rekomendasi ini sudah tidak berlaku untuk diterapkan ke revisi Draf saat ini. Muat ulang halaman untuk memeriksa status terbaru.',
   service_archived:
     'Layanan yang sudah diarsipkan tidak dapat diubah. Buat layanan baru jika ingin menawarkan paket serupa.',
   service_intake_closed:
     'Penerimaan brief untuk layanan ini sedang ditutup oleh desainer. Coba lagi saat penerimaan dibuka kembali.',
   service_slug_conflict:
     'Slug layanan sudah digunakan di ruang kerja ini. Pilih slug lain yang unik.',
+  stale_draft:
+    'Revisi Draf sudah diperbarui di tempat lain. Muat ulang komisi untuk meninjau perubahan terbaru sebelum menyimpan atau mengirim Proposal.',
   storage_unavailable:
     'Layanan penyimpanan berkas sedang tidak tersedia. Coba unggah kembali beberapa saat lagi.',
   token_expired:
@@ -268,17 +323,26 @@ export interface NormalizedProblemMessage {
 }
 
 const NOT_FOUND_MESSAGES: Partial<Readonly<Record<ErrorDisplayContext, string>>> = {
+  analysis: 'Riwayat analisis untuk komisi ini tidak ditemukan.',
   brief: 'Halaman layanan yang dicari tidak tersedia atau sudah diarsipkan.',
   demo: 'Lingkungan demo tidak ditemukan atau sedang tidak aktif.',
+  draft: 'Komisi atau draf yang diminta tidak ditemukan di ruang kerja ini.',
   guest_portal: 'Portal komisi yang diminta tidak ditemukan.',
+  inbox: 'Komisi yang diminta tidak ditemukan di kotak masuk ruang kerja ini.',
   public: 'Halaman layanan yang dicari tidak tersedia atau sudah diarsipkan.',
 }
 
 const CONFLICT_MESSAGES: Partial<Readonly<Record<ErrorDisplayContext, string>>> = {
+  analysis:
+    'Analisis ulang belum dapat dimulai karena komisi tidak terbuka atau analisis masih aktif/menunggu klarifikasi.',
   brief:
     'Penerimaan brief baru saja ditutup oleh desainer. Anda belum dapat mengirim permintaan baru saat ini.',
   clarification:
     'Klarifikasi ini sudah dijawab atau dilewati. Muat ulang halaman untuk melihat status terbaru.',
+  draft:
+    'Revisi Draf atau status komisi telah berubah. Muat ulang halaman sebelum menyimpan kembali.',
+  inbox:
+    'Status komisi telah berubah di tempat lain. Muat ulang halaman untuk melihat kondisi terbaru.',
   proposal:
     'Versi proposal ini tidak lagi berlaku. Muat ulang halaman untuk melihat penawaran terbaru.',
   service:

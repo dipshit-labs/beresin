@@ -1,6 +1,9 @@
 import type { PendingBriefUpload } from './mock-guest-state'
-import type { ApiTransport } from './transport'
+import type { MockDesignerCommissionRecord } from './mock-inbox-state'
+import type { ApiTransport, RequestSignalOptions } from './transport'
 import type {
+  AgentRun,
+  ApplyRecommendation,
   BriefReceipt,
   BriefSubmission,
   BriefUploadReservation,
@@ -8,11 +11,15 @@ import type {
   ClarificationReply,
   DeclineProposalVersion,
   DemoLauncher,
+  DesignerCommission,
   DesignerCredentials,
   DesignerSession,
+  Draft,
+  DraftWrite,
   GuestCommission,
   GuestVerification,
   GuestVerificationResendReceipt,
+  Inbox,
   PresignedDownload,
   PresignedUpload,
   ProposalAcceptance,
@@ -20,6 +27,7 @@ import type {
   PublicService,
   PublicServiceList,
   PublicServiceSummary,
+  SendProposalVersion,
   Service,
   ServiceCreate,
   ServiceList,
@@ -62,6 +70,23 @@ import {
   validateBriefSubmissionPayload,
   validateBriefUploadRequest,
 } from './mock-guest-state'
+import {
+  applyMockRecommendation,
+  buildInboxList,
+  bypassMockClarification,
+  closeMockCommission,
+  createInitialMockInboxRecords,
+  createNewMockInboxRecord,
+  expireDesignerProposalsIfNeeded,
+  pollMockAnalysis,
+  saveMockDraft,
+  sendMockProposalVersion,
+  startMockRerunAnalysis,
+  syncDesignerRecordToGuest,
+  syncGuestAcceptToDesigner,
+  syncGuestClarificationReplyToDesigner,
+  syncGuestDeclineToDesigner,
+} from './mock-inbox-state'
 import { ApiError } from './problem'
 
 export const MOCK_DESIGNER_EMAIL = 'demo@beresin.app'
@@ -630,7 +655,20 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
   const pendingBriefUploads = new Map<string, PendingBriefUpload>()
   const initialGuestState = persistSession ? loadPersistedMockGuestState(getNowMs()) : null
   const commissions = initialGuestState?.commissions ?? createInitialMockCommissions(getNowMs())
+  let inboxRecords: Map<string, MockDesignerCommissionRecord> | null = null
+  const deferredInboxRecords: MockDesignerCommissionRecord[] = []
   const magicTokens = initialGuestState?.magicTokens ?? createInitialMockTokens(getNowMs())
+
+  function getInboxRecords(): Map<string, MockDesignerCommissionRecord> {
+    if (!inboxRecords) {
+      inboxRecords = createInitialMockInboxRecords(getNowMs())
+      for (const deferred of deferredInboxRecords) {
+        inboxRecords.set(deferred.commission.id, deferred)
+      }
+      deferredInboxRecords.length = 0
+    }
+    return inboxRecords
+  }
   const verifiedCommissions = new Set<string>(
     options.initiallyVerifiedCommissionIds ??
       (initialGuestState ? [...initialGuestState.verifiedCommissions] : []),
@@ -1143,6 +1181,21 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       }
 
       commissions.set(commissionId, { commission, fileUrls })
+      const nextInboxRecord = createNewMockInboxRecord(
+        commissionId,
+        service.id,
+        service.title,
+        structuredClone(commission.brief),
+        new Map(fileUrls),
+        generateMockUuid(3500 + idCounter++),
+        nowMs,
+        workspace.currency,
+      )
+      if (inboxRecords) {
+        inboxRecords.set(commissionId, nextInboxRecord)
+      } else {
+        deferredInboxRecords.push(nextInboxRecord)
+      }
       const token = issueDemoToken(commissionId)
       persistGuestState()
 
@@ -1291,7 +1344,10 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       }
 
       const record = commissions.get(commissionId)
-      if (!record) {
+      const inboxRecord = authenticated ? getInboxRecords().get(commissionId) : undefined
+      const resolvedBrief = record?.commission.brief ?? inboxRecord?.commission.brief
+      const resolvedFileUrls = record?.fileUrls ?? inboxRecord?.fileUrls
+      if (!resolvedBrief || !resolvedFileUrls) {
         throw new ApiError({
           code: 'not_found',
           detail: 'Berkas tidak ditemukan.',
@@ -1300,8 +1356,8 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         })
       }
 
-      const fileMeta = record.commission.brief.attachments.find(item => item.id === fileId)
-      const fileUrl = record.fileUrls.get(fileId)
+      const fileMeta = resolvedBrief.attachments.find(item => item.id === fileId)
+      const fileUrl = resolvedFileUrls.get(fileId)
       if (!fileMeta || !fileUrl) {
         throw new ApiError({
           code: 'not_found',
@@ -1338,6 +1394,15 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         getNowMs(),
       )
       record.commission = nextCommission
+      const designerRecord = getInboxRecords().get(commissionId)
+      if (designerRecord) {
+        syncGuestClarificationReplyToDesigner(
+          designerRecord,
+          nextClarification,
+          getNowMs(),
+          workspace.currency,
+        )
+      }
       persistGuestState()
       return structuredClone(nextClarification)
     },
@@ -1365,6 +1430,10 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         getNowMs(),
       )
       record.commission = nextCommission
+      const designerRecord = getInboxRecords().get(commissionId)
+      if (designerRecord) {
+        syncGuestDeclineToDesigner(designerRecord, declined)
+      }
       persistGuestState()
       return structuredClone(declined)
     },
@@ -1391,8 +1460,175 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         () => generateMockUuid(4000 + idCounter++),
       )
       record.commission = nextCommission
+      const designerRecord = getInboxRecords().get(commissionId)
+      if (designerRecord) {
+        syncGuestAcceptToDesigner(designerRecord, acceptance)
+      }
       persistGuestState()
       return structuredClone(acceptance)
+    },
+
+    async listInboxCommissions(_options?: RequestSignalOptions): Promise<Inbox> {
+      requireAuth()
+      return buildInboxList(getInboxRecords(), getNowMs())
+    },
+
+    async getDesignerCommission(
+      commissionId: string,
+      _options?: RequestSignalOptions,
+    ): Promise<DesignerCommission> {
+      requireAuth()
+      const record = getInboxRecords().get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan di kotak masuk ruang kerja ini.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      expireDesignerProposalsIfNeeded(record, getNowMs())
+      return structuredClone(record.commission)
+    },
+
+    async getCommissionAnalysis(
+      commissionId: string,
+      _options?: RequestSignalOptions,
+    ): Promise<AgentRun> {
+      requireAuth()
+      const record = getInboxRecords().get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Riwayat analisis tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      return pollMockAnalysis(record)
+    },
+
+    async rerunCommissionAnalysis(commissionId: string): Promise<AgentRun> {
+      requireAuth()
+      const record = getInboxRecords().get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      return startMockRerunAnalysis(
+        record,
+        generateMockUuid(5000 + idCounter++),
+        getNowMs(),
+        workspace.currency,
+      )
+    },
+
+    async saveCommissionDraft(commissionId: string, payload: DraftWrite): Promise<Draft> {
+      requireAuth()
+      const record = getInboxRecords().get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      return saveMockDraft(record, payload, workspace)
+    },
+
+    async applyCommissionRecommendation(
+      commissionId: string,
+      payload: ApplyRecommendation,
+    ): Promise<Draft> {
+      requireAuth()
+      const record = getInboxRecords().get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      return applyMockRecommendation(record, payload, workspace)
+    },
+
+    async closeCommission(commissionId: string): Promise<void> {
+      requireAuth()
+      const record = getInboxRecords().get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      closeMockCommission(record)
+      const existingGuest = commissions.get(commissionId)
+      commissions.set(commissionId, {
+        commission: syncDesignerRecordToGuest(record.commission, existingGuest?.commission),
+        fileUrls: existingGuest?.fileUrls ?? new Map(record.fileUrls),
+      })
+      persistGuestState()
+    },
+
+    async bypassCommissionClarification(commissionId: string): Promise<Clarification> {
+      requireAuth()
+      const record = getInboxRecords().get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const bypassed = bypassMockClarification(record)
+      const existingGuest = commissions.get(commissionId)
+      commissions.set(commissionId, {
+        commission: syncDesignerRecordToGuest(record.commission, existingGuest?.commission),
+        fileUrls: existingGuest?.fileUrls ?? new Map(record.fileUrls),
+      })
+      persistGuestState()
+      return bypassed
+    },
+
+    async sendProposalVersion(
+      commissionId: string,
+      payload: SendProposalVersion,
+    ): Promise<ProposalVersion> {
+      requireAuth()
+      const allRecords = getInboxRecords()
+      const record = allRecords.get(commissionId)
+      if (!record) {
+        throw new ApiError({
+          code: 'not_found',
+          detail: 'Komisi tidak ditemukan.',
+          status: 404,
+          title: 'Not Found',
+        })
+      }
+      const sent = sendMockProposalVersion(
+        record,
+        payload,
+        workspace,
+        getNowMs(),
+        () => generateMockUuid(6000 + idCounter++),
+        allRecords,
+      )
+      const existingGuest = commissions.get(commissionId)
+      commissions.set(commissionId, {
+        commission: syncDesignerRecordToGuest(record.commission, existingGuest?.commission),
+        fileUrls: existingGuest?.fileUrls ?? new Map(record.fileUrls),
+      })
+      persistGuestState()
+      return sent
     },
   }
 }

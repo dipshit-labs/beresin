@@ -57,7 +57,7 @@ describe('DemoLauncherView', () => {
 
     // Enter Designer demo starts session and triggers navigation
     await user.click(screen.getByRole('button', { name: /Masuk sebagai Desainer demo/i }))
-    expect(onDesignerEntered).toHaveBeenCalledWith('/workspace/services')
+    expect(onDesignerEntered).toHaveBeenCalledWith('/workspace/inbox')
 
     // Designer session is now active on the transport
     const session = await api.getDesignerSession()
