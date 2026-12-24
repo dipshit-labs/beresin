@@ -6,6 +6,8 @@ import pg from 'pg'
 export const AGENT_ROLE_NAME = 'beresin_agent'
 
 const PG_DATE_OID = 1082
+const PG_CONNECTION_TIMEOUT_MS = 5_000
+const PG_STATEMENT_TIMEOUT_MS = 10_000
 
 /**
  * Creates a pg.Pool with custom DATE parsing so PostgreSQL DATE values remain exact 'YYYY-MM-DD'
@@ -23,7 +25,9 @@ export function createAgentPool(connectionString: string, maxConnections = 5): p
 
   return new pg.Pool({
     connectionString,
+    connectionTimeoutMillis: PG_CONNECTION_TIMEOUT_MS,
     max: maxConnections,
+    statement_timeout: PG_STATEMENT_TIMEOUT_MS,
     types: customTypes,
   })
 }

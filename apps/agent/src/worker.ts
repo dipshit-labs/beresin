@@ -1,35 +1,32 @@
-import type {
-  CommandType,
-  CommissionAnalysisCompletedEvent,
-  CommissionAnalysisFailedEvent,
-  CommissionAnalysisStartedEvent,
-  FailureCode,
-  FailureStage,
-} from './contracts/messages.ts'
+import type pg from 'pg'
+
+import type { AgentEvent } from './contracts/messages.ts'
 import type { CommissionScope } from './db/scoped-repository.ts'
+import type { WorkerErrorClassification } from './errors.ts'
 import type { CommissionModelAdapter } from './mastra/agents/model-adapter.ts'
 import type { CommissionTools } from './mastra/tools/commission-tools.ts'
-import type { ClaimedCommandRow, CommandClaim } from './queue/command-queue.ts'
+import type { ToolCallCollector, ToolCallEventEnvelope } from './mastra/tools/tool-call-recorder.ts'
+import type { ClaimedCommandRow } from './queue/command-queue.ts'
 
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import pg from 'pg'
 
-import { ContractValidationError, validateAnalyzeCommission } from './contracts/messages.ts'
+import {
+  ContractValidationError,
+  validateAnalysisResult,
+  validateAnalyzeCommission,
+} from './contracts/messages.ts'
 import { createAgentDb } from './db/client.ts'
 import { ScopedCommissionRepository } from './db/scoped-repository.ts'
+import { classifyWorkerError, computeRetryDelayMs, sanitizeErrorSummary } from './errors.ts'
 import { createCommissionRequestContext } from './mastra/request-context.ts'
 import { createCommissionTools } from './mastra/tools/commission-tools.ts'
 import {
-  claimNextCommand,
-  completeCommandTransaction,
-  failCommandTransaction,
-  finishProcessedCommand,
-  getProcessedCommandStatus,
-  LeaseLostError,
-  recoverExpiredCommand,
-  startCommandTransaction,
-} from './queue/command-queue.ts'
+  createToolCallCollector,
+  runWithToolCallObserver,
+  toToolCallRecordedEvent,
+} from './mastra/tools/tool-call-recorder.ts'
+import { createPgCommandQueue, LeaseLostError } from './queue/command-queue.ts'
 
 export interface CommissionWorkerOptions {
   pool: pg.Pool
@@ -38,52 +35,51 @@ export interface CommissionWorkerOptions {
   tools?: CommissionTools
   pollIntervalMs?: number
   leaseDurationMs?: number
+  retryBaseDelayMs?: number
   now?: () => Date
-  eventIdGenerator?: () => string
+  onError?: (err: unknown) => void
 }
 
 export interface ProcessResult {
   claimed: boolean
   commandId?: string
-  status?: 'Completed' | 'Failed' | 'LeaseLost' | 'Retried'
+  status?: 'Completed' | 'Retried' | 'Failed' | 'LeaseLost'
   alreadyProcessed?: boolean
+  retryDelayMs?: number
 }
 
-const COMMAND_TYPES: CommandType[] = ['AnalyzeCommission']
-const TRANSIENT_PG_CODES = new Set([
-  '08000',
-  '08003',
-  '08006',
-  '40001',
-  '40P01',
-  '53300',
-  '57P01',
-  '57P02',
-  '57P03',
-])
+type EventFields = Omit<ToolCallEventEnvelope, 'eventId'>
+type Queue = ReturnType<typeof createPgCommandQueue>
+type QueueCommand = Parameters<Queue['finishCommand']>[0]
 
-interface Failure {
-  code: FailureCode
-  stage: FailureStage
-}
-
-function isTransientDatabaseError(err: unknown): boolean {
-  return err instanceof pg.DatabaseError && !!err.code && TRANSIENT_PG_CODES.has(err.code)
-}
-
-function classifyError(err: unknown): Failure {
-  if (err instanceof ContractValidationError) {
-    if (err.schemaName === 'AnalyzeCommission.schema.json') {
-      return { code: 'InputUnavailable', stage: 'Input' }
+function maintainLease(renew: () => Promise<void>, intervalMs: number, command: QueueCommand) {
+  const timer = new AbortController()
+  const ownership = new AbortController()
+  const renewal = (async () => {
+    try {
+      while (!timer.signal.aborted) {
+        await sleep(intervalMs, undefined, { signal: timer.signal }).catch((error: unknown) => {
+          if (!timer.signal.aborted) throw error
+        })
+        if (timer.signal.aborted) return
+        await renew()
+      }
+    } catch (cause) {
+      ownership.abort(
+        cause instanceof LeaseLostError
+          ? cause
+          : new LeaseLostError(command.commandId, command.claimedBy, { cause }),
+      )
     }
-    if (err.schemaName === 'CommissionAnalysisCompleted.schema.json') {
-      return { code: 'InvalidRecommendation', stage: 'Recommendation' }
-    }
+  })()
+
+  return {
+    signal: ownership.signal,
+    async stop() {
+      timer.abort()
+      await renewal
+    },
   }
-  if (isTransientDatabaseError(err)) {
-    return { code: 'DataUnavailable', stage: 'ReadData' }
-  }
-  return { code: 'WorkflowFailed', stage: 'Workflow' }
 }
 
 function validateClaimedCommand(
@@ -106,238 +102,263 @@ function validateClaimedCommand(
   return envelope
 }
 
-function buildClarificationReplyFields(command?: {
-  clarificationId?: string
-  replyRevision?: number
-}): { clarificationId: string; replyRevision: number } | Record<string, never> {
-  if (command?.clarificationId !== undefined && command.replyRevision !== undefined) {
-    return {
-      clarificationId: command.clarificationId,
-      replyRevision: command.replyRevision,
-    }
+function readBriefVersionHint(payload: ClaimedCommandRow['payload']): number {
+  const value = payload?.briefVersion
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : 1
+}
+
+function commandEventFields(row: ClaimedCommandRow): EventFields {
+  return {
+    briefVersion: readBriefVersionHint(row.payload),
+    commandId: row.id,
+    commandType: row.command_type,
+    commissionId: row.commission_id,
+    runId: row.run_id,
+    workspaceId: row.workspace_id,
   }
-  return {}
 }
 
 export class CommissionWorker {
-  readonly #pool: pg.Pool
-  readonly #db: ReturnType<typeof createAgentDb>
+  readonly #queue: Queue
   readonly #modelAdapter: CommissionModelAdapter
   readonly #tools: CommissionTools
+  readonly #createRepository: (scope: CommissionScope) => ScopedCommissionRepository
   readonly #workerId: string
   readonly #pollIntervalMs: number
   readonly #leaseDurationMs: number
+  readonly #retryBaseDelayMs: number | undefined
   readonly #now: () => Date
-  readonly #eventIdGenerator: () => string
+  readonly #onError: (err: unknown) => void
   #running = false
 
   constructor(options: CommissionWorkerOptions) {
-    this.#pool = options.pool
-    this.#db = createAgentDb(options.pool)
+    const db = createAgentDb(options.pool)
+    this.#createRepository = scope => new ScopedCommissionRepository(db, scope)
     this.#modelAdapter = options.modelAdapter
     this.#tools =
-      options.tools ??
-      createCommissionTools({
-        createRepository: scope => new ScopedCommissionRepository(this.#db, scope),
-      })
+      options.tools ?? createCommissionTools({ createRepository: this.#createRepository })
+    this.#queue = createPgCommandQueue(options.pool)
     this.#workerId = options.workerId
     this.#pollIntervalMs = options.pollIntervalMs ?? 1000
-    this.#leaseDurationMs = options.leaseDurationMs ?? 60_000
+    this.#leaseDurationMs =
+      Math.max(1, Math.ceil((options.leaseDurationMs ?? 60_000) / 1000)) * 1000
+    this.#retryBaseDelayMs = options.retryBaseDelayMs
     this.#now = options.now ?? (() => new Date())
-    this.#eventIdGenerator = options.eventIdGenerator ?? (() => randomUUID())
+    this.#onError =
+      options.onError ?? (err => console.error(`[commission-worker] ${sanitizeErrorSummary(err)}`))
   }
 
-  #failureEvent(
-    row: ClaimedCommandRow,
-    failure: Failure,
-    command?: ReturnType<typeof validateAnalyzeCommission>,
-  ): CommissionAnalysisFailedEvent {
+  #eventMetadata(fields: EventFields) {
     return {
-      type: 'CommissionAnalysisFailed',
-      briefVersion: command?.briefVersion ?? 1,
-      commandId: row.id,
-      commandType: row.command_type,
-      commissionId: row.commission_id,
-      eventId: this.#eventIdGenerator(),
+      ...fields,
+      eventId: randomUUID(),
       occurredAt: this.#now().toISOString(),
-      runId: row.run_id,
-      schemaVersion: 1,
-      workspaceId: row.workspace_id,
-      ...buildClarificationReplyFields(command),
-      failure: { ...failure, attempts: row.attempts },
+      schemaVersion: 1 as const,
+    }
+  }
+
+  #toolEvents(collector: ToolCallCollector | undefined, fields: EventFields): AgentEvent[] {
+    return (
+      collector
+        ?.getRecords()
+        .map(record => toToolCallRecordedEvent(record, { ...fields, eventId: randomUUID() })) ?? []
+    )
+  }
+
+  #failureOutcome(
+    fields: EventFields,
+    attempts: number,
+    { code, stage }: Pick<WorkerErrorClassification, 'code' | 'stage'>,
+    collector?: ToolCallCollector,
+  ) {
+    const errorSummary = `${stage}: ${code}`
+    const events = this.#toolEvents(collector, fields)
+    events.push({
+      ...this.#eventMetadata(fields),
+      type: 'CommissionAnalysisFailed',
+      failure: { attempts, code, stage },
+    })
+    return {
+      errorSummary,
+      events,
+      checkpointState: {
+        attempts,
+        error: errorSummary,
+        failureCode: code,
+        failureStage: stage,
+      },
+    }
+  }
+
+  async #replay(command: QueueCommand, status: 'Completed' | 'Failed'): Promise<ProcessResult> {
+    await this.#queue.finishCommand(command, status)
+    return { alreadyProcessed: true, claimed: true, commandId: command.commandId, status }
+  }
+
+  async #attempt(
+    row: ClaimedCommandRow,
+    command: QueueCommand,
+    lease: ReturnType<typeof maintainLease>,
+  ): Promise<ProcessResult> {
+    const { commandId, commissionId, runId, workspaceId } = command
+    const claimed = { claimed: true, commandId }
+    const finishWork = async () => {
+      await lease.stop()
+      lease.signal.throwIfAborted()
+    }
+
+    // Replayed rows need not have a valid payload or a still-current Brief revision.
+    const processedStatus = await this.#queue.getProcessedCommandStatus(commandId)
+    if (processedStatus) {
+      await finishWork()
+      return this.#replay(command, processedStatus)
+    }
+
+    let fields = commandEventFields(row)
+    let collector: ToolCallCollector | undefined
+    try {
+      const payload = validateClaimedCommand(row)
+      const scope: CommissionScope = {
+        briefVersion: payload.briefVersion,
+        commissionId,
+        runId,
+        workspaceId,
+        ...(payload.clarificationId !== undefined && payload.replyRevision !== undefined
+          ? { clarificationId: payload.clarificationId, replyRevision: payload.replyRevision }
+          : {}),
+      }
+      fields = { ...fields, ...scope }
+      await this.#createRepository(scope).verifyRunInput()
+      lease.signal.throwIfAborted()
+
+      const existing = await this.#queue.startCommand(command, {
+        ...this.#eventMetadata(fields),
+        type: 'CommissionAnalysisStarted',
+      })
+      if (existing) {
+        await finishWork()
+        return this.#replay(command, existing)
+      }
+      lease.signal.throwIfAborted()
+
+      collector = createToolCallCollector()
+      const referenceTime = this.#now()
+      const requestContext = createCommissionRequestContext(scope, referenceTime)
+      const result = validateAnalysisResult(
+        await runWithToolCallObserver(collector, () =>
+          this.#modelAdapter.analyze({
+            abortSignal: lease.signal,
+            referenceTime,
+            requestContext,
+            scope,
+            tools: this.#tools,
+          }),
+        ),
+      )
+      await finishWork()
+      const events = this.#toolEvents(collector, fields)
+      const toolCallCount = events.length
+      events.push({
+        ...this.#eventMetadata(fields),
+        type: 'CommissionAnalysisCompleted',
+        ...result,
+      })
+      const alreadyProcessed = await this.#queue.finishCommand(command, 'Completed', {
+        events,
+        checkpointState: {
+          attempt: command.attempt,
+          briefVersion: fields.briefVersion,
+          exceedsSoftLimit: result.schedule.capacity.exceedsSoftLimit,
+          toolCallCount,
+          usageRights: result.recommendation.usageRights.kind,
+        },
+      })
+      return { ...claimed, alreadyProcessed, status: 'Completed' }
+    } catch (err) {
+      if (err instanceof LeaseLostError) throw err
+      await finishWork()
+
+      const { code, retryable, stage } = classifyWorkerError(err)
+      if (retryable && command.attempt < row.max_attempts) {
+        const retryDelayMs = computeRetryDelayMs(command.attempt, {
+          baseDelayMs: this.#retryBaseDelayMs,
+        })
+        await this.#queue.retryCommand(command, retryDelayMs, `${stage}: ${code}`)
+        return { ...claimed, retryDelayMs, status: 'Retried' }
+      }
+
+      await this.#queue.finishCommand(
+        command,
+        'Failed',
+        this.#failureOutcome(fields, command.attempt, { code, stage }, collector),
+      )
+      return { ...claimed, status: 'Failed' }
     }
   }
 
   async processNextCommand(): Promise<ProcessResult> {
-    const recovered = await recoverExpiredCommand(this.#pool, COMMAND_TYPES, row => {
-      let command: ReturnType<typeof validateAnalyzeCommission> | undefined
-      try {
-        command = validateClaimedCommand(row)
-      } catch (err) {
-        if (!(err instanceof ContractValidationError)) throw err
-      }
-      return {
-        errorSummary: 'Workflow: WorkflowFailed',
-        failureEvent: this.#failureEvent(
-          row,
-          { code: 'WorkflowFailed', stage: 'Workflow' },
-          command,
-        ),
-      }
-    })
+    const recovered = await this.#queue.recoverExpiredCommand(row =>
+      this.#failureOutcome(commandEventFields(row), row.attempts, {
+        code: 'WorkflowFailed',
+        stage: 'Workflow',
+      }),
+    )
     if (recovered) return { claimed: true, ...recovered }
 
-    const row = await claimNextCommand(this.#pool, {
-      commandTypes: COMMAND_TYPES,
+    const row = await this.#queue.claimNextCommand({
       leaseDurationMs: this.#leaseDurationMs,
       workerId: this.#workerId,
     })
+
     if (!row) return { claimed: false }
 
-    try {
-      return await this.#processClaim(row, {
-        attempt: row.attempts,
-        claimedBy: this.#workerId,
-        commandId: row.id,
-      })
-    } catch (err) {
-      if (!(err instanceof LeaseLostError)) throw err
-      return { claimed: true, commandId: row.id, status: 'LeaseLost' }
-    }
-  }
-
-  async #processClaim(row: ClaimedCommandRow, claim: CommandClaim): Promise<ProcessResult> {
-    const metadata = {
-      ...claim,
+    const command = {
+      attempt: row.attempts,
+      claimedBy: this.#workerId,
+      commandId: row.id,
       commandType: row.command_type,
       commissionId: row.commission_id,
       runId: row.run_id,
       workspaceId: row.workspace_id,
     }
-    let command: ReturnType<typeof validateAnalyzeCommission> | undefined
+    const lease = maintainLease(
+      () => this.#queue.renewLease(command, this.#leaseDurationMs),
+      Math.floor(this.#leaseDurationMs / 3),
+      command,
+    )
 
     try {
-      const status = await getProcessedCommandStatus(this.#pool, row.id)
-      if (status) {
-        await finishProcessedCommand(this.#pool, claim, status)
-        return { alreadyProcessed: true, claimed: true, commandId: row.id, status }
-      }
-
-      const occurredAt = this.#now().toISOString()
-      command = validateClaimedCommand(row)
-      const replyFields = buildClarificationReplyFields(command)
-
-      const scope: CommissionScope = {
-        briefVersion: command.briefVersion,
-        commissionId: command.commissionId,
-        runId: command.runId,
-        workspaceId: command.workspaceId,
-        ...replyFields,
-      }
-
-      const repo = new ScopedCommissionRepository(this.#db, scope)
-      await repo.verifyRunInput()
-
-      const startedEvent: CommissionAnalysisStartedEvent = {
-        type: 'CommissionAnalysisStarted',
-        briefVersion: command.briefVersion,
-        commandId: command.commandId,
-        commandType: 'AnalyzeCommission',
-        commissionId: command.commissionId,
-        eventId: this.#eventIdGenerator(),
-        runId: command.runId,
-        schemaVersion: 1,
-        workspaceId: command.workspaceId,
-        ...replyFields,
-        occurredAt,
-      }
-      await startCommandTransaction(this.#pool, claim, startedEvent)
-
-      const referenceTime = this.#now()
-      const requestContext = createCommissionRequestContext(scope, referenceTime)
-
-      const result = await this.#modelAdapter.analyze({
-        referenceTime,
-        requestContext,
-        scope,
-        tools: this.#tools,
-      })
-
-      const completedEvent: CommissionAnalysisCompletedEvent = {
-        type: 'CommissionAnalysisCompleted',
-        briefVersion: command.briefVersion,
-        commandId: command.commandId,
-        commandType: 'AnalyzeCommission',
-        commissionId: command.commissionId,
-        eventId: this.#eventIdGenerator(),
-        runId: command.runId,
-        schemaVersion: 1,
-        workspaceId: command.workspaceId,
-        ...replyFields,
-        occurredAt: this.#now().toISOString(),
-        quote: result.quote,
-        recommendation: result.recommendation,
-        schedule: result.schedule,
-        unknowns: result.unknowns,
-        warnings: result.warnings,
-      }
-
-      const { alreadyProcessed } = await completeCommandTransaction(this.#pool, {
-        ...metadata,
-        events: [completedEvent],
-        checkpointState: {
-          briefVersion: command.briefVersion,
-          exceedsSoftLimit: result.schedule.capacity.exceedsSoftLimit,
-          usageRights: result.recommendation.usageRights.kind,
-        },
-      })
-
-      return {
-        alreadyProcessed,
-        claimed: true,
-        commandId: row.id,
-        status: 'Completed',
+      try {
+        return await this.#attempt(row, command, lease)
+      } finally {
+        await lease.stop()
       }
     } catch (err) {
-      if (err instanceof LeaseLostError) throw err
-
-      const failure = classifyError(err)
-      const errorSummary = `${failure.stage}: ${failure.code}`
-      if (failure.code === 'DataUnavailable' && row.attempts < row.max_attempts) {
-        await failCommandTransaction(this.#pool, {
-          ...metadata,
-          errorSummary,
-          retryable: true,
-          retryDelayMs: Math.min(60_000, 2000 * 2 ** (row.attempts - 1)),
-        })
-        return { claimed: true, commandId: row.id, status: 'Retried' }
-      }
-
-      await failCommandTransaction(this.#pool, {
-        ...metadata,
-        errorSummary,
-        failureEvent: this.#failureEvent(row, failure, command),
-        retryable: false,
-      })
-
-      return {
-        claimed: true,
-        commandId: row.id,
-        status: 'Failed',
-      }
+      const failure: unknown = lease.signal.aborted ? lease.signal.reason : err
+      if (!(failure instanceof LeaseLostError)) throw failure
+      this.#onError(failure)
+      return { claimed: true, commandId: row.id, status: 'LeaseLost' }
     }
   }
 
   async start(signal?: AbortSignal): Promise<void> {
     this.#running = true
     const shouldContinue = () => this.#running && !signal?.aborted
+    const waitPollInterval = () =>
+      sleep(this.#pollIntervalMs, undefined, { signal }).catch((error: unknown) => {
+        if (!signal?.aborted) throw error
+      })
+
     while (shouldContinue()) {
-      const result = await this.processNextCommand()
-      if (!result.claimed && shouldContinue()) {
-        try {
-          await sleep(this.#pollIntervalMs, undefined, { signal })
-        } catch (err) {
-          if (!signal?.aborted) throw err
+      try {
+        const result = await this.processNextCommand()
+        if (!result.claimed && shouldContinue()) {
+          await waitPollInterval()
+        }
+      } catch (err) {
+        this.#onError(err)
+        if (shouldContinue()) {
+          await waitPollInterval()
         }
       }
     }

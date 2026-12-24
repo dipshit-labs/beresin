@@ -11,6 +11,8 @@ import type {
   ClarificationQuestionRow,
 } from './schema.ts'
 
+import { InputUnavailableError } from '../errors.ts'
+
 export interface CommissionScope {
   commissionId: string
   workspaceId: string
@@ -137,7 +139,7 @@ export class ScopedCommissionRepository {
       .executeTakeFirst()
 
     if (!run) {
-      throw new Error(
+      throw new InputUnavailableError(
         `Referenced agent run ${this.#scope.runId} does not match Commission/Workspace/Brief revision`,
       )
     }
@@ -154,7 +156,7 @@ export class ScopedCommissionRepository {
         .executeTakeFirst()
 
       if (!clarification) {
-        throw new Error(
+        throw new InputUnavailableError(
           `Referenced Clarification reply ${this.#scope.clarificationId} rev ${this.#scope.replyRevision} does not belong to Commission`,
         )
       }

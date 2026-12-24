@@ -3,7 +3,6 @@ import type pg from 'pg'
 import type {
   AgentEvent,
   CommandType,
-  CommissionAnalysisFailedEvent,
   CommissionAnalysisStartedEvent,
 } from '../contracts/messages.ts'
 
@@ -27,88 +26,61 @@ export interface ClaimCommandOptions {
   commandTypes?: CommandType[]
 }
 
+const DEFAULT_COMMAND_TYPES: CommandType[] = ['AnalyzeCommission']
+
 export class LeaseLostError extends Error {
-  constructor(commandId: string, workerId: string) {
-    super(`Claim lease lost for command ${commandId} held by ${workerId}`)
+  constructor(commandId: string, workerId: string, options?: ErrorOptions) {
+    super(`Claim lease lost for command ${commandId} held by ${workerId}`, options)
     this.name = 'LeaseLostError'
   }
 }
 
 type TerminalStatus = 'Completed' | 'Failed'
 
-export interface CommandClaim {
+interface CommandClaim {
   attempt: number
   claimedBy: string
   commandId: string
 }
 
-interface CommandMetadata {
-  commandId: string
-  commandType: CommandType
+interface RunKey {
   runId: string
   commissionId: string
   workspaceId: string
 }
 
-interface CompleteCommandParams extends CommandClaim, CommandMetadata {
+interface CommandKey extends RunKey {
+  commandId: string
+  commandType: CommandType
+}
+
+type QueueCommand = CommandClaim & CommandKey
+
+interface TerminalOutcome {
   checkpointState: Record<string, unknown>
   events: AgentEvent[]
+  errorSummary?: string
 }
 
-interface TerminalFailure {
-  errorSummary: string
-  failureEvent: CommissionAnalysisFailedEvent
+function leaseSeconds(leaseDurationMs: number): number {
+  return Math.max(1, Math.ceil(leaseDurationMs / 1000))
 }
-
-type FailCommandParams = CommandClaim &
-  CommandMetadata &
-  (
-    | { errorSummary: string; retryable: true; retryDelayMs: number }
-    | ({ retryable: false } & TerminalFailure)
-  )
 
 async function inTransaction<T>(
   pool: pg.Pool,
   run: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect()
-  let discardClient = false
   try {
     await client.query('BEGIN')
     const result = await run(client)
     await client.query('COMMIT')
     return result
   } catch (err) {
-    try {
-      await client.query('ROLLBACK')
-    } catch {
-      discardClient = true
-    }
+    await client.query('ROLLBACK')
     throw err
   } finally {
-    client.release(discardClient)
-  }
-}
-
-async function lockActiveClaim(client: pg.PoolClient, claim: CommandClaim): Promise<void> {
-  // Evaluate expiry after locking the matching attempt, even if acquiring the lock has to wait.
-  const result = await client.query(
-    `
-    WITH claim AS MATERIALIZED (
-      SELECT lease_expires_at
-      FROM public.agent_commands
-      WHERE id = $1
-        AND status = 'Claimed'
-        AND claimed_by = $2
-        AND attempts = $3
-      FOR UPDATE
-    )
-    SELECT 1 FROM claim WHERE lease_expires_at > clock_timestamp()
-    `,
-    [claim.commandId, claim.claimedBy, claim.attempt],
-  )
-  if (result.rowCount !== 1) {
-    throw new LeaseLostError(claim.commandId, claim.claimedBy)
+    client.release()
   }
 }
 
@@ -120,8 +92,7 @@ export async function claimNextCommand(
   pool: pg.Pool,
   options: ClaimCommandOptions,
 ): Promise<ClaimedCommandRow | null> {
-  const commandTypes = options.commandTypes ?? ['AnalyzeCommission']
-  const leaseSeconds = Math.max(1, Math.ceil(options.leaseDurationMs / 1000))
+  const commandTypes = options.commandTypes ?? DEFAULT_COMMAND_TYPES
 
   const result = await pool.query<ClaimedCommandRow>(
     `
@@ -132,7 +103,7 @@ export async function claimNextCommand(
         AND attempts < max_attempts
         AND (
           (status = 'Pending' AND available_at <= now())
-          OR (status = 'Claimed' AND lease_expires_at <= now())
+          OR (status = 'Claimed' AND lease_expires_at <= clock_timestamp())
         )
       ORDER BY available_at ASC, created_at ASC, id ASC
       FOR UPDATE SKIP LOCKED
@@ -142,7 +113,7 @@ export async function claimNextCommand(
     SET status = 'Claimed',
         attempts = c.attempts + 1,
         claimed_by = $2,
-        lease_expires_at = now() + make_interval(secs => $3::double precision),
+        lease_expires_at = clock_timestamp() + make_interval(secs => $3::double precision),
         updated_at = now()
     FROM candidate
     WHERE c.id = candidate.id
@@ -157,7 +128,7 @@ export async function claimNextCommand(
       c.attempts,
       c.max_attempts
     `,
-    [commandTypes, options.workerId, leaseSeconds],
+    [commandTypes, options.workerId, leaseSeconds(options.leaseDurationMs)],
   )
 
   return result.rows[0] ?? null
@@ -167,7 +138,7 @@ export async function claimNextCommand(
  * Returns the durable checkpoint status ('Completed' | 'Failed') if commandId has already been
  * recorded in agent_workflow.processed_commands, or null if it has not been processed yet.
  */
-export async function getProcessedCommandStatus(
+async function getProcessedCommandStatus(
   client: pg.Pool | pg.PoolClient,
   commandId: string,
 ): Promise<TerminalStatus | null> {
@@ -187,37 +158,23 @@ export async function getProcessedCommandStatus(
   return result.rows[0]?.status === 'Failed' ? 'Failed' : 'Completed'
 }
 
-async function recordProcessedAndCheckpoint(
+async function saveCheckpoint(
   client: pg.PoolClient,
-  params: CommandMetadata,
-  status: TerminalStatus,
+  run: RunKey,
+  status: 'Running' | TerminalStatus,
   state: Record<string, unknown>,
-): Promise<boolean> {
-  const processed = await client.query(
+): Promise<void> {
+  await client.query(
     `
-    INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
-    VALUES ($1, $2, $3)
-    ON CONFLICT (command_id) DO NOTHING
-    RETURNING command_id
+    INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
+    VALUES ($1, $2, $3, $4, $5::jsonb, now())
+    ON CONFLICT (run_id) DO UPDATE
+    SET status = EXCLUDED.status,
+        state = EXCLUDED.state,
+        updated_at = now()
     `,
-    [params.commandId, params.commandType, params.runId],
+    [run.runId, run.commissionId, run.workspaceId, status, JSON.stringify(state)],
   )
-
-  const alreadyProcessed = processed.rowCount === 0
-  if (!alreadyProcessed) {
-    await client.query(
-      `
-      INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
-      VALUES ($1, $2, $3, $4, $5::jsonb, now())
-      ON CONFLICT (run_id) DO UPDATE
-      SET status = EXCLUDED.status,
-          state = EXCLUDED.state,
-          updated_at = now()
-      `,
-      [params.runId, params.commissionId, params.workspaceId, status, JSON.stringify(state)],
-    )
-  }
-  return alreadyProcessed
 }
 
 async function finalizeCommandStatus(
@@ -226,19 +183,46 @@ async function finalizeCommandStatus(
   status: TerminalStatus,
   errorSummary: string | null,
 ): Promise<void> {
-  // Both normal completion and expiry recovery lock the command before calling this helper.
   await client.query(
     `
     UPDATE public.agent_commands
     SET status = $2,
         lease_expires_at = NULL,
-        last_error = $3,
+        last_error = CASE WHEN $2 = 'DeadLettered' AND $3::text IS NULL THEN last_error ELSE $3 END,
         updated_at = now(),
         completed_at = now()
     WHERE id = $1
     `,
     [commandId, status === 'Failed' ? 'DeadLettered' : 'Completed', errorSummary],
   )
+}
+
+function assertClaimOwner(result: pg.QueryResult, claim: CommandClaim): void {
+  if (result.rowCount !== 1) {
+    throw new LeaseLostError(claim.commandId, claim.claimedBy)
+  }
+}
+
+// Test expiry after acquiring the row lock, since the lock wait can outlast the lease.
+const LOCK_CLAIM = `
+  WITH locked AS MATERIALIZED (
+    SELECT id, lease_expires_at
+    FROM public.agent_commands
+    WHERE id = $1
+      AND status = 'Claimed'
+      AND claimed_by = $2
+      AND attempts = $3
+    FOR UPDATE
+  )
+`
+
+async function lockLiveClaim(client: pg.PoolClient, claim: CommandClaim): Promise<void> {
+  const result = await client.query(
+    `${LOCK_CLAIM}
+    SELECT id FROM locked WHERE lease_expires_at > clock_timestamp()`,
+    [claim.commandId, claim.claimedBy, claim.attempt],
+  )
+  assertClaimOwner(result, claim)
 }
 
 /**
@@ -268,112 +252,51 @@ async function insertAgentEvent(client: pg.PoolClient, event: AgentEvent): Promi
   )
 }
 
-async function writeTerminalCommand(
+async function finishLockedCommand(
   client: pg.PoolClient,
-  command: CommandMetadata,
+  command: CommandKey,
   status: TerminalStatus,
-  state: Record<string, unknown>,
-  events: AgentEvent[],
-  errorSummary: string | null,
+  outcome?: TerminalOutcome,
 ): Promise<boolean> {
-  await finalizeCommandStatus(client, command.commandId, status, errorSummary)
-  const alreadyProcessed = await recordProcessedAndCheckpoint(client, command, status, state)
-  if (!alreadyProcessed) {
-    for (const event of events) {
-      await insertAgentEvent(client, event)
-    }
+  await finalizeCommandStatus(client, command.commandId, status, outcome?.errorSummary ?? null)
+  if (!outcome) return true
+
+  const processed = await client.query(
+    `
+    INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
+    VALUES ($1, $2, $3)
+    ON CONFLICT (command_id) DO NOTHING
+    `,
+    [command.commandId, command.commandType, command.runId],
+  )
+  if (processed.rowCount === 0) return true
+
+  await saveCheckpoint(client, command, status, outcome.checkpointState)
+  for (const event of outcome.events) {
+    await insertAgentEvent(client, event)
   }
-  return alreadyProcessed
+  return false
 }
 
-export function startCommandTransaction(
+function finishCommand(
   pool: pg.Pool,
-  claim: CommandClaim,
-  event: CommissionAnalysisStartedEvent,
-): Promise<void> {
-  return inTransaction(pool, async client => {
-    await lockActiveClaim(client, claim)
-    const started = await client.query(
-      `
-      SELECT 1
-      FROM public.agent_events
-      WHERE command_id = $1 AND event_type = 'CommissionAnalysisStarted'
-      LIMIT 1
-      `,
-      [claim.commandId],
-    )
-    if (started.rowCount === 0) {
-      await insertAgentEvent(client, event)
-    }
-  })
-}
-
-export function finishProcessedCommand(
-  pool: pg.Pool,
-  claim: CommandClaim,
+  command: QueueCommand,
   status: TerminalStatus,
-): Promise<void> {
+  outcome?: TerminalOutcome,
+): Promise<boolean> {
   return inTransaction(pool, async client => {
-    await lockActiveClaim(client, claim)
-    await finalizeCommandStatus(client, claim.commandId, status, null)
+    await lockLiveClaim(client, command)
+    return finishLockedCommand(client, command, status, outcome)
   })
 }
 
-export function completeCommandTransaction(
-  pool: pg.Pool,
-  params: CompleteCommandParams,
-): Promise<{ alreadyProcessed: boolean }> {
-  return inTransaction(pool, async client => {
-    await lockActiveClaim(client, params)
-    const alreadyProcessed = await writeTerminalCommand(
-      client,
-      params,
-      'Completed',
-      params.checkpointState,
-      params.events,
-      null,
-    )
-    return { alreadyProcessed }
-  })
-}
-
-export function failCommandTransaction(pool: pg.Pool, params: FailCommandParams): Promise<void> {
-  return inTransaction(pool, async client => {
-    await lockActiveClaim(client, params)
-    if (params.retryable) {
-      await client.query(
-        `
-        UPDATE public.agent_commands
-        SET status = 'Pending',
-            available_at = now() + make_interval(secs => $2::double precision),
-            claimed_by = NULL,
-            lease_expires_at = NULL,
-            last_error = $3,
-            updated_at = now()
-        WHERE id = $1
-        `,
-        [params.commandId, params.retryDelayMs / 1000, params.errorSummary],
-      )
-    } else {
-      await writeTerminalCommand(
-        client,
-        params,
-        'Failed',
-        { error: params.errorSummary },
-        [params.failureEvent],
-        params.errorSummary,
-      )
-    }
-  })
-}
-
-export function recoverExpiredCommand(
+function recoverExpiredCommand(
   pool: pg.Pool,
   commandTypes: CommandType[],
-  buildFailure: (row: ClaimedCommandRow) => TerminalFailure,
+  buildFailure: (row: ClaimedCommandRow) => TerminalOutcome,
 ): Promise<{ alreadyProcessed: boolean; commandId: string; status: TerminalStatus } | null> {
   return inTransaction(pool, async client => {
-    const { rows } = await client.query<ClaimedCommandRow>(
+    const result = await client.query<ClaimedCommandRow>(
       `
       SELECT id, command_type, schema_version, run_id, commission_id, workspace_id, payload,
              attempts, max_attempts
@@ -388,30 +311,117 @@ export function recoverExpiredCommand(
       `,
       [commandTypes],
     )
-    const row = rows[0]
+    const row = result.rows[0]
     if (!row) return null
 
-    const status = await getProcessedCommandStatus(client, row.id)
-    if (status) {
-      await finalizeCommandStatus(client, row.id, status, null)
-      return { alreadyProcessed: true, commandId: row.id, status }
+    const command = {
+      commandId: row.id,
+      commandType: row.command_type,
+      commissionId: row.commission_id,
+      runId: row.run_id,
+      workspaceId: row.workspace_id,
     }
-
-    const { errorSummary, failureEvent } = buildFailure(row)
-    await writeTerminalCommand(
+    const existing = await getProcessedCommandStatus(client, command.commandId)
+    const status = existing ?? 'Failed'
+    const alreadyProcessed = await finishLockedCommand(
       client,
-      {
-        commandId: row.id,
-        commandType: row.command_type,
-        commissionId: row.commission_id,
-        runId: row.run_id,
-        workspaceId: row.workspace_id,
-      },
-      'Failed',
-      { error: errorSummary },
-      [failureEvent],
-      errorSummary,
+      command,
+      status,
+      existing ? undefined : buildFailure(row),
     )
-    return { alreadyProcessed: false, commandId: row.id, status: 'Failed' }
+    return { alreadyProcessed, commandId: command.commandId, status }
   })
+}
+
+function startCommand(
+  pool: pg.Pool,
+  command: QueueCommand,
+  startedEvent: CommissionAnalysisStartedEvent,
+): Promise<TerminalStatus | null> {
+  return inTransaction(pool, async client => {
+    await lockLiveClaim(client, command)
+    const existing = await getProcessedCommandStatus(client, command.commandId)
+    if (existing) return existing
+
+    const checkpoint = await client.query<{ state: Record<string, unknown> | null }>(
+      `
+      SELECT state
+      FROM agent_workflow.workflow_checkpoints
+      WHERE run_id = $1
+      FOR UPDATE
+      `,
+      [command.runId],
+    )
+    const previousState = checkpoint.rows[0]?.state
+    await saveCheckpoint(client, command, 'Running', {
+      ...previousState,
+      attempt: command.attempt,
+      briefVersion: startedEvent.briefVersion,
+      startedCommandId: command.commandId,
+    })
+    if (previousState?.startedCommandId !== command.commandId) {
+      await insertAgentEvent(client, startedEvent)
+    }
+    return null
+  })
+}
+
+async function retryCommand(
+  pool: pg.Pool,
+  claim: CommandClaim,
+  delayMs: number,
+  errorSummary: string,
+): Promise<void> {
+  const updated = await pool.query(
+    `${LOCK_CLAIM}
+    UPDATE public.agent_commands AS c
+    SET status = 'Pending',
+        available_at = now() + make_interval(secs => $4::double precision),
+        claimed_by = NULL,
+        lease_expires_at = NULL,
+        last_error = $5,
+        updated_at = now()
+    FROM locked
+    WHERE c.id = locked.id
+      AND locked.lease_expires_at > clock_timestamp()
+    `,
+    [claim.commandId, claim.claimedBy, claim.attempt, delayMs / 1000, errorSummary],
+  )
+  assertClaimOwner(updated, claim)
+}
+
+async function renewLease(
+  pool: pg.Pool,
+  claim: CommandClaim,
+  leaseDurationMs: number,
+): Promise<void> {
+  const updated = await pool.query(
+    `${LOCK_CLAIM}
+    UPDATE public.agent_commands AS c
+    SET lease_expires_at = clock_timestamp() + make_interval(secs => $4::double precision),
+        updated_at = clock_timestamp()
+    FROM locked
+    WHERE c.id = locked.id
+      AND locked.lease_expires_at > clock_timestamp()
+    `,
+    [claim.commandId, claim.claimedBy, claim.attempt, leaseSeconds(leaseDurationMs)],
+  )
+  assertClaimOwner(updated, claim)
+}
+
+export function createPgCommandQueue(pool: pg.Pool) {
+  return {
+    claimNextCommand: (options: ClaimCommandOptions) => claimNextCommand(pool, options),
+    finishCommand: (command: QueueCommand, status: TerminalStatus, outcome?: TerminalOutcome) =>
+      finishCommand(pool, command, status, outcome),
+    getProcessedCommandStatus: (commandId: string) => getProcessedCommandStatus(pool, commandId),
+    recoverExpiredCommand: (buildFailure: (row: ClaimedCommandRow) => TerminalOutcome) =>
+      recoverExpiredCommand(pool, DEFAULT_COMMAND_TYPES, buildFailure),
+    renewLease: (claim: CommandClaim, leaseDurationMs: number) =>
+      renewLease(pool, claim, leaseDurationMs),
+    retryCommand: (claim: CommandClaim, delayMs: number, errorSummary: string) =>
+      retryCommand(pool, claim, delayMs, errorSummary),
+    startCommand: (command: QueueCommand, event: CommissionAnalysisStartedEvent) =>
+      startCommand(pool, command, event),
+  }
 }
