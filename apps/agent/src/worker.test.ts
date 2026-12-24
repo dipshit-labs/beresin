@@ -46,36 +46,6 @@ function transportFailure() {
 describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQL', () => {
   let env: IsolatedAgentTestEnv
 
-  const clearCommand = {
-    commandId: WORKSPACE_A.clearCommandId,
-    commissionId: WORKSPACE_A.clearCommissionId,
-    runId: WORKSPACE_A.clearRunId,
-    workspaceId: WORKSPACE_A.workspaceId,
-  }
-
-  async function expireClearCommandLease(): Promise<void> {
-    await env.adminPool.query(
-      `UPDATE agent_commands SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE id = $1`,
-      [clearCommand.commandId],
-    )
-  }
-
-  async function readClearCommandState() {
-    const { rows } = await env.adminPool.query(
-      `
-      SELECT ac.status, ac.attempts, ac.lease_expires_at, pc.command_id AS processed_id,
-             ac.available_at > ac.updated_at AS retry_scheduled,
-             wc.status AS checkpoint_status, wc.commission_id, wc.workspace_id
-      FROM agent_commands ac
-      LEFT JOIN agent_workflow.processed_commands pc ON pc.command_id = ac.id
-      LEFT JOIN agent_workflow.workflow_checkpoints wc ON wc.run_id = ac.run_id
-      WHERE ac.id = $1
-      `,
-      [clearCommand.commandId],
-    )
-    return rows[0]
-  }
-
   beforeAll(async () => {
     env = await createIsolatedAgentTestEnv()
     await seedSyntheticWorkspaces(env.adminPool)

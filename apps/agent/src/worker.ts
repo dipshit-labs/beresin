@@ -217,8 +217,7 @@ export class CommissionWorker {
     let fields = commandEventFields(row)
     let collector: ToolCallCollector | undefined
     try {
-      const payload = validateAnalyzeCommission(row.payload)
-      verifyCommandEnvelopeMatchesRow(row, payload)
+      const payload = validateClaimedCommand(row)
       const scope: CommissionScope = {
         briefVersion: payload.briefVersion,
         commissionId,
@@ -294,27 +293,6 @@ export class CommissionWorker {
         this.#failureOutcome(fields, command.attempt, { code, stage }, collector),
       )
       return { ...claimed, status: 'Failed' }
-    }
-  }
-
-  #failureEvent(
-    row: ClaimedCommandRow,
-    failure: Failure,
-    command?: ReturnType<typeof validateAnalyzeCommission>,
-  ): CommissionAnalysisFailedEvent {
-    return {
-      type: 'CommissionAnalysisFailed',
-      briefVersion: command?.briefVersion ?? 1,
-      commandId: row.id,
-      commandType: row.command_type,
-      commissionId: row.commission_id,
-      eventId: this.#eventIdGenerator(),
-      occurredAt: this.#now().toISOString(),
-      runId: row.run_id,
-      schemaVersion: 1,
-      workspaceId: row.workspace_id,
-      ...buildClarificationReplyFields(command),
-      failure: { ...failure, attempts: row.attempts },
     }
   }
 

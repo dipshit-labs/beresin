@@ -11,6 +11,7 @@ import { validateEvent } from '../contracts/messages.ts'
 export interface ClaimedCommandRow {
   id: string
   command_type: CommandType
+  schema_version: number
   run_id: string
   commission_id: string
   workspace_id: string
@@ -119,6 +120,7 @@ export async function claimNextCommand(
     RETURNING
       c.id,
       c.command_type,
+      c.schema_version,
       c.run_id,
       c.commission_id,
       c.workspace_id,
@@ -296,7 +298,8 @@ function recoverExpiredCommand(
   return inTransaction(pool, async client => {
     const result = await client.query<ClaimedCommandRow>(
       `
-      SELECT id, command_type, run_id, commission_id, workspace_id, payload, attempts, max_attempts
+      SELECT id, command_type, schema_version, run_id, commission_id, workspace_id, payload,
+             attempts, max_attempts
       FROM public.agent_commands
       WHERE command_type = ANY($1::text[])
         AND status = 'Claimed'
