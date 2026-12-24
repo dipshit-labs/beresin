@@ -311,7 +311,17 @@ func (h *commissionHandlers) badJSON(w http.ResponseWriter) {
 
 func (h *commissionHandlers) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *commission.InvalidField
+	var conflict *commission.Conflict
+	var capacity *commission.Capacity
 	switch {
+	case errors.As(err, &capacity):
+		const code = "capacity_confirmation_required"
+		writeProblemResponse(w, h.logger, Problem{
+			Type: problemBaseType + code, Title: "Conflict", Status: http.StatusConflict,
+			Code: code, Detail: capacity.Error(), Capacity: capacity,
+		})
+	case errors.As(err, &conflict):
+		writeProblem(w, h.logger, http.StatusConflict, conflict.Code, "Conflict", conflict.Message)
 	case errors.As(err, &invalid):
 		writeProblem(w, h.logger, http.StatusUnprocessableEntity, "validation_error", "Unprocessable Entity", "Check the submitted fields.",
 			FieldError{Pointer: invalid.Pointer, Message: invalid.Message})

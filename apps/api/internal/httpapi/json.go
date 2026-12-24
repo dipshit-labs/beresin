@@ -24,6 +24,10 @@ func decodeStrictJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	if err != nil {
 		return err
 	}
+	return decodeJSONObject(body, dst)
+}
+
+func decodeJSONObject(body []byte, dst any) error {
 	trimmed := bytes.TrimSpace(body)
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return errors.New("request body must be a JSON object")
