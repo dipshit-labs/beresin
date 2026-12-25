@@ -21,7 +21,7 @@ Open a pull request against `main`. Use a Conventional Commit title and append t
 
 ## Review and merge
 
-Ask someone else to review your changes. Reviewers should distinguish required fixes from optional suggestions. Push revisions to the same branch and request another review when ready.
+Ask someone else to review your changes. See the [coding standards](CODING_STANDARDS.md) for what reviewers check. Reviewers should distinguish required fixes from optional suggestions. Push revisions to the same branch and request another review when ready.
 
 Use **Squash and merge** after approval, once checks pass on the latest commit and all discussions are resolved.
 

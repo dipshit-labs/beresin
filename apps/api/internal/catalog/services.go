@@ -237,13 +237,15 @@ func (s *Store) UpdateService(ctx context.Context, workspaceID, serviceID uuid.U
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Lock the Service row and verify Workspace ownership before mutating.
+	// Follow Workspace -> Service lock order and verify Workspace ownership before mutating.
 	var archivedAt *time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT archived_at
-		FROM services
-		WHERE workspace_id = $1 AND id = $2
-		FOR UPDATE
+		SELECT s.archived_at
+		FROM workspaces w
+		JOIN services s ON s.workspace_id = w.id
+		WHERE w.id = $1 AND s.id = $2
+		FOR KEY SHARE OF w
+		FOR UPDATE OF s
 	`, workspaceID, serviceID).Scan(&archivedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
+	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
 	"github.com/dipshit-labs/beresin/apps/api/internal/config"
 	"github.com/dipshit-labs/beresin/apps/api/internal/db"
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
@@ -102,17 +104,36 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		return fmt.Errorf("configuring Guest Client email: %w", err)
 	}
 
+	schemasDir := os.Getenv("AGENT_EVENT_SCHEMAS_DIR")
+	if schemasDir == "" {
+		schemasDir = filepath.Join(cfg.MigrationsDir, "..", "..", "contracts", "messaging", "v1", "schemas")
+	}
+	consumer, err := commission.NewEventConsumer(pool, os.DirFS(schemasDir))
+	if err != nil {
+		return fmt.Errorf("loading agent event schemas: %w", err)
+	}
+	jobCtx, stopJobs := context.WithCancel(ctx)
+	var jobs sync.WaitGroup
+	jobs.Go(func() { consumeAgentEvents(jobCtx, consumer, logger) })
+	jobs.Go(func() { sweepExpiredProposals(jobCtx, commission.NewStore(pool, privateStorage), logger) })
+	jobs.Go(func() { runDemoResets(jobCtx, seed.NewResetter(pool, storage, privateStorage), logger) })
+	defer func() {
+		stopJobs()
+		jobs.Wait()
+	}()
+
 	var emailPending sync.WaitGroup
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:             pool,
-		Storage:        storage,
-		PrivateStorage: privateStorage,
-		Email:          email,
-		EmailPending:   &emailPending,
-		WebBaseURL:     cfg.WebBaseURL,
-		Logger:         logger,
-		AllowedOrigins: cfg.AllowedOrigins,
-		TrustedProxies: cfg.TrustedProxies,
+		DB:                pool,
+		DemoOperatorToken: cfg.DemoOperatorToken,
+		Storage:           storage,
+		PrivateStorage:    privateStorage,
+		Email:             email,
+		EmailPending:      &emailPending,
+		WebBaseURL:        cfg.WebBaseURL,
+		Logger:            logger,
+		AllowedOrigins:    cfg.AllowedOrigins,
+		TrustedProxies:    cfg.TrustedProxies,
 	})
 
 	srv := &http.Server{

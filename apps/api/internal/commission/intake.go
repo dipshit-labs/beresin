@@ -56,6 +56,7 @@ type service struct {
 	title       string
 	currency    string
 	demo        bool
+	generation  *uuid.UUID
 }
 
 type queryRower interface {
@@ -64,7 +65,7 @@ type queryRower interface {
 
 func openService(ctx context.Context, q queryRower, slugs ServiceSlugs, lock bool) (service, error) {
 	query := `
-		SELECT w.id, s.id, s.title, w.currency, w.is_demo, w.intake_open AND s.intake_open
+		SELECT w.id, s.id, s.title, w.currency, w.is_demo, w.demo_storage_generation, w.intake_open AND s.intake_open
 		FROM workspaces w
 		JOIN services s ON s.workspace_id = w.id
 		WHERE w.designer_slug = $1 AND s.slug = $2 AND s.archived_at IS NULL
@@ -75,7 +76,7 @@ func openService(ctx context.Context, q queryRower, slugs ServiceSlugs, lock boo
 	var row service
 	var open bool
 	err := q.QueryRow(ctx, query, slugs.Designer, slugs.Service).
-		Scan(&row.workspaceID, &row.id, &row.title, &row.currency, &row.demo, &open)
+		Scan(&row.workspaceID, &row.id, &row.title, &row.currency, &row.demo, &row.generation, &open)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return service{}, ErrNotFound
 	}
@@ -206,7 +207,7 @@ func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSub
 	if err != nil {
 		return Submission{}, err
 	}
-	if err := enqueueAnalysis(ctx, tx, id, current.workspaceID); err != nil {
+	if _, err := enqueueAnalysis(ctx, tx, id, current.workspaceID, originalBriefVersion, replyReference{}); err != nil {
 		return Submission{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -279,24 +280,4 @@ func snapshotAnswers(ctx context.Context, tx pgx.Tx, serviceID uuid.UUID, inputs
 		return nil, &InvalidField{"/answers", "answer keys must match the current Service questions"}
 	}
 	return answers, nil
-}
-
-func enqueueAnalysis(ctx context.Context, tx pgx.Tx, commissionID, workspaceID uuid.UUID) error {
-	runID, commandID := uuid.New(), uuid.New()
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version)
-		VALUES ($1, $2, $3, $4)
-	`, runID, commissionID, workspaceID, originalBriefVersion); err != nil {
-		return fmt.Errorf("queuing analysis run: %w", err)
-	}
-
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO public.agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload)
-		VALUES ($1, 'AnalyzeCommission', 1, $2, $3, $4, jsonb_build_object(
-			'type', 'AnalyzeCommission', 'schemaVersion', 1, 'commandId', $1::uuid,
-			'runId', $2::uuid, 'commissionId', $3::uuid, 'workspaceId', $4::uuid, 'briefVersion', $5::integer))
-	`, commandID, runID, commissionID, workspaceID, originalBriefVersion); err != nil {
-		return fmt.Errorf("queuing AnalyzeCommission: %w", err)
-	}
-	return nil
 }

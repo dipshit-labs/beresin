@@ -3,13 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  createHttpApiTransport,
   createMockApiTransport,
   MOCK_DESIGNER_EMAIL,
   MOCK_DESIGNER_PASSWORD,
   MOCK_RATE_LIMIT_EMAIL,
 } from '@/lib/api'
 
-import { DesignerLoginView } from './designer-login-view'
+import { DesignerLoginRouteClient, DesignerLoginView } from './designer-login-view'
 import { resolveSafeNextPath } from './login-helpers'
 
 const mockRouter = { replace: vi.fn() }
@@ -21,6 +22,35 @@ vi.mock('next/navigation', () => ({
 }))
 
 describe('DesignerLoginView', () => {
+  it('starts a Designer demo session from the launcher URL without password sign-in', async () => {
+    const user = userEvent.setup()
+    const response = new Response(null, { status: 204 })
+    const fetchMock = vi.fn().mockResolvedValue(response)
+    const api = createHttpApiTransport({ fetchImpl: fetchMock })
+    const onAuthenticated = vi.fn()
+
+    mockSearchParams.set('demo', '1')
+    const route = render(<DesignerLoginRouteClient />)
+    expect(screen.getByRole('button', { name: 'Masuk sebagai Desainer demo' })).toBeEnabled()
+    route.unmount()
+    mockSearchParams.delete('demo')
+
+    render(
+      <DesignerLoginView demoMode api={api} mockMode={false} onAuthenticated={onAuthenticated} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Masuk sebagai Desainer demo' }))
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      '/api/v1/demo/designer-session',
+      expect.objectContaining({
+        body: undefined,
+        credentials: 'include',
+        method: 'POST',
+      }),
+    )
+    expect(onAuthenticated).toHaveBeenCalledOnce()
+  })
+
   it('validates empty fields on submit without disabling submit button', async () => {
     const user = userEvent.setup()
     const api = createMockApiTransport()

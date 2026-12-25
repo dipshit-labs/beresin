@@ -38,6 +38,7 @@ const PASSWORD_INPUT_ID = 'designer-login-password'
 export interface DesignerLoginViewProps {
   readonly api?: ApiTransport
   readonly checkExistingSession?: boolean
+  readonly demoMode?: boolean
   readonly mockMode?: boolean
   readonly nextPath?: string | null
   readonly onAuthenticated?: (targetPath: string) => void
@@ -46,6 +47,7 @@ export interface DesignerLoginViewProps {
 export function DesignerLoginView({
   api,
   checkExistingSession = true,
+  demoMode = false,
   mockMode,
   nextPath,
   onAuthenticated,
@@ -71,7 +73,7 @@ export function DesignerLoginView({
   }, [])
 
   useEffect(() => {
-    if (!checkExistingSession) {
+    if (!checkExistingSession || demoMode) {
       return
     }
     let cancelled = false
@@ -95,7 +97,7 @@ export function DesignerLoginView({
     return () => {
       cancelled = true
     }
-  }, [checkExistingSession, client, onAuthenticated, router, targetPath])
+  }, [checkExistingSession, client, demoMode, onAuthenticated, router, targetPath])
 
   function validateForm(): { email?: string; password?: string } {
     const errors: { email?: string; password?: string } = {}
@@ -130,12 +132,14 @@ export function DesignerLoginView({
       return
     }
 
+    await authenticate(() => client.signInDesigner({ email: email.trim(), password }))
+  }
+
+  async function authenticate(action: () => Promise<unknown>) {
+    setFormError(null)
     setSubmitting(true)
     try {
-      await client.signInDesigner({
-        email: email.trim(),
-        password,
-      })
+      await action()
 
       if (!mountedRef.current) {
         return
@@ -195,6 +199,18 @@ export function DesignerLoginView({
           <CardContent className="space-y-5">
             {formError ? (
               <Alert description={formError.message} title={formError.title} variant="danger" />
+            ) : null}
+
+            {demoMode ? (
+              <Button
+                fullWidth
+                loading={submitting}
+                loadingText="Memulai sesi demo…"
+                type="button"
+                onClick={() => void authenticate(() => client.startDemoDesignerSession())}
+              >
+                Masuk sebagai Desainer demo
+              </Button>
             ) : null}
 
             <form noValidate className="space-y-4" onSubmit={handleSubmit}>
@@ -302,5 +318,10 @@ export function DesignerLoginView({
 
 export function DesignerLoginRouteClient() {
   const searchParams = useSearchParams()
-  return <DesignerLoginView nextPath={searchParams.get('next')} />
+  return (
+    <DesignerLoginView
+      demoMode={searchParams.get('demo') === '1'}
+      nextPath={searchParams.get('next')}
+    />
+  )
 }

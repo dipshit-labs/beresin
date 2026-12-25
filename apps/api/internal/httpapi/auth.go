@@ -131,6 +131,16 @@ func (h *authHandlers) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.setDesignerCookie(w, rawToken)
+
+	writeJSONResponse(w, h.logger, http.StatusOK, designerSessionResponse{
+		DesignerID:  identity.DesignerID.String(),
+		WorkspaceID: identity.WorkspaceID.String(),
+		Email:       identity.Email,
+	})
+}
+
+func (h *authHandlers) setDesignerCookie(w http.ResponseWriter, rawToken string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     designerSessionCookieName,
 		Value:    rawToken,
@@ -139,12 +149,6 @@ func (h *authHandlers) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
-	})
-
-	writeJSONResponse(w, h.logger, http.StatusOK, designerSessionResponse{
-		DesignerID:  identity.DesignerID.String(),
-		WorkspaceID: identity.WorkspaceID.String(),
-		Email:       identity.Email,
 	})
 }
 

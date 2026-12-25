@@ -267,6 +267,7 @@ DraftTerms:
     includedRevisions:
       type: integer
       minimum: 0
+      maximum: 2147483647
     extraRevisionPrice:
       $ref: ./common.yaml#/MoneyAmount
       description: Optional price for one revision beyond the included revisions, in the same currency.

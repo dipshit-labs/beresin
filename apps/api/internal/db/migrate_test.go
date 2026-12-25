@@ -2,7 +2,9 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -12,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 	"github.com/stretchr/testify/require"
 
@@ -387,6 +390,71 @@ func TestMigrationsPreservePublicPrivileges(t *testing.T) {
 	require.NoError(t, db.MigrateDownToZero(ctx, iso.DatabaseURL, iso.MigrationsDir))
 	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT has_table_privilege('public', 'public.preexisting_public_check', 'SELECT')`).Scan(&hasPublicSelect))
 	require.True(t, hasPublicSelect, "migration Down must preserve unrelated PUBLIC grants")
+}
+
+func TestMigration00007DownGuardProtectsCleanupLedger(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewMigratedDB(t)
+	pool := iso.Pool
+
+	designerID := uuid.New()
+	workspaceID := uuid.New()
+	retiredGen := uuid.New()
+	activeGen := uuid.New()
+
+	_, err := pool.Exec(ctx, `INSERT INTO designers (id, email, password_hash, is_demo_locked) VALUES ($1, 'rollback-demo@example.com', 'hash', TRUE)`, designerID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `
+		INSERT INTO workspaces (id, designer_id, designer_slug, is_demo, working_hours, demo_storage_generation)
+		VALUES ($1, $2, 'rollback-demo', TRUE, '[{"dayOfWeek":"monday","startTime":"09:00","endTime":"17:00"}]'::jsonb, $3)
+	`, workspaceID, designerID, activeGen)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `
+		INSERT INTO public.demo_storage_cleanup (workspace_id, generation, public_bucket, private_bucket)
+		VALUES ($1, $2, TRUE, TRUE)
+	`, workspaceID, retiredGen)
+	require.NoError(t, err)
+
+	// Rolling back migration 00007 must fail while pending retired generations remain.
+	err = migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 6)
+	requirePgErrorCode(t, err, "23514")
+
+	var pending int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM public.demo_storage_cleanup WHERE workspace_id = $1 AND generation = $2`,
+		workspaceID, retiredGen).Scan(&pending))
+	require.Equal(t, 1, pending, "failed rollback must leave pending cleanup ledger rows intact")
+
+	// Draining the ledger allows rollback and re-application to succeed cleanly.
+	_, err = pool.Exec(ctx, `DELETE FROM public.demo_storage_cleanup WHERE workspace_id = $1`, workspaceID)
+	require.NoError(t, err)
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 6))
+	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+}
+
+func migrateDownTo(ctx context.Context, databaseURL, migrationsDir string, version int64) error {
+	sqlDB, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sqlDB.Close() }()
+
+	sessionLocker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return err
+	}
+	provider, err := goose.NewProvider(
+		goose.DialectPostgres,
+		sqlDB,
+		os.DirFS(migrationsDir),
+		goose.WithSessionLocker(sessionLocker),
+	)
+	if err != nil {
+		return err
+	}
+	_, err = provider.DownTo(ctx, version)
+	return err
 }
 
 func requirePgErrorCode(t *testing.T, err error, wantCode string) {

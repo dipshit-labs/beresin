@@ -113,28 +113,41 @@ func (s *Service) SignIn(ctx context.Context, email, password string) (DesignerI
 		return DesignerIdentity{}, "", ErrInvalidCredentials
 	}
 
+	return s.startDesignerSession(ctx, DesignerIdentity{DesignerID: designerID, WorkspaceID: workspaceID, Email: storedEmail})
+}
+
+// StartDemoDesignerSession creates a normal session scoped to the locked demo account.
+func (s *Service) StartDemoDesignerSession(ctx context.Context) (DesignerIdentity, string, error) {
+	var identity DesignerIdentity
+	err := s.pool.QueryRow(ctx, `
+		SELECT d.id, w.id, d.email FROM workspaces w
+		JOIN designers d ON d.id = w.designer_id
+		WHERE w.is_demo AND d.is_demo_locked
+	`).Scan(&identity.DesignerID, &identity.WorkspaceID, &identity.Email)
+	if err != nil {
+		return DesignerIdentity{}, "", err
+	}
+	return s.startDesignerSession(ctx, identity)
+}
+
+func (s *Service) startDesignerSession(ctx context.Context, identity DesignerIdentity) (DesignerIdentity, string, error) {
 	rawToken, tokenHash, err := GenerateToken()
 	if err != nil {
 		return DesignerIdentity{}, "", err
 	}
 
-	sessionID := uuid.New()
+	identity.SessionID = uuid.New()
 	now := time.Now().UTC()
 	expiresAt := now.Add(s.sessionTTL)
 
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO designer_sessions (id, designer_id, token_hash, expires_at, created_at)
 		VALUES ($1, $2, $3, $4, $5)
-	`, sessionID, designerID, tokenHash, expiresAt, now); err != nil {
+	`, identity.SessionID, identity.DesignerID, tokenHash, expiresAt, now); err != nil {
 		return DesignerIdentity{}, "", fmt.Errorf("creating designer session: %w", err)
 	}
 
-	return DesignerIdentity{
-		SessionID:   sessionID,
-		DesignerID:  designerID,
-		WorkspaceID: workspaceID,
-		Email:       storedEmail,
-	}, rawToken, nil
+	return identity, rawToken, nil
 }
 
 // AuthenticateDesigner resolves an active, non-expired, non-revoked Designer session token.

@@ -55,15 +55,42 @@ reset:
   post:
     operationId: resetDemoWorkspace
     summary: Trigger a manual reset of the demo Workspace
-    description: Uses the same reset lock and demo-only cleanup as the scheduled 24-hour reset. Clears demo Commissions, Projects, agent state, guest sessions, and storage before reseeding. Never touches live Workspaces or uploads.
+    description: Uses the same reset lock and demo-only cleanup as the scheduled 24-hour reset. Clears demo Commissions, Projects, agent state, and Guest sessions in one database transaction that reseeds the Workspace and retires its storage generation. Cleans only retired demo prefixes and retries storage failures. Pass cleanupOnly=true to resume due retired-storage sweeps without reseeding the demo Workspace. Live Workspaces and uploads remain isolated.
     tags: [Demo]
     security:
       - demoOperator: []
+    parameters:
+      - name: cleanupOnly
+        in: query
+        required: false
+        description: When true, retries due retired demo storage sweeps under the reset lock without reseeding the demo Workspace.
+        schema:
+          type: boolean
+          default: false
     responses:
+      '202':
+        description: The demo database reset and reseed committed, but immediate retired-storage cleanup could not finish and remains queued for automatic or cleanupOnly retry. Do not retry a full reset solely to recover storage cleanup.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [resetCommitted, storageCleanupPending]
+              properties:
+                resetCommitted:
+                  type: boolean
+                  const: true
+                storageCleanupPending:
+                  type: boolean
+                  const: true
       '204':
-        description: The demo reset and reseed completed.
+        description: The demo reset and reseed (or cleanupOnly sweep) completed and due retired storage prefixes were swept.
+      '400':
+        $ref: '../responses.yaml#/BadRequest'
       '401':
         $ref: '../responses.yaml#/Unauthorized'
+      '404':
+        $ref: '../responses.yaml#/NotFound'
       '409':
         description: A reset is already running. The problem code is demo_reset_in_progress.
         content:
