@@ -1,24 +1,24 @@
-import type { IsolatedAgentTestEnv } from '../test/pg-harness.ts'
-import type { AnalysisResult } from './contracts/messages.ts'
-import type { CommissionWorkerOptions, ProcessResult } from './worker.ts'
+import type { AnalysisResult } from '../../src/contracts/messages.ts'
+import type { CommissionWorkerOptions, ProcessResult } from '../../src/worker.ts'
+import type { IsolatedAgentTestEnv } from '../pg-harness.ts'
 
 import { ErrorCategory, ErrorDomain, MastraError } from '@mastra/core/error'
 import pg from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { validateEvent } from '../../src/contracts/messages.ts'
+import { ScopedCommissionRepository } from '../../src/db/scoped-repository.ts'
+import { DataUnavailableError } from '../../src/errors.ts'
+import { createStubCommissionModelAdapter } from '../../src/mastra/agents/model-adapter.ts'
+import { claimNextCommand, LeaseLostError } from '../../src/queue/command-queue.ts'
+import { CommissionWorker } from '../../src/worker.ts'
 import {
   enqueueAnalyzeCommand,
   FIXTURE_REFERENCE_TIME,
   seedSyntheticWorkspaces,
   WORKSPACE_A,
-} from '../test/fixtures.ts'
-import { createIsolatedAgentTestEnv, resolveTestAdminDatabaseUrl } from '../test/pg-harness.ts'
-import { validateEvent } from './contracts/messages.ts'
-import { ScopedCommissionRepository } from './db/scoped-repository.ts'
-import { DataUnavailableError } from './errors.ts'
-import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter.ts'
-import { claimNextCommand, LeaseLostError } from './queue/command-queue.ts'
-import { CommissionWorker } from './worker.ts'
+} from '../fixtures.ts'
+import { createIsolatedAgentTestEnv, resolveTestAdminDatabaseUrl } from '../pg-harness.ts'
 
 const clear = {
   commandId: WORKSPACE_A.clearCommandId,
