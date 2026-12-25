@@ -15,17 +15,20 @@ concurrency:
 
 jobs:
   changes:
-    name: Detect changes
+    name: Changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
     outputs:
       typescript: ${{ github.event_name != 'pull_request' || steps.filter.outputs.typescript == 'true' }}
+      web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
+      agent: ${{ github.event_name != 'pull_request' || steps.filter.outputs.agent == 'true' }}
       format: ${{ github.event_name != 'pull_request' || steps.filter.outputs.format == 'true' }}
       api_go: ${{ github.event_name != 'pull_request' || steps.filter.outputs.api_go == 'true' }}
     steps:
-      - name: Check changed paths
+      - name: Check changed files
         if: github.event_name == 'pull_request'
         id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
@@ -43,9 +46,34 @@ jobs:
               - 'oxfmt.config.ts'
               - 'oxlint.config.ts'
               - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            web:
+              - 'apps/web/**'
+              - 'packages/**'
+              - 'contracts/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'tsconfig.base.json'
+              - 'oxfmt.config.ts'
+              - 'oxlint.config.ts'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            agent:
+              - 'apps/agent/**'
+              - 'database/**'
+              - 'packages/**'
+              - 'contracts/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'tsconfig.base.json'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
             format:
               - '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,md,yaml,yml,html}'
               - '.github/workflows/ci.yml'
+              - '.github/actions/**'
             api_go:
               - 'apps/api/**'
               - 'database/**'
@@ -55,36 +83,27 @@ jobs:
               - '.github/workflows/ci.yml'
 
   typescript:
-    name: TypeScript & Formatting
+    name: TypeScript
     needs: changes
     if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.format == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - name: Setup workspace
+        uses: ./.github/actions/setup-pnpm
         with:
-          node-version: '24'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: '12.29.0'
-          cache: true
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          save-cache: 'true'
 
       - name: Check formatting
         if: needs.changes.outputs.typescript != 'true'
         run: pnpm fmt:check
 
-      - name: Validate shared contracts
+      - name: Check contracts
         if: needs.changes.outputs.typescript == 'true'
         run: pnpm contracts:check
 
@@ -92,9 +111,17 @@ jobs:
         if: needs.changes.outputs.typescript == 'true'
         run: pnpm --filter web exec next typegen
 
-      - name: Check TypeScript workspace
+      - name: Format, lint, and typecheck
         if: needs.changes.outputs.typescript == 'true'
         run: pnpm check
+
+      - name: Run web tests
+        if: needs.changes.outputs.web == 'true'
+        run: pnpm --filter web test
+
+      - name: Build web
+        if: needs.changes.outputs.web == 'true'
+        run: pnpm --filter web build
 
   api-go:
     name: Go API
@@ -120,7 +147,7 @@ jobs:
       run:
         working-directory: apps/api
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -133,29 +160,29 @@ jobs:
             apps/api/go.mod
             apps/api/go.sum
 
-      - name: Check Go formatting
+      - name: Check formatting
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then
-            printf 'Files that need gofmt:\n%s\n' "$unformatted"
+            printf 'Unformatted Go files:\n%s\n' "$unformatted"
             exit 1
           fi
 
-      - name: Lint Go code
+      - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
           working-directory: apps/api
           version: v2.16.0
 
-      - name: Run Go tests with race detection
+      - name: Run tests
         env:
           TEST_DATABASE_URL: postgres://beresin:beresin@localhost:5432/postgres?sslmode=disable
         run: go test -race ./...
 
   agent-test:
-    name: Agent Worker Tests (PostgreSQL)
+    name: Agent tests
     needs: changes
-    if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.api_go == 'true'
+    if: needs.changes.outputs.agent == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -173,38 +200,29 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - name: Setup workspace
+        uses: ./.github/actions/setup-pnpm
         with:
-          node-version: '24'
+          save-cache: 'false'
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: '12.29.0'
-          cache: true
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run Commission Agent tests against PostgreSQL
+      - name: Run tests
         env:
           TEST_DATABASE_URL: postgres://beresin:beresin@localhost:5432/postgres?sslmode=disable
         run: pnpm --filter agent test
 
   ci:
-    name: CI Gate
+    name: CI
     needs: [changes, typescript, api-go, agent-test]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') }}
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify required jobs
+      - name: Check results
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           TS_RESULT: ${{ needs.typescript.result }}
@@ -212,12 +230,12 @@ jobs:
           AGENT_RESULT: ${{ needs.agent-test.result }}
         run: |
           if [ "$CHANGES_RESULT" != "success" ]; then
-            echo "Change detection failed ($CHANGES_RESULT)."
+            echo "changes failed ($CHANGES_RESULT)"
             exit 1
           fi
           for result in "$TS_RESULT" "$GO_RESULT" "$AGENT_RESULT"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
-              echo "CI failed (typescript=$TS_RESULT, api-go=$GO_RESULT, agent-test=$AGENT_RESULT)."
+              echo "checks failed (typescript=$TS_RESULT, api-go=$GO_RESULT, agent-test=$AGENT_RESULT)"
               exit 1
             fi
           done
