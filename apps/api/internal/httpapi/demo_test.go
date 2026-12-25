@@ -56,8 +56,12 @@ func TestDemoVerificationByEmail(t *testing.T) {
 
 	_, err := env.Pool.Exec(t.Context(), `UPDATE guest_verification_tokens SET created_at = clock_timestamp() - interval '2 minutes' WHERE commission_id = $1`, receipt.CommissionID)
 	require.NoError(t, err)
-	resend := projectRequest[struct{ DemoVerificationURL string }](t, env, http.MethodPost, receipt.CommissionURL+"/verification-resend", nil, 202, nil)
-	require.Empty(t, resend.DemoVerificationURL)
+	resend := doJSONRequest(t, env.Client, http.MethodPost, server.URL+"/api/v1"+receipt.CommissionURL+"/verification-resend", nil)
+	t.Cleanup(func() { _ = resend.Body.Close() })
+	require.Equal(t, http.StatusAccepted, resend.StatusCode)
+	var resendBody map[string]json.RawMessage
+	require.NoError(t, json.NewDecoder(resend.Body).Decode(&resendBody))
+	require.NotContains(t, resendBody, "demoVerificationUrl")
 	require.Eventually(t, func() bool { return len(env.Email.Sent()) == 2 }, time.Second, 10*time.Millisecond)
 	verifyTestGuest(t, env, receipt, env.Email.Sent()[1].Token)
 }

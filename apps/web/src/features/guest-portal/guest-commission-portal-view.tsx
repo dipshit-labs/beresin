@@ -52,6 +52,7 @@ export interface GuestCommissionPortalViewProps {
 
 type PortalState =
   | { readonly status: 'loading' }
+  | { readonly status: 'verifying'; readonly token: string }
   | { readonly status: 'unauthenticated' }
   | { readonly status: 'not_found' }
   | {
@@ -216,6 +217,17 @@ function NonReadyPortalView({
           <SkeletonCard />
         </div>
       </GuestPortalShell>
+    )
+  }
+
+  if (state.status === 'verifying') {
+    return (
+      <GuestVerificationView
+        api={client}
+        commissionId={commissionId}
+        token={state.token}
+        onVerified={onRetry}
+      />
     )
   }
 
@@ -445,6 +457,11 @@ export function GuestCommissionPortalView({
     const capturedVersion = ++requestVersionRef.current
 
     async function loadInitialCommission() {
+      const token = new URLSearchParams(window.location.hash.slice(1)).get('token')
+      if (token?.trim()) {
+        setState({ status: 'verifying', token })
+        return
+      }
       try {
         const data = await client.getGuestCommission(commissionId)
         if (!cancelled && mountedRef.current && capturedVersion === requestVersionRef.current) {
@@ -628,16 +645,18 @@ export function GuestCommissionPortalView({
     setState({ status: 'unauthenticated' })
   }, [])
 
+  const reloadPortal = useCallback(() => {
+    setState({ status: 'loading' })
+    setReloadCount(count => count + 1)
+  }, [])
+
   if (state.status !== 'ready') {
     return (
       <NonReadyPortalView
         client={client}
         commissionId={commissionId}
         state={state}
-        onRetry={() => {
-          setState({ status: 'loading' })
-          setReloadCount(count => count + 1)
-        }}
+        onRetry={reloadPortal}
       />
     )
   }

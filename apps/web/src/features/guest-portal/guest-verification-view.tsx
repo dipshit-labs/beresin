@@ -49,11 +49,17 @@ function scrubTokenFromAddressBar(): void {
   }
   try {
     const currentUrl = new URL(globalThis.window.location.href)
-    if (currentUrl.searchParams.has('token')) {
-      currentUrl.searchParams.delete('token')
-      const cleanPath = `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`
-      globalThis.window.history.replaceState(null, '', cleanPath)
+    const fragment = new URLSearchParams(currentUrl.hash.slice(1))
+    if (!currentUrl.searchParams.has('token') && !fragment.has('token')) {
+      return
     }
+    currentUrl.searchParams.delete('token')
+    if (fragment.has('token')) {
+      fragment.delete('token')
+      currentUrl.hash = fragment.toString()
+    }
+    const cleanPath = `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`
+    globalThis.window.history.replaceState(globalThis.window.history.state, '', cleanPath)
   } catch {
     // Ignore history API restrictions.
   }

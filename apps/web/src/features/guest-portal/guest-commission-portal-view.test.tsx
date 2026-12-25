@@ -34,6 +34,27 @@ describe('GuestCommissionPortalView', () => {
     mockRouter.replace.mockReset()
   })
 
+  it('redeems an emailed fragment link and opens the verified portal', async () => {
+    const api = createMockApiTransport()
+    const originalPath = window.location.pathname
+    window.history.replaceState(
+      null,
+      '',
+      `/commissions/${MOCK_PROPOSAL_COMMISSION_ID}#token=demo-token-proposal-v1`,
+    )
+
+    try {
+      renderWithToast(
+        <GuestCommissionPortalView api={api} commissionId={MOCK_PROPOSAL_COMMISSION_ID} />,
+      )
+
+      expect(await screen.findByRole('button', { name: 'Terima Proposal' })).toBeInTheDocument()
+      expect(window.location.hash).toBe('')
+    } finally {
+      window.history.replaceState(null, '', originalPath)
+    }
+  })
+
   it('renders original Brief, private attachment download with retry on failure, Proposal Version with dynamic currency, and accepts Proposal via ConfirmDialog', async () => {
     const user = userEvent.setup()
     const api = createMockApiTransport({
