@@ -126,11 +126,38 @@ describe('D4 HTTP transport & Problem normalization', () => {
   })
 })
 
+function stubWindowSessionStorage(options?: { readonly failFirstSetItem?: boolean }) {
+  const storage = new Map<string, string>()
+  let calls = 0
+  const setItem = vi.fn((key: string, value: string) => {
+    calls += 1
+    if (options?.failFirstSetItem && calls === 1) {
+      throw new DOMException('QuotaExceededError', 'QuotaExceededError')
+    }
+    storage.set(key, value)
+  })
+
+  vi.stubGlobal('window', {
+    sessionStorage: {
+      setItem,
+      clear: () => {
+        storage.clear()
+      },
+      getItem: (key: string) => storage.get(key) ?? null,
+      removeItem: (key: string) => {
+        storage.delete(key)
+      },
+    },
+  })
+
+  return { setItem, storage }
+}
+
 describe('D4 mock-project-state & bidirectional Designer/Client/Inbox synchronization', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
-    window.sessionStorage.clear()
+    vi.unstubAllGlobals()
   })
 
   it('seeds all five D4 project scenarios and enforces status, milestone, comment, review, change offer, and final delivery rules', async () => {
@@ -271,19 +298,7 @@ describe('D4 mock-project-state & bidirectional Designer/Client/Inbox synchroniz
   })
 
   it('falls back safely to stripped data URLs when sessionStorage quota is exceeded during persistGuestState', async () => {
-    const originalSetItem = Storage.prototype.setItem
-    let calls = 0
-    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
-      this: Storage,
-      key: string,
-      value: string,
-    ) {
-      calls += 1
-      if (calls === 1) {
-        throw new DOMException('QuotaExceededError', 'QuotaExceededError')
-      }
-      originalSetItem.call(this, key, value)
-    })
+    const { setItem: setItemSpy } = stubWindowSessionStorage({ failFirstSetItem: true })
 
     const api = createMockApiTransport({
       initiallyAuthenticated: true,
@@ -321,6 +336,8 @@ describe('D4 mock-project-state & bidirectional Designer/Client/Inbox synchroniz
   })
 
   it('registers newly accepted Proposal projects in Project Tracker and persists them across persistSession reloads without ID reuse', async () => {
+    stubWindowSessionStorage()
+
     const firstSession = createMockApiTransport({
       initiallyAuthenticated: true,
       initiallyVerifiedCommissionIds: [MOCK_PROPOSAL_COMMISSION_ID],
@@ -360,6 +377,8 @@ describe('D4 mock-project-state & bidirectional Designer/Client/Inbox synchroniz
   })
 
   it('restores persisted Agreement and original Brief across persistSession reloads and reflects accepted Change Offer dates in mock Capacity checks', async () => {
+    stubWindowSessionStorage()
+
     const baseTime = Date.parse('2026-12-24T08:00:00Z')
     let nowMs = baseTime
 
