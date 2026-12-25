@@ -380,24 +380,12 @@ function resolveClarificationOutcome(params: {
   }
   if (!allowClarification) return null
   const gaps = detectBriefClarificationGaps(brief, language)
-  const missingQuestions =
-    gaps.length > 0
-      ? gaps
-      : decision.draft.usageRights.kind === 'Unknown'
-        ? [
-            {
-              question: renderCanonicalGapQuestion('UsageRights', language),
-              questionId: randomUUID(),
-              topic: 'UsageRights' as const,
-            },
-          ]
-        : []
-  if (missingQuestions.length === 0) return null
+  if (gaps.length === 0) return null
   return {
     clarificationId: randomUUID(),
     kind: 'ClarificationNeeded',
     language,
-    questions: validateClarificationQuestions(missingQuestions, { language }),
+    questions: validateClarificationQuestions(gaps, { brief, language }),
   }
 }
 

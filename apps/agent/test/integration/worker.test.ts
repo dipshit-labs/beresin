@@ -60,7 +60,8 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
       DELETE FROM agent_workflow.processed_commands;
       DELETE FROM agent_workflow.workflow_checkpoints;
       UPDATE agent_runs
-      SET clarification_id = NULL,
+      SET brief_version = 1,
+          clarification_id = NULL,
           reply_revision = NULL,
           status = 'Queued',
           invalidated = FALSE;
@@ -728,7 +729,10 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
     const deadlineQuestionId = '70000000-0000-4000-8000-000000000002'
     const usageQuestionId = '70000000-0000-4000-8000-000000000001'
     await env.adminPool.query(
-      'UPDATE briefs SET preferred_deadline = NULL WHERE commission_id = $1',
+      `UPDATE briefs
+       SET preferred_deadline = NULL,
+           description = 'Maskot kedai kopi, belum pasti untuk penggunaan pribadi atau komersial.'
+       WHERE commission_id = $1`,
       [ambiguous.commissionId],
     )
     await enqueueAnalyzeCommand(env.adminPool, ambiguous)
@@ -1218,5 +1222,150 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
       status: 'Completed',
     })
     expect(await readCheckpoint(ambiguous.runId)).toMatchObject({ status: 'Completed' })
+  })
+
+  it('persists fallback clarifications.questions in the Running checkpoint across retries', async () => {
+    const { clarificationId, questions, usageQuestionId } = await suspendAmbiguousWithDeadlineGap()
+    await env.adminPool.query('DELETE FROM agent_workflow.workflow_checkpoints WHERE run_id = $1', [
+      ambiguous.runId,
+    ])
+    await saveAnsweredClarification({
+      answers: [{ answer: 'Komersial untuk media sosial.', questionId: usageQuestionId }],
+      clarificationId,
+      questions,
+      replyRevision: 1,
+    })
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd1,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+
+    const stub = createStubCommissionModelAdapter()
+    let calls = 0
+    const retryingWorker = createWorker({
+      retryBaseDelayMs: 10,
+      modelAdapter: {
+        async analyze(ctx) {
+          calls += 1
+          if (calls === 1) {
+            throw new DataUnavailableError('transient provider error', { retryable: true })
+          }
+          return stub.analyze(ctx)
+        },
+      },
+    })
+
+    expect(await retryingWorker.processNextCommand()).toMatchObject({
+      claimed: true,
+      commandId: resumeCmd1,
+      status: 'Retried',
+    })
+    expect(await readCheckpoint(ambiguous.runId)).toMatchObject({
+      state: expect.objectContaining({ questions }),
+      status: 'Running',
+    })
+
+    await env.adminPool.query(
+      'UPDATE agent_commands SET available_at = clock_timestamp() WHERE id = $1',
+      [resumeCmd1],
+    )
+    expect(await retryingWorker.processNextCommand()).toEqual({
+      alreadyProcessed: false,
+      claimed: true,
+      commandId: resumeCmd1,
+      status: 'Completed',
+    })
+    expect(await readCheckpoint(ambiguous.runId)).toMatchObject({ status: 'Completed' })
+  })
+
+  it('classifies matching terminal Resume duplicates on Completed runs without emitting failure events', async () => {
+    const { clarificationId, questions, usageQuestionId, worker } =
+      await suspendAmbiguousWithDeadlineGap()
+    await saveAnsweredClarification({
+      answers: [{ answer: 'Komersial untuk media sosial.', questionId: usageQuestionId }],
+      clarificationId,
+      questions,
+      replyRevision: 1,
+    })
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd1,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+    expect(await worker.processNextCommand()).toMatchObject({
+      commandId: resumeCmd1,
+      status: 'Completed',
+    })
+
+    await env.adminPool.query("UPDATE agent_runs SET status = 'Completed' WHERE id = $1", [
+      ambiguous.runId,
+    ])
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd2,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+
+    expect(await worker.processNextCommand()).toEqual({
+      alreadyProcessed: true,
+      claimed: true,
+      commandId: resumeCmd2,
+      status: 'Completed',
+    })
+    expect(await readCheckpoint(ambiguous.runId)).toMatchObject({ status: 'Completed' })
+    expect(
+      (await readEvents()).filter(
+        event => event.type === 'CommissionAnalysisFailed' && event.commandId === resumeCmd2,
+      ),
+    ).toHaveLength(0)
+  })
+
+  it('emits CommissionAnalysisFailed when a valid Resume fails output contract validation', async () => {
+    const { clarificationId, questions, usageQuestionId } = await suspendAmbiguousWithDeadlineGap()
+    await saveAnsweredClarification({
+      answers: [{ answer: 'Komersial untuk media sosial.', questionId: usageQuestionId }],
+      clarificationId,
+      questions,
+      replyRevision: 1,
+    })
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd1,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+
+    const badOutputWorker = createWorker({
+      modelAdapter: {
+        async analyze() {
+          return { kind: 'Completed', result: {} as AnalysisResult }
+        },
+      },
+    })
+    expect(await badOutputWorker.processNextCommand()).toEqual({
+      claimed: true,
+      commandId: resumeCmd1,
+      status: 'Failed',
+    })
+    expect(
+      (await readEvents()).find(
+        event => event.type === 'CommissionAnalysisFailed' && event.commandId === resumeCmd1,
+      ),
+    ).toMatchObject({
+      commandId: resumeCmd1,
+      failure: { attempts: 1, code: 'InvalidRecommendation', stage: 'Recommendation' },
+    })
   })
 })

@@ -25,8 +25,13 @@ describe('clarification guardrails', () => {
           questionId: Q2_ID,
           topic: 'Deadline',
         },
+        {
+          question: 'Format file apa?',
+          questionId: '70000000-0000-4000-8000-000000000003',
+          topic: 'Deliverables',
+        },
       ]),
-    ).toHaveLength(2)
+    ).toHaveLength(3)
 
     expect(
       validateClarificationQuestions([
@@ -37,12 +42,17 @@ describe('clarification guardrails', () => {
             'What approximate budget range and final dimensions (for example, 1080x1350 px or A3) are you planning?',
         },
         {
+          question: 'What dimensions do you need (e.g. 1080x1350 px)?',
+          questionId: '70000000-0000-4000-8000-000000000004',
+          topic: 'Deliverables',
+        },
+        {
           question: 'Would you like a free-hand sketch style for personal use or commercial ads?',
           questionId: Q2_ID,
           topic: 'UsageRights',
         },
       ]),
-    ).toHaveLength(2)
+    ).toHaveLength(3)
   })
 
   it.each([
@@ -159,6 +169,37 @@ describe('clarification guardrails', () => {
         },
       ),
     ).toThrow(InvalidRecommendationError)
+    expect(
+      validateClarificationQuestions(
+        [
+          {
+            question: 'Format file apa?',
+            questionId: Q1_ID,
+            topic: 'Deliverables',
+          },
+        ],
+        { language: 'id' },
+      ),
+    ).toHaveLength(1)
+    expect(
+      validateClarificationQuestions(
+        [
+          {
+            question: 'Will this artwork be used for personal use or commercial promotion?',
+            questionId: Q1_ID,
+            topic: 'UsageRights',
+          },
+        ],
+        {
+          language: 'en',
+          brief: {
+            answers: [{ prompt: 'Usage?', value: 'Not sure whether personal or commercial yet.' }],
+            description: 'Need a mascot.',
+            preferredDeadline: null,
+          },
+        },
+      ),
+    ).toHaveLength(1)
   })
 
   it('finds missing, blank, and explicitly uncertain answers as unanswered questions', () => {
@@ -174,6 +215,15 @@ describe('clarification guardrails', () => {
         { answer: 'Saya belum tahu.', questionId: Q1_ID },
         { answer: "I don't know yet.", questionId: Q2_ID },
       ]),
+    ).toEqual(questions)
+    expect(
+      findUnansweredQuestions(questions, [
+        { answer: "I'm not sure.", questionId: Q1_ID },
+        { answer: 'I am unsure.', questionId: Q2_ID },
+      ]),
+    ).toEqual(questions)
+    expect(
+      findUnansweredQuestions(questions, [{ answer: 'Saya tidak yakin.', questionId: Q1_ID }]),
     ).toEqual(questions)
     expect(
       findUnansweredQuestions(questions, [

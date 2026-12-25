@@ -2,7 +2,9 @@ package db_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -12,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 	"github.com/stretchr/testify/require"
 
@@ -415,7 +418,7 @@ func TestMigration00007DownGuardProtectsCleanupLedger(t *testing.T) {
 	require.NoError(t, err)
 
 	// Rolling back migration 00007 must fail while pending retired generations remain.
-	err = db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir)
+	err = migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 6)
 	requirePgErrorCode(t, err, "23514")
 
 	var pending int
@@ -426,8 +429,32 @@ func TestMigration00007DownGuardProtectsCleanupLedger(t *testing.T) {
 	// Draining the ledger allows rollback and re-application to succeed cleanly.
 	_, err = pool.Exec(ctx, `DELETE FROM public.demo_storage_cleanup WHERE workspace_id = $1`, workspaceID)
 	require.NoError(t, err)
-	require.NoError(t, db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 6))
 	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+}
+
+func migrateDownTo(ctx context.Context, databaseURL, migrationsDir string, version int64) error {
+	sqlDB, err := sql.Open("pgx", databaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sqlDB.Close() }()
+
+	sessionLocker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return err
+	}
+	provider, err := goose.NewProvider(
+		goose.DialectPostgres,
+		sqlDB,
+		os.DirFS(migrationsDir),
+		goose.WithSessionLocker(sessionLocker),
+	)
+	if err != nil {
+		return err
+	}
+	_, err = provider.DownTo(ctx, version)
+	return err
 }
 
 func requirePgErrorCode(t *testing.T, err error, wantCode string) {

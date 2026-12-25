@@ -68,12 +68,18 @@ const MISSING_MONTH_DEADLINE_EN = new RegExp(
 )
 
 const UNCERTAIN_ANSWER_PATTERN =
-  /^(?:(?:maaf|sorry|saya|aku|kami|we|i|masih|still|currently|sepertinya|probably|maybe|mungkin)[,\s]+)*(?:tidak tahu|belum tahu|belum pasti|belum jelas|belum yakin|n\/a|skip|lewati|not sure|unsure|unknown|don'?t know|tbd|to be decided|not yet decided)(?:\s+(?:yet|lagi|dulu|nih|ya|juga|sekarang|saat ini|at this time|right now|for now))*[.!\s]*$/i
+  /^(?:(?:maaf|sorry|saya|aku|kami|we(?:\s+are|['’]re)?|i(?:\s+am|['’]m)?|masih|still|currently|sepertinya|probably|maybe|mungkin)[,\s]+)*(?:tidak tahu|belum tahu|belum pasti|tidak pasti|belum jelas|tidak jelas|belum yakin|tidak yakin|kurang yakin|n\/a|skip|lewati|not sure|unsure|unknown|unclear|undecided|don['’]?t know|tbd|to be decided|not yet decided)(?:\s+(?:yet|lagi|dulu|nih|ya|juga|sekarang|saat ini|at this time|right now|for now))*[.!\s]*$/i
+
+const UNCERTAIN_USAGE_PATTERN =
+  /\b(?:belum pasti|belum jelas|belum tahu|tidak tahu|belum yakin|tidak yakin|kurang yakin|not sure|unsure|undecided|unclear|don['’]?t know|tbd)\b/i
+
+const ABBREVIATION_PERIOD_PATTERN =
+  /\b(?:e\.g\.|i\.e\.|etc\.|vs\.|no\.|rp\.|mis\.|dll\.|dsb\.|dkk\.|dr\.|mr\.|mrs\.|ms\.|prof\.|approx\.)(?=\s)/gi
 
 const INDONESIAN_QUESTION_HINT =
-  /\b(?:apakah|berapa|kapan|bagaimana|di mana|siapa|yang|untuk|pribadi|komersial|tenggat|bulan|ukuran|jumlah)\b/i
+  /\b(?:apakah|apa|berapa|kapan|bagaimana|di mana|mana|mengapa|kenapa|siapa|yang|untuk|pribadi|komersial|tenggat|bulan|ukuran|jumlah|saja|atau)\b/i
 const ENGLISH_QUESTION_HINT =
-  /\b(?:which|what|when|where|how|will this|are you|is this|would you|personal|commercial|deadline|month|dimensions|format)\b/i
+  /\b(?:which|what|when|where|how|will this|are you|is this|would you|personal|commercial|deadline|month|dimensions)\b/i
 
 export interface BriefGapInput {
   answers: readonly { prompt: string; value: string }[]
@@ -112,10 +118,11 @@ export function inferUsageRights(brief: {
   description: string
 }): UsageRightsKind {
   for (const { value } of brief.answers) {
+    if (UNCERTAIN_USAGE_PATTERN.test(value)) continue
     const kind = statedUsageRights(value)
     if (kind) return kind
   }
-  if (/belum pasti|belum jelas|not sure|unsure|undecided|unclear/i.test(brief.description)) {
+  if (UNCERTAIN_USAGE_PATTERN.test(brief.description)) {
     return 'Unknown'
   }
   if (/brand|promosi|iklan|commercial|marketing/i.test(brief.description)) return 'Commercial'
@@ -134,7 +141,10 @@ function assertInterrogativeOnly(question: string): void {
   if (!question.endsWith('?')) {
     throw new InvalidRecommendationError('Clarification question must be a question ending with ?')
   }
-  const sentences = question
+  const masked = question.replace(ABBREVIATION_PERIOD_PATTERN, match =>
+    match.replace(/\./g, '\u2024'),
+  )
+  const sentences = masked
     .split(/(?<=[.!?])\s+/)
     .map(part => part.trim())
     .filter(Boolean)

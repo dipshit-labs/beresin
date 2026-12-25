@@ -376,7 +376,7 @@ export class ScopedCommissionRepository {
 
 export type ResumeInputResolution =
   | { ok: true; scope: CommissionScope }
-  | { briefVersion?: number; message: string; ok: false }
+  | { briefVersion?: number; inactiveRun?: true; message: string; ok: false }
 
 /**
  * Validates a ResumeCommissionAnalysis command against live agent_runs and clarifications rows,
@@ -426,6 +426,7 @@ export async function resolveResumeRunInput(
   if (run.status !== 'Queued' && run.status !== 'Running') {
     return {
       briefVersion: run.brief_version,
+      inactiveRun: true,
       message: `Referenced agent run ${command.runId} is no longer active (${run.status})`,
       ok: false,
     }

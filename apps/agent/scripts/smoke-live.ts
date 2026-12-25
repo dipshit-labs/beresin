@@ -78,6 +78,7 @@ interface FixtureSpec {
 const FIXTURES: FixtureSpec[] = [
   {
     name: 'clear-avatar',
+    proposedStartDate: '2027-01-18',
     brief: {
       attachments: [],
       budgetAmount: 400_000,

@@ -314,15 +314,14 @@ export class CommissionWorker {
   }
 
   async #resolveCommandScope(
-    row: ClaimedCommandRow,
+    payload: ReturnType<typeof validateClaimedCommand>,
     command: QueueCommand,
     fields: EventFields,
   ): Promise<
     | { allowClarification: boolean; fields: EventFields; ok: true; scope: CommissionScope }
-    | { fields: EventFields; message: string; ok: false }
+    | { fields: EventFields; inactiveRun?: true; message: string; ok: false }
   > {
     const { commissionId, runId, workspaceId } = command
-    const payload = validateClaimedCommand(row)
     if (payload.type === 'ResumeCommissionAnalysis') {
       const resolution = await resolveResumeRunInput(this.#db, {
         clarificationId: payload.clarificationId,
@@ -335,6 +334,7 @@ export class CommissionWorker {
         return {
           message: resolution.message,
           ok: false,
+          ...(resolution.inactiveRun ? { inactiveRun: true } : {}),
           fields:
             resolution.briefVersion !== undefined
               ? { ...fields, briefVersion: resolution.briefVersion }
@@ -426,13 +426,91 @@ export class CommissionWorker {
     return { ...claimed, alreadyProcessed, status: 'Completed' }
   }
 
+  async #finishDuplicateResume(
+    command: QueueCommand,
+    status: CommandDisposition,
+    finishWork: () => Promise<void>,
+  ): Promise<ProcessResult> {
+    await finishWork()
+    await this.#queue.finishCommand(command, status, {
+      checkpointState: {},
+      events: [],
+      preserveCheckpoint: true,
+    })
+    return {
+      alreadyProcessed: true,
+      claimed: true,
+      commandId: command.commandId,
+      status,
+    }
+  }
+
+  async #tryFinishInactiveDuplicateResume(
+    payload: ReturnType<typeof validateClaimedCommand>,
+    resolved: { inactiveRun?: true },
+    command: QueueCommand,
+    finishWork: () => Promise<void>,
+  ): Promise<ProcessResult | null> {
+    if (!resolved.inactiveRun || payload.type !== 'ResumeCommissionAnalysis') return null
+    const duplicateStatus = await this.#queue.findDuplicateResumeStatus(
+      command.runId,
+      payload.clarificationId,
+    )
+    if (!duplicateStatus) return null
+    return this.#finishDuplicateResume(command, duplicateStatus, finishWork)
+  }
+
+  async #handleAttemptError(params: {
+    collector: ToolCallCollector | undefined
+    command: QueueCommand
+    didStart: boolean
+    err: unknown
+    fields: EventFields
+    inputValidated: boolean
+    isResume: boolean
+    row: ClaimedCommandRow
+    finishWork: () => Promise<void>
+  }): Promise<ProcessResult> {
+    const { collector, command, didStart, err, fields, finishWork, inputValidated, isResume, row } =
+      params
+    if (err instanceof LeaseLostError) throw err
+    await finishWork()
+
+    const claimed = { claimed: true, commandId: command.commandId }
+    const { code, retryable, stage } = classifyWorkerError(err)
+    if (retryable && command.attempt < row.max_attempts) {
+      const retryDelayMs = computeRetryDelayMs(command.attempt, {
+        baseDelayMs: this.#retryBaseDelayMs,
+      })
+      await this.#queue.retryCommand(command, retryDelayMs, `${stage}: ${code}`)
+      return { ...claimed, retryDelayMs, status: 'Retried' }
+    }
+
+    const skipMalformedResumeEvents =
+      isResume &&
+      !inputValidated &&
+      (err instanceof ContractValidationError || readReplyHint(row.payload) === undefined)
+    await this.#queue.finishCommand(
+      command,
+      'Failed',
+      this.#failureOutcome(
+        fields,
+        command.attempt,
+        { code, stage },
+        collector,
+        isResume && !didStart,
+        skipMalformedResumeEvents,
+      ),
+    )
+    return { ...claimed, status: 'Failed' }
+  }
+
   async #attempt(
     row: ClaimedCommandRow,
     command: QueueCommand,
     lease: ReturnType<typeof maintainLease>,
   ): Promise<ProcessResult> {
     const { commandId } = command
-    const claimed = { claimed: true, commandId }
     const finishWork = async () => {
       await lease.stop()
       lease.signal.throwIfAborted()
@@ -448,11 +526,23 @@ export class CommissionWorker {
     let fields = commandEventFields(row)
     let collector: ToolCallCollector | undefined
     let didStart = false
+    let inputValidated = false
     const isResume = row.command_type === 'ResumeCommissionAnalysis'
     try {
-      const resolved = await this.#resolveCommandScope(row, command, fields)
+      const payload = validateClaimedCommand(row)
+      inputValidated = true
+      const resolved = await this.#resolveCommandScope(payload, command, fields)
       fields = resolved.fields
-      if (!resolved.ok) throw new InputUnavailableError(resolved.message)
+      if (!resolved.ok) {
+        const duplicate = await this.#tryFinishInactiveDuplicateResume(
+          payload,
+          resolved,
+          command,
+          finishWork,
+        )
+        if (duplicate) return duplicate
+        throw new InputUnavailableError(resolved.message)
+      }
       const { allowClarification, scope } = resolved
       lease.signal.throwIfAborted()
 
@@ -471,18 +561,7 @@ export class CommissionWorker {
         return this.#replay(command, startResult.status)
       }
       if (startResult.kind === 'Duplicate') {
-        await finishWork()
-        await this.#queue.finishCommand(command, startResult.status, {
-          checkpointState: {},
-          events: [],
-          preserveCheckpoint: true,
-        })
-        return {
-          alreadyProcessed: true,
-          claimed: true,
-          commandId: command.commandId,
-          status: startResult.status,
-        }
+        return this.#finishDuplicateResume(command, startResult.status, finishWork)
       }
       didStart = true
       lease.signal.throwIfAborted()
@@ -512,34 +591,17 @@ export class CommissionWorker {
         outcome,
       })
     } catch (err) {
-      if (err instanceof LeaseLostError) throw err
-      await finishWork()
-
-      const { code, retryable, stage } = classifyWorkerError(err)
-      if (retryable && command.attempt < row.max_attempts) {
-        const retryDelayMs = computeRetryDelayMs(command.attempt, {
-          baseDelayMs: this.#retryBaseDelayMs,
-        })
-        await this.#queue.retryCommand(command, retryDelayMs, `${stage}: ${code}`)
-        return { ...claimed, retryDelayMs, status: 'Retried' }
-      }
-
-      const skipMalformedResumeEvents =
-        isResume &&
-        (err instanceof ContractValidationError || readReplyHint(row.payload) === undefined)
-      await this.#queue.finishCommand(
+      return await this.#handleAttemptError({
+        collector,
         command,
-        'Failed',
-        this.#failureOutcome(
-          fields,
-          command.attempt,
-          { code, stage },
-          collector,
-          isResume && !didStart,
-          skipMalformedResumeEvents,
-        ),
-      )
-      return { ...claimed, status: 'Failed' }
+        didStart,
+        err,
+        fields,
+        finishWork,
+        inputValidated,
+        isResume,
+        row,
+      })
     }
   }
 

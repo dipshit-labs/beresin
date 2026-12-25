@@ -783,6 +783,29 @@ describe('Commission Draft analysis', () => {
     expect(outcome.questions[0]?.question).toMatch(/personal use or commercial promotion/i)
   })
 
+  it('does not ask for UsageRights when the Brief specifies Personal even if the model returns Unknown', async () => {
+    const ctx = responseContext(
+      createRepo(SCOPE, {
+        description: 'Need a half-body avatar illustration for my profile.',
+        preferredDeadline: '2027-01-25',
+        answers: [
+          {
+            type: 'single_choice',
+            prompt: 'Usage?',
+            questionKey: 'usage',
+            value: 'Personal',
+          },
+        ],
+      }),
+    )
+    const outcome = expectCompleted(
+      await liveAdapter(ctx.tools, () =>
+        draftContent({ usageRights: { kind: 'Unknown' } }, true),
+      ).analyze(ctx),
+    )
+    expect(outcome.quote.totalAmount).toBeNull()
+  })
+
   it('rejects guardrail-violating UsageRights text instead of rewriting it to a template', async () => {
     const ctx = responseContext(
       createRepo(SCOPE, {

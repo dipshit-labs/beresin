@@ -518,6 +518,12 @@ function startCommand(
       ...(startedEvent.replyRevision !== undefined
         ? { replyRevision: startedEvent.replyRevision }
         : {}),
+      ...(resumable && !Array.isArray(previousState?.questions)
+        ? {
+            questions: resumable.questions,
+            ...(resumable.language ? { language: resumable.language } : {}),
+          }
+        : {}),
     })
     if (previousState?.startedCommandId !== command.commandId) {
       await insertAgentEvent(client, startedEvent)
@@ -569,9 +575,35 @@ async function renewLease(
   assertClaimOwner(updated, claim)
 }
 
+async function findDuplicateResumeStatus(
+  pool: pg.Pool,
+  runId: string,
+  clarificationId: string,
+): Promise<'Completed' | 'Failed' | null> {
+  const result = await pool.query<{ state: Record<string, unknown> | null; status: string }>(
+    `
+    SELECT status, state
+    FROM agent_workflow.workflow_checkpoints
+    WHERE run_id = $1
+    `,
+    [runId],
+  )
+  const row = result.rows[0]
+  if (
+    row &&
+    row.state?.clarificationId === clarificationId &&
+    (row.status === 'Completed' || row.status === 'Failed')
+  ) {
+    return row.status
+  }
+  return null
+}
+
 export function createPgCommandQueue(pool: pg.Pool) {
   return {
     claimNextCommand: (options: ClaimCommandOptions) => claimNextCommand(pool, options),
+    findDuplicateResumeStatus: (runId: string, clarificationId: string) =>
+      findDuplicateResumeStatus(pool, runId, clarificationId),
     finishCommand: (command: QueueCommand, status: CommandDisposition, outcome?: TerminalOutcome) =>
       finishCommand(pool, command, status, outcome),
     getProcessedCommandStatus: (commandId: string) => getProcessedCommandStatus(pool, commandId),
