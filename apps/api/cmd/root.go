@@ -116,9 +116,9 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	var jobs sync.WaitGroup
 	jobs.Go(func() { consumeAgentEvents(jobCtx, consumer, logger) })
 	jobs.Go(func() { sweepExpiredProposals(jobCtx, commission.NewStore(pool, privateStorage), logger) })
-	if cfg.DemoAutoReset {
-		jobs.Go(func() { runDemoResets(jobCtx, seed.NewResetter(pool, storage, privateStorage), logger) })
-	}
+	jobs.Go(func() {
+		runDemoMaintenance(jobCtx, seed.NewResetter(pool, storage, privateStorage), cfg.DemoAutoReset, logger)
+	})
 	defer func() {
 		stopJobs()
 		jobs.Wait()
