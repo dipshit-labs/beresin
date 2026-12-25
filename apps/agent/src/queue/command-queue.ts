@@ -43,7 +43,7 @@ export type CheckpointStatus = 'Running' | 'WaitingClarification' | 'Completed' 
 export interface ResumableCheckpoint {
   briefVersion: number
   clarificationId: string
-  language: BriefLanguage
+  language?: BriefLanguage
   questions: ClarificationQuestion[]
 }
 
@@ -54,6 +54,7 @@ export interface ResumeCheckpointExpectation {
 
 export type StartCommandResult =
   | { kind: 'AlreadyProcessed'; status: CommandDisposition }
+  | { kind: 'Duplicate'; status: CommandDisposition }
   | { kind: 'Started'; resumable?: ResumableCheckpoint }
 
 interface CommandClaim {
@@ -75,7 +76,7 @@ interface CommandKey extends RunKey {
 
 type QueueCommand = CommandClaim & CommandKey
 
-interface TerminalOutcome {
+export interface TerminalOutcome {
   checkpointState: Record<string, unknown>
   events: AgentEvent[]
   errorSummary?: string
@@ -331,7 +332,10 @@ function finishCommand(
 function recoverExpiredCommand(
   pool: pg.Pool,
   commandTypes: CommandType[],
-  buildFailure: (row: ClaimedCommandRow) => TerminalOutcome,
+  buildFailure: (
+    client: pg.PoolClient,
+    row: ClaimedCommandRow,
+  ) => Promise<TerminalOutcome> | TerminalOutcome,
 ): Promise<{ alreadyProcessed: boolean; commandId: string; status: CommandDisposition } | null> {
   return inTransaction(pool, async client => {
     const result = await client.query<ClaimedCommandRow>(
@@ -365,10 +369,107 @@ function recoverExpiredCommand(
       client,
       command,
       status,
-      existing ? undefined : buildFailure(row),
+      existing ? undefined : await buildFailure(client, row),
     )
     return { alreadyProcessed, commandId: command.commandId, status }
   })
+}
+
+async function loadFallbackResumableClarification(
+  client: pg.PoolClient,
+  command: QueueCommand,
+  resumeExpectation: ResumeCheckpointExpectation,
+): Promise<{ kind: 'Resumable'; resumable: ResumableCheckpoint }> {
+  // Allow resuming pre-C3 waiting runs that have an answered Clarification row but no checkpoint yet.
+  const clarification = await client.query<{ questions: unknown }>(
+    `
+    SELECT questions
+    FROM public.clarifications
+    WHERE id = $1
+      AND commission_id = $2
+      AND run_id = $3
+      AND status = 'Answered'
+      AND answers IS NOT NULL
+    LIMIT 1
+    `,
+    [resumeExpectation.clarificationId, command.commissionId, command.runId],
+  )
+  const questions = Array.isArray(clarification.rows[0]?.questions)
+    ? (clarification.rows[0].questions as ClarificationQuestion[])
+    : null
+  if (!questions || questions.length === 0) {
+    throw new InputUnavailableError(
+      `Workflow checkpoint for run ${command.runId} is not resumable for Clarification ${resumeExpectation.clarificationId}`,
+    )
+  }
+  return {
+    kind: 'Resumable',
+    resumable: {
+      briefVersion: resumeExpectation.briefVersion,
+      clarificationId: resumeExpectation.clarificationId,
+      questions,
+    },
+  }
+}
+
+async function resolveResumeCheckpoint(
+  client: pg.PoolClient,
+  command: QueueCommand,
+  row: { state: Record<string, unknown> | null; status: string } | undefined,
+  resumeExpectation: ResumeCheckpointExpectation | undefined,
+): Promise<
+  | { kind: 'Duplicate'; status: CommandDisposition }
+  | { kind: 'Resumable'; resumable: ResumableCheckpoint }
+> {
+  if (!resumeExpectation) {
+    throw new InputUnavailableError(
+      `Workflow checkpoint for run ${command.runId} is missing expected Clarification metadata`,
+    )
+  }
+  if (!row) {
+    return loadFallbackResumableClarification(client, command, resumeExpectation)
+  }
+
+  const previousState = row.state
+  const sameClarification = previousState?.clarificationId === resumeExpectation.clarificationId
+  if (sameClarification) {
+    if (row.status === 'Running' && previousState?.startedCommandId !== command.commandId) {
+      return { kind: 'Duplicate', status: 'Completed' }
+    }
+    if (row.status === 'Completed' || row.status === 'Failed') {
+      return { kind: 'Duplicate', status: row.status }
+    }
+  }
+
+  const isResumable =
+    row.status === 'WaitingClarification' ||
+    (row.status === 'Running' && previousState?.startedCommandId === command.commandId)
+  const questions = Array.isArray(previousState?.questions)
+    ? (previousState.questions as ClarificationQuestion[])
+    : null
+  if (
+    !isResumable ||
+    !sameClarification ||
+    previousState?.briefVersion !== resumeExpectation.briefVersion ||
+    !questions ||
+    questions.length === 0
+  ) {
+    throw new InputUnavailableError(
+      `Workflow checkpoint for run ${command.runId} is not resumable for Clarification ${resumeExpectation.clarificationId}`,
+    )
+  }
+
+  return {
+    kind: 'Resumable',
+    resumable: {
+      briefVersion: resumeExpectation.briefVersion,
+      clarificationId: resumeExpectation.clarificationId,
+      ...(previousState.language === 'en' || previousState.language === 'id'
+        ? { language: previousState.language }
+        : {}),
+      questions,
+    },
+  }
 }
 
 function startCommand(
@@ -399,30 +500,11 @@ function startCommand(
     let resumable: ResumableCheckpoint | undefined
 
     if (command.commandType === 'ResumeCommissionAnalysis') {
-      const isResumable =
-        row?.status === 'WaitingClarification' ||
-        (row?.status === 'Running' && previousState?.startedCommandId === command.commandId)
-      const questions = Array.isArray(previousState?.questions)
-        ? (previousState.questions as ClarificationQuestion[])
-        : null
-      if (
-        !resumeExpectation ||
-        !isResumable ||
-        previousState?.clarificationId !== resumeExpectation.clarificationId ||
-        previousState?.briefVersion !== resumeExpectation.briefVersion ||
-        !questions ||
-        questions.length === 0
-      ) {
-        throw new InputUnavailableError(
-          `Workflow checkpoint for run ${command.runId} is not resumable for Clarification ${resumeExpectation?.clarificationId ?? '<missing>'}`,
-        )
+      const resolution = await resolveResumeCheckpoint(client, command, row, resumeExpectation)
+      if (resolution.kind === 'Duplicate') {
+        return resolution
       }
-      resumable = {
-        briefVersion: resumeExpectation.briefVersion,
-        clarificationId: resumeExpectation.clarificationId,
-        language: previousState.language === 'en' ? 'en' : 'id',
-        questions,
-      }
+      resumable = resolution.resumable
     }
 
     await saveCheckpoint(client, command, 'Running', {
@@ -430,6 +512,12 @@ function startCommand(
       attempt: command.attempt,
       briefVersion: startedEvent.briefVersion,
       startedCommandId: command.commandId,
+      ...(startedEvent.clarificationId !== undefined
+        ? { clarificationId: startedEvent.clarificationId }
+        : {}),
+      ...(startedEvent.replyRevision !== undefined
+        ? { replyRevision: startedEvent.replyRevision }
+        : {}),
     })
     if (previousState?.startedCommandId !== command.commandId) {
       await insertAgentEvent(client, startedEvent)
@@ -487,8 +575,12 @@ export function createPgCommandQueue(pool: pg.Pool) {
     finishCommand: (command: QueueCommand, status: CommandDisposition, outcome?: TerminalOutcome) =>
       finishCommand(pool, command, status, outcome),
     getProcessedCommandStatus: (commandId: string) => getProcessedCommandStatus(pool, commandId),
-    recoverExpiredCommand: (buildFailure: (row: ClaimedCommandRow) => TerminalOutcome) =>
-      recoverExpiredCommand(pool, DEFAULT_COMMAND_TYPES, buildFailure),
+    recoverExpiredCommand: (
+      buildFailure: (
+        client: pg.PoolClient,
+        row: ClaimedCommandRow,
+      ) => Promise<TerminalOutcome> | TerminalOutcome,
+    ) => recoverExpiredCommand(pool, DEFAULT_COMMAND_TYPES, buildFailure),
     renewLease: (claim: CommandClaim, leaseDurationMs: number) =>
       renewLease(pool, claim, leaseDurationMs),
     retryCommand: (claim: CommandClaim, delayMs: number, errorSummary: string) =>

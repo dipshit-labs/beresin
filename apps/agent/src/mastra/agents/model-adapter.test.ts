@@ -533,19 +533,18 @@ describe('Commission Draft analysis', () => {
         return [
           {
             type: 'text',
-            text: JSON.stringify({
-              decision: 'Draft',
-              draft: validDraftObject({
+            text: JSON.stringify(
+              validDraftObject({
                 milestoneLabels: [],
                 selectedAddOnIds: [],
                 summary: 'Draft recommendation for a coffee shop mascot illustration.',
                 unknowns: [],
                 usageRights: { kind: 'Unknown' },
               }),
-            }),
+            ),
           },
         ]
-      }).analyze(ctx),
+      }).analyze({ ...ctx, allowClarification: false }),
     )
     expect(result.quote).toMatchObject({ totalAmount: null, usageRightsAmount: null })
     expect(result.unknowns).toEqual([
@@ -745,10 +744,16 @@ describe('Commission Draft analysis', () => {
     const live = liveAdapter(ctx.tools, prompt => {
       expect(prompt).toContain('Do not request another Clarification.')
       expect(prompt).toContain('Berapa jumlah karakter tambahan?')
-      return draftContent({ unknowns: [] }, false)
+      return draftContent(
+        {
+          unknowns: [{ description: 'Aspek rasio kanvas belum disebutkan.', topic: 'Scope' }],
+        },
+        false,
+      )
     })
     const result = expectCompleted(await live.analyze(ctx))
     expect(result.unknowns).toEqual([
+      { description: 'Aspek rasio kanvas belum disebutkan.', topic: 'Scope' },
       {
         description: 'Pertanyaan klarifikasi belum terjawab: Berapa jumlah karakter tambahan?',
         topic: 'Scope',
@@ -758,5 +763,44 @@ describe('Commission Draft analysis', () => {
         topic: 'Scope',
       },
     ])
+  })
+
+  it('forces ClarificationNeeded on round 1 when the live model returns Draft despite missing Brief gaps', async () => {
+    const ctx = responseContext(
+      createRepo(SCOPE, {
+        answers: [],
+        description: 'Need a character mascot, not sure if personal or commercial yet.',
+        preferredDeadline: null,
+      }),
+    )
+    const outcome = expectClarificationNeeded(
+      await liveAdapter(ctx.tools, () =>
+        draftContent({ usageRights: { kind: 'Unknown' } }, true),
+      ).analyze(ctx),
+    )
+    expect(outcome.language).toBe('en')
+    expect(outcome.questions.map(q => q.topic)).toEqual(['UsageRights'])
+    expect(outcome.questions[0]?.question).toMatch(/personal use or commercial promotion/i)
+  })
+
+  it('rejects guardrail-violating UsageRights text instead of rewriting it to a template', async () => {
+    const ctx = responseContext(
+      createRepo(SCOPE, {
+        answers: [],
+        description: 'Butuh maskot kedai kopi, belum pasti komersial atau pribadi.',
+        preferredDeadline: null,
+      }),
+    )
+    const badUsageAdapter = createCommissionModelAdapter(() => ({
+      kind: 'ClarificationNeeded',
+      questions: [
+        {
+          question: 'Apakah kami tawarkan diskon untuk hak pakai komersial?',
+          questionId: '70000000-0000-4000-8000-000000000001',
+          topic: 'UsageRights',
+        },
+      ],
+    }))
+    await expect(badUsageAdapter.analyze(ctx)).rejects.toBeInstanceOf(InvalidRecommendationError)
   })
 })

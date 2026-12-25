@@ -9,7 +9,11 @@ import type {
 } from './mastra/agents/model-adapter.ts'
 import type { CommissionTools } from './mastra/tools/commission-tools.ts'
 import type { ToolCallCollector, ToolCallEventEnvelope } from './mastra/tools/tool-call-recorder.ts'
-import type { ClaimedCommandRow, CommandDisposition } from './queue/command-queue.ts'
+import type {
+  ClaimedCommandRow,
+  CommandDisposition,
+  TerminalOutcome,
+} from './queue/command-queue.ts'
 
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -29,7 +33,7 @@ import {
   InvalidRecommendationError,
   sanitizeErrorSummary,
 } from './errors.ts'
-import { validateClarificationQuestions } from './lib/clarification.ts'
+import { UUID_PATTERN, validateClarificationQuestions } from './lib/clarification.ts'
 import { createCommissionRequestContext } from './mastra/request-context.ts'
 import { createCommissionTools } from './mastra/tools/commission-tools.ts'
 import {
@@ -126,7 +130,7 @@ function readReplyHint(
   const replyRevision = payload?.replyRevision
   if (
     typeof clarificationId === 'string' &&
-    clarificationId.length > 0 &&
+    UUID_PATTERN.test(clarificationId) &&
     typeof replyRevision === 'number' &&
     Number.isSafeInteger(replyRevision) &&
     replyRevision >= 1
@@ -204,14 +208,17 @@ export class CommissionWorker {
     { code, stage }: Pick<WorkerErrorClassification, 'code' | 'stage'>,
     collector?: ToolCallCollector,
     preserveCheckpoint = false,
-  ) {
+    skipEvents = false,
+  ): TerminalOutcome {
     const errorSummary = `${stage}: ${code}`
-    const events = this.#toolEvents(collector, fields)
-    events.push({
-      ...this.#eventMetadata(fields),
-      type: 'CommissionAnalysisFailed',
-      failure: { attempts, code, stage },
-    })
+    const events = skipEvents ? [] : this.#toolEvents(collector, fields)
+    if (!skipEvents) {
+      events.push({
+        ...this.#eventMetadata(fields),
+        type: 'CommissionAnalysisFailed',
+        failure: { attempts, code, stage },
+      })
+    }
     return {
       errorSummary,
       events,
@@ -223,6 +230,82 @@ export class CommissionWorker {
         failureStage: stage,
       },
     }
+  }
+
+  async #buildRecoveryOutcome(
+    client: pg.PoolClient,
+    row: ClaimedCommandRow,
+  ): Promise<TerminalOutcome> {
+    const run = await client.query<{ brief_version: number }>(
+      `
+      SELECT brief_version
+      FROM public.agent_runs
+      WHERE id = $1 AND commission_id = $2 AND workspace_id = $3
+      LIMIT 1
+      `,
+      [row.run_id, row.commission_id, row.workspace_id],
+    )
+    const baseFields = commandEventFields(row)
+    const fields =
+      run.rows[0]?.brief_version !== undefined
+        ? { ...baseFields, briefVersion: run.rows[0].brief_version }
+        : baseFields
+
+    if (row.command_type !== 'ResumeCommissionAnalysis') {
+      return this.#failureOutcome(fields, row.attempts, {
+        code: 'WorkflowFailed',
+        stage: 'Workflow',
+      })
+    }
+
+    const checkpoint = await client.query<{
+      state: Record<string, unknown> | null
+      status: string
+    }>(
+      `
+      SELECT status, state
+      FROM agent_workflow.workflow_checkpoints
+      WHERE run_id = $1
+      FOR UPDATE
+      `,
+      [row.run_id],
+    )
+    const cpRow = checkpoint.rows[0]
+    const ownsCheckpoint = cpRow?.status === 'Running' && cpRow.state?.startedCommandId === row.id
+    const replyHint = readReplyHint(row.payload)
+    if (!replyHint) {
+      return this.#failureOutcome(
+        fields,
+        row.attempts,
+        { code: 'InputUnavailable', stage: 'Input' },
+        undefined,
+        !ownsCheckpoint,
+        true,
+      )
+    }
+
+    const sameClarification = cpRow?.state?.clarificationId === replyHint.clarificationId
+    const duplicateOwner =
+      sameClarification &&
+      ((cpRow.status === 'Running' && cpRow.state?.startedCommandId !== row.id) ||
+        cpRow.status === 'Completed' ||
+        cpRow.status === 'Failed')
+    if (duplicateOwner) {
+      return {
+        checkpointState: {},
+        errorSummary: 'Workflow: WorkflowFailed',
+        events: [],
+        preserveCheckpoint: true,
+      }
+    }
+
+    return this.#failureOutcome(
+      fields,
+      row.attempts,
+      { code: 'WorkflowFailed', stage: 'Workflow' },
+      undefined,
+      !ownsCheckpoint,
+    )
   }
 
   async #replay(command: QueueCommand, status: CommandDisposition): Promise<ProcessResult> {
@@ -334,6 +417,10 @@ export class CommissionWorker {
         exceedsSoftLimit: result.schedule.capacity.exceedsSoftLimit,
         toolCallCount,
         usageRights: result.recommendation.usageRights.kind,
+        ...(fields.clarificationId !== undefined
+          ? { clarificationId: fields.clarificationId }
+          : {}),
+        ...(fields.replyRevision !== undefined ? { replyRevision: fields.replyRevision } : {}),
       },
     })
     return { ...claimed, alreadyProcessed, status: 'Completed' }
@@ -383,6 +470,20 @@ export class CommissionWorker {
         await finishWork()
         return this.#replay(command, startResult.status)
       }
+      if (startResult.kind === 'Duplicate') {
+        await finishWork()
+        await this.#queue.finishCommand(command, startResult.status, {
+          checkpointState: {},
+          events: [],
+          preserveCheckpoint: true,
+        })
+        return {
+          alreadyProcessed: true,
+          claimed: true,
+          commandId: command.commandId,
+          status: startResult.status,
+        }
+      }
       didStart = true
       lease.signal.throwIfAborted()
 
@@ -423,6 +524,9 @@ export class CommissionWorker {
         return { ...claimed, retryDelayMs, status: 'Retried' }
       }
 
+      const skipMalformedResumeEvents =
+        isResume &&
+        (err instanceof ContractValidationError || readReplyHint(row.payload) === undefined)
       await this.#queue.finishCommand(
         command,
         'Failed',
@@ -432,6 +536,7 @@ export class CommissionWorker {
           { code, stage },
           collector,
           isResume && !didStart,
+          skipMalformedResumeEvents,
         ),
       )
       return { ...claimed, status: 'Failed' }
@@ -439,11 +544,8 @@ export class CommissionWorker {
   }
 
   async processNextCommand(): Promise<ProcessResult> {
-    const recovered = await this.#queue.recoverExpiredCommand(row =>
-      this.#failureOutcome(commandEventFields(row), row.attempts, {
-        code: 'WorkflowFailed',
-        stage: 'Workflow',
-      }),
+    const recovered = await this.#queue.recoverExpiredCommand((client, row) =>
+      this.#buildRecoveryOutcome(client, row),
     )
     if (recovered) return { claimed: true, ...recovered }
 

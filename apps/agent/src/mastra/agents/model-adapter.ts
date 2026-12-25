@@ -37,6 +37,7 @@ import {
   detectBriefClarificationGaps,
   findUnansweredQuestions,
   inferUsageRights,
+  renderCanonicalGapQuestion,
   statedUsageRights,
   validateClarificationQuestions,
 } from '../../lib/clarification.ts'
@@ -64,6 +65,7 @@ export type CommissionAnalysisOutcome =
 
 export interface PriorClarificationContext {
   clarificationId: string
+  language?: BriefLanguage
   questions: ClarificationQuestion[]
 }
 
@@ -75,6 +77,7 @@ export interface AnalyzeCommissionContext {
   abortSignal?: AbortSignal
   allowClarification?: boolean
   priorClarification?: PriorClarificationContext
+  proposedStartDate?: string
 }
 
 export interface CommissionModelAdapter {
@@ -297,6 +300,10 @@ function requireData<T>(value: T | null, name: string): T {
   return value
 }
 
+function normalizeQuestionText(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
 function buildUnknowns(
   suggestedUnknowns: DraftSuggestion['unknowns'],
   usageRightsKind: DraftSuggestion['usageRights']['kind'],
@@ -311,10 +318,15 @@ function buildUnknowns(
       topic: 'UsageRights',
     })
   }
+  const seenDescriptions = new Set(unknowns.map(u => normalizeQuestionText(u.description)))
   for (const question of unansweredQuestions) {
-    if (!base.some(u => u.topic === question.topic)) {
+    const normalizedQuestion = normalizeQuestionText(question.question)
+    const alreadyCovered = [...seenDescriptions].some(desc => desc.includes(normalizedQuestion))
+    if (!alreadyCovered) {
+      const description = formatUnansweredClarificationUnknown(language, question.question)
+      seenDescriptions.add(normalizeQuestionText(description))
       unknowns.push({
-        description: formatUnansweredClarificationUnknown(language, question.question),
+        description,
         topic: question.topic,
       })
     }
@@ -343,6 +355,52 @@ function computeAllowClarification(
   )
 }
 
+function resolveClarificationOutcome(params: {
+  allowClarification: boolean
+  brief: ScopedBrief
+  decision: Awaited<ReturnType<DraftSource>>
+  language: BriefLanguage
+}): Extract<CommissionAnalysisOutcome, { kind: 'ClarificationNeeded' }> | null {
+  const { allowClarification, brief, decision, language } = params
+  if (decision.kind === 'ClarificationNeeded') {
+    if (!allowClarification) {
+      throw new InvalidRecommendationError('Clarification is not allowed for this run')
+    }
+    const validated = validateClarificationQuestions(decision.questions, { brief, language })
+    return {
+      clarificationId: randomUUID(),
+      kind: 'ClarificationNeeded',
+      language,
+      questions: validated.map(item =>
+        item.topic === 'UsageRights' || item.topic === 'Deadline'
+          ? { ...item, question: renderCanonicalGapQuestion(item.topic, language) }
+          : item,
+      ),
+    }
+  }
+  if (!allowClarification) return null
+  const gaps = detectBriefClarificationGaps(brief, language)
+  const missingQuestions =
+    gaps.length > 0
+      ? gaps
+      : decision.draft.usageRights.kind === 'Unknown'
+        ? [
+            {
+              question: renderCanonicalGapQuestion('UsageRights', language),
+              questionId: randomUUID(),
+              topic: 'UsageRights' as const,
+            },
+          ]
+        : []
+  if (missingQuestions.length === 0) return null
+  return {
+    clarificationId: randomUUID(),
+    kind: 'ClarificationNeeded',
+    language,
+    questions: validateClarificationQuestions(missingQuestions, { language }),
+  }
+}
+
 export function createCommissionModelAdapter(suggestDraft: DraftSource): CommissionModelAdapter {
   return {
     async analyze(context) {
@@ -364,10 +422,12 @@ export function createCommissionModelAdapter(suggestDraft: DraftSource): Commiss
       const brief = requireData(scopedBrief, 'Brief')
       const policy = requireData(scopedPolicy, 'Service Policy')
       const pricing = requireData(scopedPricing, 'Structured pricing')
-      const language = detectBriefLanguage(
-        brief.description,
-        brief.answers.map(a => a.value),
-      )
+      const language =
+        context.priorClarification?.language ??
+        detectBriefLanguage(
+          brief.description,
+          brief.answers.map(a => a.value),
+        )
       const priorQuestions =
         context.priorClarification?.questions ??
         (reply?.questions as ClarificationQuestion[] | undefined) ??
@@ -387,18 +447,16 @@ export function createCommissionModelAdapter(suggestDraft: DraftSource): Commiss
             unansweredQuestions,
           }),
       )
-      if (decision.kind === 'ClarificationNeeded') {
-        if (!allowClarification) {
-          throw new InvalidRecommendationError('Clarification is not allowed for this run')
-        }
-        return {
-          clarificationId: randomUUID(),
-          kind: 'ClarificationNeeded',
-          language,
-          questions: validateClarificationQuestions(decision.questions),
-        }
+      const clarificationOutcome = resolveClarificationOutcome({
+        allowClarification,
+        brief,
+        decision,
+        language,
+      })
+      if (clarificationOutcome) return clarificationOutcome
+      if (decision.kind !== 'Draft') {
+        throw new InvalidRecommendationError('Clarification is not allowed for this run')
       }
-
       const {
         selectedAddOnIds = [],
         unknowns: suggestedUnknowns,
@@ -422,6 +480,7 @@ export function createCommissionModelAdapter(suggestDraft: DraftSource): Commiss
           commitments,
           currentCommissionId: scope.commissionId,
           preferredDeadline,
+          ...(context.proposedStartDate ? { proposedStartDate: context.proposedStartDate } : {}),
           referenceDate: getLocalDateInTimeZone(referenceTime, workingSchedule.timeZone),
           softLimit: workingSchedule.capacitySoftLimit,
           turnaroundWorkingDays: pricing.estimatedTurnaroundDays,

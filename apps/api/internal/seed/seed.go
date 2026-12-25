@@ -791,5 +791,22 @@ func seedAmbiguousRequest(ctx context.Context, tx pgx.Tx, refDate, ref time.Time
 		return fmt.Errorf("seeding ambiguous clarification: %w", err)
 	}
 
+	checkpointState, err := json.Marshal(map[string]any{
+		"briefVersion":     1,
+		"clarificationId":  DemoAmbiguousClarificationID.String(),
+		"language":         "id",
+		"questions":        json.RawMessage(questions),
+		"startedCommandId": DemoAmbiguousRunID.String(),
+	})
+	if err != nil {
+		return fmt.Errorf("marshaling ambiguous workflow checkpoint: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO agent_workflow.workflow_checkpoints (run_id, commission_id, workspace_id, status, state, updated_at)
+		VALUES ($1, $2, $3, 'WaitingClarification', $4::jsonb, $5)
+	`, DemoAmbiguousRunID, DemoAmbiguousCommissionID, DemoWorkspaceID, checkpointState, submittedAt); err != nil {
+		return fmt.Errorf("seeding ambiguous workflow checkpoint: %w", err)
+	}
+
 	return nil
 }

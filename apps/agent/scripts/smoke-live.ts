@@ -8,11 +8,13 @@ import type {
   ScopedStructuredPricing,
   ScopedWorkingHours,
 } from '../src/db/scoped-repository.ts'
+import type { BriefLanguage } from '../src/lib/language.ts'
 import type { CommissionReadPort } from '../src/mastra/tools/commission-tools.ts'
 
 import { randomUUID } from 'node:crypto'
 
 import { validateAnalysisResult } from '../src/contracts/messages.ts'
+import { sanitizeErrorSummary } from '../src/errors.ts'
 import { validateClarificationQuestions } from '../src/lib/clarification.ts'
 import { createCommissionAgent } from '../src/mastra/agents/commission-agent.ts'
 import {
@@ -69,6 +71,7 @@ interface FixtureSpec {
   name: string
   policy: ScopedServicePolicy
   pricing: ScopedStructuredPricing
+  proposedStartDate?: string
 }
 
 // Fixtures mirror apps/api/internal/seed/seed.go DemoClearCommissionID and DemoAmbiguousCommissionID.
@@ -192,9 +195,13 @@ async function runLiveTurn(params: {
   apiKey: string
   fixture: FixtureSpec
   model: string
-  priorClarification?: { clarificationId: string; questions: ClarificationQuestion[] }
   reply: ScopedClarificationReply | null
   scope: CommissionScope
+  priorClarification?: {
+    clarificationId: string
+    language?: BriefLanguage
+    questions: ClarificationQuestion[]
+  }
 }) {
   const collector = createToolCallCollector()
   const tools = createCommissionTools({
@@ -211,6 +218,9 @@ async function runLiveTurn(params: {
     adapter.analyze({
       allowClarification: params.allowClarification,
       ...(params.priorClarification ? { priorClarification: params.priorClarification } : {}),
+      ...(params.fixture.proposedStartDate
+        ? { proposedStartDate: params.fixture.proposedStartDate }
+        : {}),
       referenceTime: REFERENCE_TIME,
       requestContext,
       scope: params.scope,
@@ -218,6 +228,99 @@ async function runLiveTurn(params: {
     }),
   )
   return { outcome, toolCalls: summarizeToolCalls(collector) }
+}
+
+async function verifyClarificationRound(params: {
+  apiKey: string
+  fixture: FixtureSpec
+  model: string
+  scope: CommissionScope
+  toolCalls: ReturnType<typeof summarizeToolCalls>
+  outcome: {
+    clarificationId: string
+    language: BriefLanguage
+    questions: ClarificationQuestion[]
+  }
+}): Promise<boolean> {
+  const { apiKey, fixture, model, outcome, scope, toolCalls } = params
+  if (fixture.name === 'clear-avatar') {
+    console.error(`Fixture ${fixture.name} unexpectedly requested Clarification.`)
+    return false
+  }
+  const questions = validateClarificationQuestions(outcome.questions)
+  console.log(
+    JSON.stringify(
+      {
+        clarificationId: outcome.clarificationId,
+        fixture: fixture.name,
+        language: outcome.language,
+        outcome: 'ClarificationNeeded',
+        questions,
+        toolCalls,
+      },
+      null,
+      2,
+    ),
+  )
+
+  const usageQuestion = questions.find(q => q.topic === 'UsageRights')
+  if (!usageQuestion) {
+    console.error(`Fixture ${fixture.name} did not include a UsageRights question.`)
+    return false
+  }
+  // Simulate one partial client reply to verify Resume produces a Draft without a second round.
+  const reply: ScopedClarificationReply = {
+    answeredAt: '2027-01-05T04:00:00Z',
+    clarificationId: outcome.clarificationId,
+    questions,
+    replyRevision: 1,
+    status: 'Answered',
+    answers: [
+      {
+        answer: 'Komersial untuk promosi media sosial kedai kopi.',
+        questionId: usageQuestion.questionId,
+      },
+    ],
+  }
+  const resumed = await runLiveTurn({
+    allowClarification: false,
+    apiKey,
+    fixture,
+    model,
+    reply,
+    priorClarification: {
+      clarificationId: outcome.clarificationId,
+      language: outcome.language,
+      questions,
+    },
+    scope: {
+      ...scope,
+      clarificationId: outcome.clarificationId,
+      replyRevision: 1,
+    },
+  })
+  if (resumed.outcome.kind !== 'Completed') {
+    console.error(`Fixture ${fixture.name} unexpectedly requested a second Clarification.`)
+    return false
+  }
+  const validated = validateAnalysisResult(resumed.outcome.result)
+  console.log(
+    JSON.stringify(
+      {
+        fixture: `${fixture.name}:resumed`,
+        outcome: 'Completed',
+        result: validated,
+        toolCalls: resumed.toolCalls,
+      },
+      null,
+      2,
+    ),
+  )
+  if (validated.schedule.capacity.overlappingCommitments.length === 0) {
+    console.error(`Fixture ${fixture.name} expected overlapping commitments on Resume.`)
+    return false
+  }
+  return true
 }
 
 async function main() {
@@ -247,72 +350,28 @@ async function main() {
     })
 
     if (outcome.kind === 'ClarificationNeeded') {
-      const questions = validateClarificationQuestions(outcome.questions)
-      console.log(
-        JSON.stringify(
-          {
-            clarificationId: outcome.clarificationId,
-            fixture: fixture.name,
-            language: outcome.language,
-            outcome: 'ClarificationNeeded',
-            questions,
-            toolCalls,
-          },
-          null,
-          2,
-        ),
-      )
-
-      // Simulate one partial client reply to verify Resume produces a Draft without a second round.
-      const firstQuestion = questions[0]!
-      const reply: ScopedClarificationReply = {
-        answeredAt: '2027-01-05T04:00:00Z',
-        clarificationId: outcome.clarificationId,
-        questions,
-        replyRevision: 1,
-        status: 'Answered',
-        answers: [
-          {
-            answer: 'Komersial untuk promosi media sosial kedai kopi.',
-            questionId: firstQuestion.questionId,
-          },
-        ],
-      }
-      const resumed = await runLiveTurn({
-        allowClarification: false,
+      const ok = await verifyClarificationRound({
         apiKey,
         fixture,
         model,
-        priorClarification: { clarificationId: outcome.clarificationId, questions },
-        reply,
-        scope: {
-          ...scope,
-          clarificationId: outcome.clarificationId,
-          replyRevision: 1,
-        },
+        outcome,
+        scope,
+        toolCalls,
       })
-      if (resumed.outcome.kind !== 'Completed') {
-        console.error(`Fixture ${fixture.name} unexpectedly requested a second Clarification.`)
-        failed = true
-        continue
-      }
-      const validated = validateAnalysisResult(resumed.outcome.result)
-      console.log(
-        JSON.stringify(
-          {
-            fixture: `${fixture.name}:resumed`,
-            outcome: 'Completed',
-            result: validated,
-            toolCalls: resumed.toolCalls,
-          },
-          null,
-          2,
-        ),
-      )
+      if (!ok) failed = true
       continue
     }
 
+    if (fixture.name === 'ambiguous-commercial-overlap') {
+      console.error(`Fixture ${fixture.name} unexpectedly skipped Clarification.`)
+      failed = true
+      continue
+    }
     const validated = validateAnalysisResult(outcome.result)
+    if (validated.schedule.capacity.overlappingCommitments.length > 0) {
+      console.error(`Fixture ${fixture.name} expected zero overlapping commitments.`)
+      failed = true
+    }
     console.log(
       JSON.stringify(
         {
@@ -333,6 +392,6 @@ async function main() {
 }
 
 main().catch((err: unknown) => {
-  console.error(err instanceof Error ? err.message : 'Smoke script failed')
+  console.error(sanitizeErrorSummary(err))
   process.exitCode = 1
 })

@@ -56,6 +56,12 @@ describe('clarification guardrails', () => {
     ['promised delivery date (ID)', 'Kami janjikan selesai tanggal 15 Januari 2027.'],
     ['promised delivery date (EN)', 'We can deliver by January 15, 2027.'],
     ['formal offer commitment', 'We offer this package now, please accept this offer.'],
+    [
+      'declarative delivery promise with follow-up question',
+      'We will deliver tomorrow. Which file format do you need?',
+    ],
+    ['Indonesian delivery promise with confirmation tag', 'Kami kirim Jumat, setuju?'],
+    ['non-interrogative statement', 'We will review your request after lunch.'],
   ])('rejects %s', (_, question) => {
     expect(() =>
       validateClarificationQuestions([{ question, questionId: Q1_ID, topic: 'Other' }]),
@@ -102,7 +108,7 @@ describe('clarification guardrails', () => {
     expect(enGaps[1]?.question).toContain('month')
   })
 
-  it('does not flag a clear Brief with stated usage rights and preferred deadline', () => {
+  it('does not flag a clear Brief or dimensions like "4 by 6 print" as missing deadline month', () => {
     expect(
       detectBriefClarificationGaps(
         {
@@ -113,6 +119,46 @@ describe('clarification guardrails', () => {
         'id',
       ),
     ).toEqual([])
+    expect(
+      detectBriefClarificationGaps(
+        {
+          answers: [{ prompt: 'Usage?', value: 'Personal' }],
+          description: 'I need a personal 4 by 6 print.',
+          preferredDeadline: null,
+        },
+        'en',
+      ),
+    ).toEqual([])
+  })
+
+  it('rejects language mismatches and topics already answered in the Brief', () => {
+    expect(() =>
+      validateClarificationQuestions(
+        [
+          {
+            question: 'Apakah karya ini untuk penggunaan pribadi atau komersial?',
+            questionId: Q1_ID,
+            topic: 'UsageRights',
+          },
+        ],
+        { language: 'en' },
+      ),
+    ).toThrow(InvalidRecommendationError)
+    expect(() =>
+      validateClarificationQuestions(
+        [
+          {
+            question: 'Which month and year is the target deadline?',
+            questionId: Q1_ID,
+            topic: 'Deadline',
+          },
+        ],
+        {
+          brief: { answers: [], description: 'Need a logo.', preferredDeadline: '2027-01-15' },
+          language: 'en',
+        },
+      ),
+    ).toThrow(InvalidRecommendationError)
   })
 
   it('finds missing, blank, and explicitly uncertain answers as unanswered questions', () => {
@@ -125,7 +171,13 @@ describe('clarification guardrails', () => {
     ).toEqual(questions)
     expect(
       findUnansweredQuestions(questions, [
-        { answer: 'Pribadi', questionId: Q1_ID },
+        { answer: 'Saya belum tahu.', questionId: Q1_ID },
+        { answer: "I don't know yet.", questionId: Q2_ID },
+      ]),
+    ).toEqual(questions)
+    expect(
+      findUnansweredQuestions(questions, [
+        { answer: 'Commercial ads, not sure about print yet', questionId: Q1_ID },
         { answer: '   ', questionId: Q2_ID },
       ]),
     ).toEqual([questions[1]])
