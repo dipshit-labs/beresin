@@ -99,6 +99,9 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 			return fmt.Errorf("configuring private object storage: %w", err)
 		}
 	}
+	if cfg.DemoVerificationByEmail && (cfg.Email.SMTPAddr != "127.0.0.1:1025" || cfg.Email.SMTPUser != "") {
+		return errors.New("DEMO_VERIFICATION_BY_EMAIL requires local unauthenticated SMTP at 127.0.0.1:1025")
+	}
 	email, err := boundaries.NewEmailSender(cfg.Email, cfg.WebBaseURL, logger)
 	if err != nil {
 		return fmt.Errorf("configuring Guest Client email: %w", err)
@@ -126,17 +129,18 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 
 	var emailPending sync.WaitGroup
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:                   pool,
-		DisableDemoAutoReset: !cfg.DemoAutoReset,
-		DemoOperatorToken:    cfg.DemoOperatorToken,
-		Storage:              storage,
-		PrivateStorage:       privateStorage,
-		Email:                email,
-		EmailPending:         &emailPending,
-		WebBaseURL:           cfg.WebBaseURL,
-		Logger:               logger,
-		AllowedOrigins:       cfg.AllowedOrigins,
-		TrustedProxies:       cfg.TrustedProxies,
+		DB:                      pool,
+		DisableDemoAutoReset:    !cfg.DemoAutoReset,
+		DemoVerificationByEmail: cfg.DemoVerificationByEmail,
+		DemoOperatorToken:       cfg.DemoOperatorToken,
+		Storage:                 storage,
+		PrivateStorage:          privateStorage,
+		Email:                   email,
+		EmailPending:            &emailPending,
+		WebBaseURL:              cfg.WebBaseURL,
+		Logger:                  logger,
+		AllowedOrigins:          cfg.AllowedOrigins,
+		TrustedProxies:          cfg.TrustedProxies,
 	})
 
 	srv := &http.Server{

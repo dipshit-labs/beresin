@@ -28,18 +28,19 @@ const (
 )
 
 type commissionHandlers struct {
-	store          *commission.Store
-	auth           *auth.Service
-	email          boundaries.EmailSender
-	webBaseURL     string
-	logger         *slog.Logger
-	trustedProxies []netip.Prefix
-	submitLimit    *rateLimiter
-	uploadLimit    *rateLimiter
-	verifyLimit    *rateLimiter
-	resendLimit    *rateLimiter
-	emailSlots     chan struct{}
-	emailPending   *sync.WaitGroup
+	store                   *commission.Store
+	auth                    *auth.Service
+	email                   boundaries.EmailSender
+	demoVerificationByEmail bool
+	webBaseURL              string
+	logger                  *slog.Logger
+	trustedProxies          []netip.Prefix
+	submitLimit             *rateLimiter
+	uploadLimit             *rateLimiter
+	verifyLimit             *rateLimiter
+	resendLimit             *rateLimiter
+	emailSlots              chan struct{}
+	emailPending            *sync.WaitGroup
 }
 
 type budgetRequest struct {
@@ -136,7 +137,10 @@ func (h *commissionHandlers) submitBrief(w http.ResponseWriter, r *http.Request)
 			dispatch(nil)
 		}
 	}()
-	out, err := h.store.SubmitBrief(r.Context(), serviceSlugs(r), in, key, func() error {
+	out, err := h.store.SubmitBrief(r.Context(), serviceSlugs(r), in, key, func(demo bool) error {
+		if demo && !h.demoVerificationByEmail {
+			return nil
+		}
 		if h.email == nil {
 			return commission.ErrEmailUnavailable
 		}
@@ -270,7 +274,7 @@ func (h *commissionHandlers) deliverVerification(id uuid.UUID, verification auth
 		return ""
 	}
 	link := commissionPage(id) + "#" + url.Values{"token": {verification.Token}}.Encode()
-	if verification.Demo {
+	if verification.Demo && !h.demoVerificationByEmail {
 		return link
 	}
 	dispatch(&boundaries.MagicLinkEmail{

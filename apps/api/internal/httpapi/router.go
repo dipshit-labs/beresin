@@ -25,18 +25,19 @@ const healthCheckTimeout = 2 * time.Second
 
 // Dependencies holds the runtime boundaries wired into the HTTP router.
 type Dependencies struct {
-	DB                   *pgxpool.Pool
-	Email                boundaries.EmailSender
-	EmailPending         *sync.WaitGroup
-	Storage              boundaries.ObjectStorage
-	PrivateStorage       boundaries.ObjectStorage
-	WebBaseURL           string
-	Logger               *slog.Logger
-	DisableDemoAutoReset bool
-	DemoOperatorToken    string
-	SignInRateLimit      int
-	AllowedOrigins       []string
-	TrustedProxies       []netip.Prefix
+	DB                      *pgxpool.Pool
+	Email                   boundaries.EmailSender
+	EmailPending            *sync.WaitGroup
+	Storage                 boundaries.ObjectStorage
+	PrivateStorage          boundaries.ObjectStorage
+	WebBaseURL              string
+	Logger                  *slog.Logger
+	DisableDemoAutoReset    bool
+	DemoVerificationByEmail bool
+	DemoOperatorToken       string
+	SignInRateLimit         int
+	AllowedOrigins          []string
+	TrustedProxies          []netip.Prefix
 }
 
 type healthResponse struct {
@@ -84,7 +85,8 @@ func NewRouter(deps Dependencies) http.Handler {
 	}
 	commissionH := &commissionHandlers{
 		store: commissionStore, auth: authSvc, email: deps.Email, logger: logger,
-		webBaseURL: strings.TrimRight(deps.WebBaseURL, "/"), trustedProxies: deps.TrustedProxies,
+		demoVerificationByEmail: deps.DemoVerificationByEmail,
+		webBaseURL:              strings.TrimRight(deps.WebBaseURL, "/"), trustedProxies: deps.TrustedProxies,
 		submitLimit: newRateLimiter(12, time.Minute), uploadLimit: newRateLimiter(60, time.Minute),
 		verifyLimit: newRateLimiter(30, time.Minute), resendLimit: newRateLimiter(10, time.Minute),
 		emailSlots: make(chan struct{}, 16), emailPending: emailPending,

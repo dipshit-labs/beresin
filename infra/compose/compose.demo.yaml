@@ -10,6 +10,7 @@ services:
   api:
     environment:
       DEMO_AUTO_RESET: ${DEMO_AUTO_RESET:-false}
+      DEMO_VERIFICATION_BY_EMAIL: ${DEMO_VERIFICATION_BY_EMAIL:-false}
       WEB_BASE_URL: http://localhost:${WEB_PORT:-3000}
       EMAIL_FROM: demo@example.test
       SMTP_ADDR: 127.0.0.1:1025
