@@ -1,0 +1,9 @@
+[
+  {
+    "AllowedOrigins": ["https://beresin-staging.ashtrath.tech"],
+    "AllowedMethods": ["GET", "HEAD", "PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]

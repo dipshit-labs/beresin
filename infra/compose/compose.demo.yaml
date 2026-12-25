@@ -1,4 +1,4 @@
-# docker compose -f compose.production.yaml -f compose.demo.yaml up -d --build --wait
+# docker compose -f infra/compose/compose.production.yaml -f infra/compose/compose.demo.yaml up -d --build --wait
 # Use the same files with "run --rm seed" to load the local demo fixtures.
 # Use "run --rm seed seed <RFC3339 timestamp>" to reproduce fixture dates.
 # Set DEMO_AUTO_RESET=true to enable the launcher's 24-hour reset schedule.
@@ -16,10 +16,16 @@ services:
       SMTP_USER: ''
       SMTP_PASSWORD: ''
       RESEND_API_KEY: ''
+    ports:
+      - '${API_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8080}:8080'
 
   agent:
     environment:
       REQUIRE_LIVE_MODEL: 'false'
+
+  web:
+    ports:
+      - '${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000'
 
   mailpit:
     image: axllent/mailpit:v1.24

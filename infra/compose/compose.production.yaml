@@ -1,4 +1,4 @@
-# docker compose -f compose.production.yaml up -d --build --wait
+# docker compose -f infra/compose/compose.production.yaml up -d --build --wait
 # Supply POSTGRES_PASSWORD, API_DB_PASSWORD and AGENT_DB_PASSWORD for PostgreSQL.
 # Set ANTHROPIC_API_KEY for the Agent and WEB_BASE_URL for the public web origin.
 # To rotate a runtime password on an existing volume, update it and run "up -d --wait".
@@ -18,12 +18,12 @@ x-postgres-owner: &postgres-owner
 x-api-image: &api-image
   image: ${BERESIN_API_IMAGE:-beresin-api:local}
   build:
-    context: .
+    context: ../..
     dockerfile: apps/api/Dockerfile
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-beresin}
@@ -48,7 +48,7 @@ services:
         condition: service_healthy
 
   db-roles:
-    image: postgres:17-alpine
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
     user: postgres
     entrypoint: ['psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', '/reconcile-roles.sql']
     environment:
@@ -56,7 +56,7 @@ services:
       API_DB_PASSWORD: ${API_DB_PASSWORD:?Set API_DB_PASSWORD}
       AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD}
     volumes:
-      - ./infra/postgres/reconcile-roles.sql:/reconcile-roles.sql:ro
+      - ../postgres/reconcile-roles.sql:/reconcile-roles.sql:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -70,7 +70,7 @@ services:
       PGUSER: beresin_api
       PGPASSWORD: ${API_DB_PASSWORD:?Set API_DB_PASSWORD}
       WEB_BASE_URL:
-      DEMO_AUTO_RESET: 'false'
+      DEMO_AUTO_RESET: ${DEMO_AUTO_RESET:-false}
       DEMO_OPERATOR_TOKEN:
       ALLOWED_ORIGINS:
       TRUSTED_PROXIES:
@@ -86,8 +86,8 @@ services:
       STORAGE_PUBLIC_BASE_URL:
       STORAGE_ACCESS_KEY_ID:
       STORAGE_SECRET_ACCESS_KEY:
-    ports:
-      - '${API_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8080}:8080'
+    expose:
+      - '8080'
     depends_on:
       db-roles:
         condition: service_completed_successfully
@@ -99,7 +99,7 @@ services:
 
   agent:
     build:
-      context: .
+      context: ../..
       dockerfile: apps/agent/Dockerfile
     restart: unless-stopped
     environment:
@@ -111,7 +111,8 @@ services:
       ANTHROPIC_MODEL:
       LEASE_DURATION_MS:
       POLL_INTERVAL_MS:
-      REQUIRE_LIVE_MODEL: 'true'
+      REQUIRE_LIVE_MODEL: ${REQUIRE_LIVE_MODEL:-true}
+      WORKER_ID:
     depends_on:
       db-roles:
         condition: service_completed_successfully
@@ -137,13 +138,13 @@ services:
 
   web:
     build:
-      context: .
+      context: ../..
       dockerfile: apps/web/Dockerfile
     restart: unless-stopped
     environment:
-      API_ORIGIN: http://api:8080
-    ports:
-      - '${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000'
+      API_ORIGIN: ${API_ORIGIN:-http://api:8080}
+    expose:
+      - '3000'
     depends_on:
       api:
         condition: service_healthy
