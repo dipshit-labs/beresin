@@ -8,6 +8,7 @@ import {
   validateAnalysisResult,
   validateAnalyzeCommission,
   validateEvent,
+  validateResumeCommissionAnalysis,
 } from './messages.ts'
 
 const fixturesDir = fileURLToPath(
@@ -178,5 +179,32 @@ describe('messaging contracts loader and validator', () => {
       ...baseResult,
       warnings: [{ code: 'UnknownWarning', message: 'Invalid code' }],
     })
+  })
+
+  it('accepts canonical ResumeCommissionAnalysis and rejects briefVersion or incomplete reply fields', () => {
+    const fixture = loadFixture('ambiguous-commercial-overlap/04-resume-commission-analysis.json')
+    const parsed = validateResumeCommissionAnalysis(fixture)
+
+    expect(parsed.type).toBe('ResumeCommissionAnalysis')
+    expect(parsed.clarificationId).toBe('60000000-0000-4000-8000-000000000001')
+    expect(parsed.replyRevision).toBe(1)
+
+    expect(() => validateResumeCommissionAnalysis({ ...fixture, briefVersion: 1 })).toThrow(
+      ContractValidationError,
+    )
+    const { replyRevision: _, ...withoutReplyRevision } = fixture
+    expect(() => validateResumeCommissionAnalysis(withoutReplyRevision)).toThrow(
+      ContractValidationError,
+    )
+  })
+
+  it('accepts canonical CommissionClarificationNeeded and rejects empty questions or Resume commandType', () => {
+    const fixture = loadFixture('ambiguous-commercial-overlap/03-clarification-needed.json')
+    expect(validateEvent(fixture).type).toBe('CommissionClarificationNeeded')
+
+    expect(() => validateEvent({ ...fixture, questions: [] })).toThrow(ContractValidationError)
+    expect(() => validateEvent({ ...fixture, commandType: 'ResumeCommissionAnalysis' })).toThrow(
+      ContractValidationError,
+    )
   })
 })

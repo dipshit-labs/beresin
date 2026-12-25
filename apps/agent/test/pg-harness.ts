@@ -173,7 +173,11 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
     const databaseUrl = replaceDatabaseName(adminUrl, dbName)
     adminPool = createAgentPool(databaseUrl)
 
-    const migrationFiles = ['00001_mvp_schema.sql', '00002_agent_role_permissions.sql']
+    const migrationFiles = [
+      '00001_mvp_schema.sql',
+      '00002_agent_role_permissions.sql',
+      '00008_processed_command_disposition.sql',
+    ]
     for (const file of migrationFiles) {
       const raw = readFileSync(resolve(migrationsDir, file), 'utf8')
       const upSql = extractGooseUpSql(raw)

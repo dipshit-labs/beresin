@@ -156,6 +156,7 @@ export class ScopedCommissionRepository {
       .where('commission_id', '=', this.#scope.commissionId)
       .where('workspace_id', '=', this.#scope.workspaceId)
       .where('brief_version', '=', this.#scope.briefVersion)
+      .where('invalidated', '=', false)
       .executeTakeFirst()
 
     if (!run) {
@@ -173,6 +174,14 @@ export class ScopedCommissionRepository {
         )
       }
     }
+  }
+
+  async hasClarification(): Promise<boolean> {
+    const row = await this.#commissionQuery()
+      .innerJoin('clarifications as cl', 'cl.commission_id', 'c.id')
+      .select('cl.id')
+      .executeTakeFirst()
+    return row !== undefined
   }
 
   async readBrief(): Promise<ScopedBrief | null> {
@@ -362,5 +371,97 @@ export class ScopedCommissionRepository {
           .where('h.expires_at', '>', asOf),
       )
       .execute()
+  }
+}
+
+export type ResumeInputResolution =
+  | { ok: true; scope: CommissionScope }
+  | { briefVersion?: number; inactiveRun?: true; message: string; ok: false }
+
+/**
+ * Validates a ResumeCommissionAnalysis command against live agent_runs and clarifications rows,
+ * deriving briefVersion from agent_runs rather than the command payload.
+ */
+export async function resolveResumeRunInput(
+  db: Kysely<AgentDatabase>,
+  command: {
+    clarificationId: string
+    commissionId: string
+    replyRevision: number
+    runId: string
+    workspaceId: string
+  },
+): Promise<ResumeInputResolution> {
+  const run = await db
+    .selectFrom('agent_runs')
+    .select(['brief_version', 'clarification_id', 'reply_revision', 'status', 'invalidated'])
+    .where('id', '=', command.runId)
+    .where('commission_id', '=', command.commissionId)
+    .where('workspace_id', '=', command.workspaceId)
+    .executeTakeFirst()
+
+  if (!run) {
+    return {
+      message: `Referenced agent run ${command.runId} does not match Commission/Workspace`,
+      ok: false,
+    }
+  }
+  if (run.invalidated) {
+    return {
+      briefVersion: run.brief_version,
+      message: `Referenced agent run ${command.runId} has been invalidated`,
+      ok: false,
+    }
+  }
+  if (
+    run.clarification_id !== command.clarificationId ||
+    run.reply_revision !== command.replyRevision
+  ) {
+    return {
+      briefVersion: run.brief_version,
+      message: `Referenced agent run ${command.runId} does not match Clarification reply revision`,
+      ok: false,
+    }
+  }
+  if (run.status !== 'Queued' && run.status !== 'Running') {
+    return {
+      briefVersion: run.brief_version,
+      inactiveRun: true,
+      message: `Referenced agent run ${command.runId} is no longer active (${run.status})`,
+      ok: false,
+    }
+  }
+
+  const clarification = await db
+    .selectFrom('commissions as c')
+    .innerJoin('clarifications as cl', 'cl.commission_id', 'c.id')
+    .select('cl.id')
+    .where('c.id', '=', command.commissionId)
+    .where('c.workspace_id', '=', command.workspaceId)
+    .where('cl.id', '=', command.clarificationId)
+    .where('cl.run_id', '=', command.runId)
+    .where('cl.reply_revision', '=', command.replyRevision)
+    .where('cl.status', '=', 'Answered')
+    .where('cl.answers', 'is not', null)
+    .executeTakeFirst()
+
+  if (!clarification) {
+    return {
+      briefVersion: run.brief_version,
+      message: `Referenced Clarification reply ${command.clarificationId} rev ${command.replyRevision} is unavailable`,
+      ok: false,
+    }
+  }
+
+  return {
+    ok: true,
+    scope: {
+      briefVersion: run.brief_version,
+      clarificationId: command.clarificationId,
+      commissionId: command.commissionId,
+      replyRevision: command.replyRevision,
+      runId: command.runId,
+      workspaceId: command.workspaceId,
+    },
   }
 }

@@ -310,6 +310,31 @@ export async function seedSyntheticWorkspaces(adminPool: pg.Pool): Promise<void>
   }
 }
 
+async function insertAgentCommand(
+  adminPool: pg.Pool,
+  params: {
+    commandId: string
+    commandType: 'AnalyzeCommission' | 'ResumeCommissionAnalysis'
+    commissionId: string
+    payload: Record<string, unknown>
+    runId: string
+    workspaceId: string
+  },
+): Promise<void> {
+  await adminPool.query(
+    `INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload)
+     VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb)`,
+    [
+      params.commandId,
+      params.commandType,
+      params.runId,
+      params.commissionId,
+      params.workspaceId,
+      JSON.stringify(params.payload),
+    ],
+  )
+}
+
 export async function enqueueAnalyzeCommand(
   adminPool: pg.Pool,
   params: {
@@ -321,24 +346,50 @@ export async function enqueueAnalyzeCommand(
   },
 ): Promise<void> {
   const briefVersion = params.briefVersion ?? 1
-  const payload = {
-    type: 'AnalyzeCommission',
-    briefVersion,
+  await insertAgentCommand(adminPool, {
     commandId: params.commandId,
+    commandType: 'AnalyzeCommission',
     commissionId: params.commissionId,
     runId: params.runId,
-    schemaVersion: 1,
     workspaceId: params.workspaceId,
-  }
-  await adminPool.query(
-    `INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload)
-     VALUES ($1, 'AnalyzeCommission', 1, $2, $3, $4, $5::jsonb)`,
-    [
-      params.commandId,
-      params.runId,
-      params.commissionId,
-      params.workspaceId,
-      JSON.stringify(payload),
-    ],
-  )
+    payload: {
+      type: 'AnalyzeCommission',
+      briefVersion,
+      commandId: params.commandId,
+      commissionId: params.commissionId,
+      runId: params.runId,
+      schemaVersion: 1,
+      workspaceId: params.workspaceId,
+    },
+  })
+}
+
+export async function enqueueResumeCommand(
+  adminPool: pg.Pool,
+  params: {
+    clarificationId: string
+    commandId: string
+    commissionId: string
+    replyRevision: number
+    runId: string
+    workspaceId: string
+  },
+): Promise<void> {
+  await insertAgentCommand(adminPool, {
+    commandId: params.commandId,
+    commandType: 'ResumeCommissionAnalysis',
+    commissionId: params.commissionId,
+    runId: params.runId,
+    workspaceId: params.workspaceId,
+    payload: {
+      type: 'ResumeCommissionAnalysis',
+      clarificationId: params.clarificationId,
+      commandId: params.commandId,
+      commissionId: params.commissionId,
+      replyRevision: params.replyRevision,
+      runId: params.runId,
+      schemaVersion: 1,
+      workspaceId: params.workspaceId,
+    },
+  })
 }

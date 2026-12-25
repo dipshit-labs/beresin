@@ -127,7 +127,7 @@ describe('scoped Mastra reads', () => {
     const repo = createFakeRepo(SCOPE)
     const readBrief = repo.readBrief
     repo.readBrief = async () => ({ ...(await readBrief())!, preferredDeadline: '2027-01-08' })
-    const result = await createStubCommissionModelAdapter({
+    const outcome = await createStubCommissionModelAdapter({
       overridesByCommissionId: {
         [SCOPE.commissionId]: {
           selectedAddOnIds: ['90000000-0000-4000-8000-000000000000'],
@@ -140,6 +140,9 @@ describe('scoped Mastra reads', () => {
       scope: SCOPE,
       tools: createCommissionTools({ createRepository: () => repo }),
     })
+    expect(outcome.kind).toBe('Completed')
+    if (outcome.kind !== 'Completed') return
+    const { result } = outcome
     expect(result.quote).toEqual({
       baseAmount: 350000,
       currency: 'IDR',
