@@ -183,6 +183,15 @@ export function formatUnknownUsageRightsDescription(language: BriefLanguage): st
     : 'Cakupan hak penggunaan (pribadi atau komersial) belum dikonfirmasi.'
 }
 
+export function formatUnansweredClarificationUnknown(
+  language: BriefLanguage,
+  question: string,
+): string {
+  return language === 'en'
+    ? `Unanswered clarification question: ${question}`
+    : `Pertanyaan klarifikasi belum terjawab: ${question}`
+}
+
 export function getDefaultMilestoneLabels(language: BriefLanguage): string[] {
   return language === 'en' ? ['Sketch', 'Finalization'] : ['Sketsa', 'Finalisasi']
 }

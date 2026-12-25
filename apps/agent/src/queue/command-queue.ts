@@ -2,11 +2,14 @@ import type pg from 'pg'
 
 import type {
   AgentEvent,
+  ClarificationQuestion,
   CommandType,
   CommissionAnalysisStartedEvent,
 } from '../contracts/messages.ts'
+import type { BriefLanguage } from '../lib/language.ts'
 
 import { validateEvent } from '../contracts/messages.ts'
+import { InputUnavailableError } from '../errors.ts'
 
 export interface ClaimedCommandRow {
   id: string
@@ -26,8 +29,7 @@ export interface ClaimCommandOptions {
   commandTypes?: CommandType[]
 }
 
-const DEFAULT_COMMAND_TYPES: CommandType[] = ['AnalyzeCommission']
-
+const DEFAULT_COMMAND_TYPES: CommandType[] = ['AnalyzeCommission', 'ResumeCommissionAnalysis']
 export class LeaseLostError extends Error {
   constructor(commandId: string, workerId: string, options?: ErrorOptions) {
     super(`Claim lease lost for command ${commandId} held by ${workerId}`, options)
@@ -35,7 +37,24 @@ export class LeaseLostError extends Error {
   }
 }
 
-type TerminalStatus = 'Completed' | 'Failed'
+export type CommandDisposition = 'Completed' | 'ClarificationNeeded' | 'Failed'
+export type CheckpointStatus = 'Running' | 'WaitingClarification' | 'Completed' | 'Failed'
+
+export interface ResumableCheckpoint {
+  briefVersion: number
+  clarificationId: string
+  language: BriefLanguage
+  questions: ClarificationQuestion[]
+}
+
+export interface ResumeCheckpointExpectation {
+  briefVersion: number
+  clarificationId: string
+}
+
+export type StartCommandResult =
+  | { kind: 'AlreadyProcessed'; status: CommandDisposition }
+  | { kind: 'Started'; resumable?: ResumableCheckpoint }
 
 interface CommandClaim {
   attempt: number
@@ -60,6 +79,7 @@ interface TerminalOutcome {
   checkpointState: Record<string, unknown>
   events: AgentEvent[]
   errorSummary?: string
+  preserveCheckpoint?: boolean
 }
 
 function leaseSeconds(leaseDurationMs: number): number {
@@ -135,16 +155,20 @@ export async function claimNextCommand(
 }
 
 /**
- * Returns the durable checkpoint status ('Completed' | 'Failed') if commandId has already been
- * recorded in agent_workflow.processed_commands, or null if it has not been processed yet.
+ * Returns the recorded command disposition if commandId is already in
+ * agent_workflow.processed_commands, falling back to workflow_checkpoints.status only for legacy
+ * rows written before processed_commands.disposition existed.
  */
 async function getProcessedCommandStatus(
   client: pg.Pool | pg.PoolClient,
   commandId: string,
-): Promise<TerminalStatus | null> {
-  const result = await client.query<{ status: string | null }>(
+): Promise<CommandDisposition | null> {
+  const result = await client.query<{
+    checkpoint_status: string | null
+    disposition: string | null
+  }>(
     `
-    SELECT wc.status
+    SELECT pc.disposition, wc.status AS checkpoint_status
     FROM agent_workflow.processed_commands AS pc
     LEFT JOIN agent_workflow.workflow_checkpoints AS wc ON wc.run_id = pc.run_id
     WHERE pc.command_id = $1
@@ -155,13 +179,25 @@ async function getProcessedCommandStatus(
   if ((result.rowCount ?? 0) === 0) {
     return null
   }
-  return result.rows[0]?.status === 'Failed' ? 'Failed' : 'Completed'
+  const row = result.rows[0]
+  if (
+    row?.disposition === 'Completed' ||
+    row?.disposition === 'ClarificationNeeded' ||
+    row?.disposition === 'Failed'
+  ) {
+    return row.disposition
+  }
+  return row?.checkpoint_status === 'Failed' ? 'Failed' : 'Completed'
+}
+
+function checkpointStatusFor(disposition: CommandDisposition): CheckpointStatus {
+  return disposition === 'ClarificationNeeded' ? 'WaitingClarification' : disposition
 }
 
 async function saveCheckpoint(
   client: pg.PoolClient,
   run: RunKey,
-  status: 'Running' | TerminalStatus,
+  status: CheckpointStatus,
   state: Record<string, unknown>,
 ): Promise<void> {
   await client.query(
@@ -180,7 +216,7 @@ async function saveCheckpoint(
 async function finalizeCommandStatus(
   client: pg.PoolClient,
   commandId: string,
-  status: TerminalStatus,
+  status: CommandDisposition,
   errorSummary: string | null,
 ): Promise<void> {
   await client.query(
@@ -255,7 +291,7 @@ async function insertAgentEvent(client: pg.PoolClient, event: AgentEvent): Promi
 async function finishLockedCommand(
   client: pg.PoolClient,
   command: CommandKey,
-  status: TerminalStatus,
+  status: CommandDisposition,
   outcome?: TerminalOutcome,
 ): Promise<boolean> {
   await finalizeCommandStatus(client, command.commandId, status, outcome?.errorSummary ?? null)
@@ -263,15 +299,17 @@ async function finishLockedCommand(
 
   const processed = await client.query(
     `
-    INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id)
-    VALUES ($1, $2, $3)
+    INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id, disposition)
+    VALUES ($1, $2, $3, $4)
     ON CONFLICT (command_id) DO NOTHING
     `,
-    [command.commandId, command.commandType, command.runId],
+    [command.commandId, command.commandType, command.runId, status],
   )
   if (processed.rowCount === 0) return true
 
-  await saveCheckpoint(client, command, status, outcome.checkpointState)
+  if (outcome.preserveCheckpoint !== true) {
+    await saveCheckpoint(client, command, checkpointStatusFor(status), outcome.checkpointState)
+  }
   for (const event of outcome.events) {
     await insertAgentEvent(client, event)
   }
@@ -281,7 +319,7 @@ async function finishLockedCommand(
 function finishCommand(
   pool: pg.Pool,
   command: QueueCommand,
-  status: TerminalStatus,
+  status: CommandDisposition,
   outcome?: TerminalOutcome,
 ): Promise<boolean> {
   return inTransaction(pool, async client => {
@@ -294,7 +332,7 @@ function recoverExpiredCommand(
   pool: pg.Pool,
   commandTypes: CommandType[],
   buildFailure: (row: ClaimedCommandRow) => TerminalOutcome,
-): Promise<{ alreadyProcessed: boolean; commandId: string; status: TerminalStatus } | null> {
+): Promise<{ alreadyProcessed: boolean; commandId: string; status: CommandDisposition } | null> {
   return inTransaction(pool, async client => {
     const result = await client.query<ClaimedCommandRow>(
       `
@@ -337,22 +375,56 @@ function startCommand(
   pool: pg.Pool,
   command: QueueCommand,
   startedEvent: CommissionAnalysisStartedEvent,
-): Promise<TerminalStatus | null> {
+  resumeExpectation?: ResumeCheckpointExpectation,
+): Promise<StartCommandResult> {
   return inTransaction(pool, async client => {
     await lockLiveClaim(client, command)
     const existing = await getProcessedCommandStatus(client, command.commandId)
-    if (existing) return existing
+    if (existing) return { kind: 'AlreadyProcessed', status: existing }
 
-    const checkpoint = await client.query<{ state: Record<string, unknown> | null }>(
+    const checkpoint = await client.query<{
+      state: Record<string, unknown> | null
+      status: string
+    }>(
       `
-      SELECT state
+      SELECT status, state
       FROM agent_workflow.workflow_checkpoints
       WHERE run_id = $1
       FOR UPDATE
       `,
       [command.runId],
     )
-    const previousState = checkpoint.rows[0]?.state
+    const row = checkpoint.rows[0]
+    const previousState = row?.state
+    let resumable: ResumableCheckpoint | undefined
+
+    if (command.commandType === 'ResumeCommissionAnalysis') {
+      const isResumable =
+        row?.status === 'WaitingClarification' ||
+        (row?.status === 'Running' && previousState?.startedCommandId === command.commandId)
+      const questions = Array.isArray(previousState?.questions)
+        ? (previousState.questions as ClarificationQuestion[])
+        : null
+      if (
+        !resumeExpectation ||
+        !isResumable ||
+        previousState?.clarificationId !== resumeExpectation.clarificationId ||
+        previousState?.briefVersion !== resumeExpectation.briefVersion ||
+        !questions ||
+        questions.length === 0
+      ) {
+        throw new InputUnavailableError(
+          `Workflow checkpoint for run ${command.runId} is not resumable for Clarification ${resumeExpectation?.clarificationId ?? '<missing>'}`,
+        )
+      }
+      resumable = {
+        briefVersion: resumeExpectation.briefVersion,
+        clarificationId: resumeExpectation.clarificationId,
+        language: previousState.language === 'en' ? 'en' : 'id',
+        questions,
+      }
+    }
+
     await saveCheckpoint(client, command, 'Running', {
       ...previousState,
       attempt: command.attempt,
@@ -362,7 +434,7 @@ function startCommand(
     if (previousState?.startedCommandId !== command.commandId) {
       await insertAgentEvent(client, startedEvent)
     }
-    return null
+    return resumable ? { kind: 'Started', resumable } : { kind: 'Started' }
   })
 }
 
@@ -412,7 +484,7 @@ async function renewLease(
 export function createPgCommandQueue(pool: pg.Pool) {
   return {
     claimNextCommand: (options: ClaimCommandOptions) => claimNextCommand(pool, options),
-    finishCommand: (command: QueueCommand, status: TerminalStatus, outcome?: TerminalOutcome) =>
+    finishCommand: (command: QueueCommand, status: CommandDisposition, outcome?: TerminalOutcome) =>
       finishCommand(pool, command, status, outcome),
     getProcessedCommandStatus: (commandId: string) => getProcessedCommandStatus(pool, commandId),
     recoverExpiredCommand: (buildFailure: (row: ClaimedCommandRow) => TerminalOutcome) =>
@@ -421,7 +493,10 @@ export function createPgCommandQueue(pool: pg.Pool) {
       renewLease(pool, claim, leaseDurationMs),
     retryCommand: (claim: CommandClaim, delayMs: number, errorSummary: string) =>
       retryCommand(pool, claim, delayMs, errorSummary),
-    startCommand: (command: QueueCommand, event: CommissionAnalysisStartedEvent) =>
-      startCommand(pool, command, event),
+    startCommand: (
+      command: QueueCommand,
+      startedEvent: CommissionAnalysisStartedEvent,
+      resumeExpectation?: ResumeCheckpointExpectation,
+    ) => startCommand(pool, command, startedEvent, resumeExpectation),
   }
 }

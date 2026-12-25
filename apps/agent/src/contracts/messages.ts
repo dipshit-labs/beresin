@@ -143,6 +143,19 @@ export interface AnalyzeCommissionCommand extends CommandScope {
   replyRevision?: number
 }
 
+export interface ResumeCommissionAnalysisCommand extends CommandScope {
+  type: 'ResumeCommissionAnalysis'
+  commandId: string
+  clarificationId: string
+  replyRevision: number
+}
+
+export interface ClarificationQuestion {
+  question: string
+  questionId: string
+  topic: BriefGapTopic
+}
+
 interface BaseEvent extends CommandScope {
   eventId: string
   commandId: string
@@ -194,11 +207,7 @@ export interface CommissionClarificationNeededEvent extends Omit<
   type: 'CommissionClarificationNeeded'
   commandType: 'AnalyzeCommission'
   clarificationId: string
-  questions: Array<{
-    question: string
-    questionId: string
-    topic: BriefGapTopic
-  }>
+  questions: ClarificationQuestion[]
 }
 
 export interface CommissionAnalysisCompletedEvent extends AnalysisResult, BaseEvent {
@@ -272,6 +281,13 @@ function assertValid(schemaName: string, payload: unknown): void {
 export function validateAnalyzeCommission(payload: unknown): AnalyzeCommissionCommand {
   assertValid('AnalyzeCommission.schema.json', payload)
   return payload as AnalyzeCommissionCommand
+}
+
+export function validateResumeCommissionAnalysis(
+  payload: unknown,
+): ResumeCommissionAnalysisCommand {
+  assertValid('ResumeCommissionAnalysis.schema.json', payload)
+  return payload as ResumeCommissionAnalysisCommand
 }
 
 export function validateAnalysisResult(payload: unknown): AnalysisResult {

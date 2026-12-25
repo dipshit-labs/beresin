@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/index.ts",
+    "smoke:live": "node scripts/smoke-live.ts",
     "start": "node src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",

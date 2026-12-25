@@ -14,6 +14,7 @@ import { claimNextCommand, LeaseLostError } from '../../src/queue/command-queue.
 import { CommissionWorker } from '../../src/worker.ts'
 import {
   enqueueAnalyzeCommand,
+  enqueueResumeCommand,
   FIXTURE_REFERENCE_TIME,
   seedSyntheticWorkspaces,
   WORKSPACE_A,
@@ -55,8 +56,14 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
     await env.adminPool.query(`
       DELETE FROM agent_events;
       DELETE FROM agent_commands;
+      DELETE FROM clarifications;
       DELETE FROM agent_workflow.processed_commands;
       DELETE FROM agent_workflow.workflow_checkpoints;
+      UPDATE agent_runs
+      SET clarification_id = NULL,
+          reply_revision = NULL,
+          status = 'Queued',
+          invalidated = FALSE;
     `)
   })
 
@@ -397,7 +404,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
       code: 'InvalidRecommendation',
       scenario: 'an invalid Draft',
       stage: 'Recommendation',
-      analyze: async () => ({}) as AnalysisResult,
+      analyze: async () => ({ kind: 'Completed' as const, result: {} as AnalysisResult }),
     },
     {
       code: 'ModelUnavailable',
@@ -696,7 +703,390 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('CommissionWorker with PostgreSQ
       expect(completed.recommendation.summary).toContain('Draft recommendation')
       expect(completed.recommendation.usageRights.terms).toContain('personal use')
     } finally {
-      await updateBrief(original.rows[0]!.description)
+      updateBrief(original.rows[0]!.description)
     }
+  })
+
+  const ambiguous = {
+    commandId: WORKSPACE_A.ambiguousCommandId,
+    commissionId: WORKSPACE_A.ambiguousCommissionId,
+    runId: WORKSPACE_A.ambiguousRunId,
+    workspaceId: WORKSPACE_A.workspaceId,
+  }
+  const resumeCmd1 = '40000000-0000-4000-8000-000000000011'
+  const resumeCmd2 = '40000000-0000-4000-8000-000000000012'
+
+  async function readRunCheckpoint(runId: string) {
+    const { rows } = await env.adminPool.query<{ state: Record<string, unknown>; status: string }>(
+      'SELECT status, state FROM agent_workflow.workflow_checkpoints WHERE run_id = $1',
+      [runId],
+    )
+    return rows[0]
+  }
+
+  async function readCommandById(commandId: string) {
+    const { rows } = await env.adminPool.query<{ last_error: string | null; status: string }>(
+      'SELECT status, last_error FROM agent_commands WHERE id = $1',
+      [commandId],
+    )
+    return rows[0]
+  }
+
+  async function suspendAmbiguousWithDeadlineGap() {
+    const deadlineQuestionId = '70000000-0000-4000-8000-000000000002'
+    const usageQuestionId = '70000000-0000-4000-8000-000000000001'
+    await enqueueAnalyzeCommand(env.adminPool, ambiguous)
+    const worker = createWorker({
+      modelAdapter: createStubCommissionModelAdapter({
+        overridesByCommissionId: {
+          [WORKSPACE_A.ambiguousCommissionId]: {
+            clarificationQuestions: [
+              {
+                question: 'Apakah maskot ini untuk penggunaan pribadi atau promosi komersial?',
+                questionId: usageQuestionId,
+                topic: 'UsageRights',
+              },
+              {
+                question: 'Bulan dan tahun berapa tenggat waktu yang diharapkan?',
+                questionId: deadlineQuestionId,
+                topic: 'Deadline',
+              },
+            ],
+          },
+        },
+      }),
+    })
+    expect(await worker.processNextCommand()).toEqual({
+      alreadyProcessed: false,
+      claimed: true,
+      commandId: ambiguous.commandId,
+      status: 'ClarificationNeeded',
+    })
+    const clarificationEvent = (await readEvents()).find(
+      event => event.type === 'CommissionClarificationNeeded',
+    )!
+    expect(clarificationEvent.commandType).toBe('AnalyzeCommission')
+    expect(clarificationEvent.questions).toHaveLength(2)
+    return {
+      clarificationId: clarificationEvent.clarificationId,
+      deadlineQuestionId,
+      questions: clarificationEvent.questions,
+      usageQuestionId,
+      worker,
+    }
+  }
+
+  async function saveAnsweredClarification(params: {
+    answers: Array<{ answer: string; questionId: string }>
+    clarificationId: string
+    questions: Array<{ question: string; questionId: string; topic: string }>
+    replyRevision: number
+  }) {
+    await env.adminPool.query(
+      `INSERT INTO clarifications (id, commission_id, run_id, status, questions, answers, reply_revision, answered_at)
+       VALUES ($1, $2, $3, 'Answered', $4::jsonb, $5::jsonb, $6, clock_timestamp())
+       ON CONFLICT (commission_id) DO UPDATE
+       SET status = 'Answered',
+           answers = EXCLUDED.answers,
+           reply_revision = EXCLUDED.reply_revision,
+           answered_at = clock_timestamp()`,
+      [
+        params.clarificationId,
+        ambiguous.commissionId,
+        ambiguous.runId,
+        JSON.stringify(params.questions),
+        JSON.stringify(params.answers),
+        params.replyRevision,
+      ],
+    )
+    await env.adminPool.query(
+      `UPDATE agent_runs
+       SET status = 'Queued', clarification_id = $2, reply_revision = $3
+       WHERE id = $1`,
+      [ambiguous.runId, params.clarificationId, params.replyRevision],
+    )
+  }
+
+  it('suspends once with CommissionClarificationNeeded, resumes to Draft with unanswered unknowns, and preserves replay disposition', async () => {
+    const { clarificationId, questions, usageQuestionId, worker } =
+      await suspendAmbiguousWithDeadlineGap()
+
+    expect(await readCommandById(ambiguous.commandId)).toMatchObject({ status: 'Completed' })
+    expect(await readRunCheckpoint(ambiguous.runId)).toMatchObject({
+      state: { clarificationId },
+      status: 'WaitingClarification',
+    })
+    const processed = await env.adminPool.query<{ disposition: string | null }>(
+      'SELECT disposition FROM agent_workflow.processed_commands WHERE command_id = $1',
+      [ambiguous.commandId],
+    )
+    expect(processed.rows).toEqual([{ disposition: 'ClarificationNeeded' }])
+
+    // Save a partial answer (usage rights answered, deadline unanswered) and resume.
+    await saveAnsweredClarification({
+      answers: [{ answer: 'Komersial untuk media sosial.', questionId: usageQuestionId }],
+      clarificationId,
+      questions,
+      replyRevision: 1,
+    })
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd1,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+
+    expect(await worker.processNextCommand()).toEqual({
+      alreadyProcessed: false,
+      claimed: true,
+      commandId: resumeCmd1,
+      status: 'Completed',
+    })
+    expect(await readRunCheckpoint(ambiguous.runId)).toMatchObject({ status: 'Completed' })
+
+    const events = await readEvents()
+    expect(events.filter(e => e.type === 'CommissionClarificationNeeded')).toHaveLength(1)
+    const completed = events.filter(e => e.type === 'CommissionAnalysisCompleted')
+    expect(completed).toHaveLength(1)
+    expect(completed[0]!.commandType).toBe('ResumeCommissionAnalysis')
+    expect(completed[0]!.clarificationId).toBe(clarificationId)
+    expect(completed[0]!.replyRevision).toBe(1)
+    expect(completed[0]!.quote.usageRightsAmount).toBe(240000)
+    expect(completed[0]!.unknowns).toEqual([
+      expect.objectContaining({
+        description: expect.stringContaining('Bulan dan tahun berapa tenggat waktu'),
+        topic: 'Deadline',
+      }),
+    ])
+
+    // Replaying AnalyzeCommission after Resume completes still reports ClarificationNeeded.
+    const beforeReplay = events.map(e => e.eventId).sort()
+    await env.adminPool.query(
+      `UPDATE agent_commands SET status = 'Pending', attempts = 0, payload = 'null'::jsonb WHERE id = $1`,
+      [ambiguous.commandId],
+    )
+    expect(await worker.processNextCommand()).toEqual({
+      alreadyProcessed: true,
+      claimed: true,
+      commandId: ambiguous.commandId,
+      status: 'ClarificationNeeded',
+    })
+
+    // Even after the checkpoint later flips to Failed, AnalyzeCommission replay keeps its disposition.
+    await env.adminPool.query(
+      `UPDATE agent_workflow.workflow_checkpoints SET status = 'Failed' WHERE run_id = $1`,
+      [ambiguous.runId],
+    )
+    await env.adminPool.query(
+      `UPDATE agent_commands SET status = 'Claimed', max_attempts = 1, lease_expires_at = clock_timestamp() WHERE id = $1`,
+      [ambiguous.commandId],
+    )
+    expect(await worker.processNextCommand()).toEqual({
+      alreadyProcessed: true,
+      claimed: true,
+      commandId: ambiguous.commandId,
+      status: 'ClarificationNeeded',
+    })
+    expect((await readEvents()).map(e => e.eventId).sort()).toEqual(beforeReplay)
+
+    // Duplicate new-command ResumeCommissionAnalysis after completion must not emit a second Draft.
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd2,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+    await env.adminPool.query(
+      `UPDATE agent_workflow.workflow_checkpoints SET status = 'Completed' WHERE run_id = $1`,
+      [ambiguous.runId],
+    )
+    expect(await worker.processNextCommand()).toMatchObject({
+      commandId: resumeCmd2,
+      status: 'Failed',
+    })
+    expect(await readRunCheckpoint(ambiguous.runId)).toMatchObject({ status: 'Completed' })
+    expect((await readEvents()).filter(e => e.type === 'CommissionAnalysisCompleted')).toHaveLength(
+      1,
+    )
+  })
+
+  it('falls back to workflow_checkpoints.status for legacy processed_commands rows with NULL disposition', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, clear)
+    const worker = createWorker()
+    expect((await worker.processNextCommand()).status).toBe('Completed')
+    await env.adminPool.query(
+      'UPDATE agent_workflow.processed_commands SET disposition = NULL WHERE command_id = $1',
+      clearId,
+    )
+    await replayWithoutPayload()
+    expect(await worker.processNextCommand()).toMatchObject({
+      alreadyProcessed: true,
+      status: 'Completed',
+    })
+  })
+
+  it('rejects stale ResumeCommissionAnalysis after Designer bypass without clobbering the checkpoint', async () => {
+    const { clarificationId, questions, usageQuestionId } = await suspendAmbiguousWithDeadlineGap()
+    const checkpointBefore = await readRunCheckpoint(ambiguous.runId)
+    await env.adminPool.query(
+      `INSERT INTO clarifications (id, commission_id, run_id, status, questions, answers, reply_revision, bypassed_at)
+       VALUES ($1, $2, $3, 'Bypassed', $4::jsonb, $5::jsonb, 1, clock_timestamp())`,
+      [
+        clarificationId,
+        ambiguous.commissionId,
+        ambiguous.runId,
+        JSON.stringify(questions),
+        JSON.stringify([{ answer: 'Komersial', questionId: usageQuestionId }]),
+      ],
+    )
+    await env.adminPool.query('UPDATE agent_runs SET invalidated = TRUE WHERE id = $1', [
+      ambiguous.runId,
+    ])
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd1,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+    const analyze = vi.fn(createStubCommissionModelAdapter().analyze)
+    const worker = createWorker({ modelAdapter: { analyze } })
+
+    expect(await worker.processNextCommand()).toMatchObject({
+      commandId: resumeCmd1,
+      status: 'Failed',
+    })
+    expect(analyze).not.toHaveBeenCalled()
+    expect(await readCommandById(resumeCmd1)).toMatchObject({
+      last_error: 'Input: InputUnavailable',
+      status: 'DeadLettered',
+    })
+    expect(await readRunCheckpoint(ambiguous.runId)).toEqual(checkpointBefore)
+    expect((await readEvents()).filter(e => e.type === 'CommissionAnalysisCompleted')).toHaveLength(
+      0,
+    )
+
+    // Replaying AnalyzeCommission still returns ClarificationNeeded.
+    await env.adminPool.query(
+      `UPDATE agent_commands SET status = 'Pending', attempts = 0, payload = 'null'::jsonb WHERE id = $1`,
+      [ambiguous.commandId],
+    )
+    expect(await worker.processNextCommand()).toMatchObject({
+      alreadyProcessed: true,
+      status: 'ClarificationNeeded',
+    })
+  })
+
+  it('preserves WaitingClarification when a superseded replyRevision fails so the latest revision resumes cleanly', async () => {
+    const { clarificationId, questions, usageQuestionId, worker } =
+      await suspendAmbiguousWithDeadlineGap()
+    await saveAnsweredClarification({
+      answers: [{ answer: 'Komersial', questionId: usageQuestionId }],
+      clarificationId,
+      questions,
+      replyRevision: 2,
+    })
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd1,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+    expect(await worker.processNextCommand()).toMatchObject({
+      commandId: resumeCmd1,
+      status: 'Failed',
+    })
+    expect(await readRunCheckpoint(ambiguous.runId)).toMatchObject({
+      status: 'WaitingClarification',
+    })
+
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd2,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 2,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+    expect(await worker.processNextCommand()).toMatchObject({
+      commandId: resumeCmd2,
+      status: 'Completed',
+    })
+    expect(await readRunCheckpoint(ambiguous.runId)).toMatchObject({ status: 'Completed' })
+  })
+
+  it('dead-letters guardrail-violating Clarification questions without emitting CommissionClarificationNeeded', async () => {
+    await enqueueAnalyzeCommand(env.adminPool, ambiguous)
+    const worker = createWorker({
+      modelAdapter: createStubCommissionModelAdapter({
+        overridesByCommissionId: {
+          [WORKSPACE_A.ambiguousCommissionId]: {
+            clarificationQuestions: [
+              {
+                topic: 'Budget',
+                question:
+                  'Kami tawarkan diskon 15% dengan harga final Rp 600.000 jika setuju hari ini?',
+              },
+            ],
+          },
+        },
+      }),
+    })
+    expect(await worker.processNextCommand()).toMatchObject({ status: 'Failed' })
+    const events = await readEvents()
+    expect(events.some(e => e.type === 'CommissionClarificationNeeded')).toBe(false)
+    expect(events.find(e => e.type === 'CommissionAnalysisFailed')).toMatchObject({
+      failure: { attempts: 1, code: 'InvalidRecommendation', stage: 'Recommendation' },
+    })
+  })
+
+  it('recovers an expired ResumeCommissionAnalysis claim with valid clarificationId and replyRevision', async () => {
+    const { clarificationId, questions, usageQuestionId, worker } =
+      await suspendAmbiguousWithDeadlineGap()
+    await saveAnsweredClarification({
+      answers: [{ answer: 'Komersial', questionId: usageQuestionId }],
+      clarificationId,
+      questions,
+      replyRevision: 1,
+    })
+    await enqueueResumeCommand(env.adminPool, {
+      clarificationId,
+      commandId: resumeCmd1,
+      commissionId: ambiguous.commissionId,
+      replyRevision: 1,
+      runId: ambiguous.runId,
+      workspaceId: ambiguous.workspaceId,
+    })
+    await env.adminPool.query('UPDATE agent_commands SET max_attempts = 1 WHERE id = $1', [
+      resumeCmd1,
+    ])
+    expect(
+      await claimNextCommand(env.agentPool, { leaseDurationMs: 60_000, workerId: 'expired' }),
+    ).toMatchObject({ id: resumeCmd1 })
+    await env.adminPool.query(
+      'UPDATE agent_commands SET lease_expires_at = clock_timestamp() WHERE id = $1',
+      [resumeCmd1],
+    )
+
+    expect(await worker.processNextCommand()).toMatchObject({
+      commandId: resumeCmd1,
+      status: 'Failed',
+    })
+    const failed = (await readEvents()).find(
+      event => event.type === 'CommissionAnalysisFailed' && event.commandId === resumeCmd1,
+    )
+    expect(failed).toMatchObject({
+      clarificationId,
+      commandType: 'ResumeCommissionAnalysis',
+      failure: { attempts: 1, code: 'LeaseExpired', stage: 'Queue' },
+      replyRevision: 1,
+    })
   })
 })

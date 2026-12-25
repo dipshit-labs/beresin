@@ -342,3 +342,37 @@ export async function enqueueAnalyzeCommand(
     ],
   )
 }
+
+export async function enqueueResumeCommand(
+  adminPool: pg.Pool,
+  params: {
+    clarificationId: string
+    commandId: string
+    commissionId: string
+    replyRevision: number
+    runId: string
+    workspaceId: string
+  },
+): Promise<void> {
+  const payload = {
+    type: 'ResumeCommissionAnalysis',
+    clarificationId: params.clarificationId,
+    commandId: params.commandId,
+    commissionId: params.commissionId,
+    replyRevision: params.replyRevision,
+    runId: params.runId,
+    schemaVersion: 1,
+    workspaceId: params.workspaceId,
+  }
+  await adminPool.query(
+    `INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload)
+     VALUES ($1, 'ResumeCommissionAnalysis', 1, $2, $3, $4, $5::jsonb)`,
+    [
+      params.commandId,
+      params.runId,
+      params.commissionId,
+      params.workspaceId,
+      JSON.stringify(payload),
+    ],
+  )
+}

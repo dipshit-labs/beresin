@@ -66,6 +66,7 @@ export interface CommissionsTable {
 export interface ClarificationsTable {
   id: string
   commission_id: string
+  run_id: string
   status: 'Pending' | 'Answered' | 'Bypassed'
   questions: ClarificationQuestionRow[]
   answers: ClarificationAnswerRow[] | null
@@ -95,6 +96,10 @@ export interface AgentRunsTable {
   commission_id: string
   workspace_id: string
   brief_version: number
+  clarification_id: string | null
+  reply_revision: number | null
+  status: 'Queued' | 'Running' | 'WaitingClarification' | 'Completed' | 'Failed'
+  invalidated: boolean
 }
 
 export interface AgentBriefsView {

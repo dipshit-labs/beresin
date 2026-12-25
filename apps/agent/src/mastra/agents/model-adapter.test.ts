@@ -7,7 +7,11 @@ import type {
   ScopedClarificationReply,
 } from '../../db/scoped-repository.ts'
 import type { CommissionReadPort } from '../tools/commission-tools.ts'
-import type { CommissionModelAdapter } from './model-adapter.ts'
+import type {
+  CommissionAnalysisOutcome,
+  CommissionModelAdapter,
+  ModelDecision,
+} from './model-adapter.ts'
 
 import { Agent } from '@mastra/core/agent'
 import { describe, expect, it, vi } from 'vitest'
@@ -195,7 +199,7 @@ function validDraftObject(overrides: Partial<Suggestion> = {}): Suggestion {
   }
 }
 
-type Suggestion = Awaited<ReturnType<Parameters<typeof createCommissionModelAdapter>[0]>>
+type Suggestion = Extract<ModelDecision, { kind: 'Draft' }>['draft']
 type Model = Extract<
   Exclude<MastraModelConfig, MastraLanguageModel>,
   { specificationVersion: 'v3' }
@@ -206,10 +210,18 @@ function readCall(toolName: string): Content {
   return [{ type: 'tool-call', input: '{}', toolCallId: `call-${toolName}`, toolName }]
 }
 
-function draftContent(overrides?: Partial<Suggestion>): Content {
-  return [{ type: 'text', text: JSON.stringify(validDraftObject(overrides)) }]
+function draftContent(overrides?: Partial<Suggestion>, envelope = true): Content {
+  const draft = validDraftObject(overrides)
+  return [{ type: 'text', text: JSON.stringify(envelope ? { decision: 'Draft', draft } : draft) }]
 }
 
+function expectCompleted(outcome: CommissionAnalysisOutcome) {
+  expect(outcome.kind).toBe('Completed')
+  if (outcome.kind !== 'Completed') {
+    throw new Error(`Expected Completed outcome, got ${outcome.kind}`)
+  }
+  return outcome.result
+}
 function responseContext(repo = createRepo(SCOPE), scope = SCOPE) {
   return {
     referenceTime: REFERENCE_TIME,
@@ -266,6 +278,16 @@ function liveAdapter(
   )
 }
 
+function expectClarificationNeeded(
+  outcome: CommissionAnalysisOutcome,
+): Extract<CommissionAnalysisOutcome, { kind: 'ClarificationNeeded' }> {
+  expect(outcome.kind).toBe('ClarificationNeeded')
+  if (outcome.kind !== 'ClarificationNeeded') {
+    throw new Error(`Expected ClarificationNeeded outcome, got ${outcome.kind}`)
+  }
+  return outcome
+}
+
 describe('Commission Draft analysis', () => {
   it('lets the model choose scoped catalog and schedule reads but ignores model dates and prices', async () => {
     const repo = createRepo(BOUND_SCOPE, {}, { overload: true })
@@ -307,7 +329,9 @@ describe('Commission Draft analysis', () => {
         },
       ]
     })
-    const result = await runWithToolCallObserver(collector, () => adapter.analyze(ctx))
+    const result = expectCompleted(
+      await runWithToolCallObserver(collector, () => adapter.analyze(ctx)),
+    )
     expect(repo.readStructuredPricing).toHaveBeenCalledTimes(1)
     expect(repo.readClarificationReply).toHaveBeenCalledTimes(1)
     expect(initialPrompt).toContain('sketsa-referensi.png (image/png, 204800 bytes)')
@@ -381,10 +405,11 @@ describe('Commission Draft analysis', () => {
       const catalogId = prompt.includes(NEXT_ADD_ON_ID) ? NEXT_ADD_ON_ID : ADD_ON_ID
       return draftContent({ selectedAddOnIds: [catalogId] })
     })
-
     const first = adapter.analyze(ctx)
     await firstPrompt.promise
-    const [a, b] = await Promise.all([first, adapter.analyze(ctx)])
+    const [aOutcome, bOutcome] = await Promise.all([first, adapter.analyze(ctx)])
+    const a = expectCompleted(aOutcome)
+    const b = expectCompleted(bOutcome)
     expect(a.quote).toMatchObject({
       addOns: [{ id: ADD_ON_ID, amount: 150_000 }],
       baseAmount: 800_000,
@@ -402,20 +427,26 @@ describe('Commission Draft analysis', () => {
     repo.readClarificationReply = readReply
     const ctx = responseContext(repo, BOUND_SCOPE)
     const live = liveAdapter(ctx.tools, prompt =>
-      draftContent({
-        usageRights: {
-          kind:
-            prompt.includes('Where will you use the artwork?') &&
-            prompt.includes('Personal digital use only.')
-              ? 'Personal'
-              : 'Commercial',
+      draftContent(
+        {
+          usageRights: {
+            kind:
+              prompt.includes('Where will you use the artwork?') &&
+              prompt.includes('Personal digital use only.')
+                ? 'Personal'
+                : 'Commercial',
+          },
         },
-      }),
+        false,
+      ),
     )
-    expect((await live.analyze(ctx)).quote.usageRightsAmount).toBe(0)
+    expect(expectCompleted(await live.analyze(ctx)).quote.usageRightsAmount).toBe(0)
     expect(readReply).toHaveBeenCalledTimes(1)
 
-    expect((await createStubCommissionModelAdapter().analyze(ctx)).quote.usageRightsAmount).toBe(0)
+    expect(
+      expectCompleted(await createStubCommissionModelAdapter().analyze(ctx)).quote
+        .usageRightsAmount,
+    ).toBe(0)
     expect(readReply).toHaveBeenCalledTimes(2)
   })
 
@@ -496,23 +527,26 @@ describe('Commission Draft analysis', () => {
         { overload: true },
       ),
     )
-    const result = await liveAdapter(ctx.tools, prompt => {
-      expect(prompt).toContain('in English')
-      return [
-        {
-          type: 'text',
-          text: JSON.stringify(
-            validDraftObject({
-              milestoneLabels: [],
-              selectedAddOnIds: [],
-              summary: 'Draft recommendation for a coffee shop mascot illustration.',
-              unknowns: [],
-              usageRights: { kind: 'Unknown' },
+    const result = expectCompleted(
+      await liveAdapter(ctx.tools, prompt => {
+        expect(prompt).toContain('in English')
+        return [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              decision: 'Draft',
+              draft: validDraftObject({
+                milestoneLabels: [],
+                selectedAddOnIds: [],
+                summary: 'Draft recommendation for a coffee shop mascot illustration.',
+                unknowns: [],
+                usageRights: { kind: 'Unknown' },
+              }),
             }),
-          ),
-        },
-      ]
-    }).analyze(ctx)
+          },
+        ]
+      }).analyze(ctx),
+    )
     expect(result.quote).toMatchObject({ totalAmount: null, usageRightsAmount: null })
     expect(result.unknowns).toEqual([
       { description: expect.stringContaining('Usage rights'), topic: 'UsageRights' },
@@ -530,16 +564,18 @@ describe('Commission Draft analysis', () => {
   })
 
   it('keeps Commission-specific stub overrides in the same pricing pipeline', async () => {
-    const result = await createStubCommissionModelAdapter({
-      overridesByCommissionId: {
-        [SCOPE.commissionId]: {
-          exclusions: ['Berkas sumber berlapis'],
-          selectedAddOnIds: [ADD_ON_ID],
-          unknowns: [{ description: 'Dimensi belum jelas.', topic: 'Deliverables' }],
-          usageRights: 'Personal',
+    const result = expectCompleted(
+      await createStubCommissionModelAdapter({
+        overridesByCommissionId: {
+          [SCOPE.commissionId]: {
+            exclusions: ['Berkas sumber berlapis'],
+            selectedAddOnIds: [ADD_ON_ID],
+            unknowns: [{ description: 'Dimensi belum jelas.', topic: 'Deliverables' }],
+            usageRights: 'Personal',
+          },
         },
-      },
-    }).analyze(responseContext())
+      }).analyze(responseContext()),
+    )
     expect(result.quote.totalAmount).toBe(1_110_000)
     expect(result.recommendation.scope.exclusions).toEqual(['Berkas sumber berlapis'])
     expect(result.unknowns).toEqual([
@@ -550,9 +586,10 @@ describe('Commission Draft analysis', () => {
   it('rejects fabricated catalog IDs before calculating the quote', async () => {
     const ctx = responseContext()
     const collector = createToolCallCollector()
-    const adapter = createCommissionModelAdapter(() =>
-      validDraftObject({ selectedAddOnIds: ['99999999-9999-4999-8999-999999999999'] }),
-    )
+    const adapter = createCommissionModelAdapter(() => ({
+      draft: validDraftObject({ selectedAddOnIds: ['99999999-9999-4999-8999-999999999999'] }),
+      kind: 'Draft',
+    }))
     await expect(
       runWithToolCallObserver(collector, () => adapter.analyze(ctx)),
     ).rejects.toBeInstanceOf(InvalidRecommendationError)
@@ -597,5 +634,129 @@ describe('Commission Draft analysis', () => {
       }),
     )
     await expect(adapter.analyze(ctx)).rejects.toBe(failure)
+  })
+
+  it('returns validated Clarification questions in Indonesian or English when Brief details are missing', async () => {
+    const idCtx = responseContext(
+      createRepo(SCOPE, {
+        answers: [],
+        preferredDeadline: null,
+        description:
+          'Butuh ilustrasi maskot untuk kedai kopi, belum pasti dipakai untuk iklan berbayar.',
+      }),
+    )
+    const idOutcome = expectClarificationNeeded(
+      await createStubCommissionModelAdapter().analyze(idCtx),
+    )
+    expect(idOutcome.language).toBe('id')
+    expect(idOutcome.questions.map(q => q.topic)).toEqual(['UsageRights'])
+    expect(idOutcome.questions[0]?.question).toMatch(/penggunaan pribadi atau promosi komersial/i)
+
+    const enCtx = responseContext(
+      createRepo(SCOPE, {
+        answers: [],
+        description: 'Need an illustration, not sure if commercial or personal, due 15.',
+        preferredDeadline: null,
+      }),
+    )
+    const enOutcome = expectClarificationNeeded(
+      await liveAdapter(enCtx.tools, prompt => {
+        expect(prompt).toContain('in English')
+        return [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              decision: 'ClarificationNeeded',
+              questions: [
+                {
+                  question: 'Is this artwork for personal use or commercial promotion?',
+                  topic: 'UsageRights',
+                },
+                {
+                  question: 'Which month and year is the target deadline?',
+                  topic: 'Deadline',
+                },
+              ],
+            }),
+          },
+        ]
+      }).analyze(enCtx),
+    )
+    expect(enOutcome.language).toBe('en')
+    expect(enOutcome.questions).toHaveLength(2)
+  })
+
+  it('rejects guardrail-violating Clarification questions and second Clarification rounds', async () => {
+    const ctx = responseContext()
+    const badAdapter = createCommissionModelAdapter(() => ({
+      kind: 'ClarificationNeeded',
+      questions: [
+        {
+          question: 'Can we offer a 10% discount and finalize at Rp 500.000?',
+          questionId: '70000000-0000-4000-8000-000000000001',
+          topic: 'Budget',
+        },
+      ],
+    }))
+    await expect(badAdapter.analyze(ctx)).rejects.toBeInstanceOf(InvalidRecommendationError)
+
+    const boundRepo = createRepo(BOUND_SCOPE)
+    boundRepo.readClarificationReply = async () => REPLY
+    const boundCtx = responseContext(boundRepo, BOUND_SCOPE)
+    const secondRoundAdapter = createCommissionModelAdapter(() => ({
+      kind: 'ClarificationNeeded',
+      questions: [
+        {
+          question: 'Are there any other usage channels?',
+          questionId: '70000000-0000-4000-8000-000000000002',
+          topic: 'UsageRights',
+        },
+      ],
+    }))
+    await expect(secondRoundAdapter.analyze(boundCtx)).rejects.toBeInstanceOf(
+      InvalidRecommendationError,
+    )
+
+    await expect(badAdapter.analyze({ ...ctx, allowClarification: false })).rejects.toBeInstanceOf(
+      InvalidRecommendationError,
+    )
+  })
+
+  it('keeps every unanswered Clarification question under unknowns on Resume without starting a second round', async () => {
+    const repo = createRepo(BOUND_SCOPE)
+    const unansweredA = '70000000-0000-4000-8000-000000000002'
+    const unansweredB = '70000000-0000-4000-8000-000000000003'
+    repo.readClarificationReply = async () => ({
+      ...REPLY,
+      answers: [
+        {
+          answer: 'Commercial promotion on Instagram.',
+          questionId: REPLY.questions[0]!.questionId,
+        },
+        { answer: 'Belum yakin', questionId: unansweredA },
+      ],
+      questions: [
+        ...REPLY.questions,
+        { question: 'Berapa jumlah karakter tambahan?', questionId: unansweredA, topic: 'Scope' },
+        { question: 'Apa ukuran kanvas akhir?', questionId: unansweredB, topic: 'Scope' },
+      ],
+    })
+    const ctx = responseContext(repo, BOUND_SCOPE)
+    const live = liveAdapter(ctx.tools, prompt => {
+      expect(prompt).toContain('Do not request another Clarification.')
+      expect(prompt).toContain('Berapa jumlah karakter tambahan?')
+      return draftContent({ unknowns: [] }, false)
+    })
+    const result = expectCompleted(await live.analyze(ctx))
+    expect(result.unknowns).toEqual([
+      {
+        description: 'Pertanyaan klarifikasi belum terjawab: Berapa jumlah karakter tambahan?',
+        topic: 'Scope',
+      },
+      {
+        description: 'Pertanyaan klarifikasi belum terjawab: Apa ukuran kanvas akhir?',
+        topic: 'Scope',
+      },
+    ])
   })
 })
