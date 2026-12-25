@@ -367,6 +367,65 @@ function ProjectStatusBar({
   )
 }
 
+function appendIfMissingById<T extends { readonly id: string }>(
+  items: readonly T[],
+  incoming: T,
+): readonly T[] {
+  if (items.some(existing => existing.id === incoming.id)) {
+    return items
+  }
+  return [...items, incoming]
+}
+
+function mergeByIdPreservingPrevious<T extends { readonly id: string }>(
+  previous: readonly T[],
+  incoming: readonly T[],
+): readonly T[] {
+  const incomingIds = new Set(incoming.map(item => item.id))
+  const missingFromIncoming = previous.filter(item => !incomingIds.has(item.id))
+  return missingFromIncoming.length === 0 ? incoming : [...incoming, ...missingFromIncoming]
+}
+
+function mergeWorkVersionsPreservingConcurrent(
+  previous: readonly WorkVersion[],
+  incoming: readonly WorkVersion[],
+): readonly WorkVersion[] {
+  const prevById = new Map(previous.map(version => [version.id, version]))
+  const mergedIncoming = incoming.map(version => {
+    const prevVersion = prevById.get(version.id)
+    if (!prevVersion) {
+      return version
+    }
+    return {
+      ...version,
+      comments: mergeByIdPreservingPrevious(prevVersion.comments, version.comments),
+      reviews: mergeByIdPreservingPrevious(prevVersion.reviews, version.reviews),
+    }
+  })
+  return mergeByIdPreservingPrevious(previous, mergedIncoming)
+}
+
+function mergeConcurrentProjectResponse(
+  previous: Project,
+  incoming: Project,
+  milestoneOverrides: ReadonlyMap<string, MilestoneStatus>,
+): Project {
+  const milestones = incoming.milestones.map(milestone => {
+    const override = milestoneOverrides.get(milestone.id)
+    return override ? { ...milestone, status: override } : milestone
+  })
+
+  return {
+    ...incoming,
+    changeOffers: mergeByIdPreservingPrevious(previous.changeOffers, incoming.changeOffers),
+    milestones,
+    workVersions: mergeWorkVersionsPreservingConcurrent(
+      previous.workVersions,
+      incoming.workVersions,
+    ),
+  }
+}
+
 export function ProjectDetailView({
   api: apiProp,
   onDownloadFile,
@@ -393,6 +452,7 @@ export function ProjectDetailView({
   const mountedRef = useRef(true)
   const requestVersionRef = useRef(0)
   const abortControllerRef = useRef<AbortController | null>(null)
+  const acknowledgedMilestonesRef = useRef<Map<string, MilestoneStatus>>(new Map())
 
   useEffect(() => {
     mountedRef.current = true
@@ -433,6 +493,7 @@ export function ProjectDetailView({
         ) {
           return
         }
+        acknowledgedMilestonesRef.current.clear()
         setState({ commission: commissionResult.commission, project, status: 'ready' })
       } catch (error) {
         if (
@@ -498,7 +559,18 @@ export function ProjectDetailView({
           return
         }
         invalidateInFlightReload()
-        setState(prev => (prev.status === 'ready' ? { ...prev, project: updated } : prev))
+        setState(prev =>
+          prev.status === 'ready'
+            ? {
+                ...prev,
+                project: mergeConcurrentProjectResponse(
+                  prev.project,
+                  updated,
+                  acknowledgedMilestonesRef.current,
+                ),
+              }
+            : prev,
+        )
         toast({
           description: `Status proyek diubah menjadi ${nextStatus}.`,
           title: 'Status proyek diperbarui',
@@ -549,6 +621,7 @@ export function ProjectDetailView({
           return
         }
         invalidateInFlightReload()
+        acknowledgedMilestonesRef.current.set(milestoneId, updatedMilestone.status)
         setState(prev => {
           if (prev.status !== 'ready') {
             return prev
@@ -606,7 +679,7 @@ export function ProjectDetailView({
               ...prev,
               project: {
                 ...prev.project,
-                workVersions: [...prev.project.workVersions, workVersion],
+                workVersions: appendIfMissingById(prev.project.workVersions, workVersion),
               },
             }
           : prev,
@@ -626,7 +699,7 @@ export function ProjectDetailView({
                 ...prev.project,
                 workVersions: prev.project.workVersions.map(version =>
                   version.id === workVersionId
-                    ? { ...version, comments: [...version.comments, comment] }
+                    ? { ...version, comments: appendIfMissingById(version.comments, comment) }
                     : version,
                 ),
               },
@@ -648,7 +721,7 @@ export function ProjectDetailView({
                 ...prev.project,
                 workVersions: prev.project.workVersions.map(version =>
                   version.id === workVersionId
-                    ? { ...version, reviews: [...version.reviews, review] }
+                    ? { ...version, reviews: appendIfMissingById(version.reviews, review) }
                     : version,
                 ),
               },
@@ -668,7 +741,7 @@ export function ProjectDetailView({
               ...prev,
               project: {
                 ...prev.project,
-                changeOffers: [...prev.project.changeOffers, offer],
+                changeOffers: appendIfMissingById(prev.project.changeOffers, offer),
               },
             }
           : prev,
@@ -680,7 +753,18 @@ export function ProjectDetailView({
   const handleProjectReplaced = useCallback(
     (updatedProject: Project) => {
       invalidateInFlightReload()
-      setState(prev => (prev.status === 'ready' ? { ...prev, project: updatedProject } : prev))
+      setState(prev =>
+        prev.status === 'ready'
+          ? {
+              ...prev,
+              project: mergeConcurrentProjectResponse(
+                prev.project,
+                updatedProject,
+                acknowledgedMilestonesRef.current,
+              ),
+            }
+          : prev,
+      )
     },
     [invalidateInFlightReload],
   )

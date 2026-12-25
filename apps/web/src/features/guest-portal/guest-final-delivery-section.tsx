@@ -30,6 +30,28 @@ export interface GuestFinalDeliverySectionProps {
   readonly project: Project
 }
 
+function GuestDeliveryStatusAlert({
+  delivery,
+  isPending,
+}: {
+  readonly delivery: NonNullable<Project['finalDelivery']>
+  readonly isPending: boolean
+}) {
+  if (isPending) {
+    return (
+      <Alert
+        description="Proyek dan komisi baru berubah menjadi Selesai (Completed) setelah Anda menekan tombol Terima hasil akhir di bawah ini."
+        title="Menunggu penerimaan akhir Anda"
+        variant="info"
+      />
+    )
+  }
+  const description = delivery.acceptedAt
+    ? `Hasil akhir diterima pada ${formatDateTimeWib(delivery.acceptedAt)}. Halaman ini kini menjadi arsip read-only.`
+    : 'Hasil akhir telah diterima dan proyek selesai.'
+  return <Alert description={description} title="Proyek & Komisi Selesai" variant="success" />
+}
+
 export function GuestFinalDeliverySection({
   api,
   commissionId,
@@ -40,8 +62,17 @@ export function GuestFinalDeliverySection({
   project,
 }: GuestFinalDeliverySectionProps) {
   const { toast } = useToast()
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  const currentDeliveryId = project.finalDelivery?.id ?? null
+  const [confirmingDeliveryId, setConfirmingDeliveryId] = useState<string | null>(null)
+  const [trackedDeliveryId, setTrackedDeliveryId] = useState<string | null>(currentDeliveryId)
   const [submitting, setSubmitting] = useState(false)
+
+  if (trackedDeliveryId !== currentDeliveryId) {
+    setTrackedDeliveryId(currentDeliveryId)
+    if (confirmingDeliveryId !== null) {
+      setConfirmingDeliveryId(null)
+    }
+  }
   const [acceptError, setAcceptError] = useState<{
     readonly isConflict: boolean
     readonly message: string
@@ -64,23 +95,32 @@ export function GuestFinalDeliverySection({
   }
 
   const isPending = delivery.status === 'Pending' && project.status !== 'Completed'
+  const isConfirmDialogOpen =
+    isPending && confirmingDeliveryId !== null && confirmingDeliveryId === delivery.id
 
   async function handleConfirmAccept() {
-    if (!delivery || !isPending || lockRef.current) {
+    if (
+      !delivery ||
+      !isPending ||
+      confirmingDeliveryId === null ||
+      confirmingDeliveryId !== delivery.id ||
+      lockRef.current
+    ) {
       return
     }
+    const targetDeliveryId = confirmingDeliveryId
     lockRef.current = true
     setSubmitting(true)
     setAcceptError(null)
 
     try {
       const acceptance = await api.acceptProjectFinalDelivery(commissionId, {
-        deliveryId: delivery.id,
+        deliveryId: targetDeliveryId,
       })
       if (!mountedRef.current) {
         return
       }
-      setConfirmOpen(false)
+      setConfirmingDeliveryId(null)
       onFinalDeliveryAccepted(acceptance)
       toast({
         description: 'Proyek dan komisi ini resmi ditandai Selesai. Terima kasih!',
@@ -101,7 +141,7 @@ export function GuestFinalDeliverySection({
         message: normalized.message,
         title: normalized.title,
       })
-      setConfirmOpen(false)
+      setConfirmingDeliveryId(null)
     } finally {
       lockRef.current = false
       if (mountedRef.current) {
@@ -161,23 +201,7 @@ export function GuestFinalDeliverySection({
           />
         ) : null}
 
-        {isPending ? (
-          <Alert
-            description="Proyek dan komisi baru berubah menjadi Selesai (Completed) setelah Anda menekan tombol Terima hasil akhir di bawah ini."
-            title="Menunggu penerimaan akhir Anda"
-            variant="info"
-          />
-        ) : (
-          <Alert
-            title="Proyek & Komisi Selesai"
-            variant="success"
-            description={
-              delivery.acceptedAt
-                ? `Hasil akhir diterima pada ${formatDateTimeWib(delivery.acceptedAt)}. Halaman ini kini menjadi arsip read-only.`
-                : 'Hasil akhir telah diterima dan proyek selesai.'
-            }
-          />
-        )}
+        <GuestDeliveryStatusAlert delivery={delivery} isPending={isPending} />
 
         {delivery.note ? (
           <div className="border-border-subtle bg-surface-subtle/40 rounded-xl border p-3.5 text-sm">
@@ -203,7 +227,7 @@ export function GuestFinalDeliverySection({
             <Button
               disabled={submitting}
               variant="primary"
-              onClick={() => setConfirmOpen(true)}
+              onClick={() => setConfirmingDeliveryId(delivery.id)}
               leftIcon={
                 <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
               }
@@ -220,9 +244,9 @@ export function GuestFinalDeliverySection({
         confirmVariant="primary"
         description="Dengan menerima penyerahan akhir ini, baik Proyek maupun Komisi akan ditandai Selesai (Completed) secara permanen dan tidak dapat diubah lagi. Pastikan seluruh berkas final telah Anda unduh dan periksa."
         loading={submitting}
-        open={confirmOpen}
+        open={isConfirmDialogOpen}
         title="Terima hasil akhir proyek ini?"
-        onClose={() => setConfirmOpen(false)}
+        onClose={() => setConfirmingDeliveryId(null)}
         onConfirm={() => void handleConfirmAccept()}
       />
     </Card>

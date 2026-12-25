@@ -12,12 +12,14 @@ import type {
   ReviewStatus,
 } from '@/lib/api'
 
+import { ApiError } from '@/lib/api'
 import { parseInputToMoneyAmount } from '@/lib/catalog-helpers'
 import { resolveAttachmentContentType } from '@/lib/file-validation'
 import { PROJECT_STATUS_META } from '@/lib/status'
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 export const PROJECT_UPLOAD_EXPIRY_BUFFER_MS = 15_000
+const MAX_UPLOAD_REFRESH_PASSES = 3
 
 export interface ProjectBoardColumn {
   readonly description: string
@@ -297,7 +299,7 @@ export async function uploadProjectFilesWithCache({
   }
 
   const collected: {
-    readonly entry: CachedProjectUploadEntry
+    entry: CachedProjectUploadEntry
     readonly file: File
     readonly index: number
   }[] = []
@@ -316,16 +318,35 @@ export async function uploadProjectFilesWithCache({
     collected.push({ entry: fresh, file, index })
   }
 
-  // Re-verify cached reservations before submitting so earlier uploads cannot be expired.
-  const fileIds: string[] = []
-  for (const item of collected) {
-    if (item.entry.expiresAtMs - PROJECT_UPLOAD_EXPIRY_BUFFER_MS <= now()) {
-      const refreshed = await uploadSingle(item.file, item.index)
-      fileIds.push(refreshed.fileId)
-    } else {
-      fileIds.push(item.entry.fileId)
+  // Synchronously validate the full batch after each refresh pass so slow later refreshes cannot
+  // leave earlier reservations expired.
+  for (let pass = 0; pass < MAX_UPLOAD_REFRESH_PASSES; pass += 1) {
+    const checkTimeMs = now()
+    const expiredItems = collected.filter(
+      item => item.entry.expiresAtMs - PROJECT_UPLOAD_EXPIRY_BUFFER_MS <= checkTimeMs,
+    )
+    if (expiredItems.length === 0) {
+      return collected.map(item => item.entry.fileId)
+    }
+
+    for (const item of expiredItems) {
+      item.entry = await uploadSingle(item.file, item.index)
     }
   }
 
-  return fileIds
+  const finalCheckTimeMs = now()
+  const stillExpired = collected.some(
+    item => item.entry.expiresAtMs - PROJECT_UPLOAD_EXPIRY_BUFFER_MS <= finalCheckTimeMs,
+  )
+  if (stillExpired) {
+    throw new ApiError({
+      code: 'upload_incomplete',
+      status: 422,
+      title: 'Unprocessable Entity',
+      detail:
+        'Reservasi unggahan berkas kedaluwarsa saat mengunggah berkas lain. Coba kirim ulang.',
+    })
+  }
+
+  return collected.map(item => item.entry.fileId)
 }

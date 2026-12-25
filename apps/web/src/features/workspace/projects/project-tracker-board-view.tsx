@@ -254,12 +254,12 @@ function BoardColumnSection({
   idPrefix,
   items,
   onStatusChange,
-  updatingProjectId,
+  updatingProjectIds,
 }: {
   readonly columnStatus: ProjectStatus
   readonly idPrefix?: string
   readonly items: readonly BoardProjectItem[]
-  readonly updatingProjectId: string | null
+  readonly updatingProjectIds: ReadonlySet<string>
   readonly onStatusChange: (projectId: string, nextStatus: EditableProjectStatus) => void
 }) {
   const regionLabel = idPrefix ? `${idPrefix} ${columnStatus}` : `Kolom ${columnStatus}`
@@ -285,7 +285,7 @@ function BoardColumnSection({
             <li key={item.entry.id}>
               <ProjectBoardCard
                 item={item}
-                updating={updatingProjectId === item.entry.id}
+                updating={updatingProjectIds.has(item.entry.id)}
                 onStatusChange={onStatusChange}
               />
             </li>
@@ -305,7 +305,7 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
   const [refreshing, setRefreshing] = useState(false)
   const [reloadCount, setReloadCount] = useState(0)
   const [mobileColumn, setMobileColumn] = useState<ProjectStatus>('In Progress')
-  const [updatingProjectId, setUpdatingProjectId] = useState<string | null>(null)
+  const [updatingProjectIds, setUpdatingProjectIds] = useState<ReadonlySet<string>>(() => new Set())
   const [actionError, setActionError] = useState<{
     readonly message: string
     readonly title: string
@@ -314,6 +314,7 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
   const mountedRef = useRef(true)
   const requestVersionRef = useRef(0)
   const abortControllerRef = useRef<AbortController | null>(null)
+  const updatingProjectIdsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     mountedRef.current = true
@@ -360,7 +361,15 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
         const items: BoardProjectItem[] = tracker.projects.map((entry, index) => {
           const result = settledDetails[index]
           if (result?.status === 'fulfilled') {
-            return { detail: result.value, entry }
+            const detail = result.value
+            return {
+              detail,
+              entry: {
+                ...entry,
+                deliveryDate: detail.currentTerms.deliveryDate,
+                status: detail.status,
+              },
+            }
           }
           return { entry }
         })
@@ -405,11 +414,12 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
 
   const handleStatusChange = useCallback(
     async (projectId: string, nextStatus: EditableProjectStatus) => {
-      if (updatingProjectId !== null) {
+      if (updatingProjectIdsRef.current.has(projectId)) {
         return
       }
+      updatingProjectIdsRef.current.add(projectId)
       setActionError(null)
-      setUpdatingProjectId(projectId)
+      setUpdatingProjectIds(new Set(updatingProjectIdsRef.current))
 
       try {
         const updatedProject = await api.updateProjectStatus(projectId, { status: nextStatus })
@@ -457,12 +467,13 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
         const normalized = normalizeApiError(error, 'project')
         setActionError({ message: normalized.message, title: normalized.title })
       } finally {
+        updatingProjectIdsRef.current.delete(projectId)
         if (mountedRef.current) {
-          setUpdatingProjectId(null)
+          setUpdatingProjectIds(new Set(updatingProjectIdsRef.current))
         }
       }
     },
-    [api, refreshWorkspace, toast, updatingProjectId],
+    [api, refreshWorkspace, toast],
   )
 
   const groupedByColumn = useMemo(() => {
@@ -588,7 +599,7 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
               columnStatus={mobileColumn}
               idPrefix="Tampilan seluler kolom"
               items={groupedByColumn[mobileColumn]}
-              updatingProjectId={updatingProjectId}
+              updatingProjectIds={updatingProjectIds}
               onStatusChange={(projectId, nextStatus) =>
                 void handleStatusChange(projectId, nextStatus)
               }
@@ -602,7 +613,7 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
                 key={column.status}
                 columnStatus={column.status}
                 items={groupedByColumn[column.status]}
-                updatingProjectId={updatingProjectId}
+                updatingProjectIds={updatingProjectIds}
                 onStatusChange={(projectId, nextStatus) =>
                   void handleStatusChange(projectId, nextStatus)
                 }

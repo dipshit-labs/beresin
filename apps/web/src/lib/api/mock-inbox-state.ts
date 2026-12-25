@@ -80,14 +80,24 @@ function datesOverlapInclusive(
   return aStart <= bEnd && bStart <= aEnd
 }
 
+export interface ActiveProjectDateWindow {
+  readonly deliveryDate?: string
+  readonly startDate?: string
+}
+
 function classifyCommissionOverlap(
   comm: DesignerCommission,
   startDate: string,
   deliveryDate: string,
+  activeProjectWindow?: ActiveProjectDateWindow,
 ): 'Hold' | 'Project' | null {
   if (comm.status === 'Agreed') {
-    const projStart = comm.agreement?.terms.startDate ?? comm.hold?.startDate
-    const projEnd = comm.agreement?.terms.deliveryDate ?? comm.hold?.deliveryDate
+    const projStart =
+      activeProjectWindow?.startDate ?? comm.agreement?.terms.startDate ?? comm.hold?.startDate
+    const projEnd =
+      activeProjectWindow?.deliveryDate ??
+      comm.agreement?.terms.deliveryDate ??
+      comm.hold?.deliveryDate
     if (
       projStart &&
       projEnd &&
@@ -114,6 +124,7 @@ function calculateOverlappingCapacity(
   deliveryDate: string,
   allRecords: ReadonlyMap<string, MockDesignerCommissionRecord>,
   nowMs: number,
+  activeProjectWindows?: ReadonlyMap<string, ActiveProjectDateWindow>,
 ): { readonly overlappingHolds: number; readonly overlappingProjects: number } {
   let overlappingProjects = 0
   let overlappingHolds = 0
@@ -134,7 +145,12 @@ function calculateOverlappingCapacity(
     if (item.commission.id === targetCommissionId) {
       continue
     }
-    const kind = classifyCommissionOverlap(item.commission, startDate, deliveryDate)
+    const kind = classifyCommissionOverlap(
+      item.commission,
+      startDate,
+      deliveryDate,
+      activeProjectWindows?.get(item.commission.id),
+    )
     if (kind === 'Project') {
       overlappingProjects += 1
     } else if (kind === 'Hold') {
@@ -1622,6 +1638,7 @@ export function sendMockProposalVersion(
   nowMs: number,
   generateId: () => string,
   allRecords: ReadonlyMap<string, MockDesignerCommissionRecord>,
+  activeProjectWindows?: ReadonlyMap<string, ActiveProjectDateWindow>,
 ): ProposalVersion {
   if (record.commission.status !== 'Open') {
     throw new ApiError({
@@ -1664,6 +1681,7 @@ export function sendMockProposalVersion(
       completeTerms.deliveryDate,
       allRecords,
       nowMs,
+      activeProjectWindows,
     )
     const combined = overlappingProjects + overlappingHolds
     if (combined > workspace.capacitySoftLimit && payload.confirmOverCapacity !== true) {

@@ -129,4 +129,48 @@ describe('DesignerInboxView', () => {
     expect(await screen.findByText('Sesi berakhir')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeEnabled()
   })
+
+  it('renders Inbox immediately even when optional project lookup stalls and propagates 401 from project lookup', async () => {
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+
+    // 1. Stalled listDesignerProjects must NOT block rendering commissions or Muat ulang
+    const stalledProjects = vi.fn(
+      () => new Promise<Awaited<ReturnType<ApiTransport['listDesignerProjects']>>>(() => {}),
+    )
+    const { unmount } = renderInWorkspace(
+      { ...baseApi, listDesignerProjects: stalledProjects },
+      <DesignerInboxView />,
+    )
+
+    expect(await screen.findByText('Dina Maharani')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Muat ulang' })).toBeEnabled()
+    unmount()
+
+    // 2. 401 from listDesignerProjects triggers refreshWorkspace and ErrorState on 503
+    const getWorkspace = vi
+      .fn(baseApi.getWorkspace)
+      .mockImplementationOnce(() => baseApi.getWorkspace())
+      .mockRejectedValueOnce(
+        new ApiError({
+          code: 'upstream_unavailable',
+          isNetworkError: true,
+          status: 503,
+          title: 'Service Unavailable',
+        }),
+      )
+    const unauthorizedProjects = vi.fn(baseApi.listDesignerProjects).mockRejectedValueOnce(
+      new ApiError({
+        code: 'unauthorized',
+        status: 401,
+        title: 'Unauthorized',
+      }),
+    )
+
+    renderInWorkspace(
+      { ...baseApi, getWorkspace, listDesignerProjects: unauthorizedProjects },
+      <DesignerInboxView />,
+    )
+
+    expect(await screen.findByText('Sesi berakhir')).toBeInTheDocument()
+  })
 })

@@ -235,4 +235,74 @@ describe('ProjectTrackerBoardView', () => {
     expect(within(inProgressColumn).getByText('Nadia Kusuma')).toBeInTheDocument()
     expect(within(todoColumn).queryByText('Nadia Kusuma')).not.toBeInTheDocument()
   })
+
+  it('syncs stale tracker entry status from newer Project detail and allows independent per-project status updates', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({ initiallyAuthenticated: true })
+
+    // Simulate list returning In Review while detail already shows Completed for Tari
+    const baseList = await api.listDesignerProjects()
+    const tariEntry = baseList.projects.find(p => p.clientName === 'Tari Anindita')!
+    const tariDetail = await api.getDesignerProject(tariEntry.id)
+    const completedTariDetail = {
+      ...tariDetail,
+      status: 'Completed' as const,
+    }
+
+    let resolveNadiaUpdate!: (
+      value: Awaited<ReturnType<ApiTransport['updateProjectStatus']>>,
+    ) => void
+    const nadiaDetail = await api.getDesignerProject(MOCK_TODO_PROJECT_ID)
+    const updateProjectStatus = vi
+      .fn(api.updateProjectStatus)
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveNadiaUpdate = resolve
+          }),
+      )
+      .mockImplementation((id, payload) => api.updateProjectStatus(id, payload))
+
+    const getDesignerProject = vi
+      .fn(api.getDesignerProject)
+      .mockImplementation(async (id, opts) => {
+        if (id === tariEntry.id) {
+          return completedTariDetail
+        }
+        return api.getDesignerProject(id, opts)
+      })
+
+    renderInWorkspace(
+      { ...api, getDesignerProject, updateProjectStatus },
+      <ProjectTrackerBoardView />,
+    )
+
+    const completedColumn = await screen.findByRole('region', { name: 'Kolom Completed' })
+    const inReviewColumn = screen.getByRole('region', { name: 'Kolom In Review' })
+    const todoColumn = screen.getByRole('region', { name: 'Kolom To Do' })
+    const inProgressColumn = screen.getByRole('region', { name: 'Kolom In Progress' })
+
+    // Tari moved into Completed column based on fresher detail response
+    expect(within(completedColumn).getByText('Tari Anindita')).toBeInTheDocument()
+    expect(within(inReviewColumn).queryByText('Tari Anindita')).not.toBeInTheDocument()
+
+    // Start updating Nadia (stays pending), then independently update Raka while Nadia is in flight
+    await user.click(
+      within(todoColumn).getByRole('combobox', { name: 'Status proyek Nadia Kusuma' }),
+    )
+    await user.click(await screen.findByRole('option', { name: 'Sedang dikerjakan (In Progress)' }))
+
+    await user.click(
+      within(inProgressColumn).getByRole('combobox', { name: 'Status proyek Raka Pratama' }),
+    )
+    await user.click(await screen.findByRole('option', { name: 'Dalam peninjauan (In Review)' }))
+
+    expect(await within(inReviewColumn).findByText('Raka Pratama')).toBeInTheDocument()
+    expect(updateProjectStatus).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      resolveNadiaUpdate({ ...nadiaDetail, status: 'In Progress' })
+    })
+    expect(await within(inProgressColumn).findByText('Nadia Kusuma')).toBeInTheDocument()
+  })
 })

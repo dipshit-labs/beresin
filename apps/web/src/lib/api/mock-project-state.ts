@@ -4,6 +4,7 @@ import type {
   AcceptFinalDelivery,
   Agreement,
   AttachmentContentType,
+  Brief,
   ChangeOffer,
   ChangeOfferTerms,
   CompletedProject,
@@ -738,12 +739,28 @@ export function buildGuestRecordFromProjectRecord(
 
 export function buildInboxRecordFromProjectRecord(
   record: MockProjectRecord,
+  originalBrief?: Brief,
 ): MockDesignerCommissionRecord {
   const commissionStatus = record.project.status === 'Completed' ? 'Completed' : 'Agreed'
   const runId = `30000000-0000-4000-8000-${record.project.id.slice(-12)}`
   const proposalVersionId = record.agreement.proposalVersionId
   const sentAt = record.agreement.acceptedAt
   const expiresAt = new Date(Date.parse(sentAt) + 72 * 60 * 60 * 1000).toISOString()
+
+  const brief: Brief = originalBrief
+    ? structuredClone(originalBrief)
+    : {
+        answers: [],
+        attachments: [],
+        clientEmail: record.clientEmail,
+        clientName: record.clientName,
+        description: record.agreement.terms.scope,
+        submittedAt: sentAt,
+        version: 1,
+        ...(record.agreement.terms.deliveryDate
+          ? { preferredDeadline: record.agreement.terms.deliveryDate }
+          : {}),
+      }
 
   return {
     fileUrls: new Map(record.fileUrls),
@@ -758,22 +775,11 @@ export function buildInboxRecordFromProjectRecord(
       id: record.project.commissionId,
       agreement: structuredClone(record.agreement),
       analysis: { id: runId, invalidated: true, status: 'Completed' },
+      brief,
       projectId: record.project.id,
       serviceId: record.serviceId,
       serviceTitle: record.serviceTitle,
       status: commissionStatus,
-      brief: {
-        answers: [],
-        attachments: [],
-        clientEmail: record.clientEmail,
-        clientName: record.clientName,
-        description: record.agreement.terms.scope,
-        submittedAt: sentAt,
-        version: 1,
-        ...(record.agreement.terms.deliveryDate
-          ? { preferredDeadline: record.agreement.terms.deliveryDate }
-          : {}),
-      },
       ...(record.agreement.terms.startDate && record.agreement.terms.deliveryDate
         ? {
             hold: {

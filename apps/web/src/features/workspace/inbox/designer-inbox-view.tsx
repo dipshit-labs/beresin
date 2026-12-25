@@ -167,7 +167,10 @@ async function loadProjectIdMap(
     if (isAbortError(projectError)) {
       return null
     }
-    // Best-effort project link enrichment
+    if (isApiError(projectError) && projectError.status === 401) {
+      throw projectError
+    }
+    // Best-effort project link enrichment for non-401 failures
   }
   return map
 }
@@ -203,14 +206,9 @@ export function DesignerInboxView({ api: apiProp }: DesignerInboxViewProps) {
     requestVersionRef.current += 1
     const currentVersion = requestVersionRef.current
 
-    async function load() {
+    async function enrichProjectLinks(items: readonly InboxItem[]) {
       try {
-        const inbox = await api.listInboxCommissions({ signal: controller.signal })
-        if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
-          return
-        }
-
-        const projectByCommissionId = await loadProjectIdMap(api, inbox.items, controller.signal)
+        const projectByCommissionId = await loadProjectIdMap(api, items, controller.signal)
         if (
           projectByCommissionId === null ||
           cancelled ||
@@ -219,7 +217,43 @@ export function DesignerInboxView({ api: apiProp }: DesignerInboxViewProps) {
         ) {
           return
         }
-        setState({ items: inbox.items, projectByCommissionId, status: 'ready' })
+        setState(prev => (prev.status === 'ready' ? { ...prev, projectByCommissionId } : prev))
+      } catch (projectError) {
+        if (
+          cancelled ||
+          isAbortError(projectError) ||
+          !mountedRef.current ||
+          currentVersion !== requestVersionRef.current
+        ) {
+          return
+        }
+        if (isApiError(projectError) && projectError.status === 401) {
+          await refreshWorkspace()
+          if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
+            return
+          }
+          const normalized = normalizeApiError(projectError, 'inbox')
+          setState({
+            code: normalized.code,
+            message: normalized.message,
+            status: 'error',
+            title: normalized.title,
+          })
+        }
+      }
+    }
+
+    async function load() {
+      try {
+        const inbox = await api.listInboxCommissions({ signal: controller.signal })
+        if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
+          return
+        }
+
+        // Render Inbox commissions immediately without blocking on optional project link enrichment
+        setState({ items: inbox.items, projectByCommissionId: {}, status: 'ready' })
+        setRefreshing(false)
+        void enrichProjectLinks(inbox.items)
       } catch (error) {
         if (
           cancelled ||

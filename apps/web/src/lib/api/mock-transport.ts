@@ -1,5 +1,5 @@
 import type { PendingBriefUpload } from './mock-guest-state'
-import type { MockDesignerCommissionRecord } from './mock-inbox-state'
+import type { ActiveProjectDateWindow, MockDesignerCommissionRecord } from './mock-inbox-state'
 import type { MockProjectRecord, PendingProjectUpload } from './mock-project-state'
 import type { ApiTransport, RequestSignalOptions } from './transport'
 import type {
@@ -699,13 +699,21 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
   const magicTokens = initialGuestState?.magicTokens ?? createInitialMockTokens(getNowMs())
 
   function registerSeededProjectsInGuestStore(records: Map<string, MockProjectRecord>): void {
-    for (const record of records.values()) {
+    for (const [projectId, record] of [...records.entries()]) {
       const existingGuest = commissions.get(record.project.commissionId)
       if (initialGuestState && existingGuest?.commission.project) {
-        record.project = structuredClone(existingGuest.commission.project)
+        const mergedFileUrls = new Map(record.fileUrls)
         for (const [fileId, url] of existingGuest.fileUrls.entries()) {
-          record.fileUrls.set(fileId, url)
+          mergedFileUrls.set(fileId, url)
         }
+        records.set(projectId, {
+          ...record,
+          fileUrls: mergedFileUrls,
+          project: structuredClone(existingGuest.commission.project),
+          agreement: existingGuest.commission.agreement
+            ? structuredClone(existingGuest.commission.agreement)
+            : record.agreement,
+        })
       } else {
         commissions.set(
           record.project.commissionId,
@@ -770,7 +778,8 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
     const commissionId = projectRecord.project.commissionId
     const existing = records.get(commissionId)
     if (!existing) {
-      records.set(commissionId, buildInboxRecordFromProjectRecord(projectRecord))
+      const persistedBrief = commissions.get(commissionId)?.commission.brief
+      records.set(commissionId, buildInboxRecordFromProjectRecord(projectRecord, persistedBrief))
       return
     }
     existing.commission = {
@@ -1776,6 +1785,15 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
           title: 'Not Found',
         })
       }
+      const activeProjectWindows = new Map<string, ActiveProjectDateWindow>()
+      for (const projRecord of getProjectRecords().values()) {
+        if (projRecord.project.status !== 'Completed') {
+          activeProjectWindows.set(projRecord.project.commissionId, {
+            deliveryDate: projRecord.project.currentTerms.deliveryDate,
+            startDate: projRecord.project.currentTerms.startDate,
+          })
+        }
+      }
       const sent = sendMockProposalVersion(
         record,
         payload,
@@ -1783,6 +1801,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
         getNowMs(),
         () => generateMockUuid(6000 + idCounter++),
         allRecords,
+        activeProjectWindows,
       )
       const existingGuest = commissions.get(commissionId)
       commissions.set(commissionId, {

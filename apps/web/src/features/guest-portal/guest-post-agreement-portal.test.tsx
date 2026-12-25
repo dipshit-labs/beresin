@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -216,5 +216,164 @@ describe('GuestCommissionPortalView — Post-Agreement Project sections (D4)', (
     // Revision count stayed 1/2 and project is NOT Completed
     expect(screen.getByText('Revisi terpakai: 1/2')).toBeInTheDocument()
     expect(screen.queryByText('Proyek & Komisi Selesai')).not.toBeInTheDocument()
+  })
+
+  it('closes open Final Delivery and Change Offer confirmation dialogs when an in-flight refresh replaces the target entity ID', async () => {
+    const user = userEvent.setup()
+
+    // 1. Final Delivery replaced while dialog is open -> dialog closes and never accepts replacement
+    const deliveryApi = createMockApiTransport({
+      initiallyVerifiedCommissionIds: [MOCK_FINAL_DELIVERY_COMMISSION_ID],
+    })
+    const acceptDeliverySpy = vi.spyOn(deliveryApi, 'acceptProjectFinalDelivery')
+    const baseDeliveryComm = await deliveryApi.getGuestCommission(MOCK_FINAL_DELIVERY_COMMISSION_ID)
+    let resolveDeliveryRefresh!: (value: typeof baseDeliveryComm) => void
+    vi.spyOn(deliveryApi, 'getGuestCommission')
+      .mockResolvedValueOnce(baseDeliveryComm)
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveDeliveryRefresh = resolve
+          }),
+      )
+
+    const { unmount } = renderWithToast(
+      <GuestCommissionPortalView
+        api={deliveryApi}
+        commissionId={MOCK_FINAL_DELIVERY_COMMISSION_ID}
+      />,
+    )
+    await screen.findByText('Menunggu penerimaan akhir Anda')
+
+    // Start refresh, then open confirmation dialog for delivery A
+    await user.click(screen.getByRole('button', { name: 'Muat ulang' }))
+    await user.click(screen.getByRole('button', { name: 'Terima hasil akhir' }))
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Terima hasil akhir proyek ini?' }),
+    ).toBeInTheDocument()
+
+    // Refresh completes with replacement delivery B
+    await act(async () => {
+      resolveDeliveryRefresh({
+        ...baseDeliveryComm,
+        project: {
+          ...baseDeliveryComm.project!,
+          finalDelivery: {
+            ...baseDeliveryComm.project!.finalDelivery!,
+            id: '2a000000-0000-4000-8000-999999999999',
+          },
+        },
+      })
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('alertdialog', { name: 'Terima hasil akhir proyek ini?' }),
+      ).not.toBeInTheDocument()
+    })
+    expect(acceptDeliverySpy).not.toHaveBeenCalled()
+    unmount()
+
+    // 2. Change Offer replaced while dialog is open -> dialog closes and never submits replacement
+    const offerApi = createMockApiTransport({
+      initiallyVerifiedCommissionIds: [MOCK_IN_REVIEW_COMMISSION_ID],
+    })
+    const decideOfferSpy = vi.spyOn(offerApi, 'decideProjectChangeOffer')
+    const baseOfferComm = await offerApi.getGuestCommission(MOCK_IN_REVIEW_COMMISSION_ID)
+    let resolveOfferRefresh!: (value: typeof baseOfferComm) => void
+    vi.spyOn(offerApi, 'getGuestCommission')
+      .mockResolvedValueOnce(baseOfferComm)
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveOfferRefresh = resolve
+          }),
+      )
+
+    renderWithToast(
+      <GuestCommissionPortalView api={offerApi} commissionId={MOCK_IN_REVIEW_COMMISSION_ID} />,
+    )
+    await screen.findByText('Penawaran Perubahan Menunggu Keputusan Anda')
+
+    await user.click(screen.getByRole('button', { name: 'Muat ulang' }))
+    await user.click(screen.getByRole('button', { name: 'Terima perubahan' }))
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Terima Penawaran Perubahan?' }),
+    ).toBeInTheDocument()
+
+    await act(async () => {
+      resolveOfferRefresh({
+        ...baseOfferComm,
+        project: {
+          ...baseOfferComm.project!,
+          changeOffers: [
+            {
+              ...baseOfferComm.project!.changeOffers[0]!,
+              id: '29000000-0000-4000-8000-999999999999',
+              proposedTerms: { amount: 999_000 },
+            },
+          ],
+        },
+      })
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('alertdialog', { name: 'Terima Penawaran Perubahan?' }),
+      ).not.toBeInTheDocument()
+    })
+    expect(decideOfferSpy).not.toHaveBeenCalled()
+  })
+
+  it('deduplicates delayed comment responses and preserves acknowledged comments across older decision snapshots', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({
+      initiallyVerifiedCommissionIds: [MOCK_IN_REVIEW_COMMISSION_ID],
+    })
+    const baseComm = await api.getGuestCommission(MOCK_IN_REVIEW_COMMISSION_ID)
+    const targetVersion = baseComm.project!.workVersions[1]!
+    const existingComment = targetVersion.comments[0]!
+
+    // Returning an already-present comment ID must not create duplicate entries
+    vi.spyOn(api, 'createGuestWorkVersionComment').mockResolvedValueOnce(existingComment)
+
+    // Decision snapshot without a newly added comment must preserve already-acknowledged comment
+    const newComment = {
+      id: '27200000-0000-4000-8000-999999999991',
+      authorRole: 'client' as const,
+      body: 'Komentar klien yang sudah diakui',
+      createdAt: '2026-12-25T02:00:00Z',
+    }
+    vi.spyOn(api, 'createGuestWorkVersionComment').mockResolvedValueOnce(newComment)
+    vi.spyOn(api, 'decideProjectChangeOffer').mockResolvedValueOnce({
+      ...baseComm.project!,
+      changeOffers: baseComm.project!.changeOffers.map(offer => ({
+        ...offer,
+        decidedAt: '2026-12-25T02:01:00Z',
+        status: 'Declined',
+      })),
+    })
+
+    renderWithToast(
+      <GuestCommissionPortalView api={api} commissionId={MOCK_IN_REVIEW_COMMISSION_ID} />,
+    )
+    await screen.findByText('Penawaran Perubahan Menunggu Keputusan Anda')
+
+    const commentInput = screen.getByLabelText('Komentar pada Versi #2')
+    await user.type(commentInput, 'Duplikat')
+    await user.click(screen.getAllByRole('button', { name: 'Kirim komentar' })[0]!)
+    await waitFor(() => {
+      expect(screen.getAllByText(existingComment.body)).toHaveLength(1)
+    })
+
+    await user.type(commentInput, 'Komentar klien yang sudah diakui')
+    await user.click(screen.getAllByRole('button', { name: 'Kirim komentar' })[0]!)
+    expect(await screen.findByText('Komentar klien yang sudah diakui')).toBeInTheDocument()
+
+    // Decline Change Offer returns snapshot predating newComment -> newComment stays visible
+    await user.click(screen.getByRole('button', { name: 'Tolak perubahan' }))
+    await user.click(screen.getByRole('button', { name: 'Ya, tolak perubahan' }))
+    expect(await screen.findByText('Penawaran Perubahan ditolak')).toBeInTheDocument()
+    expect(screen.getByText('Komentar klien yang sudah diakui')).toBeInTheDocument()
   })
 })

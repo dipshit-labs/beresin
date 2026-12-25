@@ -272,6 +272,33 @@ function mapCommissionLoadError(error: unknown): PortalState {
   }
 }
 
+function reconcileProjectComments(previous: Project | undefined, incoming: Project): Project {
+  if (!previous) {
+    return incoming
+  }
+  const previousById = new Map(previous.workVersions.map(version => [version.id, version]))
+  return {
+    ...incoming,
+    workVersions: incoming.workVersions.map(version => {
+      const prevVersion = previousById.get(version.id)
+      if (!prevVersion || prevVersion.comments.length === 0) {
+        return version
+      }
+      const existingIds = new Set(version.comments.map(comment => comment.id))
+      const missingAcknowledged = prevVersion.comments.filter(
+        comment => !existingIds.has(comment.id),
+      )
+      if (missingAcknowledged.length === 0) {
+        return version
+      }
+      return {
+        ...version,
+        comments: [...version.comments, ...missingAcknowledged],
+      }
+    }),
+  }
+}
+
 export function GuestCommissionPortalView({
   api,
   commissionId,
@@ -427,7 +454,7 @@ export function GuestCommissionPortalView({
             status: 'ready',
             data: {
               ...prev.data,
-              project: updatedProject,
+              project: reconcileProjectComments(prev.data.project, updatedProject),
             },
           }
         : prev,
@@ -448,11 +475,15 @@ export function GuestCommissionPortalView({
             ...prev.data,
             project: {
               ...prev.data.project,
-              workVersions: prev.data.project.workVersions.map(version =>
-                version.id === workVersionId
-                  ? { ...version, comments: [...version.comments, comment] }
-                  : version,
-              ),
+              workVersions: prev.data.project.workVersions.map(version => {
+                if (version.id !== workVersionId) {
+                  return version
+                }
+                if (version.comments.some(existing => existing.id === comment.id)) {
+                  return version
+                }
+                return { ...version, comments: [...version.comments, comment] }
+              }),
             },
           },
         }

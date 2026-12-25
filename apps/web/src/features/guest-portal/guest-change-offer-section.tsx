@@ -210,6 +210,39 @@ function GuestChangeOfferHistoryList({
   )
 }
 
+function ChangeOfferDecisionDialog({
+  decision,
+  loading,
+  onClose,
+  onConfirm,
+  open,
+}: {
+  readonly decision?: ChangeOfferDecision
+  readonly loading: boolean
+  readonly open: boolean
+  readonly onClose: () => void
+  readonly onConfirm: () => void
+}) {
+  const isAccept = decision === 'accept'
+  return (
+    <ConfirmDialog
+      cancelLabel="Batal"
+      confirmLabel={isAccept ? 'Ya, terima perubahan' : 'Ya, tolak perubahan'}
+      confirmVariant={isAccept ? 'primary' : 'danger'}
+      loading={loading}
+      open={open}
+      title={isAccept ? 'Terima Penawaran Perubahan?' : 'Tolak Penawaran Perubahan?'}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      description={
+        isAccept
+          ? 'Menyetujui penawaran ini akan memperbarui ketentuan proyek aktif sesuai usulan desainer. Catatan Kesepakatan awal tetap tersimpan terpisah.'
+          : 'Menolak penawaran ini mempertahankan ketentuan proyek aktif saat ini tanpa perubahan.'
+      }
+    />
+  )
+}
+
 export function GuestChangeOfferSection({
   api,
   commissionId,
@@ -219,8 +252,21 @@ export function GuestChangeOfferSection({
   project,
 }: GuestChangeOfferSectionProps) {
   const { toast } = useToast()
-  const [confirmDecision, setConfirmDecision] = useState<ChangeOfferDecision | null>(null)
+  const pendingOffer = getPendingChangeOffer(project)
+  const pendingOfferId = pendingOffer?.id ?? null
+  const [confirmTarget, setConfirmTarget] = useState<{
+    readonly decision: ChangeOfferDecision
+    readonly offerId: string
+  } | null>(null)
+  const [trackedOfferId, setTrackedOfferId] = useState<string | null>(pendingOfferId)
   const [submitting, setSubmitting] = useState(false)
+
+  if (trackedOfferId !== pendingOfferId) {
+    setTrackedOfferId(pendingOfferId)
+    if (confirmTarget !== null) {
+      setConfirmTarget(null)
+    }
+  }
   const [actionError, setActionError] = useState<{
     readonly isConflict: boolean
     readonly message: string
@@ -237,7 +283,6 @@ export function GuestChangeOfferSection({
     }
   }, [])
 
-  const pendingOffer = getPendingChangeOffer(project)
   const isCompleted = project.status === 'Completed'
   const terms = project.currentTerms
 
@@ -245,23 +290,35 @@ export function GuestChangeOfferSection({
     return null
   }
 
+  const isConfirmDialogOpen =
+    !isCompleted &&
+    pendingOffer !== undefined &&
+    confirmTarget !== null &&
+    confirmTarget.offerId === pendingOffer.id
+
   async function handleConfirmDecision() {
-    if (!pendingOffer || !confirmDecision || lockRef.current || isCompleted) {
+    if (
+      !pendingOffer ||
+      !confirmTarget ||
+      confirmTarget.offerId !== pendingOffer.id ||
+      lockRef.current ||
+      isCompleted
+    ) {
       return
     }
-    const chosenDecision = confirmDecision
+    const { decision: chosenDecision, offerId: targetOfferId } = confirmTarget
     lockRef.current = true
     setSubmitting(true)
     setActionError(null)
 
     try {
-      const updated = await api.decideProjectChangeOffer(commissionId, pendingOffer.id, {
+      const updated = await api.decideProjectChangeOffer(commissionId, targetOfferId, {
         decision: chosenDecision,
       })
       if (!mountedRef.current) {
         return
       }
-      setConfirmDecision(null)
+      setConfirmTarget(null)
       onProjectUpdated(updated)
       toast({
         variant: 'success',
@@ -288,7 +345,7 @@ export function GuestChangeOfferSection({
         message: normalized.message,
         title: normalized.title,
       })
-      setConfirmDecision(null)
+      setConfirmTarget(null)
     } finally {
       lockRef.current = false
       if (mountedRef.current) {
@@ -352,7 +409,7 @@ export function GuestChangeOfferSection({
             pendingOffer={pendingOffer}
             submitting={submitting}
             terms={terms}
-            onChooseDecision={setConfirmDecision}
+            onChooseDecision={decision => setConfirmTarget({ decision, offerId: pendingOffer.id })}
           />
         ) : null}
 
@@ -362,24 +419,12 @@ export function GuestChangeOfferSection({
         />
       </CardContent>
 
-      <ConfirmDialog
-        cancelLabel="Batal"
-        confirmLabel={confirmDecision === 'accept' ? 'Ya, terima perubahan' : 'Ya, tolak perubahan'}
-        confirmVariant={confirmDecision === 'accept' ? 'primary' : 'danger'}
+      <ChangeOfferDecisionDialog
+        decision={confirmTarget?.decision}
         loading={submitting}
-        open={confirmDecision !== null}
-        onClose={() => setConfirmDecision(null)}
+        open={isConfirmDialogOpen}
+        onClose={() => setConfirmTarget(null)}
         onConfirm={() => void handleConfirmDecision()}
-        description={
-          confirmDecision === 'accept'
-            ? 'Menyetujui penawaran ini akan memperbarui ketentuan proyek aktif sesuai usulan desainer. Catatan Kesepakatan awal tetap tersimpan terpisah.'
-            : 'Menolak penawaran ini mempertahankan ketentuan proyek aktif saat ini tanpa perubahan.'
-        }
-        title={
-          confirmDecision === 'accept'
-            ? 'Terima Penawaran Perubahan?'
-            : 'Tolak Penawaran Perubahan?'
-        }
       />
     </Card>
   )

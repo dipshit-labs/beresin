@@ -358,4 +358,97 @@ describe('D4 mock-project-state & bidirectional Designer/Client/Inbox synchroniz
     expect(createdVersion.id).not.toBe(acceptance.project.id)
     expect(createdVersion.versionNumber).toBe(1)
   })
+
+  it('restores persisted Agreement and original Brief across persistSession reloads and reflects accepted Change Offer dates in mock Capacity checks', async () => {
+    const baseTime = Date.parse('2026-12-24T08:00:00Z')
+    let nowMs = baseTime
+
+    const session1 = createMockApiTransport({
+      initiallyAuthenticated: true,
+      initiallyVerifiedCommissionIds: [MOCK_IN_REVIEW_COMMISSION_ID],
+      persistSession: true,
+      now: () => nowMs,
+    })
+
+    // 1. Accept pending Change Offer on Tari (extends delivery from now+23 to now+27)
+    const guestBefore = await session1.getGuestCommission(MOCK_IN_REVIEW_COMMISSION_ID)
+    const originalAcceptedAt = guestBefore.agreement!.acceptedAt
+    const extendedProject = await session1.decideProjectChangeOffer(
+      MOCK_IN_REVIEW_COMMISSION_ID,
+      MOCK_PENDING_CHANGE_OFFER_ID,
+      { decision: 'accept' },
+    )
+    expect(extendedProject.currentTerms.deliveryDate).toBe('2027-01-20')
+
+    // Submit a brand new Brief, send Proposal, and accept it so it has a unique original Brief
+    const receipt = await session1.submitBrief('demo-studio', 'ilustrasi-avatar', {
+      answers: [{ questionKey: 'tujuan-penggunaan', value: 'Pribadi' }],
+      clientEmail: 'bima.demo@example.com',
+      clientName: 'Bima Santoso',
+      description: 'Deskripsi asli brief Bima yang harus tetap utuh pasca reload.',
+    })
+
+    // Save Draft on Bima covering 2027-01-18..2027-01-19 (overlaps ONLY Tari's extended window 2027-01-09..2027-01-20 and Nadia's 2027-01-08..2027-01-18 -> 2 overlapping projects; set softLimit=1 to verify Tari's extended date is counted!)
+    await session1.updateWorkspace({ capacitySoftLimit: 1 })
+    const bimaDraft = await session1.saveCommissionDraft(receipt.commissionId, {
+      draftRevision: 0,
+      validityHours: 72,
+      terms: {
+        amount: 350_000,
+        currency: 'IDR',
+        deliverables: ['PNG'],
+        deliveryDate: '2027-01-19',
+        includedRevisions: 2,
+        milestoneLabels: ['Sketsa', 'Final'],
+        scope: 'Lingkup proposal Bima',
+        startDate: '2027-01-18',
+        terms: 'Standar',
+        usageRights: 'Personal',
+      },
+    })
+
+    // Must trigger capacity_confirmation_required with overlappingProjects=2 (Nadia + Tari's extended Change Offer window!)
+    await expect(
+      session1.sendProposalVersion(receipt.commissionId, {
+        confirmOverCapacity: false,
+        draftRevision: bimaDraft.revision,
+      }),
+    ).rejects.toMatchObject({
+      capacity: { overlappingProjects: 2, softLimit: 1 },
+      code: 'capacity_confirmation_required',
+      status: 409,
+    })
+
+    const bimaProposal = await session1.sendProposalVersion(receipt.commissionId, {
+      confirmOverCapacity: true,
+      draftRevision: bimaDraft.revision,
+    })
+
+    // Verify Bima guest token & accept Proposal
+    const bimaToken = new URL(receipt.demoVerificationUrl!, 'http://localhost').searchParams.get(
+      'token',
+    )!
+    await session1.verifyGuestClient(receipt.commissionId, { token: bimaToken })
+    await session1.acceptProposalVersion(receipt.commissionId, bimaProposal.id)
+
+    // 2. Advance clock by 2 days and reload with a fresh transport instance
+    nowMs = baseTime + 48 * 60 * 60 * 1000
+    const session2 = createMockApiTransport({
+      initiallyAuthenticated: true,
+      persistSession: true,
+      now: () => nowMs,
+    })
+
+    // Mutate Tari's project after reload -> persisted original Agreement acceptedAt MUST NOT be overwritten
+    await session2.updateProjectStatus(MOCK_IN_REVIEW_PROJECT_ID, { status: 'In Progress' })
+    const tariGuestAfterReload = await session2.getGuestCommission(MOCK_IN_REVIEW_COMMISSION_ID)
+    expect(tariGuestAfterReload.agreement!.acceptedAt).toBe(originalAcceptedAt)
+
+    // Reconstructed Inbox record for Bima MUST preserve original Brief description and answers
+    const bimaInboxAfterReload = await session2.getDesignerCommission(receipt.commissionId)
+    expect(bimaInboxAfterReload.brief.description).toBe(
+      'Deskripsi asli brief Bima yang harus tetap utuh pasca reload.',
+    )
+    expect(bimaInboxAfterReload.brief.answers).toHaveLength(1)
+  })
 })

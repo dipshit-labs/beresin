@@ -150,6 +150,45 @@ describe('Project helpers — exact MoneyAmount & upload guardrails', () => {
       '26900000-0000-4000-8000-000000000002',
     ])
   })
+
+  it('re-verifies the whole batch synchronously after slow later refreshes and throws retryable 422 if still expired after bounded passes', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.parse('2026-12-24T08:00:00Z'))
+
+    const api = createMockApiTransport({
+      initiallyAuthenticated: true,
+      now: () => Date.now(),
+    })
+
+    let callCount = 0
+    vi.spyOn(api, 'createProjectUpload').mockImplementation(async (_projectId, payload) => {
+      callCount += 1
+      return {
+        expiresAt: new Date(Date.now() + 20_000).toISOString(),
+        fileId: `26900000-0000-4000-8000-0000000000${String(callCount).padStart(2, '0')}`,
+        headers: { 'Content-Type': payload.contentType },
+        url: `https://mock-r2.beresin.local/projects/test/${callCount}`,
+      }
+    })
+    // Every upload takes 10s -> with 20s TTL and 15s buffer, uploading file 2 always expires file 1
+    vi.spyOn(api, 'uploadFileToPresignedUrl').mockImplementation(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+
+    const fileA = new File(['a'], 'a.png', { type: 'image/png' })
+    const fileB = new File(['b'], 'b.png', { type: 'image/png' })
+    const cache = new WeakMap<File, CachedProjectUploadEntry>()
+
+    await expect(
+      uploadProjectFilesWithCache({
+        api,
+        cache,
+        files: [fileA, fileB],
+        projectId: MOCK_IN_PROGRESS_PROJECT_ID,
+        now: () => Date.now(),
+      }),
+    ).rejects.toMatchObject({ code: 'upload_incomplete', status: 422 })
+  })
 })
 
 describe('ProjectDetailView', () => {
@@ -317,5 +356,49 @@ describe('ProjectDetailView', () => {
 
     expect((await screen.findAllByText(/US\$/)).length).toBeGreaterThan(0)
     expect(screen.getByText('USD')).toBeInTheDocument()
+  })
+
+  it('preserves concurrently acknowledged milestone updates when an earlier status response arrives late and deduplicates returned comments', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({ initiallyAuthenticated: true })
+    const baseProject = await api.getDesignerProject(MOCK_IN_PROGRESS_PROJECT_ID)
+
+    let resolveStatusUpdate!: (value: Project) => void
+    vi.spyOn(api, 'updateProjectStatus').mockImplementationOnce(
+      () =>
+        new Promise<Project>(resolve => {
+          resolveStatusUpdate = resolve
+        }),
+    )
+
+    const existingComment = baseProject.workVersions[1]!.comments[0]!
+    vi.spyOn(api, 'createDesignerWorkVersionComment').mockResolvedValueOnce(existingComment)
+
+    renderDetail(api, MOCK_IN_PROGRESS_PROJECT_ID)
+    await screen.findByText('1/3 selesai')
+
+    // Start status change (slow response capturing pre-milestone snapshot)
+    await user.click(screen.getByRole('combobox', { name: 'Ubah status kolom proyek' }))
+    await user.click(await screen.findByRole('option', { name: 'Dalam peninjauan (In Review)' }))
+
+    // Meanwhile complete a milestone (acknowledged before slow status response arrives)
+    await user.click(screen.getByRole('combobox', { name: 'Status milestone Finalisasi cetak' }))
+    await user.click(await screen.findByRole('option', { name: 'Selesai' }))
+    expect(await screen.findByText('2/3 selesai')).toBeInTheDocument()
+
+    // Resolve slow status response carrying stale milestone status -> milestone stays 2/3 selesai
+    await act(async () => {
+      resolveStatusUpdate({ ...baseProject, status: 'In Review' })
+    })
+    expect(screen.getByText('2/3 selesai')).toBeInTheDocument()
+
+    // Delayed duplicate comment response does not create a second entry
+    fireEvent.change(screen.getByLabelText('Tambah komentar untuk Versi #2'), {
+      target: { value: 'Duplikat' },
+    })
+    await user.click(screen.getAllByRole('button', { name: 'Kirim komentar' })[0]!)
+    await waitFor(() => {
+      expect(screen.getAllByText(existingComment.body)).toHaveLength(1)
+    })
   })
 })
