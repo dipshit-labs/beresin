@@ -257,6 +257,8 @@ function buildPrompt(
     ...(allowClarification
       ? [
           'Request Clarification only when essential Brief facts are missing (such as unclear commercial usage rights or missing deadline month).',
+          'Each clarification question must be a single concise interrogative sentence ending with "?" and must contain no declarative, imperative, introductory, or example sentences.',
+          'Do not emit topic="UsageRights" when usage rights are already stated explicitly in the Brief or custom answers, and do not emit topic="Deadline" when Preferred deadline is already provided.',
           'Clarification questions must only ask for missing facts. Never negotiate, offer discounts, quote a final price, or promise a delivery date.',
         ]
       : []),

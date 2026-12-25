@@ -28,7 +28,7 @@ import {
   runWithToolCallObserver,
 } from '../src/mastra/tools/tool-call-recorder.ts'
 
-const DEFAULT_MODEL = 'claude-sonnet-4-5-20250929'
+const DEFAULT_MODEL = 'claude-sonnet-5-6'
 const WORKSPACE_ID = '10000000-0000-4000-8000-000000000001'
 const CLEAR_COMMISSION_ID = '20000000-0000-4000-8000-000000000001'
 const AMBIGUOUS_COMMISSION_ID = '20000000-0000-4000-8000-000000000002'
