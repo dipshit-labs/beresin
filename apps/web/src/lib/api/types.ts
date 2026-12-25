@@ -6,6 +6,7 @@
  * `paths/demo.yaml`.
  */
 
+import type { Project } from './project-types'
 import type { CommissionStatus, ProjectStatus, ProposalStatus } from '@/lib/status'
 
 export type { CommissionStatus, ProjectStatus, ProposalStatus }
@@ -647,103 +648,6 @@ export interface Agreement {
 }
 
 /**
- * @see contracts/http/v1/schemas/projects.yaml#/MilestoneStatus
- */
-export type MilestoneStatus = 'Pending' | 'In Progress' | 'Done'
-
-/**
- * @see contracts/http/v1/schemas/projects.yaml#/Milestone
- */
-export interface Milestone {
-  readonly id: Id
-  readonly label: string
-  readonly status: MilestoneStatus
-}
-
-/**
- * @see contracts/http/v1/schemas/projects.yaml#/WorkVersionComment
- */
-export interface WorkVersionComment {
-  readonly authorRole: 'designer' | 'client'
-  readonly body: string
-  readonly createdAt: Timestamp
-  readonly id: Id
-}
-
-/**
- * @see contracts/http/v1/schemas/projects.yaml#/Review
- */
-export interface Review {
-  readonly decidedAt?: Timestamp
-  readonly decisionNote?: string
-  readonly id: Id
-  readonly requestedAt: Timestamp
-  readonly status: 'Pending' | 'Approved' | 'Changes Requested'
-  readonly workVersionId: Id
-}
-
-/**
- * @see contracts/http/v1/schemas/projects.yaml#/WorkVersion
- */
-export interface WorkVersion {
-  readonly comments: readonly WorkVersionComment[]
-  readonly createdAt: Timestamp
-  readonly files: readonly PrivateFile[]
-  readonly id: Id
-  readonly note?: string
-  readonly reviews: readonly Review[]
-  readonly versionNumber: number
-}
-
-/**
- * @see contracts/http/v1/schemas/projects.yaml#/ChangeOfferTerms
- */
-export interface ChangeOfferTerms {
-  readonly amount?: MoneyAmount
-  readonly deliveryDate?: DateString
-  readonly scope?: string
-}
-
-/**
- * @see contracts/http/v1/schemas/projects.yaml#/ChangeOffer
- */
-export interface ChangeOffer {
-  readonly decidedAt?: Timestamp
-  readonly id: Id
-  readonly proposedTerms: ChangeOfferTerms
-  readonly sentAt: Timestamp
-  readonly status: 'Pending' | 'Accepted' | 'Declined'
-}
-
-/**
- * @see contracts/http/v1/schemas/projects.yaml#/FinalDelivery
- */
-export interface FinalDelivery {
-  readonly acceptedAt?: Timestamp
-  readonly files: readonly PrivateFile[]
-  readonly id: Id
-  readonly note?: string
-  readonly status: 'Pending' | 'Accepted'
-  readonly submittedAt: Timestamp
-}
-
-/**
- * @see contracts/http/v1/schemas/projects.yaml#/Project
- */
-export interface Project {
-  readonly changeOffers: readonly ChangeOffer[]
-  readonly commissionId: Id
-  readonly currentTerms: OfferTerms
-  readonly finalDelivery?: FinalDelivery
-  readonly id: Id
-  readonly milestones: readonly Milestone[]
-  readonly revisionLimitReached: boolean
-  readonly status: ProjectStatus
-  readonly usedRevisions: number
-  readonly workVersions: readonly WorkVersion[]
-}
-
-/**
  * @see contracts/http/v1/schemas/commissions.yaml#/ProposalAcceptance
  */
 export interface ProposalAcceptance {
@@ -811,3 +715,34 @@ export type {
   ToolName,
   WarningCode,
 } from './inbox-types'
+
+export type {
+  AcceptFinalDelivery,
+  ChangeOffer,
+  ChangeOfferDecision,
+  ChangeOfferStatus,
+  ChangeOfferTerms,
+  CompletedProject,
+  CreateWorkVersion,
+  CreateWorkVersionComment,
+  DecideChangeOffer,
+  DecideReview,
+  EditableProjectStatus,
+  FinalDelivery,
+  FinalDeliveryAcceptance,
+  FinalDeliveryStatus,
+  Milestone,
+  MilestoneStatus,
+  Project,
+  ProjectTracker,
+  ProjectTrackerEntry,
+  Review,
+  ReviewDecision,
+  ReviewStatus,
+  SubmitFinalDelivery,
+  UpdateMilestoneStatus,
+  UpdateProjectStatus,
+  WorkVersion,
+  WorkVersionComment,
+  WorkVersionCommentAuthorRole,
+} from './project-types'

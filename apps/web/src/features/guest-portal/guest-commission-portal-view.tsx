@@ -3,9 +3,12 @@
 import type {
   ApiTransport,
   Clarification,
+  FinalDeliveryAcceptance,
   GuestCommission,
+  Project,
   ProposalAcceptance,
   ProposalVersion,
+  WorkVersionComment,
 } from '@/lib/api'
 
 import { Clock, RefreshCw } from 'lucide-react'
@@ -35,7 +38,10 @@ import { formatDateId, formatDateTimeWib } from '@/lib/format'
 import { AgreementSummaryCard } from './agreement-summary-card'
 import { BriefSummaryCard } from './brief-summary-card'
 import { ClarificationPanel } from './clarification-panel'
+import { GuestChangeOfferSection } from './guest-change-offer-section'
+import { GuestFinalDeliverySection } from './guest-final-delivery-section'
 import { GuestVerificationView } from './guest-verification-view'
+import { GuestWorkVersionsSection } from './guest-work-versions-section'
 import { ProposalVersionCard } from './proposal-version-card'
 
 export interface GuestCommissionPortalViewProps {
@@ -83,6 +89,16 @@ function PortalSummarySidebar({ commission }: { readonly commission: GuestCommis
             <dt className="text-ink-muted">Penawaran aktif</dt>
             <dd className="text-ink-primary font-semibold tabular-nums">
               {formatMoneyAmount(activeProposal.terms.amount, activeProposal.terms.currency)}
+            </dd>
+          </div>
+        ) : commission.project ? (
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-ink-muted">Nilai aktif</dt>
+            <dd className="text-ink-primary font-semibold tabular-nums">
+              {formatMoneyAmount(
+                commission.project.currentTerms.amount,
+                commission.project.currentTerms.currency,
+              )}
             </dd>
           </div>
         ) : commission.agreement ? (
@@ -256,6 +272,147 @@ function mapCommissionLoadError(error: unknown): PortalState {
   }
 }
 
+function reconcileWorkVersion(
+  prevVersion: Project['workVersions'][number] | undefined,
+  incomingVersion: Project['workVersions'][number],
+): Project['workVersions'][number] {
+  if (!prevVersion) {
+    return incomingVersion
+  }
+
+  const existingCommentIds = new Set(incomingVersion.comments.map(comment => comment.id))
+  const missingComments = prevVersion.comments.filter(
+    comment => !existingCommentIds.has(comment.id),
+  )
+  const comments =
+    missingComments.length === 0
+      ? incomingVersion.comments
+      : [...incomingVersion.comments, ...missingComments]
+
+  const prevReviewsById = new Map(prevVersion.reviews.map(review => [review.id, review]))
+  const reviews = incomingVersion.reviews.map(review => {
+    const prevReview = prevReviewsById.get(review.id)
+    if (prevReview && prevReview.status !== 'Pending' && review.status === 'Pending') {
+      return prevReview
+    }
+    return review
+  })
+
+  return { ...incomingVersion, comments, reviews }
+}
+
+function reconcileChangeOffersAndTerms(
+  previous: Project,
+  incoming: Project,
+): {
+  readonly changeOffers: Project['changeOffers']
+  readonly currentTerms: Project['currentTerms']
+} {
+  const prevOffersById = new Map(previous.changeOffers.map(offer => [offer.id, offer]))
+  const incomingOfferIds = new Set(incoming.changeOffers.map(offer => offer.id))
+  const reappliedAccepted: Project['changeOffers'][number][] = []
+
+  let latestIncomingAcceptedAt = ''
+  for (const offer of incoming.changeOffers) {
+    if (offer.status === 'Accepted' && (offer.decidedAt ?? '') > latestIncomingAcceptedAt) {
+      latestIncomingAcceptedAt = offer.decidedAt ?? ''
+    }
+  }
+
+  const mergedIncomingOffers = incoming.changeOffers.map(offer => {
+    const prevOffer = prevOffersById.get(offer.id)
+    if (prevOffer && prevOffer.status !== 'Pending' && offer.status === 'Pending') {
+      if (prevOffer.status === 'Accepted') {
+        reappliedAccepted.push(prevOffer)
+      }
+      return prevOffer
+    }
+    return offer
+  })
+
+  const missingPreviousOffers = previous.changeOffers.filter(
+    offer => !incomingOfferIds.has(offer.id),
+  )
+  for (const offer of missingPreviousOffers) {
+    if (offer.status === 'Accepted') {
+      reappliedAccepted.push(offer)
+    }
+  }
+
+  const changeOffers =
+    missingPreviousOffers.length === 0
+      ? mergedIncomingOffers
+      : [...mergedIncomingOffers, ...missingPreviousOffers]
+
+  let currentTerms = incoming.currentTerms
+  const newerAcceptedToApply = reappliedAccepted
+    .filter(offer => (offer.decidedAt ?? '') >= latestIncomingAcceptedAt)
+    .toSorted((a, b) => (a.decidedAt ?? '').localeCompare(b.decidedAt ?? ''))
+
+  for (const accepted of newerAcceptedToApply) {
+    currentTerms = {
+      ...currentTerms,
+      ...(accepted.proposedTerms.amount !== undefined
+        ? { amount: accepted.proposedTerms.amount }
+        : {}),
+      ...(accepted.proposedTerms.scope !== undefined
+        ? { scope: accepted.proposedTerms.scope }
+        : {}),
+      ...(accepted.proposedTerms.deliveryDate !== undefined
+        ? { deliveryDate: accepted.proposedTerms.deliveryDate }
+        : {}),
+    }
+  }
+
+  return { changeOffers, currentTerms }
+}
+
+function reconcileFinalDelivery(
+  previous: Project['finalDelivery'],
+  incoming: Project['finalDelivery'],
+): Project['finalDelivery'] {
+  if (previous?.status === 'Accepted' && incoming?.status !== 'Accepted') {
+    return previous
+  }
+  if (!incoming && previous) {
+    return previous
+  }
+  return incoming
+}
+
+function reconcileGuestProjectSnapshot(previous: Project | undefined, incoming: Project): Project {
+  if (!previous) {
+    return incoming
+  }
+
+  const previousById = new Map(previous.workVersions.map(version => [version.id, version]))
+  const workVersions = incoming.workVersions.map(version =>
+    reconcileWorkVersion(previousById.get(version.id), version),
+  )
+
+  const { changeOffers, currentTerms } = reconcileChangeOffersAndTerms(previous, incoming)
+  const usedRevisions = Math.max(previous.usedRevisions, incoming.usedRevisions)
+  const revisionLimitReached =
+    usedRevisions >= currentTerms.includedRevisions ||
+    previous.revisionLimitReached ||
+    incoming.revisionLimitReached
+
+  const finalDelivery = reconcileFinalDelivery(previous.finalDelivery, incoming.finalDelivery)
+
+  const status = previous.status === 'Completed' ? 'Completed' : incoming.status
+
+  return {
+    ...incoming,
+    changeOffers,
+    currentTerms,
+    finalDelivery,
+    revisionLimitReached,
+    status,
+    usedRevisions,
+    workVersions,
+  }
+}
+
 export function GuestCommissionPortalView({
   api,
   commissionId,
@@ -402,6 +559,75 @@ export function GuestCommissionPortalView({
     setExpiredProposalId(proposalId)
   }, [])
 
+  const handleProjectUpdated = useCallback((updatedProject: Project) => {
+    requestVersionRef.current += 1
+    setRefreshError(null)
+    setState(prev =>
+      prev.status === 'ready'
+        ? {
+            status: 'ready',
+            data: {
+              ...prev.data,
+              project: reconcileGuestProjectSnapshot(prev.data.project, updatedProject),
+            },
+          }
+        : prev,
+    )
+  }, [])
+
+  const handleWorkVersionCommentAdded = useCallback(
+    (workVersionId: string, comment: WorkVersionComment) => {
+      requestVersionRef.current += 1
+      setRefreshError(null)
+      setState(prev => {
+        if (prev.status !== 'ready' || !prev.data.project) {
+          return prev
+        }
+        return {
+          status: 'ready',
+          data: {
+            ...prev.data,
+            project: {
+              ...prev.data.project,
+              workVersions: prev.data.project.workVersions.map(version => {
+                if (version.id !== workVersionId) {
+                  return version
+                }
+                if (version.comments.some(existing => existing.id === comment.id)) {
+                  return version
+                }
+                return { ...version, comments: [...version.comments, comment] }
+              }),
+            },
+          },
+        }
+      })
+    },
+    [],
+  )
+
+  const handleFinalDeliveryAccepted = useCallback((acceptance: FinalDeliveryAcceptance) => {
+    requestVersionRef.current += 1
+    setRefreshError(null)
+    setState(prev =>
+      prev.status === 'ready'
+        ? {
+            status: 'ready',
+            data: {
+              ...prev.data,
+              project: reconcileGuestProjectSnapshot(prev.data.project, acceptance.project),
+              status: acceptance.commissionStatus,
+            },
+          }
+        : prev,
+    )
+  }, [])
+
+  const handleGuestUnauthorized = useCallback(() => {
+    requestVersionRef.current += 1
+    setState({ status: 'unauthenticated' })
+  }, [])
+
   if (state.status !== 'ready') {
     return (
       <NonReadyPortalView
@@ -471,7 +697,39 @@ export function GuestCommissionPortalView({
         ) : null}
 
         {commission.agreement && commission.project ? (
-          <AgreementSummaryCard agreement={commission.agreement} project={commission.project} />
+          <>
+            <AgreementSummaryCard agreement={commission.agreement} project={commission.project} />
+
+            <GuestFinalDeliverySection
+              api={client}
+              commissionId={commission.id}
+              project={commission.project}
+              onConflictReload={refreshCommission}
+              onDownloadFile={onDownloadFile}
+              onFinalDeliveryAccepted={handleFinalDeliveryAccepted}
+              onUnauthorized={handleGuestUnauthorized}
+            />
+
+            <GuestChangeOfferSection
+              api={client}
+              commissionId={commission.id}
+              project={commission.project}
+              onConflictReload={refreshCommission}
+              onProjectUpdated={handleProjectUpdated}
+              onUnauthorized={handleGuestUnauthorized}
+            />
+
+            <GuestWorkVersionsSection
+              api={client}
+              commissionId={commission.id}
+              project={commission.project}
+              onCommentAdded={handleWorkVersionCommentAdded}
+              onConflictReload={refreshCommission}
+              onDownloadFile={onDownloadFile}
+              onProjectUpdated={handleProjectUpdated}
+              onUnauthorized={handleGuestUnauthorized}
+            />
+          </>
         ) : null}
 
         {activeProposal ? (

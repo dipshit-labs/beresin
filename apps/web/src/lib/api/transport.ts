@@ -1,11 +1,18 @@
 import type {
+  AcceptFinalDelivery,
   AgentRun,
   ApplyRecommendation,
   BriefReceipt,
   BriefSubmission,
   BriefUploadReservation,
+  ChangeOffer,
+  ChangeOfferTerms,
   Clarification,
   ClarificationReply,
+  CreateWorkVersion,
+  CreateWorkVersionComment,
+  DecideChangeOffer,
+  DecideReview,
   DeclineProposalVersion,
   DemoLauncher,
   DesignerCommission,
@@ -13,25 +20,35 @@ import type {
   DesignerSession,
   Draft,
   DraftWrite,
+  FinalDeliveryAcceptance,
   GuestCommission,
   GuestVerification,
   GuestVerificationResendReceipt,
   Inbox,
+  Milestone,
   PresignedDownload,
   PresignedUpload,
+  Project,
+  ProjectTracker,
   ProposalAcceptance,
   ProposalVersion,
   PublicService,
   PublicServiceList,
+  Review,
   SendProposalVersion,
   Service,
   ServiceCreate,
   ServiceList,
   ServicePatch,
   ServiceSampleUpload,
+  SubmitFinalDelivery,
+  UpdateMilestoneStatus,
+  UpdateProjectStatus,
   UploadFile,
   Workspace,
   WorkspacePatch,
+  WorkVersion,
+  WorkVersionComment,
 } from './types'
 
 export interface RequestSignalOptions {
@@ -39,6 +56,10 @@ export interface RequestSignalOptions {
 }
 
 export interface ApiTransport {
+  readonly acceptProjectFinalDelivery: (
+    commissionId: string,
+    payload: AcceptFinalDelivery,
+  ) => Promise<FinalDeliveryAcceptance>
   readonly acceptProposalVersion: (
     commissionId: string,
     proposalVersionId: string,
@@ -55,11 +76,37 @@ export interface ApiTransport {
     serviceSlug: string,
     payload: UploadFile,
   ) => Promise<BriefUploadReservation>
+  readonly createDesignerWorkVersionComment: (
+    projectId: string,
+    workVersionId: string,
+    payload: CreateWorkVersionComment,
+  ) => Promise<WorkVersionComment>
+  readonly createGuestWorkVersionComment: (
+    commissionId: string,
+    workVersionId: string,
+    payload: CreateWorkVersionComment,
+  ) => Promise<WorkVersionComment>
+  readonly createProjectReview: (projectId: string, workVersionId: string) => Promise<Review>
+  readonly createProjectUpload: (projectId: string, payload: UploadFile) => Promise<PresignedUpload>
+  readonly createProjectWorkVersion: (
+    projectId: string,
+    payload: CreateWorkVersion,
+  ) => Promise<WorkVersion>
   readonly createService: (payload: ServiceCreate) => Promise<Service>
   readonly createServiceSampleUpload: (
     serviceId: string,
     payload: ServiceSampleUpload,
   ) => Promise<PresignedUpload>
+  readonly decideProjectChangeOffer: (
+    commissionId: string,
+    changeOfferId: string,
+    payload: DecideChangeOffer,
+  ) => Promise<Project>
+  readonly decideProjectReview: (
+    commissionId: string,
+    reviewId: string,
+    payload: DecideReview,
+  ) => Promise<Project>
   readonly declineProposalVersion: (
     commissionId: string,
     proposalVersionId: string,
@@ -78,11 +125,16 @@ export interface ApiTransport {
     commissionId: string,
     options?: RequestSignalOptions,
   ) => Promise<DesignerCommission>
+  readonly getDesignerProject: (
+    projectId: string,
+    options?: RequestSignalOptions,
+  ) => Promise<Project>
   readonly getDesignerSession: () => Promise<DesignerSession>
   readonly getGuestCommission: (commissionId: string) => Promise<GuestCommission>
   readonly getPublicService: (designerSlug: string, serviceSlug: string) => Promise<PublicService>
   readonly getService: (serviceId: string) => Promise<Service>
   readonly getWorkspace: () => Promise<Workspace>
+  readonly listDesignerProjects: (options?: RequestSignalOptions) => Promise<ProjectTracker>
   readonly listInboxCommissions: (options?: RequestSignalOptions) => Promise<Inbox>
   readonly listPublicServices: (designerSlug: string) => Promise<PublicServiceList>
   readonly listServices: () => Promise<ServiceList>
@@ -95,6 +147,10 @@ export interface ApiTransport {
     commissionId: string,
   ) => Promise<GuestVerificationResendReceipt>
   readonly saveCommissionDraft: (commissionId: string, payload: DraftWrite) => Promise<Draft>
+  readonly sendProjectChangeOffer: (
+    projectId: string,
+    payload: ChangeOfferTerms,
+  ) => Promise<ChangeOffer>
   readonly sendProposalVersion: (
     commissionId: string,
     payload: SendProposalVersion,
@@ -107,6 +163,19 @@ export interface ApiTransport {
     serviceSlug: string,
     payload: BriefSubmission,
   ) => Promise<BriefReceipt>
+  readonly submitProjectFinalDelivery: (
+    projectId: string,
+    payload: SubmitFinalDelivery,
+  ) => Promise<Project>
+  readonly updateProjectMilestone: (
+    projectId: string,
+    milestoneId: string,
+    payload: UpdateMilestoneStatus,
+  ) => Promise<Milestone>
+  readonly updateProjectStatus: (
+    projectId: string,
+    payload: UpdateProjectStatus,
+  ) => Promise<Project>
   readonly updateService: (serviceId: string, patch: ServicePatch) => Promise<Service>
   readonly updateWorkspace: (patch: WorkspacePatch) => Promise<Workspace>
   readonly uploadFileToPresignedUrl: (upload: PresignedUpload, file: Blob | File) => Promise<void>

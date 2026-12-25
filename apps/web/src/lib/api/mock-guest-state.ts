@@ -855,6 +855,7 @@ export interface PersistedMockGuestState {
   readonly commissions: Map<string, MockCommissionRecord>
   readonly idCounter: number
   readonly magicTokens: Map<string, MockMagicTokenRecord>
+  readonly restoredFromStorage?: boolean
   readonly tokenCounter: number
   readonly verifiedCommissions: Set<string>
 }
@@ -894,9 +895,14 @@ function serializeMockGuestState(
       if (!stripLargeDataUrls || url.length <= 8192) {
         return [fileId, url]
       }
-      const fileMeta = record.commission.brief.attachments.find(item => item.id === fileId)
+      const fileMeta =
+        record.commission.brief.attachments.find(item => item.id === fileId) ??
+        record.commission.project?.workVersions
+          .flatMap(version => version.files)
+          .find(item => item.id === fileId) ??
+        record.commission.project?.finalDelivery?.files.find(item => item.id === fileId)
       const fallbackUrl = createMockSvgDataUrl(
-        fileMeta?.fileName ?? 'Lampiran brief',
+        fileMeta?.fileName ?? 'Lampiran privat',
         'Lampiran referensi privat',
         '#2563eb',
       )
@@ -924,6 +930,7 @@ export function loadPersistedMockGuestState(nowMs: number): PersistedMockGuestSt
     commissions: createInitialMockCommissions(nowMs),
     idCounter: 1,
     magicTokens: createInitialMockTokens(nowMs),
+    restoredFromStorage: false,
     tokenCounter: 1,
     verifiedCommissions: new Set<string>(),
   })
@@ -963,6 +970,7 @@ export function loadPersistedMockGuestState(nowMs: number): PersistedMockGuestSt
       commissions,
       idCounter: Math.max(1, Math.floor(parsed.idCounter)),
       magicTokens,
+      restoredFromStorage: true,
       tokenCounter: Math.max(1, Math.floor(parsed.tokenCounter)),
       verifiedCommissions,
     }

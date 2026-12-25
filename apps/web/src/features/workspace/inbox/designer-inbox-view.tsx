@@ -46,7 +46,11 @@ type InboxLoadState =
       readonly status: 'error'
       readonly title: string
     }
-  | { readonly items: readonly InboxItem[]; readonly status: 'ready' }
+  | {
+      readonly items: readonly InboxItem[]
+      readonly projectByCommissionId: Readonly<Record<string, string>>
+      readonly status: 'ready'
+    }
 
 const AGENT_FILTER_OPTIONS: readonly { readonly label: string; readonly value: AgentFilter }[] = [
   { label: 'Semua status agen', value: 'all' },
@@ -61,8 +65,15 @@ export interface DesignerInboxViewProps {
   readonly api?: ApiTransport
 }
 
-function InboxItemRow({ item }: { readonly item: InboxItem }) {
+function InboxItemRow({
+  item,
+  projectId,
+}: {
+  readonly item: InboxItem
+  readonly projectId?: string
+}) {
   const decline = item.latestProposalDecline?.decline
+  const showProjectLink = (item.status === 'Agreed' || item.status === 'Completed') && projectId
 
   return (
     <Card className="hover:border-border-strong transition-colors" padding="md">
@@ -109,7 +120,18 @@ function InboxItemRow({ item }: { readonly item: InboxItem }) {
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center sm:self-center">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:self-center">
+          {showProjectLink ? (
+            <Link
+              aria-label={`Buka proyek ${item.clientName} — ${item.serviceTitle}`}
+              className="border-brand-primary-border bg-brand-primary-soft text-brand-primary hover:bg-brand-primary-soft/80 focus-visible:outline-ring-focus inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-auto"
+              href={`/workspace/projects/${projectId}`}
+            >
+              <span>Buka proyek</span>
+              <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+            </Link>
+          ) : null}
+
           <Link
             aria-label={`Tinjau komisi ${item.clientName} — ${item.serviceTitle}`}
             className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-auto"
@@ -122,6 +144,35 @@ function InboxItemRow({ item }: { readonly item: InboxItem }) {
       </CardContent>
     </Card>
   )
+}
+
+async function loadProjectIdMap(
+  api: ApiTransport,
+  items: readonly InboxItem[],
+  signal: AbortSignal,
+): Promise<Readonly<Record<string, string>> | null> {
+  const hasPostAgreement = items.some(
+    item => item.status === 'Agreed' || item.status === 'Completed',
+  )
+  if (!hasPostAgreement) {
+    return {}
+  }
+  const map: Record<string, string> = {}
+  try {
+    const tracker = await api.listDesignerProjects({ signal })
+    for (const entry of tracker.projects) {
+      map[entry.commissionId] = entry.id
+    }
+  } catch (projectError) {
+    if (isAbortError(projectError)) {
+      return null
+    }
+    if (isApiError(projectError) && projectError.status === 401) {
+      throw projectError
+    }
+    // Best-effort project link enrichment for non-401 failures
+  }
+  return map
 }
 
 export function DesignerInboxView({ api: apiProp }: DesignerInboxViewProps) {
@@ -155,13 +206,52 @@ export function DesignerInboxView({ api: apiProp }: DesignerInboxViewProps) {
     requestVersionRef.current += 1
     const currentVersion = requestVersionRef.current
 
+    async function enrichProjectLinks(items: readonly InboxItem[]) {
+      try {
+        const projectByCommissionId = await loadProjectIdMap(api, items, controller.signal)
+        if (
+          projectByCommissionId === null ||
+          cancelled ||
+          !mountedRef.current ||
+          currentVersion !== requestVersionRef.current
+        ) {
+          return
+        }
+        setState(prev => (prev.status === 'ready' ? { ...prev, projectByCommissionId } : prev))
+      } catch (projectError) {
+        if (
+          cancelled ||
+          isAbortError(projectError) ||
+          !mountedRef.current ||
+          currentVersion !== requestVersionRef.current
+        ) {
+          return
+        }
+        if (isApiError(projectError) && projectError.status === 401) {
+          const normalized = normalizeApiError(projectError, 'inbox')
+          setRefreshing(false)
+          setState({
+            code: normalized.code,
+            message: normalized.message,
+            status: 'error',
+            title: normalized.title,
+          })
+          await refreshWorkspace()
+        }
+      }
+    }
+
     async function load() {
       try {
         const inbox = await api.listInboxCommissions({ signal: controller.signal })
         if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
           return
         }
-        setState({ items: inbox.items, status: 'ready' })
+
+        // Render Inbox commissions immediately without blocking on optional project link enrichment
+        setState({ items: inbox.items, projectByCommissionId: {}, status: 'ready' })
+        setRefreshing(false)
+        void enrichProjectLinks(inbox.items)
       } catch (error) {
         if (
           cancelled ||
@@ -408,7 +498,7 @@ export function DesignerInboxView({ api: apiProp }: DesignerInboxViewProps) {
             <ul aria-label="Daftar komisi kotak masuk" className="space-y-3">
               {filteredItems.map(item => (
                 <li key={item.id}>
-                  <InboxItemRow item={item} />
+                  <InboxItemRow item={item} projectId={state.projectByCommissionId[item.id]} />
                 </li>
               ))}
             </ul>

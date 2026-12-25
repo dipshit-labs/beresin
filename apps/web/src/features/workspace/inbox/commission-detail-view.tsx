@@ -3,7 +3,7 @@
 import type { DraftFormState } from './inbox-helpers'
 import type { AgentRun, ApiTransport, DesignerCommission, ProblemCapacity } from '@/lib/api'
 
-import { ArrowLeft, Ban, RefreshCw, Send } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Ban, RefreshCw, Send } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -118,10 +118,12 @@ function CommissionHeaderActions({
   isOpenCommission,
   onApproveClick,
   onCloseClick,
+  projectId,
 }: {
   readonly isBusy: boolean
   readonly isDirty: boolean
   readonly isOpenCommission: boolean
+  readonly projectId?: string
   readonly onApproveClick: () => void
   readonly onCloseClick: () => void
 }) {
@@ -134,6 +136,16 @@ function CommissionHeaderActions({
         <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
         <span>Kembali ke Kotak Masuk</span>
       </Link>
+
+      {projectId ? (
+        <Link
+          className="bg-brand-primary text-brand-primary-foreground hover:bg-brand-primary-hover focus-visible:outline-ring-focus inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+          href={`/workspace/projects/${projectId}`}
+        >
+          <span>Buka detail proyek</span>
+          <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+        </Link>
+      ) : null}
 
       {isOpenCommission ? (
         <>
@@ -1016,6 +1028,7 @@ export function CommissionDetailView({
           isBusy={isBusy}
           isDirty={isDirty}
           isOpenCommission={isOpenCommission}
+          projectId={commission?.projectId}
           onApproveClick={handleOpenApproveDialog}
           onCloseClick={() => setCloseConfirmOpen(true)}
         />

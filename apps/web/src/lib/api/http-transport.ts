@@ -1,12 +1,19 @@
 import type { ApiTransport, RequestSignalOptions } from './transport'
 import type {
+  AcceptFinalDelivery,
   AgentRun,
   ApplyRecommendation,
   BriefReceipt,
   BriefSubmission,
   BriefUploadReservation,
+  ChangeOffer,
+  ChangeOfferTerms,
   Clarification,
   ClarificationReply,
+  CreateWorkVersion,
+  CreateWorkVersionComment,
+  DecideChangeOffer,
+  DecideReview,
   DeclineProposalVersion,
   DemoLauncher,
   DesignerCommission,
@@ -14,25 +21,35 @@ import type {
   DesignerSession,
   Draft,
   DraftWrite,
+  FinalDeliveryAcceptance,
   GuestCommission,
   GuestVerification,
   GuestVerificationResendReceipt,
   Inbox,
+  Milestone,
   PresignedDownload,
   PresignedUpload,
+  Project,
+  ProjectTracker,
   ProposalAcceptance,
   ProposalVersion,
   PublicService,
   PublicServiceList,
+  Review,
   SendProposalVersion,
   Service,
   ServiceCreate,
   ServiceList,
   ServicePatch,
   ServiceSampleUpload,
+  SubmitFinalDelivery,
+  UpdateMilestoneStatus,
+  UpdateProjectStatus,
   UploadFile,
   Workspace,
   WorkspacePatch,
+  WorkVersion,
+  WorkVersionComment,
 } from './types'
 
 import { ApiError, parseProblemResponse } from './problem'
@@ -489,6 +506,168 @@ export function createHttpApiTransport(options: HttpApiTransportOptions = {}): A
         cache: 'no-store',
         method: 'POST',
         path: `/designer/commissions/${encodeURIComponent(commissionId)}/proposal-versions`,
+      })
+    },
+
+    listDesignerProjects(reqOptions?: RequestSignalOptions): Promise<ProjectTracker> {
+      return requestJson<ProjectTracker>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'GET',
+        path: '/designer/projects',
+        signal: reqOptions?.signal,
+      })
+    },
+
+    getDesignerProject(projectId: string, reqOptions?: RequestSignalOptions): Promise<Project> {
+      return requestJson<Project>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'GET',
+        path: `/designer/projects/${encodeURIComponent(projectId)}`,
+        signal: reqOptions?.signal,
+      })
+    },
+
+    updateProjectStatus(projectId: string, payload: UpdateProjectStatus): Promise<Project> {
+      return requestJson<Project>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'PATCH',
+        path: `/designer/projects/${encodeURIComponent(projectId)}`,
+      })
+    },
+
+    updateProjectMilestone(
+      projectId: string,
+      milestoneId: string,
+      payload: UpdateMilestoneStatus,
+    ): Promise<Milestone> {
+      return requestJson<Milestone>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'PATCH',
+        path: `/designer/projects/${encodeURIComponent(projectId)}/milestones/${encodeURIComponent(milestoneId)}`,
+      })
+    },
+
+    createProjectUpload(projectId: string, payload: UploadFile): Promise<PresignedUpload> {
+      return requestJson<PresignedUpload>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/projects/${encodeURIComponent(projectId)}/uploads`,
+      })
+    },
+
+    createProjectWorkVersion(projectId: string, payload: CreateWorkVersion): Promise<WorkVersion> {
+      return requestJson<WorkVersion>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/projects/${encodeURIComponent(projectId)}/work-versions`,
+      })
+    },
+
+    createDesignerWorkVersionComment(
+      projectId: string,
+      workVersionId: string,
+      payload: CreateWorkVersionComment,
+    ): Promise<WorkVersionComment> {
+      return requestJson<WorkVersionComment>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/projects/${encodeURIComponent(projectId)}/work-versions/${encodeURIComponent(workVersionId)}/comments`,
+      })
+    },
+
+    createGuestWorkVersionComment(
+      commissionId: string,
+      workVersionId: string,
+      payload: CreateWorkVersionComment,
+    ): Promise<WorkVersionComment> {
+      return requestJson<WorkVersionComment>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/commissions/${encodeURIComponent(commissionId)}/work-versions/${encodeURIComponent(workVersionId)}/comments`,
+      })
+    },
+
+    createProjectReview(projectId: string, workVersionId: string): Promise<Review> {
+      return requestJson<Review>({
+        authenticated: true,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/projects/${encodeURIComponent(projectId)}/work-versions/${encodeURIComponent(workVersionId)}/reviews`,
+      })
+    },
+
+    decideProjectReview(
+      commissionId: string,
+      reviewId: string,
+      payload: DecideReview,
+    ): Promise<Project> {
+      return requestJson<Project>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/commissions/${encodeURIComponent(commissionId)}/reviews/${encodeURIComponent(reviewId)}/decision`,
+      })
+    },
+
+    sendProjectChangeOffer(projectId: string, payload: ChangeOfferTerms): Promise<ChangeOffer> {
+      return requestJson<ChangeOffer>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/projects/${encodeURIComponent(projectId)}/change-offers`,
+      })
+    },
+
+    decideProjectChangeOffer(
+      commissionId: string,
+      changeOfferId: string,
+      payload: DecideChangeOffer,
+    ): Promise<Project> {
+      return requestJson<Project>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/commissions/${encodeURIComponent(commissionId)}/change-offers/${encodeURIComponent(changeOfferId)}/decision`,
+      })
+    },
+
+    submitProjectFinalDelivery(projectId: string, payload: SubmitFinalDelivery): Promise<Project> {
+      return requestJson<Project>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/designer/projects/${encodeURIComponent(projectId)}/final-delivery`,
+      })
+    },
+
+    acceptProjectFinalDelivery(
+      commissionId: string,
+      payload: AcceptFinalDelivery,
+    ): Promise<FinalDeliveryAcceptance> {
+      return requestJson<FinalDeliveryAcceptance>({
+        authenticated: true,
+        body: payload,
+        cache: 'no-store',
+        method: 'POST',
+        path: `/commissions/${encodeURIComponent(commissionId)}/final-delivery/accept`,
       })
     },
   }
