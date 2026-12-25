@@ -458,7 +458,18 @@ describe('createMockApiTransport', () => {
   })
 
   it('persists mock commissions, tokens, and verified guest sessions together across reloads when persistSession is true', async () => {
-    globalThis.window.sessionStorage.clear()
+    const storage = new Map<string, string>()
+    vi.stubGlobal('window', {
+      sessionStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        removeItem: (key: string) => {
+          storage.delete(key)
+        },
+        setItem: (key: string, value: string) => {
+          storage.set(key, value)
+        },
+      },
+    })
     try {
       const mock1 = createMockApiTransport({ persistSession: true })
       const receipt = await mock1.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', {
@@ -491,7 +502,7 @@ describe('createMockApiTransport', () => {
         status: 401,
       })
     } finally {
-      globalThis.window.sessionStorage.clear()
+      vi.unstubAllGlobals()
     }
   })
 })
