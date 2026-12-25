@@ -15,6 +15,7 @@ import (
 
 // Config holds runtime settings for the Beresin API binary.
 type Config struct {
+	DemoAutoReset     bool
 	DemoOperatorToken string
 	DatabaseURL       string
 	Addr              string
@@ -57,6 +58,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	return Config{
+		DemoAutoReset:     os.Getenv("DEMO_AUTO_RESET") != "false",
 		DemoOperatorToken: os.Getenv("DEMO_OPERATOR_TOKEN"),
 		DatabaseURL:       os.Getenv("DATABASE_URL"),
 		Addr:              addr,

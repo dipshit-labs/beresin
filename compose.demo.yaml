@@ -1,5 +1,8 @@
 # docker compose -f compose.production.yaml -f compose.demo.yaml up -d --build --wait
 # Use the same files with "run --rm seed" to load the local demo fixtures.
+# Use "run --rm seed seed <RFC3339 timestamp>" to reproduce fixture dates.
+# Inside api, use wget against http://127.0.0.1:8025/api/v1/messages
+# and /api/v1/message/{ID} to inspect captured mail.
 name: beresin-demo
 
 services:

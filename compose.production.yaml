@@ -42,6 +42,8 @@ services:
     environment:
       DATABASE_URL:
       WEB_BASE_URL:
+      DEMO_AUTO_RESET: 'false'
+      DEMO_OPERATOR_TOKEN:
       ALLOWED_ORIGINS:
       TRUSTED_PROXIES:
       EMAIL_FROM:
@@ -90,7 +92,12 @@ services:
         - |
           import { assertAgentRole, createAgentPool } from './src/db/client.ts'
           const pool = createAgentPool(process.env.AGENT_DATABASE_URL, 1)
-          try { await assertAgentRole(pool) } finally { await pool.end() }
+          try {
+            await assertAgentRole(pool)
+            await pool.query('SELECT 1 FROM public.agent_commands LIMIT 1')
+          } finally {
+            await pool.end()
+          }
       interval: 10s
       timeout: 8s
       retries: 6

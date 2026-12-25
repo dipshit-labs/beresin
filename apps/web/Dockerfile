@@ -1,6 +1,6 @@
 FROM node:24-alpine3.24 AS build
 WORKDIR /app
-ENV CI=1 NEXT_TELEMETRY_DISABLED=1
+ENV CI=1 NEXT_TELEMETRY_DISABLED=1 NEXT_STANDALONE=1
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
