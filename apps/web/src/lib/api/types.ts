@@ -675,7 +675,7 @@ export interface GuestCommission {
 export interface DemoLauncher {
   readonly clientUrl: string
   readonly designerUrl: string
-  readonly nextResetAt: Timestamp
+  readonly nextResetAt: Timestamp | null
 }
 
 export type {

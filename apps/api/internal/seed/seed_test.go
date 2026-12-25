@@ -35,8 +35,13 @@ func TestSeedDemoDeterministicAndIsolated(t *testing.T) {
 	refTime := time.Date(2027, 1, 5, 10, 0, 0, 0, jakarta)
 
 	// Run SeedDemo twice to prove determinism and idempotency.
+	startedAt := time.Now()
 	require.NoError(t, seed.SeedDemo(ctx, pool, seed.Options{ReferenceTime: refTime}))
 	require.NoError(t, seed.SeedDemo(ctx, pool, seed.Options{ReferenceTime: refTime}))
+	launcher, err := seed.NewResetter(pool, nil, nil).Launcher(ctx, true)
+	require.NoError(t, err)
+	require.NotNil(t, launcher.NextResetAt)
+	require.WithinRange(t, *launcher.NextResetAt, startedAt.Add(seed.ResetInterval), time.Now().Add(seed.ResetInterval))
 
 	// 1. Live Workspace must be untouched.
 	var liveSlug string

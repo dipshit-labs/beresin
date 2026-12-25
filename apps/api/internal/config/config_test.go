@@ -9,6 +9,32 @@ import (
 	"github.com/dipshit-labs/beresin/apps/api/internal/config"
 )
 
+func TestDemoAutoReset(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		enabled     bool
+	}{
+		{name: "default", enabled: true},
+		{name: "enabled", value: "true", enabled: true},
+		{name: "disabled", value: "false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DEMO_AUTO_RESET", tc.value)
+			cfg, err := config.Load()
+			require.NoError(t, err)
+			assert.Equal(t, tc.enabled, cfg.DemoAutoReset)
+		})
+	}
+
+	for _, value := range []string{"FALSE", "0", "false "} {
+		t.Run("invalid "+value, func(t *testing.T) {
+			t.Setenv("DEMO_AUTO_RESET", value)
+			_, err := config.Load()
+			require.ErrorContains(t, err, "DEMO_AUTO_RESET")
+		})
+	}
+}
+
 func TestLoadSecurityConfig(t *testing.T) {
 	t.Run("parses valid ALLOWED_ORIGINS and TRUSTED_PROXIES", func(t *testing.T) {
 		t.Setenv("ALLOWED_ORIGINS", " https://app.beresin.local , http://localhost:3000 ")

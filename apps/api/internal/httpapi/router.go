@@ -25,17 +25,18 @@ const healthCheckTimeout = 2 * time.Second
 
 // Dependencies holds the runtime boundaries wired into the HTTP router.
 type Dependencies struct {
-	DB                *pgxpool.Pool
-	Email             boundaries.EmailSender
-	EmailPending      *sync.WaitGroup
-	Storage           boundaries.ObjectStorage
-	PrivateStorage    boundaries.ObjectStorage
-	WebBaseURL        string
-	Logger            *slog.Logger
-	DemoOperatorToken string
-	SignInRateLimit   int
-	AllowedOrigins    []string
-	TrustedProxies    []netip.Prefix
+	DB                   *pgxpool.Pool
+	Email                boundaries.EmailSender
+	EmailPending         *sync.WaitGroup
+	Storage              boundaries.ObjectStorage
+	PrivateStorage       boundaries.ObjectStorage
+	WebBaseURL           string
+	Logger               *slog.Logger
+	DisableDemoAutoReset bool
+	DemoOperatorToken    string
+	SignInRateLimit      int
+	AllowedOrigins       []string
+	TrustedProxies       []netip.Prefix
 }
 
 type healthResponse struct {
@@ -68,7 +69,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		limiter:        newRateLimiter(signInLimit, defaultSignInRateWindow),
 		trustedProxies: deps.TrustedProxies,
 	}
-	demoH := demoHandlers{auth: authH, operator: deps.DemoOperatorToken}
+	demoH := demoHandlers{auth: authH, operator: deps.DemoOperatorToken, autoReset: !deps.DisableDemoAutoReset}
 	if deps.DB != nil {
 		demoH.resetter = seed.NewResetter(deps.DB, deps.Storage, deps.PrivateStorage)
 	}

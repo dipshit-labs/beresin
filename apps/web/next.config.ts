@@ -1,7 +1,12 @@
 import type { NextConfig } from 'next'
 
+import { resolve } from 'node:path'
+
+const standalone = process.env.NEXT_STANDALONE === '1'
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  output: standalone ? 'standalone' : undefined,
+  outputFileTracingRoot: standalone ? resolve(__dirname, '../..') : undefined,
   reactCompiler: true,
   turbopack: {
     rules: {

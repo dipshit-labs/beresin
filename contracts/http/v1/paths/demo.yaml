@@ -23,7 +23,10 @@ launcher:
                   format: uri-reference
                   description: Web page that starts a demo Designer session through the API.
                 nextResetAt:
-                  $ref: '../schemas/common.yaml#/Timestamp'
+                  description: Scheduled reset time, or null when automatic resets are disabled.
+                  oneOf:
+                    - $ref: '../schemas/common.yaml#/Timestamp'
+                    - type: 'null'
       '404':
         $ref: '../responses.yaml#/NotFound'
       '503':

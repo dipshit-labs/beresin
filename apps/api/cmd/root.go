@@ -56,7 +56,7 @@ func run(args []string, logger *slog.Logger) error {
 		}
 		return runMigrate(cfg, action, logger)
 	case "seed":
-		return runSeed(cfg, logger)
+		return runSeed(cfg, logger, args[1:])
 	default:
 		return fmt.Errorf("unknown command %q (expected serve, migrate, or seed)", subcommand)
 	}
@@ -116,7 +116,9 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	var jobs sync.WaitGroup
 	jobs.Go(func() { consumeAgentEvents(jobCtx, consumer, logger) })
 	jobs.Go(func() { sweepExpiredProposals(jobCtx, commission.NewStore(pool, privateStorage), logger) })
-	jobs.Go(func() { runDemoResets(jobCtx, seed.NewResetter(pool, storage, privateStorage), logger) })
+	jobs.Go(func() {
+		runDemoMaintenance(jobCtx, seed.NewResetter(pool, storage, privateStorage), cfg.DemoAutoReset, logger)
+	})
 	defer func() {
 		stopJobs()
 		jobs.Wait()
@@ -124,16 +126,17 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 
 	var emailPending sync.WaitGroup
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:                pool,
-		DemoOperatorToken: cfg.DemoOperatorToken,
-		Storage:           storage,
-		PrivateStorage:    privateStorage,
-		Email:             email,
-		EmailPending:      &emailPending,
-		WebBaseURL:        cfg.WebBaseURL,
-		Logger:            logger,
-		AllowedOrigins:    cfg.AllowedOrigins,
-		TrustedProxies:    cfg.TrustedProxies,
+		DB:                   pool,
+		DisableDemoAutoReset: !cfg.DemoAutoReset,
+		DemoOperatorToken:    cfg.DemoOperatorToken,
+		Storage:              storage,
+		PrivateStorage:       privateStorage,
+		Email:                email,
+		EmailPending:         &emailPending,
+		WebBaseURL:           cfg.WebBaseURL,
+		Logger:               logger,
+		AllowedOrigins:       cfg.AllowedOrigins,
+		TrustedProxies:       cfg.TrustedProxies,
 	})
 
 	srv := &http.Server{
@@ -214,7 +217,20 @@ func runMigrate(cfg config.Config, action string, logger *slog.Logger) error {
 	}
 }
 
-func runSeed(cfg config.Config, logger *slog.Logger) error {
+func runSeed(cfg config.Config, logger *slog.Logger, args []string) error {
+	var opts seed.Options
+	switch len(args) {
+	case 0:
+	case 1:
+		ref, err := time.Parse(time.RFC3339, args[0])
+		if err != nil {
+			return fmt.Errorf("seed reference time must be RFC 3339: %w", err)
+		}
+		opts.ReferenceTime = ref
+	default:
+		return errors.New("expected seed [reference-time]")
+	}
+
 	dbURL, err := cfg.RequireDatabaseURL()
 	if err != nil {
 		return err
@@ -229,7 +245,7 @@ func runSeed(cfg config.Config, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	if err := seed.SeedDemo(ctx, pool, seed.Options{}); err != nil {
+	if err := seed.SeedDemo(ctx, pool, opts); err != nil {
 		return fmt.Errorf("seeding demo workspace: %w", err)
 	}
 
