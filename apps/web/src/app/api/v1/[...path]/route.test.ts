@@ -42,6 +42,7 @@ describe('/api/v1/[...path] runtime proxy route', () => {
           'proxy-authorization': 'Basic secret',
           'transfer-encoding': 'chunked',
           upgrade: 'websocket',
+          'x-forwarded-for': '203.0.113.10, 10.0.0.2',
           'x-request-id': 'req-123',
         },
       },
@@ -59,6 +60,7 @@ describe('/api/v1/[...path] runtime proxy route', () => {
 
     const sentHeaders = init?.headers as Headers
     expect(sentHeaders.get('cookie')).toBe('designer_session=abc')
+    expect(sentHeaders.get('x-forwarded-for')).toBe('203.0.113.10, 10.0.0.2')
     expect(sentHeaders.get('x-request-id')).toBe('req-123')
     expect(sentHeaders.get('host')).toBeNull()
     expect(sentHeaders.get('connection')).toBeNull()
