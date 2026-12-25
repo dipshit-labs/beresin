@@ -276,6 +276,8 @@ const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
     'Sudah ada Penawaran Perubahan yang masih menunggu keputusan klien. Hanya satu Penawaran Perubahan yang dapat aktif pada satu waktu.',
   change_offer_not_pending:
     'Penawaran Perubahan ini sudah diputuskan sebelumnya. Muat ulang halaman untuk melihat ketentuan terbaru.',
+  change_offer_pending:
+    'Sudah ada Penawaran Perubahan yang masih menunggu keputusan klien. Hanya satu Penawaran Perubahan yang dapat aktif pada satu waktu.',
   clarification_not_pending:
     'Klarifikasi ini sudah dijawab atau dilewati oleh desainer. Muat ulang halaman untuk melihat status terbaru.',
   commission_not_open:
@@ -286,8 +288,10 @@ const KNOWN_CODE_MESSAGES: Readonly<Record<string, string>> = {
     'Lingkungan demo sedang tidak tersedia sementara waktu. Coba lagi beberapa saat lagi.',
   draft_currency_mismatch:
     'Mata uang Draf berbeda dengan mata uang ruang kerja aktif. Sesuaikan mata uang Draf dan masukkan nominal dalam mata uang aktif lalu simpan kembali.',
+  final_delivery_not_current:
+    'Penyerahan akhir yang dipilih tidak lagi berlaku. Muat ulang halaman untuk meninjau berkas final terbaru.',
   final_delivery_pending:
-    'Proyek memiliki penyerahan akhir yang menunggu persetujuan klien sehingga status harus tetap Dalam peninjauan.',
+    'Proyek sudah memiliki penyerahan akhir yang menunggu persetujuan klien sehingga status harus tetap Dalam peninjauan dan penyerahan akhir baru belum dapat dikirim.',
   final_delivery_stale:
     'Penyerahan akhir yang dipilih sudah digantikan oleh unggahan terbaru. Muat ulang halaman untuk meninjau berkas final terbaru.',
   intake_closed:

@@ -313,6 +313,7 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
 
   const mountedRef = useRef(true)
   const requestVersionRef = useRef(0)
+  const completedBoardVersionRef = useRef(0)
   const abortControllerRef = useRef<AbortController | null>(null)
   const updatingProjectIdsRef = useRef<Set<string>>(new Set())
 
@@ -326,11 +327,64 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
 
   useEffect(() => {
     let cancelled = false
+    let unauthorizedHandled = false
     abortControllerRef.current?.abort()
     const controller = new AbortController()
     abortControllerRef.current = controller
     requestVersionRef.current += 1
     const currentVersion = requestVersionRef.current
+
+    async function enrichCard(entryId: string) {
+      try {
+        const detail = await api.getDesignerProject(entryId, { signal: controller.signal })
+        if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
+          return
+        }
+        setState(prev => {
+          if (prev.status !== 'ready') {
+            return prev
+          }
+          return {
+            status: 'ready',
+            items: prev.items.map(item =>
+              item.entry.id === entryId
+                ? {
+                    detail,
+                    entry: {
+                      ...item.entry,
+                      deliveryDate: detail.currentTerms.deliveryDate,
+                      status: detail.status,
+                    },
+                  }
+                : item,
+            ),
+          }
+        })
+      } catch (detailError) {
+        if (
+          cancelled ||
+          isAbortError(detailError) ||
+          !mountedRef.current ||
+          currentVersion !== requestVersionRef.current
+        ) {
+          return
+        }
+        if (isApiError(detailError) && detailError.status === 401 && !unauthorizedHandled) {
+          unauthorizedHandled = true
+          controller.abort()
+          const normalized = normalizeApiError(detailError, 'project')
+          setRefreshing(false)
+          setState({
+            code: normalized.code,
+            message: normalized.message,
+            status: 'error',
+            title: normalized.title,
+          })
+          await refreshWorkspace()
+        }
+        // Non-401 per-card failures degrade gracefully to list-only entry
+      }
+    }
 
     async function loadBoard() {
       try {
@@ -339,42 +393,16 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
           return
         }
 
-        const settledDetails = await Promise.allSettled(
-          tracker.projects.map(entry =>
-            api.getDesignerProject(entry.id, { signal: controller.signal }),
-          ),
-        )
-        if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
-          return
-        }
-
-        const unauthorizedDetail = settledDetails.find(
-          (result): result is PromiseRejectedResult =>
-            result.status === 'rejected' &&
-            isApiError(result.reason) &&
-            result.reason.status === 401,
-        )
-        if (unauthorizedDetail) {
-          throw unauthorizedDetail.reason
-        }
-
-        const items: BoardProjectItem[] = tracker.projects.map((entry, index) => {
-          const result = settledDetails[index]
-          if (result?.status === 'fulfilled') {
-            const detail = result.value
-            return {
-              detail,
-              entry: {
-                ...entry,
-                deliveryDate: detail.currentTerms.deliveryDate,
-                status: detail.status,
-              },
-            }
-          }
-          return { entry }
+        completedBoardVersionRef.current += 1
+        setState({
+          items: tracker.projects.map(entry => ({ entry })),
+          status: 'ready',
         })
+        setRefreshing(false)
 
-        setState({ items, status: 'ready' })
+        for (const entry of tracker.projects) {
+          void enrichCard(entry.id)
+        }
       } catch (error) {
         if (
           cancelled ||
@@ -384,12 +412,6 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
         ) {
           return
         }
-        if (isApiError(error) && error.status === 401) {
-          await refreshWorkspace()
-          if (cancelled || !mountedRef.current || currentVersion !== requestVersionRef.current) {
-            return
-          }
-        }
         const normalized = normalizeApiError(error, 'project')
         setState({
           code: normalized.code,
@@ -397,6 +419,9 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
           status: 'error',
           title: normalized.title,
         })
+        if (isApiError(error) && error.status === 401) {
+          await refreshWorkspace()
+        }
       } finally {
         if (!cancelled && mountedRef.current && currentVersion === requestVersionRef.current) {
           setRefreshing(false)
@@ -421,9 +446,22 @@ export function ProjectTrackerBoardView({ api: apiProp }: ProjectTrackerBoardVie
       setActionError(null)
       setUpdatingProjectIds(new Set(updatingProjectIdsRef.current))
 
+      const startedBoardVersion = completedBoardVersionRef.current
+
       try {
         const updatedProject = await api.updateProjectStatus(projectId, { status: nextStatus })
         if (!mountedRef.current) {
+          return
+        }
+        if (completedBoardVersionRef.current > startedBoardVersion) {
+          // A newer full board reload already completed while this PATCH was in flight; avoid
+          // replacing newer terms/badges with an older PATCH payload and revalidate cleanly.
+          setReloadCount(count => count + 1)
+          toast({
+            description: `Status proyek berhasil dipindahkan ke ${nextStatus}.`,
+            title: 'Status proyek diperbarui',
+            variant: 'success',
+          })
           return
         }
         requestVersionRef.current += 1

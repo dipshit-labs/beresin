@@ -896,10 +896,13 @@ export function ProjectDetailView({
           <ProjectFinalDeliverySection
             api={api}
             project={state.project}
-            readOnly={state.project.status === 'Completed'}
             onDownloadFile={onDownloadFile}
             onFinalDeliverySubmitted={handleProjectReplaced}
             onUnauthorized={refreshWorkspace}
+            readOnly={
+              state.project.status === 'Completed' ||
+              state.project.finalDelivery?.status === 'Pending'
+            }
           />
         </div>
       )}

@@ -173,4 +173,31 @@ describe('DesignerInboxView', () => {
 
     expect(await screen.findByText('Sesi berakhir')).toBeInTheDocument()
   })
+
+  it('displays session ErrorState immediately on project lookup 401 even when refreshWorkspace stalls', async () => {
+    const baseApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const stalledRefreshWorkspace = vi
+      .fn(baseApi.getWorkspace)
+      .mockImplementationOnce(() => baseApi.getWorkspace())
+      .mockImplementationOnce(() => new Promise(() => {}))
+    const unauthorizedProjects = vi.fn(baseApi.listDesignerProjects).mockRejectedValueOnce(
+      new ApiError({
+        code: 'unauthorized',
+        status: 401,
+        title: 'Unauthorized',
+      }),
+    )
+
+    renderInWorkspace(
+      {
+        ...baseApi,
+        getWorkspace: stalledRefreshWorkspace,
+        listDesignerProjects: unauthorizedProjects,
+      },
+      <DesignerInboxView />,
+    )
+
+    // Session error renders immediately without waiting for stalled getWorkspace()
+    expect(await screen.findByText('Sesi berakhir')).toBeInTheDocument()
+  })
 })

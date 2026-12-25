@@ -23,7 +23,12 @@ import { isApiError, normalizeApiError } from '@/lib/api'
 import { formatDateTimeWib } from '@/lib/format'
 
 import { PrivateFileList } from './private-file-list'
-import { FINAL_DELIVERY_STATUS_LABELS, uploadProjectFilesWithCache } from './project-helpers'
+import {
+  FINAL_DELIVERY_STATUS_LABELS,
+  isUncertainSubmissionError,
+  reconcileUncertainProjectSubmission,
+  uploadProjectFilesWithCache,
+} from './project-helpers'
 
 export interface ProjectFinalDeliverySectionProps {
   readonly api: ApiTransport
@@ -48,7 +53,7 @@ function FinalDeliveryStatusBanner({ delivery }: { readonly delivery?: Project['
   }
   return (
     <Alert
-      description={`Diunggah pada ${formatDateTimeWib(delivery.submittedAt)}. Status proyek tetap Dalam peninjauan sampai klien menekan Terima hasil akhir di portal privatnya — pengunggahan maupun diamnya klien tidak otomatis menyelesaikan proyek.`}
+      description={`Diunggah pada ${formatDateTimeWib(delivery.submittedAt)}. Status proyek tetap Dalam peninjauan sampai klien menekan Terima hasil akhir di portal privatnya — penyerahan akhir baru tidak dapat diunggah selama penyerahan ini masih menunggu keputusan klien.`}
       title="Menunggu persetujuan akhir dari klien (Dalam peninjauan)"
       variant="info"
     />
@@ -82,7 +87,13 @@ export function ProjectFinalDeliverySection({
     }
   }, [])
 
+  const delivery = project.finalDelivery
+  const isSubmissionBlocked = readOnly || delivery?.status === 'Pending'
+
   function handleOpenConfirm() {
+    if (isSubmissionBlocked) {
+      return
+    }
     if (selectedFiles.length === 0) {
       setFormError(
         'Lampirkan minimal 1 berkas final (maks. 5 berkas) sebelum menyerahkan hasil akhir.',
@@ -93,16 +104,61 @@ export function ProjectFinalDeliverySection({
     setConfirmOpen(true)
   }
 
+  async function handleSubmissionError(
+    error: unknown,
+    uploadedFileIds: readonly string[],
+    previousFinalDeliveryId: string | undefined,
+  ) {
+    if (isApiError(error) && error.status === 401) {
+      await onUnauthorized()
+      if (!mountedRef.current) {
+        return
+      }
+    }
+    if (uploadedFileIds.length > 0 && isUncertainSubmissionError(error)) {
+      const reconciled = await reconcileUncertainProjectSubmission({
+        api,
+        cache: uploadCacheRef.current,
+        fileIds: uploadedFileIds,
+        files: selectedFiles,
+        kind: 'final_delivery',
+        previousFinalDeliveryId,
+        projectId: project.id,
+      })
+      if (!mountedRef.current) {
+        return
+      }
+      if (reconciled.kind === 'committed') {
+        setConfirmOpen(false)
+        setSelectedFiles([])
+        setNote('')
+        onFinalDeliverySubmitted(reconciled.project)
+        toast({
+          title: 'Penyerahan akhir sudah tersimpan',
+          variant: 'success',
+          description:
+            'Koneksi sempat terputus, tetapi berkas penyerahan akhir Anda sudah tercatat di server.',
+        })
+        return
+      }
+    }
+    const normalized = normalizeApiError(error, 'final_delivery')
+    setFormError(normalized.message)
+    setConfirmOpen(false)
+  }
+
   async function handleConfirmSubmit() {
-    if (submitLockRef.current || readOnly || selectedFiles.length === 0) {
+    if (submitLockRef.current || isSubmissionBlocked || selectedFiles.length === 0) {
       return
     }
     setFormError(null)
     submitLockRef.current = true
     setSubmitting(true)
 
+    const previousFinalDeliveryId = project.finalDelivery?.id
+    let uploadedFileIds: string[] = []
     try {
-      const fileIds = await uploadProjectFilesWithCache({
+      uploadedFileIds = await uploadProjectFilesWithCache({
         api,
         cache: uploadCacheRef.current,
         files: selectedFiles,
@@ -121,7 +177,7 @@ export function ProjectFinalDeliverySection({
 
       const trimmedNote = note.trim()
       const updated = await api.submitProjectFinalDelivery(project.id, {
-        fileIds,
+        fileIds: uploadedFileIds,
         ...(trimmedNote ? { note: trimmedNote } : {}),
       })
       if (!mountedRef.current) {
@@ -139,18 +195,9 @@ export function ProjectFinalDeliverySection({
           'Proyek berpindah ke Dalam peninjauan dan menunggu persetujuan eksplisit dari klien.',
       })
     } catch (error) {
-      if (!mountedRef.current) {
-        return
+      if (mountedRef.current) {
+        await handleSubmissionError(error, uploadedFileIds, previousFinalDeliveryId)
       }
-      if (isApiError(error) && error.status === 401) {
-        await onUnauthorized()
-        if (!mountedRef.current) {
-          return
-        }
-      }
-      const normalized = normalizeApiError(error, 'final_delivery')
-      setFormError(normalized.message)
-      setConfirmOpen(false)
     } finally {
       submitLockRef.current = false
       if (mountedRef.current) {
@@ -159,8 +206,6 @@ export function ProjectFinalDeliverySection({
       }
     }
   }
-
-  const delivery = project.finalDelivery
 
   return (
     <Card padding="lg">
@@ -228,13 +273,9 @@ export function ProjectFinalDeliverySection({
           </div>
         ) : null}
 
-        {!readOnly ? (
+        {!isSubmissionBlocked ? (
           <div className="border-border-subtle bg-surface-subtle/40 space-y-4 rounded-2xl border p-4">
-            <h3 className="text-ink-primary text-sm font-semibold">
-              {delivery?.status === 'Pending'
-                ? 'Unggah Ulang Penyerahan Akhir'
-                : 'Kirim Penyerahan Akhir'}
-            </h3>
+            <h3 className="text-ink-primary text-sm font-semibold">Kirim Penyerahan Akhir</h3>
 
             {formError ? (
               <Alert

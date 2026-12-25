@@ -12,6 +12,7 @@ import {
   ApiError,
   createMockApiTransport,
   MOCK_COMPLETED_PROJECT_ID,
+  MOCK_FINAL_DELIVERY_PROJECT_ID,
   MOCK_IN_PROGRESS_PROJECT_ID,
   MOCK_IN_REVIEW_PROJECT_ID,
   MOCK_TODO_PROJECT_ID,
@@ -400,5 +401,98 @@ describe('ProjectDetailView', () => {
     await waitFor(() => {
       expect(screen.getAllByText(existingComment.body)).toHaveLength(1)
     })
+  })
+
+  it('blocks Final Delivery upload form while a delivery is Pending, validates Change Offer deliveryDate against startDate, and reconciles/invalidates cached uploads on uncertain POST errors', async () => {
+    const user = userEvent.setup()
+
+    // 1. Pending Final Delivery hides upload form while preserving pending file download list
+    const pendingDeliveryApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const { unmount } = renderDetail(pendingDeliveryApi, MOCK_FINAL_DELIVERY_PROJECT_ID)
+
+    expect(
+      await screen.findByText('Menunggu persetujuan akhir dari klien (Dalam peninjauan)'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('key-visual-digital-1080x1350.png')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Kirim penyerahan akhir' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Unggah Ulang Penyerahan Akhir')).not.toBeInTheDocument()
+    unmount()
+
+    // 2. Change Offer form sets min=startDate and blocks deliveryDate earlier than startDate
+    const todoApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const sendOfferSpy = vi.spyOn(todoApi, 'sendProjectChangeOffer')
+    const { unmount: unmountTodo } = renderDetail(todoApi, MOCK_TODO_PROJECT_ID)
+
+    const dateInput = (await screen.findByLabelText('Tanggal pengiriman baru')) as HTMLInputElement
+    expect(dateInput.min).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    fireEvent.change(dateInput, { target: { value: '2020-01-01' } })
+    await user.click(screen.getByRole('button', { name: 'Kirim Penawaran Perubahan' }))
+    expect(
+      await screen.findByText(
+        /Tanggal pengiriman tidak boleh lebih awal dari tanggal mulai proyek/,
+      ),
+    ).toBeInTheDocument()
+    expect(sendOfferSpy).not.toHaveBeenCalled()
+    unmountTodo()
+
+    // 3. Uncertain POST error after file upload: invalidates cache when not committed so retry reserves fresh ID,
+    //    and recovers cleanly when reconciliation finds the silently committed version on server
+    const retryApi = createMockApiTransport({ initiallyAuthenticated: true })
+    const createUploadSpy = vi.spyOn(retryApi, 'createProjectUpload')
+    const createVersionSpy = vi
+      .spyOn(retryApi, 'createProjectWorkVersion')
+      .mockRejectedValueOnce(
+        new ApiError({
+          code: 'upstream_unavailable',
+          isNetworkError: true,
+          status: 503,
+          title: 'Service Unavailable',
+        }),
+      )
+      .mockImplementationOnce(async (projectId, payload) => {
+        const committed = await retryApi.getDesignerProject(projectId)
+        const version = {
+          id: '27000000-0000-4000-8000-999999999901',
+          comments: [],
+          createdAt: '2026-12-25T03:00:00Z',
+          note: payload.note ?? 'Unggahan retry',
+          reviews: [],
+          versionNumber: committed.workVersions.length + 1,
+          files: (payload.fileIds ?? []).map(fileId => ({
+            id: fileId,
+            contentType: 'image/png' as const,
+            fileName: 'uji-reconcile.png',
+            sizeBytes: 12,
+          })),
+        }
+        vi.spyOn(retryApi, 'getDesignerProject').mockResolvedValueOnce({
+          ...committed,
+          workVersions: [...committed.workVersions, version],
+        })
+        throw new ApiError({
+          code: 'upstream_unavailable',
+          isNetworkError: true,
+          status: 503,
+          title: 'Service Unavailable',
+        })
+      })
+
+    renderDetail(retryApi, MOCK_TODO_PROJECT_ID)
+    await screen.findByLabelText('Catatan progres untuk klien')
+
+    const fileInput = document.getElementById('work-version-files') as HTMLInputElement
+    const file = new File([new Uint8Array(12)], 'uji-reconcile.png', { type: 'image/png' })
+    await user.upload(fileInput, file)
+
+    // Attempt 1 fails with lost network response & NOT committed -> cache invalidated
+    await user.click(screen.getByRole('button', { name: 'Bagikan versi karya' }))
+    expect(await screen.findByText('Pembaruan belum dapat dikirim')).toBeInTheDocument()
+    expect(createUploadSpy).toHaveBeenCalledTimes(1)
+
+    // Attempt 2 must reserve a NEW fileId (createUploadSpy called a 2nd time) and recover silently committed version
+    await user.click(screen.getByRole('button', { name: 'Bagikan versi karya' }))
+    expect(await screen.findByText('Pembaruan progres sudah tersimpan')).toBeInTheDocument()
+    expect(createUploadSpy).toHaveBeenCalledTimes(2)
+    expect(createVersionSpy).toHaveBeenCalledTimes(2)
   })
 })

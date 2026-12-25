@@ -855,6 +855,7 @@ export interface PersistedMockGuestState {
   readonly commissions: Map<string, MockCommissionRecord>
   readonly idCounter: number
   readonly magicTokens: Map<string, MockMagicTokenRecord>
+  readonly restoredFromStorage?: boolean
   readonly tokenCounter: number
   readonly verifiedCommissions: Set<string>
 }
@@ -929,6 +930,7 @@ export function loadPersistedMockGuestState(nowMs: number): PersistedMockGuestSt
     commissions: createInitialMockCommissions(nowMs),
     idCounter: 1,
     magicTokens: createInitialMockTokens(nowMs),
+    restoredFromStorage: false,
     tokenCounter: 1,
     verifiedCommissions: new Set<string>(),
   })
@@ -968,6 +970,7 @@ export function loadPersistedMockGuestState(nowMs: number): PersistedMockGuestSt
       commissions,
       idCounter: Math.max(1, Math.floor(parsed.idCounter)),
       magicTokens,
+      restoredFromStorage: true,
       tokenCounter: Math.max(1, Math.floor(parsed.tokenCounter)),
       verifiedCommissions,
     }

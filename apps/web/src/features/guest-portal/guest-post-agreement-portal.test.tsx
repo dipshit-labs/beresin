@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -375,5 +375,77 @@ describe('GuestCommissionPortalView — Post-Agreement Project sections (D4)', (
     await user.click(screen.getByRole('button', { name: 'Ya, tolak perubahan' }))
     expect(await screen.findByText('Penawaran Perubahan ditolak')).toBeInTheDocument()
     expect(screen.getByText('Komentar klien yang sudah diakui')).toBeInTheDocument()
+  })
+
+  it('preserves acknowledged Change Offer acceptance and updated terms when an older Formal Review response arrives late', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({
+      initiallyVerifiedCommissionIds: [MOCK_IN_REVIEW_COMMISSION_ID],
+    })
+    const baseComm = await api.getGuestCommission(MOCK_IN_REVIEW_COMMISSION_ID)
+    const baseProject = baseComm.project!
+
+    // Simulate Review decision returning a stale snapshot that still shows Change Offer Pending & old amount 450.000
+    let resolveDelayedReview!: (value: typeof baseProject) => void
+    vi.spyOn(api, 'decideProjectReview').mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveDelayedReview = resolve
+        }),
+    )
+
+    renderWithToast(
+      <GuestCommissionPortalView api={api} commissionId={MOCK_IN_REVIEW_COMMISSION_ID} />,
+    )
+    await screen.findByText('Penawaran Perubahan Menunggu Keputusan Anda')
+
+    // 1. Start Formal Review Request changes (delayed response)
+    await user.type(
+      screen.getByLabelText(/Catatan keputusan tinjauan Versi #2/i),
+      'Mohon koreksi bayangan.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Minta perubahan' }))
+    await user.click(screen.getByRole('button', { name: 'Ya, kirim permintaan perubahan' }))
+
+    // 2. While review is in flight, accept the pending Change Offer (resolves immediately -> Rp 525.000)
+    fireEvent.click(screen.getByRole('button', { name: 'Terima perubahan', hidden: true }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Ya, terima perubahan', hidden: true }),
+    )
+    expect(await screen.findByText('Penawaran Perubahan diterima')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Penawaran Perubahan Menunggu Keputusan Anda'),
+    ).not.toBeInTheDocument()
+
+    // 3. Delayed Review response resolves carrying pre-offer-acceptance snapshot (Pending offer & amount 350.000)
+    const staleReviewSnapshot = {
+      ...baseProject,
+      revisionLimitReached: true,
+      usedRevisions: 2,
+      workVersions: baseProject.workVersions.map(version => ({
+        ...version,
+        reviews: version.reviews.map(review =>
+          review.status === 'Pending'
+            ? {
+                ...review,
+                decidedAt: '2026-12-25T03:00:00Z',
+                decisionNote: 'Mohon koreksi bayangan.',
+                status: 'Changes Requested' as const,
+              }
+            : review,
+        ),
+      })),
+    }
+
+    await act(async () => {
+      resolveDelayedReview(staleReviewSnapshot)
+    })
+
+    // Both decisions must be preserved: Change Offer stays Accepted (Rp 525.000, no pending offer card) AND revision count is 2/2
+    expect(
+      screen.queryByText('Penawaran Perubahan Menunggu Keputusan Anda'),
+    ).not.toBeInTheDocument()
+    expect(screen.getAllByText(/525\.000/).length).toBeGreaterThanOrEqual(1)
+    expect(await screen.findByText('Revisi terpakai: 2/2')).toBeInTheDocument()
   })
 })

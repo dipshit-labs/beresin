@@ -211,7 +211,8 @@ function ChangeOfferFormPanel({
           variant="danger"
           onDismiss={onDismissSubmitError}
           action={
-            submitError.code === 'change_offer_already_pending' ? (
+            submitError.code === 'change_offer_already_pending' ||
+            submitError.code === 'change_offer_pending' ? (
               <Button
                 size="sm"
                 variant="outline"
@@ -250,6 +251,7 @@ function ChangeOfferFormPanel({
           hint={dateHint}
           id="change-offer-delivery-date"
           label="Tanggal pengiriman baru"
+          min={terms.startDate}
           type="date"
           value={deliveryDateInput}
           onChange={event => onDeliveryDateChange(event.target.value)}

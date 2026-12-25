@@ -701,7 +701,7 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
   function registerSeededProjectsInGuestStore(records: Map<string, MockProjectRecord>): void {
     for (const [projectId, record] of [...records.entries()]) {
       const existingGuest = commissions.get(record.project.commissionId)
-      if (initialGuestState && existingGuest?.commission.project) {
+      if (initialGuestState?.restoredFromStorage && existingGuest?.commission.project) {
         const mergedFileUrls = new Map(record.fileUrls)
         for (const [fileId, url] of existingGuest.fileUrls.entries()) {
           mergedFileUrls.set(fileId, url)

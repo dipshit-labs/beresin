@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 import type { ApiTransport } from '@/lib/api'
 
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -304,5 +304,99 @@ describe('ProjectTrackerBoardView', () => {
       resolveNadiaUpdate({ ...nadiaDetail, status: 'In Progress' })
     })
     expect(await within(inProgressColumn).findByText('Nadia Kusuma')).toBeInTheDocument()
+  })
+
+  it('renders tracker list immediately even when one card detail stalls and keeps Muat ulang enabled', async () => {
+    const api = createMockApiTransport({ initiallyAuthenticated: true })
+    const getDesignerProject = vi
+      .fn(api.getDesignerProject)
+      .mockImplementation((projectId, opts) => {
+        if (projectId === MOCK_TODO_PROJECT_ID) {
+          return new Promise(() => {})
+        }
+        return api.getDesignerProject(projectId, opts)
+      })
+
+    renderInWorkspace({ ...api, getDesignerProject }, <ProjectTrackerBoardView />)
+
+    // Board renders immediately with all cards and enabled reload button despite Nadia's stalled detail request
+    expect(await screen.findByText('Nadia Kusuma')).toBeInTheDocument()
+    const inProgressColumn = screen.getByRole('region', { name: 'Kolom In Progress' })
+    expect(within(inProgressColumn).getByText('Raka Pratama')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Muat ulang' })).toBeEnabled()
+    // Other cards enrich independently (Raka's revision limit badge appears)
+    expect(await within(inProgressColumn).findByText('Batas revisi tercapai')).toBeInTheDocument()
+  })
+
+  it('does not overwrite newer reloaded Project terms/badges when an earlier status PATCH resolves late', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({ initiallyAuthenticated: true })
+
+    const tariBeforeOffer = await api.getDesignerProject('25000000-0000-4000-8000-000000000013')
+    const tariAfterOffer = {
+      ...tariBeforeOffer,
+      changeOffers: tariBeforeOffer.changeOffers.map(offer => ({
+        ...offer,
+        decidedAt: '2026-12-25T03:30:00Z',
+        status: 'Accepted' as const,
+      })),
+      currentTerms: {
+        ...tariBeforeOffer.currentTerms,
+        amount: 525_000,
+        deliveryDate: '2027-01-20',
+      },
+    }
+
+    let detailPhase: 'before' | 'after' = 'before'
+    const getDesignerProject = vi
+      .fn(api.getDesignerProject)
+      .mockImplementation(async (projectId, opts) => {
+        if (projectId === tariBeforeOffer.id) {
+          return detailPhase === 'before' ? tariBeforeOffer : tariAfterOffer
+        }
+        return api.getDesignerProject(projectId, opts)
+      })
+
+    let resolveDelayedStatus!: (value: typeof tariBeforeOffer) => void
+    const updateProjectStatus = vi.fn(api.updateProjectStatus).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveDelayedStatus = resolve
+        }),
+    )
+
+    renderInWorkspace(
+      { ...api, getDesignerProject, updateProjectStatus },
+      <ProjectTrackerBoardView />,
+    )
+
+    const inReviewColumn = await screen.findByRole('region', { name: 'Kolom In Review' })
+    expect(await within(inReviewColumn).findByText('Penawaran perubahan aktif')).toBeInTheDocument()
+
+    // 1. Start status PATCH on Tari (captures pre-reload snapshot)
+    await user.click(
+      within(inReviewColumn).getByRole('combobox', { name: 'Status proyek Tari Anindita' }),
+    )
+    await user.click(await screen.findByRole('option', { name: 'Sedang dikerjakan (In Progress)' }))
+
+    // 2. Client accepts Change Offer on server & Designer clicks Muat ulang -> board shows Rp 525.000 & no pending offer badge
+    detailPhase = 'after'
+    await user.click(screen.getByRole('button', { name: 'Muat ulang' }))
+    await waitFor(() => {
+      expect(
+        within(inReviewColumn).queryByText('Penawaran perubahan aktif'),
+      ).not.toBeInTheDocument()
+    })
+    expect(within(inReviewColumn).getByText(/525\.000/)).toBeInTheDocument()
+
+    // 3. Delayed status PATCH resolves with older pre-offer snapshot -> MUST NOT restore pending-offer badge or old amount!
+    await act(async () => {
+      resolveDelayedStatus({ ...tariBeforeOffer, status: 'In Progress' })
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText('Penawaran perubahan aktif')).not.toBeInTheDocument()
+    })
+    expect(screen.getAllByText(/525\.000/).length).toBeGreaterThanOrEqual(1)
   })
 })

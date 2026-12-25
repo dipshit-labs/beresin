@@ -272,30 +272,144 @@ function mapCommissionLoadError(error: unknown): PortalState {
   }
 }
 
-function reconcileProjectComments(previous: Project | undefined, incoming: Project): Project {
+function reconcileWorkVersion(
+  prevVersion: Project['workVersions'][number] | undefined,
+  incomingVersion: Project['workVersions'][number],
+): Project['workVersions'][number] {
+  if (!prevVersion) {
+    return incomingVersion
+  }
+
+  const existingCommentIds = new Set(incomingVersion.comments.map(comment => comment.id))
+  const missingComments = prevVersion.comments.filter(
+    comment => !existingCommentIds.has(comment.id),
+  )
+  const comments =
+    missingComments.length === 0
+      ? incomingVersion.comments
+      : [...incomingVersion.comments, ...missingComments]
+
+  const prevReviewsById = new Map(prevVersion.reviews.map(review => [review.id, review]))
+  const reviews = incomingVersion.reviews.map(review => {
+    const prevReview = prevReviewsById.get(review.id)
+    if (prevReview && prevReview.status !== 'Pending' && review.status === 'Pending') {
+      return prevReview
+    }
+    return review
+  })
+
+  return { ...incomingVersion, comments, reviews }
+}
+
+function reconcileChangeOffersAndTerms(
+  previous: Project,
+  incoming: Project,
+): {
+  readonly changeOffers: Project['changeOffers']
+  readonly currentTerms: Project['currentTerms']
+} {
+  const prevOffersById = new Map(previous.changeOffers.map(offer => [offer.id, offer]))
+  const incomingOfferIds = new Set(incoming.changeOffers.map(offer => offer.id))
+  const reappliedAccepted: Project['changeOffers'][number][] = []
+
+  let latestIncomingAcceptedAt = ''
+  for (const offer of incoming.changeOffers) {
+    if (offer.status === 'Accepted' && (offer.decidedAt ?? '') > latestIncomingAcceptedAt) {
+      latestIncomingAcceptedAt = offer.decidedAt ?? ''
+    }
+  }
+
+  const mergedIncomingOffers = incoming.changeOffers.map(offer => {
+    const prevOffer = prevOffersById.get(offer.id)
+    if (prevOffer && prevOffer.status !== 'Pending' && offer.status === 'Pending') {
+      if (prevOffer.status === 'Accepted') {
+        reappliedAccepted.push(prevOffer)
+      }
+      return prevOffer
+    }
+    return offer
+  })
+
+  const missingPreviousOffers = previous.changeOffers.filter(
+    offer => !incomingOfferIds.has(offer.id),
+  )
+  for (const offer of missingPreviousOffers) {
+    if (offer.status === 'Accepted') {
+      reappliedAccepted.push(offer)
+    }
+  }
+
+  const changeOffers =
+    missingPreviousOffers.length === 0
+      ? mergedIncomingOffers
+      : [...mergedIncomingOffers, ...missingPreviousOffers]
+
+  let currentTerms = incoming.currentTerms
+  const newerAcceptedToApply = reappliedAccepted
+    .filter(offer => (offer.decidedAt ?? '') >= latestIncomingAcceptedAt)
+    .toSorted((a, b) => (a.decidedAt ?? '').localeCompare(b.decidedAt ?? ''))
+
+  for (const accepted of newerAcceptedToApply) {
+    currentTerms = {
+      ...currentTerms,
+      ...(accepted.proposedTerms.amount !== undefined
+        ? { amount: accepted.proposedTerms.amount }
+        : {}),
+      ...(accepted.proposedTerms.scope !== undefined
+        ? { scope: accepted.proposedTerms.scope }
+        : {}),
+      ...(accepted.proposedTerms.deliveryDate !== undefined
+        ? { deliveryDate: accepted.proposedTerms.deliveryDate }
+        : {}),
+    }
+  }
+
+  return { changeOffers, currentTerms }
+}
+
+function reconcileFinalDelivery(
+  previous: Project['finalDelivery'],
+  incoming: Project['finalDelivery'],
+): Project['finalDelivery'] {
+  if (previous?.status === 'Accepted' && incoming?.status !== 'Accepted') {
+    return previous
+  }
+  if (!incoming && previous) {
+    return previous
+  }
+  return incoming
+}
+
+function reconcileGuestProjectSnapshot(previous: Project | undefined, incoming: Project): Project {
   if (!previous) {
     return incoming
   }
+
   const previousById = new Map(previous.workVersions.map(version => [version.id, version]))
+  const workVersions = incoming.workVersions.map(version =>
+    reconcileWorkVersion(previousById.get(version.id), version),
+  )
+
+  const { changeOffers, currentTerms } = reconcileChangeOffersAndTerms(previous, incoming)
+  const usedRevisions = Math.max(previous.usedRevisions, incoming.usedRevisions)
+  const revisionLimitReached =
+    usedRevisions >= currentTerms.includedRevisions ||
+    previous.revisionLimitReached ||
+    incoming.revisionLimitReached
+
+  const finalDelivery = reconcileFinalDelivery(previous.finalDelivery, incoming.finalDelivery)
+
+  const status = previous.status === 'Completed' ? 'Completed' : incoming.status
+
   return {
     ...incoming,
-    workVersions: incoming.workVersions.map(version => {
-      const prevVersion = previousById.get(version.id)
-      if (!prevVersion || prevVersion.comments.length === 0) {
-        return version
-      }
-      const existingIds = new Set(version.comments.map(comment => comment.id))
-      const missingAcknowledged = prevVersion.comments.filter(
-        comment => !existingIds.has(comment.id),
-      )
-      if (missingAcknowledged.length === 0) {
-        return version
-      }
-      return {
-        ...version,
-        comments: [...version.comments, ...missingAcknowledged],
-      }
-    }),
+    changeOffers,
+    currentTerms,
+    finalDelivery,
+    revisionLimitReached,
+    status,
+    usedRevisions,
+    workVersions,
   }
 }
 
@@ -454,7 +568,7 @@ export function GuestCommissionPortalView({
             status: 'ready',
             data: {
               ...prev.data,
-              project: reconcileProjectComments(prev.data.project, updatedProject),
+              project: reconcileGuestProjectSnapshot(prev.data.project, updatedProject),
             },
           }
         : prev,
@@ -501,7 +615,7 @@ export function GuestCommissionPortalView({
             status: 'ready',
             data: {
               ...prev.data,
-              project: acceptance.project,
+              project: reconcileGuestProjectSnapshot(prev.data.project, acceptance.project),
               status: acceptance.commissionStatus,
             },
           }

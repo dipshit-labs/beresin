@@ -1305,7 +1305,35 @@ export function decideMockProjectReview(
   return structuredClone(record.project)
 }
 
-function validateChangeOfferPayload(payload: ChangeOfferTerms): ChangeOfferTerms {
+function validateChangeOfferDeliveryDate(
+  deliveryDate: string | undefined,
+  projectStartDate: string | undefined,
+  fieldErrors: { message: string; pointer: string }[],
+): string | undefined {
+  if (deliveryDate === undefined) {
+    return undefined
+  }
+  if (!DATE_ONLY_PATTERN.test(deliveryDate)) {
+    fieldErrors.push({
+      message: 'Tanggal pengiriman baru harus berformat YYYY-MM-DD.',
+      pointer: '/deliveryDate',
+    })
+    return undefined
+  }
+  if (projectStartDate && deliveryDate < projectStartDate) {
+    fieldErrors.push({
+      message: 'Tanggal pengiriman harus sama dengan atau setelah tanggal mulai proyek.',
+      pointer: '/deliveryDate',
+    })
+    return undefined
+  }
+  return deliveryDate
+}
+
+function validateChangeOfferPayload(
+  payload: ChangeOfferTerms,
+  projectStartDate?: string,
+): ChangeOfferTerms {
   const fieldErrors: { message: string; pointer: string }[] = []
   const proposedTerms: {
     amount?: number
@@ -1336,15 +1364,13 @@ function validateChangeOfferPayload(payload: ChangeOfferTerms): ChangeOfferTerms
     }
   }
 
-  if (payload.deliveryDate !== undefined) {
-    if (!DATE_ONLY_PATTERN.test(payload.deliveryDate)) {
-      fieldErrors.push({
-        message: 'Tanggal pengiriman baru harus berformat YYYY-MM-DD.',
-        pointer: '/deliveryDate',
-      })
-    } else {
-      proposedTerms.deliveryDate = payload.deliveryDate
-    }
+  const validDeliveryDate = validateChangeOfferDeliveryDate(
+    payload.deliveryDate,
+    projectStartDate,
+    fieldErrors,
+  )
+  if (validDeliveryDate !== undefined) {
+    proposedTerms.deliveryDate = validDeliveryDate
   }
 
   if (
@@ -1388,7 +1414,7 @@ export function sendMockChangeOffer(
     })
   }
 
-  const proposedTerms = validateChangeOfferPayload(payload)
+  const proposedTerms = validateChangeOfferPayload(payload, record.project.currentTerms.startDate)
 
   const created: ChangeOffer = {
     id: changeOfferId,
@@ -1486,6 +1512,16 @@ export function submitMockFinalDelivery(
   deliveryId: string,
 ): Project {
   assertProjectActive(record.project)
+
+  if (record.project.finalDelivery?.status === 'Pending') {
+    throw new ApiError({
+      code: 'final_delivery_pending',
+      status: 409,
+      title: 'Conflict',
+      detail:
+        'Sudah ada penyerahan akhir yang menunggu persetujuan klien sehingga penyerahan baru belum dapat dikirim.',
+    })
+  }
 
   const trimmedNote = payload.note?.trim()
   if (payload.note !== undefined && (!trimmedNote || trimmedNote.length === 0)) {

@@ -10,11 +10,13 @@ import type {
   Project,
   ProjectStatus,
   ReviewStatus,
+  WorkVersion,
 } from '@/lib/api'
 
-import { ApiError } from '@/lib/api'
+import { ApiError, isApiError } from '@/lib/api'
 import { parseInputToMoneyAmount } from '@/lib/catalog-helpers'
 import { resolveAttachmentContentType } from '@/lib/file-validation'
+import { formatDateId } from '@/lib/format'
 import { PROJECT_STATUS_META } from '@/lib/status'
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -186,6 +188,7 @@ function parseOptionalChangeOfferAmount(
 
 function parseOptionalChangeOfferDate(
   rawDate: string,
+  startDate: string | undefined,
   errors: Record<string, string>,
 ): string | undefined {
   const trimmed = rawDate.trim()
@@ -194,6 +197,10 @@ function parseOptionalChangeOfferDate(
   }
   if (!DATE_ONLY_PATTERN.test(trimmed)) {
     errors.deliveryDate = 'Format tanggal pengiriman harus YYYY-MM-DD.'
+    return undefined
+  }
+  if (startDate && trimmed < startDate) {
+    errors.deliveryDate = `Tanggal pengiriman tidak boleh lebih awal dari tanggal mulai proyek (${formatDateId(startDate)}).`
     return undefined
   }
   return trimmed
@@ -213,7 +220,11 @@ export function validateChangeOfferForm(
     currentTerms.currency,
     errors,
   )
-  const parsedDate = parseOptionalChangeOfferDate(values.deliveryDateInput, errors)
+  const parsedDate = parseOptionalChangeOfferDate(
+    values.deliveryDateInput,
+    currentTerms.startDate,
+    errors,
+  )
   const trimmedScope = values.scopeInput.trim()
   const parsedScope = trimmedScope.length > 0 ? trimmedScope : undefined
 
@@ -349,4 +360,96 @@ export async function uploadProjectFilesWithCache({
   }
 
   return collected.map(item => item.entry.fileId)
+}
+
+export function invalidateProjectUploadCache(
+  cache: WeakMap<File, CachedProjectUploadEntry>,
+  files: readonly File[],
+): void {
+  for (const file of files) {
+    cache.delete(file)
+  }
+}
+
+export function isUncertainSubmissionError(error: unknown): boolean {
+  if (!isApiError(error)) {
+    return true
+  }
+  return (
+    error.isNetworkError ||
+    error.status >= 500 ||
+    error.code === 'upload_incomplete' ||
+    error.code === 'validation_failed'
+  )
+}
+
+export type ReconciledSubmissionResult =
+  | { readonly kind: 'not_committed' }
+  | {
+      readonly kind: 'committed'
+      readonly project: Project
+      readonly workVersion?: WorkVersion
+    }
+
+/**
+ * When a work-version or Final Delivery POST fails with an uncertain or claim error after uploading
+ * files, check the authoritative Project state so a silently committed submission is recovered
+ * instead of failing forever on already-Claimed cached file IDs. Always invalidates the cached
+ * entries for the submitted files so any subsequent retry reserves fresh unconsumed file IDs.
+ */
+export async function reconcileUncertainProjectSubmission(options: {
+  readonly api: ApiTransport
+  readonly cache: WeakMap<File, CachedProjectUploadEntry>
+  readonly existingWorkVersionIds?: ReadonlySet<string>
+  readonly fileIds: readonly string[]
+  readonly files: readonly File[]
+  readonly kind: 'final_delivery' | 'work_version'
+  readonly previousFinalDeliveryId?: string
+  readonly projectId: string
+}): Promise<ReconciledSubmissionResult> {
+  const {
+    api,
+    cache,
+    existingWorkVersionIds,
+    fileIds,
+    files,
+    kind,
+    previousFinalDeliveryId,
+    projectId,
+  } = options
+  invalidateProjectUploadCache(cache, files)
+
+  if (fileIds.length === 0) {
+    return { kind: 'not_committed' }
+  }
+
+  const submittedIdSet = new Set(fileIds)
+  try {
+    const refreshed = await api.getDesignerProject(projectId)
+    if (kind === 'final_delivery') {
+      const delivery = refreshed.finalDelivery
+      if (
+        delivery &&
+        delivery.id !== previousFinalDeliveryId &&
+        delivery.files.some(file => submittedIdSet.has(file.id))
+      ) {
+        return { kind: 'committed', project: refreshed }
+      }
+      return { kind: 'not_committed' }
+    }
+
+    const matchedVersion = [...refreshed.workVersions]
+      .reverse()
+      .find(
+        version =>
+          !existingWorkVersionIds?.has(version.id) &&
+          version.files.some(file => submittedIdSet.has(file.id)),
+      )
+    if (matchedVersion) {
+      return { kind: 'committed', project: refreshed, workVersion: matchedVersion }
+    }
+    return { kind: 'not_committed' }
+  } catch {
+    return { kind: 'not_committed' }
+  }
 }

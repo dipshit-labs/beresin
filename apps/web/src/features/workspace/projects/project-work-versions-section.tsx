@@ -24,7 +24,12 @@ import { cn } from '@/lib/cn'
 import { formatDateTimeWib } from '@/lib/format'
 
 import { PrivateFileList } from './private-file-list'
-import { REVIEW_STATUS_LABELS, uploadProjectFilesWithCache } from './project-helpers'
+import {
+  isUncertainSubmissionError,
+  reconcileUncertainProjectSubmission,
+  REVIEW_STATUS_LABELS,
+  uploadProjectFilesWithCache,
+} from './project-helpers'
 
 export interface ProjectWorkVersionsSectionProps {
   readonly api: ApiTransport
@@ -365,6 +370,46 @@ export function ProjectWorkVersionsSection({
     })
   }
 
+  async function handleWorkVersionSubmitError(
+    error: unknown,
+    uploadedFileIds: readonly string[],
+    existingWorkVersionIds: ReadonlySet<string>,
+  ) {
+    if (isApiError(error) && error.status === 401) {
+      await onUnauthorized()
+      if (!mountedRef.current) {
+        return
+      }
+    }
+    if (uploadedFileIds.length > 0 && isUncertainSubmissionError(error)) {
+      const reconciled = await reconcileUncertainProjectSubmission({
+        api,
+        cache: uploadCacheRef.current,
+        existingWorkVersionIds,
+        fileIds: uploadedFileIds,
+        files: selectedFiles,
+        kind: 'work_version',
+        projectId: project.id,
+      })
+      if (!mountedRef.current) {
+        return
+      }
+      if (reconciled.kind === 'committed' && reconciled.workVersion) {
+        setNote('')
+        setSelectedFiles([])
+        onWorkVersionCreated(reconciled.workVersion)
+        toast({
+          description: `Koneksi sempat terputus, tetapi Versi #${reconciled.workVersion.versionNumber} sudah tercatat di server.`,
+          title: 'Pembaruan progres sudah tersimpan',
+          variant: 'success',
+        })
+        return
+      }
+    }
+    const normalized = normalizeApiError(error, 'upload')
+    setFormError(normalized.message)
+  }
+
   async function handlePostWorkVersion() {
     if (submitLockRef.current || readOnly) {
       return
@@ -379,14 +424,16 @@ export function ProjectWorkVersionsSection({
     submitLockRef.current = true
     setSubmitting(true)
 
+    const existingWorkVersionIds = new Set(project.workVersions.map(version => version.id))
+    let uploadedFileIds: string[] = []
     try {
-      const fileIds = await resolveUploadedFileIds()
+      uploadedFileIds = await resolveUploadedFileIds()
       if (!mountedRef.current) {
         return
       }
       setUploadProgressLabel('Menyimpan pembaruan progres…')
 
-      const payload = buildWorkVersionPayload(trimmedNote, fileIds) as Parameters<
+      const payload = buildWorkVersionPayload(trimmedNote, uploadedFileIds) as Parameters<
         ApiTransport['createProjectWorkVersion']
       >[1]
       const created = await api.createProjectWorkVersion(project.id, payload)
@@ -403,17 +450,9 @@ export function ProjectWorkVersionsSection({
         variant: 'success',
       })
     } catch (error) {
-      if (!mountedRef.current) {
-        return
+      if (mountedRef.current) {
+        await handleWorkVersionSubmitError(error, uploadedFileIds, existingWorkVersionIds)
       }
-      if (isApiError(error) && error.status === 401) {
-        await onUnauthorized()
-        if (!mountedRef.current) {
-          return
-        }
-      }
-      const normalized = normalizeApiError(error, 'upload')
-      setFormError(normalized.message)
     } finally {
       submitLockRef.current = false
       if (mountedRef.current) {

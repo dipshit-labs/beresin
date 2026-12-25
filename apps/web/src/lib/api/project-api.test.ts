@@ -470,4 +470,72 @@ describe('D4 mock-project-state & bidirectional Designer/Client/Inbox synchroniz
     )
     expect(bimaInboxAfterReload.brief.answers).toHaveLength(1)
   })
+
+  it('enforces live Go API parity for Change Offer startDate, Pending Final Delivery 409 conflict, and first-visit persistSession seed preservation', async () => {
+    stubWindowSessionStorage()
+
+    // 1. First visit with persistSession: true and empty sessionStorage MUST keep Raka's D4 fixture (2 work versions + 2/2 revision warning)
+    const freshPersistApi = createMockApiTransport({
+      initiallyAuthenticated: true,
+      persistSession: true,
+    })
+    const rakaProject = await freshPersistApi.getDesignerProject(MOCK_IN_PROGRESS_PROJECT_ID)
+    expect(rakaProject.workVersions).toHaveLength(2)
+    expect(rakaProject.usedRevisions).toBe(2)
+    expect(rakaProject.revisionLimitReached).toBe(true)
+
+    // 2. Mock Change Offer rejects deliveryDate earlier than Project startDate with 422 validation_failed (/deliveryDate)
+    const todoProject = await freshPersistApi.getDesignerProject(MOCK_TODO_PROJECT_ID)
+    expect(todoProject.currentTerms.startDate).toBeDefined()
+    await expect(
+      freshPersistApi.sendProjectChangeOffer(MOCK_TODO_PROJECT_ID, {
+        deliveryDate: '2020-01-01',
+      }),
+    ).rejects.toMatchObject({
+      code: 'validation_failed',
+      errors: [expect.objectContaining({ pointer: '/deliveryDate' })],
+      status: 422,
+    })
+
+    // Valid offer on or after startDate still succeeds
+    const validOffer = await freshPersistApi.sendProjectChangeOffer(MOCK_TODO_PROJECT_ID, {
+      deliveryDate: todoProject.currentTerms.startDate,
+    })
+    expect(validOffer.status).toBe('Pending')
+
+    // 3. Mock Final Delivery rejects a second submission while Pending with 409 final_delivery_pending BEFORE claiming files
+    const beforeSecondDelivery = await freshPersistApi.getDesignerProject(
+      MOCK_FINAL_DELIVERY_PROJECT_ID,
+    )
+    const upload = await freshPersistApi.createProjectUpload(MOCK_FINAL_DELIVERY_PROJECT_ID, {
+      contentType: 'application/pdf',
+      fileName: 'duplikat-final.pdf',
+      sizeBytes: 12,
+    })
+    await freshPersistApi.uploadFileToPresignedUrl(
+      upload,
+      new Blob(['123456789012'], { type: 'application/pdf' }),
+    )
+
+    await expect(
+      freshPersistApi.submitProjectFinalDelivery(MOCK_FINAL_DELIVERY_PROJECT_ID, {
+        fileIds: [upload.fileId],
+        note: 'Mencoba menimpa penyerahan akhir',
+      }),
+    ).rejects.toMatchObject({
+      code: 'final_delivery_pending',
+      status: 409,
+    })
+
+    const afterRejectedDelivery = await freshPersistApi.getDesignerProject(
+      MOCK_FINAL_DELIVERY_PROJECT_ID,
+    )
+    expect(afterRejectedDelivery.finalDelivery?.id).toBe(beforeSecondDelivery.finalDelivery?.id)
+    // File remained unclaimed so it can still be used for a routine work version
+    const versionWithUnclaimedFile = await freshPersistApi.createProjectWorkVersion(
+      MOCK_FINAL_DELIVERY_PROJECT_ID,
+      { fileIds: [upload.fileId], note: 'Berkas tetap belum diklaim' },
+    )
+    expect(versionWithUnclaimedFile.files[0]?.id).toBe(upload.fileId)
+  })
 })
