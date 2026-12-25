@@ -1,7 +1,19 @@
 # docker compose -f compose.production.yaml up -d --build --wait
-# Supply DATABASE_URL and AGENT_DATABASE_URL for host postgres, port 5432.
-# The worker URL uses role beresin_agent. Supply WEB_BASE_URL for the public web origin.
+# Supply POSTGRES_PASSWORD, API_DB_PASSWORD and AGENT_DB_PASSWORD for PostgreSQL.
+# Set ANTHROPIC_API_KEY for the Agent and WEB_BASE_URL for the public web origin.
+# To rotate a runtime password on an existing volume, update it and run "up -d --wait".
 name: beresin-production
+
+x-postgres-client: &postgres-client
+  PGHOST: postgres
+  PGPORT: '5432'
+  PGDATABASE: ${POSTGRES_DB:-beresin}
+  PGSSLMODE: disable
+
+x-postgres-owner: &postgres-owner
+  <<: *postgres-client
+  PGUSER: ${POSTGRES_USER:-beresin}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
 
 x-api-image: &api-image
   image: ${BERESIN_API_IMAGE:-beresin-api:local}
@@ -17,10 +29,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-beresin}
       POSTGRES_USER: ${POSTGRES_USER:-beresin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
@@ -31,16 +41,34 @@ services:
     <<: *api-image
     command: ['migrate', 'up']
     environment:
-      DATABASE_URL:
+      <<: *postgres-owner
+      DATABASE_URL: sslmode=disable
     depends_on:
       postgres:
         condition: service_healthy
+
+  db-roles:
+    image: postgres:17-alpine
+    user: postgres
+    entrypoint: ['psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', '/reconcile-roles.sql']
+    environment:
+      <<: *postgres-owner
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?Set API_DB_PASSWORD}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD}
+    volumes:
+      - ./infra/postgres/reconcile-roles.sql:/reconcile-roles.sql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   api:
     <<: *api-image
     restart: unless-stopped
     environment:
-      DATABASE_URL:
+      <<: *postgres-client
+      DATABASE_URL: sslmode=disable
+      PGUSER: beresin_api
+      PGPASSWORD: ${API_DB_PASSWORD:?Set API_DB_PASSWORD}
       WEB_BASE_URL:
       DEMO_AUTO_RESET: 'false'
       DEMO_OPERATOR_TOKEN:
@@ -61,7 +89,7 @@ services:
     ports:
       - '${API_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8080}:8080'
     depends_on:
-      migrate:
+      db-roles:
         condition: service_completed_successfully
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/healthz']
@@ -75,13 +103,17 @@ services:
       dockerfile: apps/agent/Dockerfile
     restart: unless-stopped
     environment:
-      AGENT_DATABASE_URL:
+      <<: *postgres-client
+      AGENT_DATABASE_URL: postgresql://postgres
+      PGUSER: beresin_agent
+      PGPASSWORD: ${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD}
       ANTHROPIC_API_KEY:
       ANTHROPIC_MODEL:
       LEASE_DURATION_MS:
       POLL_INTERVAL_MS:
+      REQUIRE_LIVE_MODEL: 'true'
     depends_on:
-      migrate:
+      db-roles:
         condition: service_completed_successfully
     healthcheck:
       test:
@@ -91,7 +123,8 @@ services:
         - -e
         - |
           import { assertAgentRole, createAgentPool } from './src/db/client.ts'
-          const pool = createAgentPool(process.env.AGENT_DATABASE_URL, 1)
+          import { env } from './src/lib/env.ts'
+          const pool = createAgentPool(env.AGENT_DATABASE_URL, 1)
           try {
             await assertAgentRole(pool)
             await pool.query('SELECT 1 FROM public.agent_commands LIMIT 1')

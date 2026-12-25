@@ -1,0 +1,28 @@
+\getenv api_password API_DB_PASSWORD
+\getenv agent_password AGENT_DB_PASSWORD
+
+BEGIN;
+
+DO $$
+BEGIN
+    IF current_user IN ('beresin_api', 'beresin_agent') THEN
+        RAISE EXCEPTION 'Role reconciliation requires a separate database owner';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'beresin_api') THEN
+        CREATE ROLE beresin_api;
+    END IF;
+END
+$$;
+
+ALTER ROLE beresin_api WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'api_password';
+ALTER ROLE beresin_agent WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'agent_password';
+
+SELECT format('GRANT CONNECT ON DATABASE %I TO beresin_api', current_database()) \gexec
+GRANT USAGE ON SCHEMA public, agent_workflow TO beresin_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO beresin_api;
+REVOKE ALL ON public.goose_db_version FROM beresin_api;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO beresin_api;
+GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
+GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
+
+COMMIT;

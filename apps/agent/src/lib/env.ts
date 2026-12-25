@@ -12,13 +12,18 @@ export const env = createEnv({
   runtimeEnv: process.env,
   server: {
     AGENT_DATABASE_URL: z.string().min(1),
-    ANTHROPIC_API_KEY: z.string().min(1).optional(),
+    ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
     ANTHROPIC_MODEL: z.string().min(1).default(DEFAULT_ANTHROPIC_MODEL),
     LEASE_DURATION_MS: z.coerce.number().int().positive().default(DEFAULT_LEASE_DURATION_MS),
     POLL_INTERVAL_MS: z.coerce.number().int().positive().default(DEFAULT_POLL_INTERVAL_MS),
+    REQUIRE_LIVE_MODEL: z.enum(['true', 'false']).default('false'),
     WORKER_ID: z
       .string()
       .min(1)
       .default(() => `agent-${randomUUID().slice(0, 8)}`),
   },
 })
+
+if (env.REQUIRE_LIVE_MODEL === 'true' && !env.ANTHROPIC_API_KEY) {
+  throw new Error('ANTHROPIC_API_KEY is required when REQUIRE_LIVE_MODEL=true')
+}

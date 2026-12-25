@@ -119,6 +119,8 @@ Dokploy deploys three application containers on one VPS: Next.js, Go and the wor
 
 Persist PostgreSQL data outside container lifetimes. A single VPS remains a shared failure point, so keep recoverable PostgreSQL backups off the host. File storage lives off-host in Cloudflare R2.
 
+The portable Compose stack uses one database selected by `POSTGRES_DB`. The migration and role reconciliation jobs use the database owner. The API and seed command use `beresin_api` with `API_DB_PASSWORD`, and the Agent uses `beresin_agent` with `AGENT_DB_PASSWORD`. Re-run `docker compose -f compose.production.yaml up -d --wait` after changing a runtime password to reconcile the role on the existing volume. Production Compose requires `ANTHROPIC_API_KEY` before the Agent can start. The local demo override allows the stub when the key is absent.
+
 ## Technology stack
 
 | Layer                 | Choice                                                                                                                                                                              | Notes                                                                                                       |

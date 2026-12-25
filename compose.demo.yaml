@@ -17,6 +17,10 @@ services:
       SMTP_PASSWORD: ''
       RESEND_API_KEY: ''
 
+  agent:
+    environment:
+      REQUIRE_LIVE_MODEL: 'false'
+
   mailpit:
     image: axllent/mailpit:v1.24
     # Share the API loopback interface for local unauthenticated SMTP.
@@ -40,7 +44,12 @@ services:
     pull_policy: never
     command: ['seed']
     environment:
-      DATABASE_URL:
+      DATABASE_URL: sslmode=disable
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGDATABASE: ${POSTGRES_DB:-beresin}
+      PGUSER: beresin_api
+      PGPASSWORD: ${API_DB_PASSWORD:?Set API_DB_PASSWORD}
     depends_on:
-      migrate:
+      db-roles:
         condition: service_completed_successfully

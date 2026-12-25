@@ -6,6 +6,7 @@ const ENV_KEYS = [
   'ANTHROPIC_MODEL',
   'LEASE_DURATION_MS',
   'POLL_INTERVAL_MS',
+  'REQUIRE_LIVE_MODEL',
   'WORKER_ID',
 ] as const
 
@@ -41,6 +42,7 @@ describe('env', () => {
   it('parses valid overrides including numeric coercion', async () => {
     vi.stubEnv('AGENT_DATABASE_URL', 'postgres://beresin_agent:secret@localhost:5432/beresin')
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test')
+    vi.stubEnv('REQUIRE_LIVE_MODEL', 'true')
     vi.stubEnv('ANTHROPIC_MODEL', 'claude-opus-4-5')
     vi.stubEnv('LEASE_DURATION_MS', '120000')
     vi.stubEnv('POLL_INTERVAL_MS', '2500')
@@ -54,6 +56,13 @@ describe('env', () => {
     expect(env.LEASE_DURATION_MS).toBe(120_000)
     expect(env.POLL_INTERVAL_MS).toBe(2500)
     expect(env.WORKER_ID).toBe('worker-custom-1')
+  })
+
+  it('requires an API key when live model mode is required', async () => {
+    vi.stubEnv('AGENT_DATABASE_URL', 'postgres://localhost/beresin')
+    vi.stubEnv('REQUIRE_LIVE_MODEL', 'true')
+
+    await expect(import('./env.ts')).rejects.toThrow('ANTHROPIC_API_KEY is required')
   })
 
   it.each(['0', '-5', '1.5', 'abc', '   '])(
