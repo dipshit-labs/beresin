@@ -20,6 +20,20 @@ import (
 	"github.com/dipshit-labs/beresin/apps/api/internal/testutil"
 )
 
+func TestDemoLauncherWithoutScheduledReset(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnv(t)
+	require.NoError(t, seed.SeedDemo(t.Context(), env.Pool, seed.Options{}))
+	router := httpapi.NewRouter(httpapi.Dependencies{DB: env.Pool, DisableDemoAutoReset: true})
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/demo", nil))
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var payload map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &payload))
+	require.Equal(t, "null", string(payload["nextResetAt"]))
+}
+
 func TestDemoResetIsolatedFromLiveWorkspace(t *testing.T) {
 	t.Parallel()
 	env := testutil.NewTestEnv(t)

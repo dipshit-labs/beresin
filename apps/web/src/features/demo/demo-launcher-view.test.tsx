@@ -78,6 +78,24 @@ describe('DemoLauncherView', () => {
     ).not.toBeInTheDocument()
   })
 
+  it.each([false, true])(
+    'reports the disabled reset schedule (mock shortcuts: %s)',
+    async showMockShortcuts => {
+      const api = createMockApiTransport()
+      vi.spyOn(api, 'getDemoLauncher').mockResolvedValue({
+        clientUrl: '/designers/demo-studio',
+        designerUrl: '/login?demo=1',
+        nextResetAt: null,
+      })
+      renderWithToast(<DemoLauncherView api={api} showMockShortcuts={showMockShortcuts} />)
+
+      expect(
+        await screen.findByText('Reset otomatis ruang kerja demo dinonaktifkan.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/jadwal reset otomatis.*berikutnya/i)).not.toBeInTheDocument()
+    },
+  )
+
   it('rejects unsafe schemes and unexpected cross-origin URLs in DemoMagicLinkBanner and resolveSafeAppUrl', () => {
     expect(resolveSafeAppUrl('/commissions/abc/verify?token=1')).toBe(
       '/commissions/abc/verify?token=1',

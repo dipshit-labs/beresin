@@ -16,9 +16,10 @@ import (
 )
 
 type demoHandlers struct {
-	resetter *seed.Resetter
-	auth     *authHandlers
-	operator string
+	resetter  *seed.Resetter
+	auth      *authHandlers
+	operator  string
+	autoReset bool
 }
 
 func (h demoHandlers) launcher(w http.ResponseWriter, r *http.Request) {
@@ -26,7 +27,7 @@ func (h demoHandlers) launcher(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, seed.ErrResetStorage)
 		return
 	}
-	response, err := h.resetter.Launcher(r.Context())
+	response, err := h.resetter.Launcher(r.Context(), h.autoReset)
 	if err != nil {
 		h.writeError(w, r, err)
 		return

@@ -126,16 +126,17 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 
 	var emailPending sync.WaitGroup
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:                pool,
-		DemoOperatorToken: cfg.DemoOperatorToken,
-		Storage:           storage,
-		PrivateStorage:    privateStorage,
-		Email:             email,
-		EmailPending:      &emailPending,
-		WebBaseURL:        cfg.WebBaseURL,
-		Logger:            logger,
-		AllowedOrigins:    cfg.AllowedOrigins,
-		TrustedProxies:    cfg.TrustedProxies,
+		DB:                   pool,
+		DisableDemoAutoReset: !cfg.DemoAutoReset,
+		DemoOperatorToken:    cfg.DemoOperatorToken,
+		Storage:              storage,
+		PrivateStorage:       privateStorage,
+		Email:                email,
+		EmailPending:         &emailPending,
+		WebBaseURL:           cfg.WebBaseURL,
+		Logger:               logger,
+		AllowedOrigins:       cfg.AllowedOrigins,
+		TrustedProxies:       cfg.TrustedProxies,
 	})
 
 	srv := &http.Server{

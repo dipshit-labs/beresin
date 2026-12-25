@@ -65,12 +65,12 @@ func (s *Resetter) ResetIfDue(ctx context.Context) error {
 }
 
 type DemoLauncher struct {
-	ClientURL   string    `json:"clientUrl"`
-	DesignerURL string    `json:"designerUrl"`
-	NextResetAt time.Time `json:"nextResetAt"`
+	ClientURL   string     `json:"clientUrl"`
+	DesignerURL string     `json:"designerUrl"`
+	NextResetAt *time.Time `json:"nextResetAt"`
 }
 
-func (s *Resetter) Launcher(ctx context.Context) (DemoLauncher, error) {
+func (s *Resetter) Launcher(ctx context.Context, autoReset bool) (DemoLauncher, error) {
 	var designerSlug, serviceSlug string
 	var lastReset time.Time
 	err := s.pool.QueryRow(ctx, `
@@ -83,11 +83,15 @@ func (s *Resetter) Launcher(ctx context.Context) (DemoLauncher, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DemoLauncher{}, ErrDemoNotFound
 	}
-	return DemoLauncher{
+	launcher := DemoLauncher{
 		ClientURL:   "/designers/" + designerSlug + "/services/" + serviceSlug,
 		DesignerURL: "/login?demo=1",
-		NextResetAt: lastReset.Add(ResetInterval),
-	}, err
+	}
+	if err == nil && autoReset {
+		nextReset := lastReset.Add(ResetInterval)
+		launcher.NextResetAt = &nextReset
+	}
+	return launcher, err
 }
 
 func (s *Resetter) run(ctx context.Context, opts Options, mode resetMode) error {

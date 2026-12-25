@@ -95,9 +95,10 @@ func (s *Resetter) seed(ctx context.Context, conn *pgxpool.Conn, opts Options, m
 		return fmt.Errorf("loading timezone %s: %w", DemoTimeZone, err)
 	}
 
+	resetAt := time.Now().In(jakarta)
 	ref := opts.ReferenceTime
 	if ref.IsZero() {
-		ref = time.Now().In(jakarta)
+		ref = resetAt
 	} else {
 		ref = ref.In(jakarta)
 	}
@@ -109,7 +110,7 @@ func (s *Resetter) seed(ctx context.Context, conn *pgxpool.Conn, opts Options, m
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	proceed, err := s.prepareReset(ctx, tx, ref, mode)
+	proceed, err := s.prepareReset(ctx, tx, resetAt, mode)
 	if err != nil || !proceed {
 		return err
 	}
@@ -119,7 +120,7 @@ func (s *Resetter) seed(ctx context.Context, conn *pgxpool.Conn, opts Options, m
 	if err := clearDemoWorkspaceData(ctx, tx); err != nil {
 		return err
 	}
-	if err := upsertDemoWorkspace(ctx, tx, ref); err != nil {
+	if err := upsertDemoWorkspace(ctx, tx, ref, resetAt); err != nil {
 		return err
 	}
 	if err := seedDemoServices(ctx, tx); err != nil {
@@ -254,7 +255,7 @@ func clearDemoWorkspaceData(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref time.Time) error {
+func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref, resetAt time.Time) error {
 	passwordHash := deterministicDemoPasswordHash()
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO designers (id, email, password_hash, is_demo_locked, created_at, updated_at)
@@ -284,7 +285,7 @@ func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref time.Time) error {
 			$5, $6::jsonb, '[]'::jsonb, 2,
 			2, 75000,
 			'Harga mencakup revisi minor sesuai kuota. Waktu pengerjaan dihitung sejak Proposal diterima oleh klien.',
-			$7, $7, $7, $8
+			$8, $7, $7, $9
 		)
 		ON CONFLICT (id) DO UPDATE
 		SET designer_slug = EXCLUDED.designer_slug,
@@ -301,7 +302,7 @@ func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref time.Time) error {
 		    demo_last_reset_at = EXCLUDED.demo_last_reset_at,
 		    demo_storage_generation = EXCLUDED.demo_storage_generation,
 		    updated_at = EXCLUDED.updated_at
-	`, DemoWorkspaceID, DemoDesignerID, DemoDesignerSlug, DemoCurrency, DemoTimeZone, workingHours, ref, uuid.New()); err != nil {
+	`, DemoWorkspaceID, DemoDesignerID, DemoDesignerSlug, DemoCurrency, DemoTimeZone, workingHours, ref, resetAt, uuid.New()); err != nil {
 		return fmt.Errorf("upserting demo workspace: %w", err)
 	}
 

@@ -10,15 +10,29 @@ import (
 )
 
 func TestDemoAutoReset(t *testing.T) {
-	t.Setenv("DEMO_AUTO_RESET", "")
-	cfg, err := config.Load()
-	require.NoError(t, err)
-	assert.True(t, cfg.DemoAutoReset)
+	for _, tc := range []struct {
+		name, value string
+		enabled     bool
+	}{
+		{name: "default", enabled: true},
+		{name: "enabled", value: "true", enabled: true},
+		{name: "disabled", value: "false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DEMO_AUTO_RESET", tc.value)
+			cfg, err := config.Load()
+			require.NoError(t, err)
+			assert.Equal(t, tc.enabled, cfg.DemoAutoReset)
+		})
+	}
 
-	t.Setenv("DEMO_AUTO_RESET", "false")
-	cfg, err = config.Load()
-	require.NoError(t, err)
-	assert.False(t, cfg.DemoAutoReset)
+	for _, value := range []string{"FALSE", "0", "false "} {
+		t.Run("invalid "+value, func(t *testing.T) {
+			t.Setenv("DEMO_AUTO_RESET", value)
+			_, err := config.Load()
+			require.ErrorContains(t, err, "DEMO_AUTO_RESET")
+		})
+	}
 }
 
 func TestLoadSecurityConfig(t *testing.T) {

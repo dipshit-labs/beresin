@@ -57,6 +57,24 @@ type LauncherState =
     }
   | { readonly data: DemoLauncher; readonly status: 'ready' }
 
+function DemoResetSchedule({ nextResetAt }: Pick<DemoLauncher, 'nextResetAt'>) {
+  return (
+    <p className="text-ink-muted flex items-center gap-1.5 text-xs">
+      <Clock aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+      {nextResetAt ? (
+        <span>
+          Jadwal reset otomatis ruang kerja demo berikutnya:{' '}
+          <strong className="text-ink-secondary font-medium tabular-nums">
+            {formatDateTimeWib(nextResetAt)}
+          </strong>
+        </span>
+      ) : (
+        <span>Reset otomatis ruang kerja demo dinonaktifkan.</span>
+      )}
+    </p>
+  )
+}
+
 export function DemoLauncherView({
   api,
   onDesignerEntered,
@@ -198,7 +216,7 @@ export function DemoLauncherView({
 
   const demoNoticeBanner = (
     <Alert
-      description="Lingkungan ini memakai ruang kerja demo bersama yang terisolasi dari data live dan direset otomatis setiap 24 jam. Kredensial akun demo tidak dapat diubah atau dihapus."
+      description="Lingkungan ini memakai ruang kerja demo bersama yang terisolasi dari data live. Kredensial akun demo tidak dapat diubah atau dihapus."
       title="Lingkungan demo interaktif tanpa pendaftaran"
       variant="info"
     />
@@ -211,7 +229,7 @@ export function DemoLauncherView({
   return (
     <PublicServiceShell
       banner={demoNoticeBanner}
-      footerMeta="Lingkungan demo terisolasi · Reset otomatis 24 jam"
+      footerMeta="Lingkungan demo terisolasi"
       subtitle="Pilih peran untuk langsung mencoba alur Beresin dari sisi Desainer maupun Klien tamu tanpa mendaftar akun."
       title="Peluncur Demo Beresin"
       headerActions={
@@ -383,27 +401,11 @@ export function DemoLauncherView({
                   <DemoMagicLinkBanner title={demoMagicLink.label} url={demoMagicLink.url} />
                 ) : null}
 
-                <p className="text-ink-muted flex items-center gap-1.5 text-xs">
-                  <Clock aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-                  <span>
-                    Jadwal reset otomatis ruang kerja demo berikutnya:{' '}
-                    <strong className="text-ink-secondary font-medium tabular-nums">
-                      {formatDateTimeWib(state.data.nextResetAt)}
-                    </strong>
-                  </span>
-                </p>
+                <DemoResetSchedule nextResetAt={state.data.nextResetAt} />
               </CardContent>
             </Card>
           ) : (
-            <p className="text-ink-muted flex items-center gap-1.5 text-xs">
-              <Clock aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-              <span>
-                Jadwal reset otomatis ruang kerja demo berikutnya:{' '}
-                <strong className="text-ink-secondary font-medium tabular-nums">
-                  {formatDateTimeWib(state.data.nextResetAt)}
-                </strong>
-              </span>
-            </p>
+            <DemoResetSchedule nextResetAt={state.data.nextResetAt} />
           )}
         </div>
       )}
