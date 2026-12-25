@@ -34,19 +34,21 @@ describe('GuestCommissionPortalView', () => {
     mockRouter.replace.mockReset()
   })
 
-  it('redeems an emailed fragment link and opens the verified portal', async () => {
+  it.each(['on load', 'on an open portal'])('redeems an emailed fragment link %s', async when => {
     const api = createMockApiTransport()
     const originalPath = window.location.pathname
-    window.history.replaceState(
-      null,
-      '',
-      `/commissions/${MOCK_PROPOSAL_COMMISSION_ID}#token=demo-token-proposal-v1`,
-    )
+    const path = `/commissions/${MOCK_PROPOSAL_COMMISSION_ID}`
+    const fragment = '#token=demo-token-proposal-v1'
+    window.history.replaceState(null, '', when === 'on load' ? path + fragment : path)
 
     try {
       renderWithToast(
         <GuestCommissionPortalView api={api} commissionId={MOCK_PROPOSAL_COMMISSION_ID} />,
       )
+      if (when === 'on an open portal') {
+        await screen.findByRole('button', { name: 'Kirim ulang tautan verifikasi' })
+        window.location.hash = fragment
+      }
 
       expect(await screen.findByRole('button', { name: 'Terima Proposal' })).toBeInTheDocument()
       expect(window.location.hash).toBe('')

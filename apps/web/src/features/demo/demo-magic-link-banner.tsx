@@ -1,7 +1,6 @@
 'use client'
 
 import { Check, Copy, ExternalLink, Sparkles } from 'lucide-react'
-import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui'
@@ -136,14 +135,14 @@ export function DemoMagicLinkBanner({
             {copied ? 'Tautan disalin' : 'Salin tautan'}
           </Button>
 
-          <Link
+          <a
             className="bg-brand-primary text-brand-primary-foreground hover:bg-brand-primary-hover focus-visible:outline-ring-focus inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
             href={safePath}
             referrerPolicy="no-referrer"
           >
             <span>Buka tautan verifikasi</span>
             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-          </Link>
+          </a>
         </div>
       </div>
 

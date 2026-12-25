@@ -454,14 +454,22 @@ export function GuestCommissionPortalView({
 
   useEffect(() => {
     let cancelled = false
-    const capturedVersion = ++requestVersionRef.current
+
+    function verifyFragment(): boolean {
+      const token = new URLSearchParams(window.location.hash.slice(1)).get('token')
+      if (!token?.trim()) {
+        return false
+      }
+      requestVersionRef.current += 1
+      setState({ status: 'verifying', token })
+      return true
+    }
 
     async function loadInitialCommission() {
-      const token = new URLSearchParams(window.location.hash.slice(1)).get('token')
-      if (token?.trim()) {
-        setState({ status: 'verifying', token })
+      if (verifyFragment()) {
         return
       }
+      const capturedVersion = ++requestVersionRef.current
       try {
         const data = await client.getGuestCommission(commissionId)
         if (!cancelled && mountedRef.current && capturedVersion === requestVersionRef.current) {
@@ -474,9 +482,11 @@ export function GuestCommissionPortalView({
       }
     }
 
+    window.addEventListener('hashchange', verifyFragment)
     void loadInitialCommission()
     return () => {
       cancelled = true
+      window.removeEventListener('hashchange', verifyFragment)
     }
   }, [client, commissionId, reloadCount])
 
