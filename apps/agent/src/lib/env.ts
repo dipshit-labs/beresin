@@ -2,7 +2,7 @@ import { createEnv } from '@t3-oss/env-core'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 
-const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-4-5'
+const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-6'
 const DEFAULT_POLL_INTERVAL_MS = 1000
 const DEFAULT_LEASE_DURATION_MS = 60_000
 

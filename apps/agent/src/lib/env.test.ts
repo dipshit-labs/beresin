@@ -32,7 +32,7 @@ describe('env', () => {
 
     expect(env.AGENT_DATABASE_URL).toBe('postgres://beresin_agent:secret@localhost:5432/beresin')
     expect(env.ANTHROPIC_API_KEY).toBeUndefined()
-    expect(env.ANTHROPIC_MODEL).toBe('claude-sonnet-4-5')
+    expect(env.ANTHROPIC_MODEL).toBe('claude-sonnet-5-6')
     expect(env.LEASE_DURATION_MS).toBe(60_000)
     expect(env.POLL_INTERVAL_MS).toBe(1000)
     expect(env.WORKER_ID).toMatch(/^agent-[\da-f]{8}$/)
