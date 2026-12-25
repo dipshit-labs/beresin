@@ -1,0 +1,117 @@
+# docker compose -f compose.production.yaml up -d --build --wait
+# Supply DATABASE_URL and AGENT_DATABASE_URL for host postgres, port 5432.
+# The worker URL uses role beresin_agent. Supply WEB_BASE_URL for the public web origin.
+name: beresin-production
+
+x-api-image: &api-image
+  image: ${BERESIN_API_IMAGE:-beresin-api:local}
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-beresin}
+      POSTGRES_USER: ${POSTGRES_USER:-beresin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    <<: *api-image
+    command: ['migrate', 'up']
+    environment:
+      DATABASE_URL:
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *api-image
+    restart: unless-stopped
+    environment:
+      DATABASE_URL:
+      WEB_BASE_URL:
+      ALLOWED_ORIGINS:
+      TRUSTED_PROXIES:
+      EMAIL_FROM:
+      RESEND_API_KEY:
+      SMTP_ADDR:
+      SMTP_USER:
+      SMTP_PASSWORD:
+      STORAGE_ENDPOINT:
+      STORAGE_REGION:
+      STORAGE_BUCKET:
+      STORAGE_PRIVATE_BUCKET:
+      STORAGE_PUBLIC_BASE_URL:
+      STORAGE_ACCESS_KEY_ID:
+      STORAGE_SECRET_ACCESS_KEY:
+    ports:
+      - '${API_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8080}:8080'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/healthz']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  agent:
+    build:
+      context: .
+      dockerfile: apps/agent/Dockerfile
+    restart: unless-stopped
+    environment:
+      AGENT_DATABASE_URL:
+      ANTHROPIC_API_KEY:
+      ANTHROPIC_MODEL:
+      LEASE_DURATION_MS:
+      POLL_INTERVAL_MS:
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - --input-type=module
+        - -e
+        - |
+          import { assertAgentRole, createAgentPool } from './src/db/client.ts'
+          const pool = createAgentPool(process.env.AGENT_DATABASE_URL, 1)
+          try { await assertAgentRole(pool) } finally { await pool.end() }
+      interval: 10s
+      timeout: 8s
+      retries: 6
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      API_ORIGIN: http://api:8080
+    ports:
+      - '${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres_data:

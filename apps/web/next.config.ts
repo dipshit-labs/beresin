@@ -1,7 +1,10 @@
 import type { NextConfig } from 'next'
 
+import { resolve } from 'node:path'
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  output: 'standalone',
+  outputFileTracingRoot: resolve(__dirname, '../..'),
   reactCompiler: true,
   turbopack: {
     rules: {

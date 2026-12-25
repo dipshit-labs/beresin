@@ -1,0 +1,41 @@
+# docker compose -f compose.production.yaml -f compose.demo.yaml up -d --build --wait
+# Use the same files with "run --rm seed" to load the local demo fixtures.
+name: beresin-demo
+
+services:
+  api:
+    environment:
+      WEB_BASE_URL: http://localhost:${WEB_PORT:-3000}
+      EMAIL_FROM: demo@example.test
+      SMTP_ADDR: 127.0.0.1:1025
+      SMTP_USER: ''
+      SMTP_PASSWORD: ''
+      RESEND_API_KEY: ''
+
+  mailpit:
+    image: axllent/mailpit:v1.24
+    # Share the API loopback interface for local unauthenticated SMTP.
+    network_mode: 'service:api'
+    environment:
+      MP_SMTP_BIND_ADDR: 127.0.0.1:1025
+      MP_UI_BIND_ADDR: 127.0.0.1:8025
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  seed:
+    profiles: [seed]
+    image: ${BERESIN_API_IMAGE:-beresin-api:local}
+    pull_policy: never
+    command: ['seed']
+    environment:
+      DATABASE_URL:
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
