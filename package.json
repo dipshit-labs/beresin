@@ -21,7 +21,7 @@
     "contracts:messaging": "node --test contracts/messaging/v1/contract.test.mjs",
     "fmt": "oxfmt --no-error-on-unmatched-pattern",
     "fmt:check": "oxfmt --check --no-error-on-unmatched-pattern",
-    "lint": "oxlint --type-aware",
+    "lint": "oxlint --type-aware --deny-warnings",
     "lint:fix": "oxlint --type-aware --fix",
     "prepare": "is-ci || (lefthook install && skills install)",
     "typecheck": "pnpm -r --if-present typecheck"
@@ -38,17 +38,18 @@
     "oxlint-tailwindcss": "catalog:lint",
     "oxlint-tsgolint": "catalog:lint",
     "skills": "catalog:dev",
-    "typescript": "catalog:types"
+    "typescript": "catalog:types",
+    "vitest": "catalog:testing"
   },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "^12.29.0",
+      "version": "^12.30.1",
       "onFail": "download"
     },
     "runtime": {
       "name": "node",
-      "version": "^24.0.0",
+      "version": "^24.24.0",
       "onFail": "download"
     }
   }
