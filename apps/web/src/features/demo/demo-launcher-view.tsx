@@ -195,10 +195,10 @@ export function DemoLauncherView({
         setDemoMagicLink({ label, url: receipt.demoVerificationUrl })
       } else {
         toast({
-          title: 'Permintaan diproses',
+          title: 'Permintaan tautan diterima',
           variant: 'info',
           description:
-            'Permintaan tautan dikirim. Pada mode non-demo, tautan hanya dikirim ke email klien.',
+            'Periksa email pengaju brief. Jika tautan belum tiba, minta tautan baru dari portal komisi.',
         })
       }
     } catch (error) {

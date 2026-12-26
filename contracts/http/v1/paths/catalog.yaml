@@ -472,7 +472,7 @@ guestVerificationResend:
       When the inline demo shortcut is enabled, a newly issued link for the isolated demo Workspace may appear in the response.
     responses:
       '202':
-        description: The resend request was accepted. For live Commissions and unknown IDs the body is an empty object.
+        description: The resend request was accepted for processing. This does not confirm issuance or email delivery. For live Commissions and unknown IDs the body is an empty object.
         content:
           application/json:
             schema:

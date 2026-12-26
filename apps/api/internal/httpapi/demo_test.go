@@ -66,6 +66,92 @@ func TestDemoVerificationByEmail(t *testing.T) {
 	verifyTestGuest(t, env, receipt, env.Email.Sent()[1].Token)
 }
 
+func TestDemoEmailCapacityIsIsolatedFromLiveVerification(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnv(t)
+	require.NoError(t, seed.SeedDemo(t.Context(), env.Pool, seed.Options{}))
+	const demoEmail = "demo-guest@example.test"
+	started, release := make(chan struct{}, 16), make(chan struct{})
+	sender := blockingDemoEmail{EmailSender: env.Email, recipient: demoEmail, started: started, release: release}
+	server := httptest.NewServer(httpapi.NewRouter(httpapi.Dependencies{
+		DB: env.Pool, Email: sender, WebBaseURL: "http://localhost:3000", DemoVerificationByEmail: true,
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	env.Server, env.Client = server, server.Client()
+	_, _, liveIntake := createIntakeService(t, env, "email-capacity")
+	demoIntake := server.URL + "/api/v1/public/designers/demo-studio/services/ilustrasi-avatar/briefs"
+	demoBrief, err := json.Marshal(map[string]any{
+		"clientName": "Demo Guest", "clientEmail": demoEmail, "description": "Demo Brief",
+		"answers": []map[string]string{{"questionKey": "tujuan-penggunaan", "value": "Pribadi"}},
+	})
+	require.NoError(t, err)
+	// Use two simulated clients so this exercises delivery capacity rather than the per-IP limit.
+	submitDemo := func(ip string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, demoIntake, strings.NewReader(string(demoBrief)))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = ip
+		out := httptest.NewRecorder()
+		server.Config.Handler.ServeHTTP(out, req)
+		return out
+	}
+	firstDemo := submitDemo("192.0.2.1:1111")
+	require.Equal(t, http.StatusCreated, firstDemo.Code)
+	var demo briefReceipt
+	require.NoError(t, json.NewDecoder(firstDemo.Body).Decode(&demo))
+	for range 7 {
+		require.Equal(t, http.StatusCreated, submitDemo("192.0.2.1:1111").Code)
+	}
+	for range 8 {
+		require.Equal(t, http.StatusCreated, submitDemo("192.0.2.2:2222").Code)
+	}
+	require.Eventually(t, func() bool { return len(started) == cap(started) }, time.Second, 10*time.Millisecond)
+	require.Equal(t, http.StatusTooManyRequests, submitDemo("192.0.2.1:1111").Code)
+
+	live := submitTestBrief(t, env, liveIntake, validBrief())
+	require.Eventually(t, func() bool { return len(env.Email.Sent()) == 1 }, time.Second, 10*time.Millisecond)
+	_, err = env.Pool.Exec(t.Context(), `UPDATE guest_verification_tokens SET created_at = clock_timestamp() - interval '2 minutes'`)
+	require.NoError(t, err)
+
+	for _, path := range []string{demo.CommissionURL, "/commissions/" + uuid.NewString(), live.CommissionURL} {
+		resp := doJSONRequest(t, env.Client, http.MethodPost, server.URL+"/api/v1"+path+"/verification-resend", nil)
+		require.Equal(t, http.StatusAccepted, resp.StatusCode)
+		var response map[string]json.RawMessage
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&response))
+		require.NoError(t, resp.Body.Close())
+		require.Empty(t, response)
+	}
+	var demoTokens int
+	require.NoError(t, env.Pool.QueryRow(t.Context(), `SELECT count(*) FROM guest_verification_tokens WHERE commission_id = $1`, demo.CommissionID).Scan(&demoTokens))
+	require.Equal(t, 1, demoTokens)
+	require.Eventually(t, func() bool { return len(env.Email.Sent()) == 2 }, time.Second, 10*time.Millisecond)
+	verifyTestGuest(t, env, live, env.Email.Sent()[1].Token)
+}
+
+type blockingDemoEmail struct {
+	boundaries.EmailSender
+	recipient string
+	started   chan<- struct{}
+	release   <-chan struct{}
+}
+
+func (s blockingDemoEmail) SendMagicLink(ctx context.Context, msg boundaries.MagicLinkEmail) error {
+	if msg.To != s.recipient {
+		return s.EmailSender.SendMagicLink(ctx, msg)
+	}
+	select {
+	case s.started <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-s.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func TestDemoResetIsolatedFromLiveWorkspace(t *testing.T) {
 	t.Parallel()
 	env := testutil.NewTestEnv(t)

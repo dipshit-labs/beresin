@@ -223,6 +223,7 @@ function NonReadyPortalView({
   if (state.status === 'verifying') {
     return (
       <GuestVerificationView
+        key={`${commissionId}:${state.token}`}
         api={client}
         commissionId={commissionId}
         token={state.token}

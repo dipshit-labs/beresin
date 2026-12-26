@@ -1,6 +1,6 @@
 # Full-stack browser check (#22)
 
-Run this against a fresh local Compose project with a dedicated Cloudflare R2 dev bucket and a real Anthropic key. Use only synthetic names, email addresses, and attachments. Choose a new Compose project name on each fresh run.
+Run this against a fresh local Compose project with a dedicated Cloudflare R2 dev bucket and a real Anthropic key. Use only synthetic names, email addresses, and attachments. Choose a new Compose project name on each fresh run. Enable demo email delivery only on the isolated QA stack.
 
 ## Start the production images in demo mode
 
@@ -19,6 +19,7 @@ export POSTGRES_USER=beresin POSTGRES_DB=beresin
 export POSTGRES_PASSWORD="$(openssl rand -hex 20)"
 export API_DB_PASSWORD="$(openssl rand -hex 20)"
 export AGENT_DB_PASSWORD="$(openssl rand -hex 20)"
+export QA_MAILPIT_PASSWORD="$(openssl rand -hex 20)"
 export BERESIN_API_IMAGE="$QA_PROJECT-api:local"
 export DEMO_AUTO_RESET=true DEMO_VERIFICATION_BY_EMAIL=true
 
@@ -41,6 +42,7 @@ services:
   mailpit:
     environment:
       MP_UI_BIND_ADDR: 0.0.0.0:8025
+      MP_UI_AUTH: qa:${QA_MAILPIT_PASSWORD:?Set a password for the QA Mailpit inbox}
 YAML
 
 stack() {
@@ -65,9 +67,12 @@ stack exec -T api beresin seed "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 test "$(db -c 'SELECT count(*) FROM workspaces WHERE is_demo')" = 1
 curl -fsS http://localhost:19022/healthz
 curl -fsS http://localhost:18022/readyz >/dev/null
+test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:18022/api/v1/messages)" = 401
 ```
 
 The seed timestamp anchors the active fixture Projects around the current Jakarta date. For the steps below, choose a Clear deadline about 24 days after that date and a Maskot deadline 9 days after it. Lima users need to make sure the production role-reconciliation SQL is visible to the Docker VM.
+
+The host publishes Mailpit on loopback. The UI also listens on the API container's network interface, so require the per-run operator login for its inbox and HTTP API. Keep the password in the local shell and out of screenshots and logs.
 
 ## Browser commands
 
@@ -85,6 +90,7 @@ browser designer wait --url '**/workspace/inbox'
 
 mail_link() {
   local session=$1 email=$2
+  browser "$session" set credentials qa "$QA_MAILPIT_PASSWORD" >/dev/null
   browser "$session" open "$mailpit" >/dev/null
   browser "$session" wait --text "$email" >/dev/null
   browser "$session" find role link click --name "$email"
@@ -142,7 +148,9 @@ COMMIT;
 SQL
 ```
 
-Open `/designers/qa22-live/services/control/brief` in a separate browser session. Submit a control Brief as `QA 22 Live Control`, address `issue22-live@example.test`, for one PNG illustration of ceramic art for a personal avatar. Attach a synthetic PNG with `browser guest-control upload 'input[type=file]' /absolute/path/to/synthetic.png`. Run `mail_link verified-control issue22-live@example.test` and verify that the control portal opens.
+1. In the `guest-control` session, open `/designers/qa22-live/services/control/brief`. Fill in `QA 22 Live Control`, `issue22-live@example.test`, and a description for one PNG illustration of ceramic art for a personal avatar.
+2. Before submitting, attach a synthetic PNG with `browser guest-control upload 'input[type=file]' /absolute/path/to/synthetic.png`. Wait for the file name to appear in the form, then select **Kirim brief** and wait for the receipt.
+3. Run `mail_link verified-control issue22-live@example.test`. Verify the control portal opens and the attachment appears under the original Brief. Download it before the reset so the same file can be checked afterward.
 
 Keep its Commission ID and the demo Commission and Project IDs from the browser. Run the following queries before and after the reset. Column order in the second result is demo flag, Commissions, Projects, Agent runs, workflow checkpoints, and Guest sessions.
 
