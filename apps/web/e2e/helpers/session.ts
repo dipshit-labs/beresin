@@ -220,14 +220,31 @@ const AGENT_STATUS_TEXT_MAP: readonly {
   { label: 'Analisis gagal', status: 'Failed' },
 ]
 
+export interface WaitForAgentStatusOptions {
+  readonly allowedStatuses?: readonly SettledAgentStatus[]
+}
+
+const DEFAULT_SETTLED_AGENT_STATUSES: readonly SettledAgentStatus[] = [
+  'Completed',
+  'WaitingClarification',
+  'Failed',
+]
+
 /**
  * Observe the Commission detail page's built-in 2-second live polling until the Commission Agent
- * reaches one of the settled statuses (`Completed`, `WaitingClarification`, or `Failed`).
+ * reaches one of the allowed settled statuses (by default `Completed`, `WaitingClarification`, or
+ * `Failed`). Pass `allowedStatuses: ['Completed', 'Failed']` after a Clarification reply so a
+ * briefly stale `Menunggu klarifikasi` badge cannot short-circuit polling before refresh settles.
  */
 export async function waitForLiveAgentSettledStatus(
   designerPage: Page,
   timeoutMs: number,
+  options: WaitForAgentStatusOptions = {},
 ): Promise<SettledAgentStatus> {
+  const allowedStatuses = options.allowedStatuses ?? DEFAULT_SETTLED_AGENT_STATUSES
+  const allowedSet = new Set<SettledAgentStatus>(allowedStatuses)
+  const candidates = AGENT_STATUS_TEXT_MAP.filter(item => allowedSet.has(item.status))
+
   const activityCard = designerPage
     .locator('section, div')
     .filter({ has: designerPage.getByText('Aktivitas Commission Agent', { exact: true }) })
@@ -239,7 +256,7 @@ export async function waitForLiveAgentSettledStatus(
   await expect
     .poll(
       async () => {
-        for (const candidate of AGENT_STATUS_TEXT_MAP) {
+        for (const candidate of candidates) {
           const badge = designerPage.getByText(candidate.label, { exact: true }).first()
           if (await badge.isVisible()) {
             observedStatus = candidate.status
@@ -250,9 +267,8 @@ export async function waitForLiveAgentSettledStatus(
       },
       {
         intervals: [1000, 2000],
+        message: `Timed out waiting for Commission Agent 2-second live polling to reach ${allowedStatuses.join(', ')}. Verify apps/agent worker is running.`,
         timeout: timeoutMs,
-        message:
-          'Timed out waiting for Commission Agent 2-second live polling to reach Completed, WaitingClarification, or Failed. Verify apps/agent worker is running.',
       },
     )
     .not.toBe('Active')
@@ -401,16 +417,24 @@ export async function ensureSendableOverlappingDraft(designerPage: Page): Promis
     )
   }
 
-  const deliverableInput = designerPage.getByLabel('Hasil akhir 1')
+  const deliverableInput = designerPage.getByRole('textbox', {
+    name: 'Hasil akhir 1',
+    exact: true,
+  })
   if ((await deliverableInput.count()) === 0) {
     await designerPage.getByRole('button', { name: 'Tambah hasil akhir' }).click()
-    await designerPage.getByLabel('Hasil akhir 1').fill('1 PNG transparan 1024 x 1024 piksel')
+    await expect(deliverableInput).toBeVisible()
+    await deliverableInput.fill('1 PNG transparan 1024 x 1024 piksel')
   }
 
-  const milestoneInput = designerPage.getByLabel('Milestone 1')
+  const milestoneInput = designerPage.getByRole('textbox', {
+    name: 'Milestone 1',
+    exact: true,
+  })
   if ((await milestoneInput.count()) === 0) {
     await designerPage.getByRole('button', { name: 'Tambah milestone' }).click()
-    await designerPage.getByLabel('Milestone 1').fill('Konsep & Penyerahan')
+    await expect(milestoneInput).toBeVisible()
+    await milestoneInput.fill('Konsep & Penyerahan')
   }
 
   const termsInput = designerPage.locator('textarea[name="draftTerms"]')
@@ -424,5 +448,6 @@ export async function ensureSendableOverlappingDraft(designerPage: Page): Promis
   if (await saveButton.isEnabled()) {
     await saveButton.click()
     await expect(designerPage.getByText(/Tersimpan · Revisi #/)).toBeVisible({ timeout: 15_000 })
+    await expect(designerPage.getByText('Belum disimpan')).toHaveCount(0)
   }
 }

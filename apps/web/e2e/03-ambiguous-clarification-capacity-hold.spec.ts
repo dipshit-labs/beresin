@@ -66,7 +66,9 @@ test.describe('Flow 3 — Ambiguous Brief + Overlapping Deadline -> Clarificatio
               'Exercised Designer Bypass Clarification path (E2E_FORCE_BYPASS_CLARIFICATION=true).',
           })
           await bypassButton.click()
-          const bypassDialog = designerPage.getByRole('dialog')
+          const bypassDialog = designerPage.getByRole('alertdialog', {
+            name: /Lewati klarifikasi yang tertunda\?/i,
+          })
           await expect(bypassDialog).toBeVisible()
           await bypassDialog.getByRole('button', { name: /Ya, lewati klarifikasi/i }).click()
           await expect(bypassDialog).toBeHidden({ timeout: 15_000 })
@@ -100,11 +102,23 @@ test.describe('Flow 3 — Ambiguous Brief + Overlapping Deadline -> Clarificatio
             timeout: 15_000,
           })
 
-          // Refresh Designer view and wait for the resumed Commission Agent run to settle.
+          // Refresh Designer view and await the analysis GET response so CommissionDetailView
+          // leaves the stale WaitingClarification state and starts its 2-second polling loop,
+          // then wait for a terminal resumed state (Completed or Failed).
+          const refreshAnalysisResponse = designerPage.waitForResponse(
+            response =>
+              response
+                .url()
+                .includes(`/api/v1/designer/commissions/${magicLink.commissionId}/analysis`) &&
+              response.request().method() === 'GET' &&
+              response.ok(),
+          )
           await designerPage.getByRole('button', { name: 'Segarkan' }).click()
+          await refreshAnalysisResponse
           const resumedStatus = await waitForLiveAgentSettledStatus(
             designerPage,
             config.agentTimeoutMs,
+            { allowedStatuses: ['Completed', 'Failed'] },
           )
           test.info().annotations.push({
             type: 'agent-resume-status',
@@ -125,7 +139,9 @@ test.describe('Flow 3 — Ambiguous Brief + Overlapping Deadline -> Clarificatio
 
       // 5. Open Approve & send dialog and verify Capacity soft-limit checkbox gate.
       await designerPage.getByRole('button', { name: /Setujui & kirim Proposal/i }).click()
-      const approveDialog = designerPage.getByRole('dialog')
+      const approveDialog = designerPage.getByRole('dialog', {
+        name: /Setujui & kirim Proposal/i,
+      })
       await expect(approveDialog).toBeVisible()
 
       const confirmSendButton = approveDialog.getByRole('button', {
@@ -170,7 +186,9 @@ test.describe('Flow 3 — Ambiguous Brief + Overlapping Deadline -> Clarificatio
       ).toBeVisible({ timeout: 15_000 })
 
       await guestPage.getByRole('button', { name: /Tolak \/ Minta perubahan/i }).click()
-      const declineDialog = guestPage.getByRole('dialog')
+      const declineDialog = guestPage.getByRole('dialog', {
+        name: /Tolak atau minta perubahan/i,
+      })
       await expect(declineDialog).toBeVisible()
 
       const requestChangesRadio = declineDialog.getByRole('radio', { name: /Minta perubahan/i })
@@ -178,7 +196,9 @@ test.describe('Flow 3 — Ambiguous Brief + Overlapping Deadline -> Clarificatio
         await requestChangesRadio.check()
       }
       await declineDialog.locator('textarea[name="proposalDeclineNote"]').fill(changeRequestNote)
-      await declineDialog.getByRole('button', { name: 'Kirim permintaan perubahan' }).click()
+      await declineDialog
+        .getByRole('button', { name: 'Kirim permintaan perubahan', exact: true })
+        .click()
 
       await expect(declineDialog).toBeHidden({ timeout: 15_000 })
       await expect(
@@ -187,10 +207,12 @@ test.describe('Flow 3 — Ambiguous Brief + Overlapping Deadline -> Clarificatio
 
       // 7. Designer refreshes Commission detail and verifies Hold is Released and note is visible.
       await designerPage.getByRole('button', { name: 'Segarkan' }).click()
-      await expect(designerPage.getByText('Slot dilepas')).toBeVisible({ timeout: 15_000 })
+      await expect(designerPage.getByText('Slot dilepas', { exact: true })).toBeVisible({
+        timeout: 15_000,
+      })
       await expect(designerPage.getByText(/Klien meminta perubahan \(Proposal v1\)/i)).toBeVisible()
       await expect(designerPage.getByText(changeRequestNote).first()).toBeVisible()
-      await expect(designerPage.getByText('Terbuka').first()).toBeVisible()
+      await expect(designerPage.getByText('Terbuka', { exact: true }).first()).toBeVisible()
     } finally {
       if (previousCapacityLimit !== null) {
         try {

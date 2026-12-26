@@ -83,7 +83,9 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       await expect(designerPage.getByText('Belum disimpan')).toHaveCount(0)
 
       await designerPage.getByRole('button', { name: /Setujui & kirim Proposal/i }).click()
-      const approveDialog = designerPage.getByRole('dialog')
+      const approveDialog = designerPage.getByRole('dialog', {
+        name: /Setujui & kirim Proposal/i,
+      })
       await expect(approveDialog).toBeVisible()
       await approveDialog.getByRole('button', { name: /Konfirmasi & kirim Proposal/i }).click()
 
@@ -100,9 +102,11 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       await expect(
         guestPage.getByRole('heading', { name: 'Proposal Versi 1', exact: true }),
       ).toBeVisible({ timeout: 15_000 })
-      await guestPage.getByRole('button', { name: 'Terima Proposal' }).click()
+      await guestPage.getByRole('button', { name: 'Terima Proposal', exact: true }).click()
 
-      const acceptDialog = guestPage.getByRole('dialog')
+      const acceptDialog = guestPage.getByRole('alertdialog', {
+        name: /Terima Proposal Versi 1\?/i,
+      })
       await expect(acceptDialog).toBeVisible()
       await acceptDialog.getByRole('button', { name: /Terima & sepakati Proposal/i }).click()
 
@@ -133,8 +137,12 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
         .locator('textarea#final-delivery-note')
         .fill(`Penyerahan akhir E2E (${tag}) dalam format PNG siap pakai.`)
 
-      await designerPage.getByRole('button', { name: 'Kirim penyerahan akhir' }).click()
-      const deliveryDialog = designerPage.getByRole('dialog')
+      await designerPage
+        .getByRole('button', { name: 'Kirim penyerahan akhir', exact: true })
+        .click()
+      const deliveryDialog = designerPage.getByRole('alertdialog', {
+        name: /Kirim berkas penyerahan akhir ke klien\?/i,
+      })
       await expect(deliveryDialog).toBeVisible()
       await deliveryDialog.getByRole('button', { name: /Ya, kirim penyerahan akhir/i }).click()
 
@@ -154,8 +162,10 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       await expect(guestPage.getByText(finalFileName, { exact: true })).toBeVisible()
       await expect(guestPage.getByText('Menunggu penerimaan akhir Anda')).toBeVisible()
 
-      await guestPage.getByRole('button', { name: 'Terima hasil akhir' }).click()
-      const acceptFinalDialog = guestPage.getByRole('dialog')
+      await guestPage.getByRole('button', { name: 'Terima hasil akhir', exact: true }).click()
+      const acceptFinalDialog = guestPage.getByRole('alertdialog', {
+        name: /Terima hasil akhir proyek ini\?/i,
+      })
       await expect(acceptFinalDialog).toBeVisible()
       await acceptFinalDialog
         .getByRole('button', { name: /Ya, terima hasil akhir & selesaikan/i })
@@ -163,7 +173,7 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
 
       await expect(acceptFinalDialog).toBeHidden({ timeout: 15_000 })
       await expect(guestPage.getByText('Proyek & Komisi Selesai')).toBeVisible({ timeout: 15_000 })
-      await expect(guestPage.getByText('Selesai').first()).toBeVisible()
+      await expect(guestPage.getByText('Selesai', { exact: true }).first()).toBeVisible()
 
       // 7. Designer verifies both Project (in Completed column) and Commission are Completed.
       await designerPage.goto('/workspace/projects')
@@ -176,7 +186,9 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       ).toBeVisible({ timeout: 15_000 })
 
       await designerPage.goto(`/workspace/inbox/${magicLink.commissionId}`)
-      await expect(designerPage.getByText('Selesai').first()).toBeVisible({ timeout: 15_000 })
+      await expect(designerPage.getByText('Selesai', { exact: true }).first()).toBeVisible({
+        timeout: 15_000,
+      })
     } finally {
       await guest.context.close()
       await designer.context.close()
