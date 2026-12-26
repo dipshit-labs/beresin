@@ -1,3 +1,5 @@
+import type { Response } from '@playwright/test'
+
 import { expect, test } from '@playwright/test'
 
 import { DEMO_SERVICES, formatJakartaDateOffset, loadE2EConfig } from './helpers/config'
@@ -28,7 +30,11 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       const guestPage = guest.page
       const designerPage = designer.page
 
-      // 1. Guest Client submits an unambiguous personal avatar Brief and verifies portal access.
+      // 1. Designer enters demo workspace first so they can open the new Commission detail page
+      // immediately after Brief submission while live Commission Agent analysis is active.
+      await enterDesignerDemoSession(designerPage)
+
+      // 2. Guest Client submits an unambiguous personal avatar Brief and verifies portal access.
       const magicLink = await submitPublicBriefAndExtractMagicLink(guestPage, config.baseUrl, {
         budgetAmount: '450000',
         clientEmail,
@@ -43,22 +49,74 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       })
       await verifyAndOpenGuestPortal(guestPage, magicLink)
 
-      // 2. Designer enters demo workspace, opens Commission in Inbox, and observes 2-second live polling.
-      await enterDesignerDemoSession(designerPage)
+      // 3. Designer refreshes Inbox, opens the new Commission, and observes 2-second live polling
+      // without reloading the detail page.
+      await designerPage.reload()
       const reviewLink = designerPage.getByRole('link', {
         name: `Tinjau komisi ${clientName} — ${DEMO_SERVICES.avatar.title}`,
       })
       await expect(reviewLink).toBeVisible({ timeout: 15_000 })
-      await reviewLink.click()
-      await expect(designerPage).toHaveURL(
-        new RegExp(`/workspace/inbox/${magicLink.commissionId}$`),
-      )
 
-      const settledStatus = await waitForLiveAgentSettledStatus(designerPage, config.agentTimeoutMs)
+      const observedAnalysisStatuses: string[] = []
+      const analysisResponseTasks: Promise<void>[] = []
+      const onAnalysisResponse = (response: Response) => {
+        if (
+          response.request().method() === 'GET' &&
+          response.ok() &&
+          response.url().includes(`/api/v1/designer/commissions/${magicLink.commissionId}/analysis`)
+        ) {
+          analysisResponseTasks.push(
+            response
+              .json()
+              .then((payload: unknown) => {
+                if (
+                  typeof payload === 'object' &&
+                  payload !== null &&
+                  'status' in payload &&
+                  typeof payload.status === 'string'
+                ) {
+                  observedAnalysisStatuses.push(payload.status)
+                }
+              })
+              .catch(() => {
+                // Ignore aborted or non-JSON responses during navigation/teardown.
+              }),
+          )
+        }
+      }
+
+      designerPage.on('response', onAnalysisResponse)
+      let settledStatus: Awaited<ReturnType<typeof waitForLiveAgentSettledStatus>>
+      try {
+        await reviewLink.click()
+        await expect(designerPage).toHaveURL(
+          new RegExp(`/workspace/inbox/${magicLink.commissionId}$`),
+        )
+        settledStatus = await waitForLiveAgentSettledStatus(designerPage, config.agentTimeoutMs)
+      } finally {
+        designerPage.off('response', onAnalysisResponse)
+      }
+      await Promise.all(analysisResponseTasks)
+
       expect(
         settledStatus,
         `Expected clear Brief to complete Commission Agent analysis without failing or pausing (got ${settledStatus}).`,
       ).toBe('Completed')
+
+      if (observedAnalysisStatuses[0] === 'Queued' || observedAnalysisStatuses[0] === 'Running') {
+        expect(
+          observedAnalysisStatuses.length,
+          `Expected 2-second polling to fetch subsequent /analysis updates after initial ${observedAnalysisStatuses[0]} state without reload.`,
+        ).toBeGreaterThan(1)
+        expect(observedAnalysisStatuses.at(-1)).toBe('Completed')
+      }
+      test.info().annotations.push({
+        type: 'agent-polling-trace',
+        description:
+          observedAnalysisStatuses.length > 0
+            ? `Observed /analysis statuses without reload: ${observedAnalysisStatuses.join(' -> ')}`
+            : 'No /analysis response intercepted before completion.',
+      })
 
       // Verify sanitized tool-call log and generated Draft editor appear.
       const toolCallList = designerPage.getByRole('list', {
@@ -69,7 +127,7 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       await expect(designerPage.getByText('Editor Draf Proposal')).toBeVisible()
       await expect(designerPage.getByText(/Tersimpan · Revisi #/)).toBeVisible()
 
-      // 3. Designer makes a light edit to Draft terms, saves, and approves/sends Proposal.
+      // 4. Designer makes a light edit to Draft terms, saves, and approves/sends Proposal.
       const termsField = designerPage.locator('textarea[name="draftTerms"]')
       const existingTerms = await termsField.inputValue()
       const editedTerms =
@@ -97,7 +155,7 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
           .getByText('Proposal v1', { exact: true }),
       ).toBeVisible()
 
-      // 4. Guest Client reloads private Commission portal and accepts the Proposal.
+      // 5. Guest Client reloads private Commission portal and accepts the Proposal.
       await guestPage.reload()
       await expect(
         guestPage.getByRole('heading', { name: 'Proposal Versi 1', exact: true }),
@@ -114,7 +172,7 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       await expect(guestPage.getByText('Disepakati').first()).toBeVisible({ timeout: 15_000 })
       await expect(guestPage.getByText('Belum dimulai').first()).toBeVisible()
 
-      // 5. Designer verifies Project appears in "To Do" column, opens it, and uploads Final Delivery.
+      // 6. Designer verifies Project appears in "To Do" column, opens it, and uploads Final Delivery.
       await designerPage.goto('/workspace/projects')
       await expect(designerPage.getByRole('heading', { name: 'Pelacak Proyek' })).toBeVisible()
 
@@ -152,7 +210,7 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       ).toBeVisible({ timeout: 20_000 })
       await expect(designerPage.getByText('Dalam peninjauan').first()).toBeVisible()
 
-      // 6. Guest Client reloads same private Commission URL and explicitly accepts Final Delivery.
+      // 7. Guest Client reloads same private Commission URL and explicitly accepts Final Delivery.
       await guestPage.reload()
       await expect(
         guestPage.getByRole('heading', { name: 'Penyerahan Akhir (Final Delivery)', exact: true }),
@@ -175,7 +233,7 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
       await expect(guestPage.getByText('Proyek & Komisi Selesai')).toBeVisible({ timeout: 15_000 })
       await expect(guestPage.getByText('Selesai', { exact: true }).first()).toBeVisible()
 
-      // 7. Designer verifies both Project (in Completed column) and Commission are Completed.
+      // 8. Designer verifies both Project (in Completed column) and Commission are Completed.
       await designerPage.goto('/workspace/projects')
       const completedColumn = designerPage.getByRole('region', { name: 'Kolom Completed' })
       await expect(completedColumn).toBeVisible()

@@ -3,6 +3,8 @@
 Suite ini memverifikasi keempat alur kompetisi inti Beresin (Issue `#24`) secara langsung melalui antarmuka browser Chromium nyata terhadap full stack yang sedang berjalan.
 
 > **Tanpa mock API (`page.route()`):** Suite ini sengaja tidak memalsukan respons backend maupun Commission Agent. Semua permintaan HTTP, sesi cookie `HttpOnly`, polling 2 detik, unggahan R2, dan reset demo berjalan terhadap layanan lokal yang nyata.
+>
+> **Isolasi lingkungan demo:** Jalankan hanya satu eksekusi smoke suite dalam satu waktu terhadap target stack demo yang sama (jangan menjalankan dua `pnpm test:e2e` secara paralel dengan `E2E_RESET_BEFORE_SUITE=true` atau mengubah pengaturan kapasitas secara bersamaan saat Flow 3 berjalan).
 
 ## Cakupan 4 Alur Smoke
 

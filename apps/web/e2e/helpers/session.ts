@@ -284,41 +284,93 @@ export interface CapacitySoftLimitSnapshot {
   readonly softLimit: number | null
 }
 
+export interface SetCapacitySoftLimitOptions {
+  readonly onSnapshotCaptured?: (snapshot: CapacitySoftLimitSnapshot) => void
+}
+
+export interface RestoreCapacitySoftLimitOptions {
+  readonly expectedAppliedLimit?: number
+}
+
+export type RestoreCapacitySoftLimitResult =
+  | { readonly status: 'restored' }
+  | { readonly status: 'unchanged' }
+  | { readonly observed: CapacitySoftLimitSnapshot; readonly status: 'skipped_external_change' }
+
+function parsePositiveCapacityLimit(rawValue: string): number | null {
+  const parsed = Number.parseInt(rawValue.trim(), 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+}
+
+function isOnWorkspaceSettingsPage(page: Page): boolean {
+  try {
+    return new URL(page.url()).pathname.endsWith('/workspace/settings')
+  } catch {
+    return false
+  }
+}
+
+async function inspectWorkspaceCapacitySoftLimit(
+  designerPage: Page,
+): Promise<CapacitySoftLimitSnapshot> {
+  const toggle = designerPage.getByRole('switch', {
+    name: /Aktifkan peringatan batas kapasitas/i,
+  })
+  await expect(toggle).toBeVisible()
+
+  const limitInput = designerPage.locator('input[name="capacitySoftLimit"]')
+  const wasEnabled = await limitInput.isVisible()
+  const previousLimit = wasEnabled
+    ? parsePositiveCapacityLimit(await limitInput.inputValue())
+    : null
+  return {
+    enabled: wasEnabled,
+    softLimit: previousLimit,
+  }
+}
+
+/**
+ * Read the current Workspace `capacitySoftLimit` setting from `/workspace/settings` without
+ * mutating it, so callers can persist the restoration snapshot before attempting an update.
+ */
+export async function readWorkspaceCapacitySoftLimit(
+  designerPage: Page,
+): Promise<CapacitySoftLimitSnapshot> {
+  await designerPage.goto('/workspace/settings')
+  await expect(designerPage.getByRole('heading', { name: 'Pengaturan Ruang Kerja' })).toBeVisible()
+  return inspectWorkspaceCapacitySoftLimit(designerPage)
+}
+
 /**
  * Read the current Workspace `capacitySoftLimit` setting and update it to the target positive
- * integer through `/workspace/settings`, returning the previous snapshot for safe restoration.
+ * integer through `/workspace/settings`, notifying `onSnapshotCaptured` before saving and returning
+ * the previous snapshot for safe restoration.
  */
 export async function setWorkspaceCapacitySoftLimit(
   designerPage: Page,
   softLimit: number,
+  options: SetCapacitySoftLimitOptions = {},
 ): Promise<CapacitySoftLimitSnapshot> {
-  await designerPage.goto('/workspace/settings')
+  if (!isOnWorkspaceSettingsPage(designerPage)) {
+    await designerPage.goto('/workspace/settings')
+  }
   await expect(designerPage.getByRole('heading', { name: 'Pengaturan Ruang Kerja' })).toBeVisible()
 
   const toggle = designerPage.getByRole('switch', {
     name: /Aktifkan peringatan batas kapasitas/i,
   })
   const limitInput = designerPage.locator('input[name="capacitySoftLimit"]')
+  const previousSnapshot = await inspectWorkspaceCapacitySoftLimit(designerPage)
+  options.onSnapshotCaptured?.(previousSnapshot)
 
-  const wasEnabled = await limitInput.isVisible()
-  let previousLimit: number | null = null
-  if (wasEnabled) {
-    const parsed = Number.parseInt((await limitInput.inputValue()).trim(), 10)
-    previousLimit = Number.isFinite(parsed) && parsed > 0 ? parsed : null
-  }
-  const previousSnapshot: CapacitySoftLimitSnapshot = {
-    enabled: wasEnabled,
-    softLimit: previousLimit,
-  }
-
-  if (!wasEnabled) {
+  if (!previousSnapshot.enabled) {
     await toggle.click()
     await expect(limitInput).toBeVisible()
   }
 
   const targetValue = String(softLimit)
   const currentValue = (await limitInput.inputValue()).trim()
-  if (!wasEnabled || currentValue !== targetValue) {
+  if (!previousSnapshot.enabled || currentValue !== targetValue) {
     await limitInput.fill(targetValue)
     await designerPage.getByRole('button', { name: 'Simpan pengaturan' }).click()
     await expect(designerPage.getByText('Pengaturan ruang kerja tersimpan')).toBeVisible({
@@ -330,12 +382,15 @@ export async function setWorkspaceCapacitySoftLimit(
 }
 
 /**
- * Restore the Workspace `capacitySoftLimit` back to a previously captured snapshot.
+ * Restore the Workspace `capacitySoftLimit` back to a previously captured snapshot. When
+ * `expectedAppliedLimit` is provided, skips overwriting if the current persisted value no longer
+ * matches what this test applied (e.g., if another Designer saved a different limit).
  */
 export async function restoreWorkspaceCapacitySoftLimit(
   designerPage: Page,
   previous: CapacitySoftLimitSnapshot,
-): Promise<void> {
+  options: RestoreCapacitySoftLimitOptions = {},
+): Promise<RestoreCapacitySoftLimitResult> {
   await designerPage.goto('/workspace/settings')
   await expect(designerPage.getByRole('heading', { name: 'Pengaturan Ruang Kerja' })).toBeVisible()
 
@@ -343,37 +398,44 @@ export async function restoreWorkspaceCapacitySoftLimit(
     name: /Aktifkan peringatan batas kapasitas/i,
   })
   const limitInput = designerPage.locator('input[name="capacitySoftLimit"]')
-  const isCurrentlyEnabled = await limitInput.isVisible()
+  const current = await inspectWorkspaceCapacitySoftLimit(designerPage)
+
+  const targetLimit = previous.softLimit ?? 2
+  const alreadyMatchesPrevious = previous.enabled
+    ? current.enabled && current.softLimit === targetLimit
+    : !current.enabled
+  if (alreadyMatchesPrevious) {
+    return { status: 'unchanged' }
+  }
+
+  if (
+    options.expectedAppliedLimit !== undefined &&
+    !(current.enabled && current.softLimit === options.expectedAppliedLimit)
+  ) {
+    return { observed: current, status: 'skipped_external_change' }
+  }
 
   if (!previous.enabled) {
-    if (!isCurrentlyEnabled) {
-      return
-    }
     await toggle.click()
     await expect(limitInput).toBeHidden()
     await designerPage.getByRole('button', { name: 'Simpan pengaturan' }).click()
     await expect(designerPage.getByText('Pengaturan ruang kerja tersimpan')).toBeVisible({
       timeout: 15_000,
     })
-    return
+    return { status: 'restored' }
   }
 
-  const targetLimit = previous.softLimit ?? 2
-  if (!isCurrentlyEnabled) {
+  if (!current.enabled) {
     await toggle.click()
     await expect(limitInput).toBeVisible()
   }
 
-  const targetValue = String(targetLimit)
-  if (isCurrentlyEnabled && (await limitInput.inputValue()).trim() === targetValue) {
-    return
-  }
-
-  await limitInput.fill(targetValue)
+  await limitInput.fill(String(targetLimit))
   await designerPage.getByRole('button', { name: 'Simpan pengaturan' }).click()
   await expect(designerPage.getByText('Pengaturan ruang kerja tersimpan')).toBeVisible({
     timeout: 15_000,
   })
+  return { status: 'restored' }
 }
 
 /**
