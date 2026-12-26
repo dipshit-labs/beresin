@@ -15,17 +15,18 @@ import (
 
 // Config holds runtime settings for the Beresin API binary.
 type Config struct {
-	DemoAutoReset     bool
-	DemoOperatorToken string
-	DatabaseURL       string
-	Addr              string
-	MigrationsDir     string
-	AllowedOrigins    []string
-	TrustedProxies    []netip.Prefix
-	Storage           boundaries.S3Config
-	PrivateBucket     string
-	WebBaseURL        string
-	Email             boundaries.EmailConfig
+	DemoAutoReset           bool
+	DemoVerificationByEmail bool
+	DemoOperatorToken       string
+	DatabaseURL             string
+	Addr                    string
+	MigrationsDir           string
+	AllowedOrigins          []string
+	TrustedProxies          []netip.Prefix
+	Storage                 boundaries.S3Config
+	PrivateBucket           string
+	WebBaseURL              string
+	Email                   boundaries.EmailConfig
 }
 
 // Load reads runtime configuration from environment variables with local defaults.
@@ -62,15 +63,16 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	return Config{
-		DemoAutoReset:     demoAutoReset,
-		DemoOperatorToken: os.Getenv("DEMO_OPERATOR_TOKEN"),
-		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		Addr:              addr,
-		MigrationsDir:     migrationsDir,
-		AllowedOrigins:    allowedOrigins,
-		TrustedProxies:    trustedProxies,
-		PrivateBucket:     strings.TrimSpace(os.Getenv("STORAGE_PRIVATE_BUCKET")),
-		WebBaseURL:        webBaseURL,
+		DemoAutoReset:           demoAutoReset,
+		DemoVerificationByEmail: os.Getenv("DEMO_VERIFICATION_BY_EMAIL") == "true",
+		DemoOperatorToken:       os.Getenv("DEMO_OPERATOR_TOKEN"),
+		DatabaseURL:             os.Getenv("DATABASE_URL"),
+		Addr:                    addr,
+		MigrationsDir:           migrationsDir,
+		AllowedOrigins:          allowedOrigins,
+		TrustedProxies:          trustedProxies,
+		PrivateBucket:           strings.TrimSpace(os.Getenv("STORAGE_PRIVATE_BUCKET")),
+		WebBaseURL:              webBaseURL,
 		Email: boundaries.EmailConfig{
 			From: os.Getenv("EMAIL_FROM"), SMTPAddr: os.Getenv("SMTP_ADDR"),
 			SMTPUser: os.Getenv("SMTP_USER"), SMTPPassword: os.Getenv("SMTP_PASSWORD"),

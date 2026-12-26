@@ -117,8 +117,8 @@ type Submission struct {
 }
 
 // SubmitBrief records the Request, Brief, attachment claims, and analysis command together.
-// Only a new live submission reserves email delivery capacity before committing.
-func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSubmission, keyID uuid.UUID, reserveEmail func() error) (Submission, error) {
+// A new submission reserves email delivery capacity before committing when delivery is enabled.
+func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSubmission, keyID uuid.UUID, reserveEmail func(demo bool) error) (Submission, error) {
 	key, err := newSubmissionKey(keyID, slugs, in)
 	if err != nil {
 		return Submission{}, err
@@ -161,10 +161,8 @@ func (s *Store) SubmitBrief(ctx context.Context, slugs ServiceSlugs, in BriefSub
 	if err != nil {
 		return Submission{}, err
 	}
-	if !current.demo {
-		if err := reserveEmail(); err != nil {
-			return Submission{}, err
-		}
+	if err := reserveEmail(current.demo); err != nil {
+		return Submission{}, err
 	}
 	var amount *int64
 	var currency *string

@@ -381,7 +381,7 @@ briefs:
       Recheck Workspace Intake and Service Intake before creating a Request. Reject unknown or duplicate question keys, missing required answers, and choices not offered by the Service.
       Any budget must use the current Workspace currency. The submission can claim up to five distinct completed uploads. Check each claim token, its file ID and scope, and the uploaded file's type and size.
       Atomically create an Open Commission, the Request, its immutable original Brief with attachment metadata, and a pending analysis command. Consume attachment claims only if creation commits.
-      Return without waiting for the worker or the model. Send a verification link to the submitted email address. Submission does not book work, reserve Capacity, or grant private access.
+      Return without waiting for the worker or the model. Send a verification link to the submitted email address unless the isolated demo Workspace returns the link inline. Submission does not book work, reserve Capacity, or grant private access.
     parameters:
       - name: Idempotency-Key
         in: header
@@ -467,9 +467,9 @@ guestVerificationResend:
     tags: [Identity, Intake]
     security: []
     description: >-
-      Request a fresh single-use token valid for 15 minutes. Send links only to the Commission's original submitted email address.
+      Request a fresh single-use token valid for 15 minutes. When delivery uses email, send the link only to the Commission's original submitted email address.
       Resend is rate-limited. It does not distinguish a live Commission from an unknown ID or reveal a live Commission's email address, Brief, or verification link.
-      Only a newly issued link for the isolated demo Workspace may appear in the response.
+      When the inline demo shortcut is enabled, a newly issued link for the isolated demo Workspace may appear in the response.
     responses:
       '202':
         description: The resend request was accepted. For live Commissions and unknown IDs the body is an empty object.

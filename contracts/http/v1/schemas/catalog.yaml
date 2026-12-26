@@ -616,7 +616,7 @@ BriefReceipt:
 DemoVerificationUrl:
   type: string
   format: uri-reference
-  description: Newly issued verification link. Only returned for the isolated demo Workspace and never for live Requests.
+  description: Newly issued verification link for the isolated demo Workspace when the inline demo shortcut is enabled. Local demo deployments can send the link by email instead.
 
 GuestVerification:
   type: object

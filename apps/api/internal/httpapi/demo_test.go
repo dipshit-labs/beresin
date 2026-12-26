@@ -34,6 +34,38 @@ func TestDemoLauncherWithoutScheduledReset(t *testing.T) {
 	require.Equal(t, "null", string(payload["nextResetAt"]))
 }
 
+func TestDemoVerificationByEmail(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnv(t)
+	require.NoError(t, seed.SeedDemo(t.Context(), env.Pool, seed.Options{}))
+	server := httptest.NewServer(httpapi.NewRouter(httpapi.Dependencies{
+		DB: env.Pool, Email: env.Email, WebBaseURL: "http://localhost:3000", DemoVerificationByEmail: true,
+	}))
+	t.Cleanup(server.Close)
+	env.Server, env.Client = server, server.Client()
+
+	receipt := submitTestBrief(t, env, server.URL+"/api/v1/public/designers/demo-studio/services/ilustrasi-avatar",
+		map[string]any{"clientName": "Demo Guest", "clientEmail": "demo-guest@example.test", "description": "Demo Brief",
+			"answers": []map[string]string{{"questionKey": "tujuan-penggunaan", "value": "Pribadi"}}})
+	require.Empty(t, receipt.DemoVerificationURL)
+	require.Eventually(t, func() bool { return len(env.Email.Sent()) == 1 }, time.Second, 10*time.Millisecond)
+	sent := env.Email.Sent()[0]
+	require.Equal(t, "demo-guest@example.test", sent.To)
+	require.Equal(t, "http://localhost:3000"+receipt.CommissionURL+"#token="+sent.Token, sent.VerifyURL)
+	verifyTestGuest(t, env, receipt, sent.Token)
+
+	_, err := env.Pool.Exec(t.Context(), `UPDATE guest_verification_tokens SET created_at = clock_timestamp() - interval '2 minutes' WHERE commission_id = $1`, receipt.CommissionID)
+	require.NoError(t, err)
+	resend := doJSONRequest(t, env.Client, http.MethodPost, server.URL+"/api/v1"+receipt.CommissionURL+"/verification-resend", nil)
+	t.Cleanup(func() { _ = resend.Body.Close() })
+	require.Equal(t, http.StatusAccepted, resend.StatusCode)
+	var resendBody map[string]json.RawMessage
+	require.NoError(t, json.NewDecoder(resend.Body).Decode(&resendBody))
+	require.NotContains(t, resendBody, "demoVerificationUrl")
+	require.Eventually(t, func() bool { return len(env.Email.Sent()) == 2 }, time.Second, 10*time.Millisecond)
+	verifyTestGuest(t, env, receipt, env.Email.Sent()[1].Token)
+}
+
 func TestDemoResetIsolatedFromLiveWorkspace(t *testing.T) {
 	t.Parallel()
 	env := testutil.NewTestEnv(t)
