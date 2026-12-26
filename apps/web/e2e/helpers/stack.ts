@@ -39,7 +39,7 @@ export async function assertFullStackReady(config: E2EConfig): Promise<void> {
   const checks = await Promise.all([
     probeEndpoint('Web app', `${config.baseUrl}/demo`, [200]),
     probeEndpoint('Go API healthz', `${config.apiUrl}/healthz`, [200]),
-    probeEndpoint('Seeded demo launcher API', `${config.apiUrl}/api/v1/demo/launcher`, [200]),
+    probeEndpoint('Seeded demo API', `${config.apiUrl}/api/v1/demo`, [200]),
   ])
 
   const failures = checks.filter(check => !check.ok).map(check => `- ${check.error ?? 'Unknown'}`)

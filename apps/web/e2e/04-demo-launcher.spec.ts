@@ -38,9 +38,15 @@ test.describe('Flow 4 — Dedicated Demo Launcher Tanpa Signup', () => {
       await expect(page).toHaveURL(/\/workspace\/services(?:\?|$)/)
       await expect(page.getByRole('heading', { name: 'Katalog Layanan' })).toBeVisible()
 
-      await expect(page.getByText(DEMO_SERVICES.avatar.title)).toBeVisible({ timeout: 15_000 })
-      await expect(page.getByText(DEMO_SERVICES.mascot.title)).toBeVisible()
-      await expect(page.getByText(DEMO_SERVICES.poster.title)).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: DEMO_SERVICES.avatar.title, exact: true }),
+      ).toBeVisible({ timeout: 15_000 })
+      await expect(
+        page.getByRole('heading', { name: DEMO_SERVICES.mascot.title, exact: true }),
+      ).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: DEMO_SERVICES.poster.title, exact: true }),
+      ).toBeVisible()
 
       // 4. Navigate to /workspace/projects and verify 4 fixed columns plus seeded active Projects.
       await page.getByRole('link', { name: 'Pelacak Proyek', exact: true }).click()
@@ -57,11 +63,17 @@ test.describe('Flow 4 — Dedicated Demo Launcher Tanpa Signup', () => {
       await expect(inReviewColumn).toBeVisible()
       await expect(completedColumn).toBeVisible()
 
-      await expect(toDoColumn.getByText(DEMO_SEED_FIXTURES.toDoProjectClient)).toBeVisible({
-        timeout: 15_000,
-      })
       await expect(
-        inProgressColumn.getByText(DEMO_SEED_FIXTURES.inProgressProjectClient),
+        toDoColumn.getByRole('heading', {
+          name: DEMO_SEED_FIXTURES.toDoProjectClient,
+          exact: true,
+        }),
+      ).toBeVisible({ timeout: 15_000 })
+      await expect(
+        inProgressColumn.getByRole('heading', {
+          name: DEMO_SEED_FIXTURES.inProgressProjectClient,
+          exact: true,
+        }),
       ).toBeVisible({ timeout: 15_000 })
     } finally {
       await designer.context.close()

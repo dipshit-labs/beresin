@@ -165,7 +165,9 @@ test.describe('Flow 3 — Ambiguous Brief + Overlapping Deadline -> Clarificatio
 
       // 6. Guest Client opens private Commission portal and submits Request Changes with a note.
       await guestPage.reload()
-      await expect(guestPage.getByText('Proposal Versi 1')).toBeVisible({ timeout: 15_000 })
+      await expect(
+        guestPage.getByRole('heading', { name: 'Proposal Versi 1', exact: true }),
+      ).toBeVisible({ timeout: 15_000 })
 
       await guestPage.getByRole('button', { name: /Tolak \/ Minta perubahan/i }).click()
       const declineDialog = guestPage.getByRole('dialog')

@@ -89,11 +89,17 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
 
       await expect(approveDialog).toBeHidden({ timeout: 15_000 })
       await expect(designerPage.getByText('1 versi terkirim')).toBeVisible({ timeout: 15_000 })
-      await expect(designerPage.getByText('Proposal v1')).toBeVisible()
+      await expect(
+        designerPage
+          .getByRole('list', { name: 'Riwayat versi proposal' })
+          .getByText('Proposal v1', { exact: true }),
+      ).toBeVisible()
 
       // 4. Guest Client reloads private Commission portal and accepts the Proposal.
       await guestPage.reload()
-      await expect(guestPage.getByText('Proposal Versi 1')).toBeVisible({ timeout: 15_000 })
+      await expect(
+        guestPage.getByRole('heading', { name: 'Proposal Versi 1', exact: true }),
+      ).toBeVisible({ timeout: 15_000 })
       await guestPage.getByRole('button', { name: 'Terima Proposal' }).click()
 
       const acceptDialog = guestPage.getByRole('dialog')
@@ -140,10 +146,12 @@ test.describe('Flow 2 — Clear Brief -> Polling Draft -> Approve & Send -> Acce
 
       // 6. Guest Client reloads same private Commission URL and explicitly accepts Final Delivery.
       await guestPage.reload()
-      await expect(guestPage.getByText('Penyerahan Akhir (Final Delivery)')).toBeVisible({
+      await expect(
+        guestPage.getByRole('heading', { name: 'Penyerahan Akhir (Final Delivery)', exact: true }),
+      ).toBeVisible({
         timeout: 15_000,
       })
-      await expect(guestPage.getByText(finalFileName)).toBeVisible()
+      await expect(guestPage.getByText(finalFileName, { exact: true })).toBeVisible()
       await expect(guestPage.getByText('Menunggu penerimaan akhir Anda')).toBeVisible()
 
       await guestPage.getByRole('button', { name: 'Terima hasil akhir' }).click()
