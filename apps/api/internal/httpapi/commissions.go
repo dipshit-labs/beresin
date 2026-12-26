@@ -40,6 +40,7 @@ type commissionHandlers struct {
 	verifyLimit             *rateLimiter
 	resendLimit             *rateLimiter
 	emailSlots              chan struct{}
+	demoEmailSlots          chan struct{}
 	emailPending            *sync.WaitGroup
 }
 
@@ -138,14 +139,8 @@ func (h *commissionHandlers) submitBrief(w http.ResponseWriter, r *http.Request)
 		}
 	}()
 	out, err := h.store.SubmitBrief(r.Context(), serviceSlugs(r), in, key, func(demo bool) error {
-		if demo && !h.demoVerificationByEmail {
-			return nil
-		}
-		if h.email == nil {
-			return commission.ErrEmailUnavailable
-		}
 		var err error
-		dispatch, err = h.reserveEmail()
+		dispatch, err = h.reserveVerificationDelivery(demo)
 		return err
 	})
 	if err != nil {
@@ -216,17 +211,22 @@ func (h *commissionHandlers) resendVerification(w http.ResponseWriter, r *http.R
 	if !h.available(w) || !h.allow(w, r, h.resendLimit) {
 		return
 	}
-	dispatch, err := h.reserveEmail()
-	if err != nil {
-		h.writeError(w, r, err)
-		return
-	}
-	defer dispatch(nil)
 	var response struct {
 		DemoVerificationURL string `json:"demoVerificationUrl,omitempty"`
 	}
 	if id, err := uuid.Parse(chi.URLParam(r, "commissionId")); err == nil {
-		verification, err := h.auth.ResendGuestVerification(r.Context(), id, h.email != nil)
+		var dispatch func(*boundaries.MagicLinkEmail)
+		defer func() {
+			if dispatch != nil {
+				dispatch(nil)
+			}
+		}()
+		verification, err := h.auth.ResendGuestVerification(r.Context(), id, func(demo bool) bool {
+			var err error
+			dispatch, err = h.reserveVerificationDelivery(demo)
+			// Keep unavailable delivery indistinguishable from an unknown Commission.
+			return err == nil
+		})
 		if err != nil {
 			h.writeError(w, r, err)
 			return
@@ -236,14 +236,21 @@ func (h *commissionHandlers) resendVerification(w http.ResponseWriter, r *http.R
 	writeJSONResponse(w, h.logger, http.StatusAccepted, response)
 }
 
-// Reserve capacity before committing a request with an email side effect. The
-// caller releases it with nil on all exits that don't dispatch a message.
-func (h *commissionHandlers) reserveEmail() (func(*boundaries.MagicLinkEmail), error) {
+// Reserve delivery before committing a verification token. Inline demo links
+// need no slot. The caller releases a reservation with nil if it does not send.
+func (h *commissionHandlers) reserveVerificationDelivery(demo bool) (func(*boundaries.MagicLinkEmail), error) {
+	if demo && !h.demoVerificationByEmail {
+		return nil, nil
+	}
 	if h.email == nil {
-		return func(*boundaries.MagicLinkEmail) {}, nil
+		return nil, commission.ErrEmailUnavailable
+	}
+	slots := h.emailSlots
+	if demo {
+		slots = h.demoEmailSlots
 	}
 	select {
-	case h.emailSlots <- struct{}{}:
+	case slots <- struct{}{}:
 	default:
 		return nil, commission.ErrEmailBusy
 	}
@@ -255,11 +262,11 @@ func (h *commissionHandlers) reserveEmail() (func(*boundaries.MagicLinkEmail), e
 		}
 		reserved = false
 		if msg == nil {
-			<-h.emailSlots
+			<-slots
 			return
 		}
 		h.emailPending.Go(func() {
-			defer func() { <-h.emailSlots }()
+			defer func() { <-slots }()
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()
 			if err := h.email.SendMagicLink(ctx, *msg); err != nil {
