@@ -47,6 +47,7 @@ catalogs:
     is-ci: ^4.1.0
 
   testing:
+    '@playwright/test': ^1.66.1
     '@testing-library/jest-dom': ^8.0.0
     '@testing-library/react': ^16.3.3
     '@testing-library/user-event': ^14.6.15
