@@ -289,15 +289,14 @@ function BriefSubmissionConfirmation({
             </div>
           </dl>
 
-          <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
-            Tautan verifikasi sekali pakai (berlaku 15 menit) telah dikirim ke alamat email Anda.
-            Gunakan tautan tersebut untuk membuka portal komisi privat, menjawab klarifikasi jika
-            diperlukan, dan meninjau Proposal dari desainer.
-          </p>
-
           {receipt.demoVerificationUrl ? (
             <DemoMagicLinkBanner url={receipt.demoVerificationUrl} />
-          ) : null}
+          ) : (
+            <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+              Periksa kotak masuk dan folder spam untuk tautan verifikasi sekali pakai. Jika email
+              belum tiba, buka halaman portal komisi di bawah dan minta tautan baru.
+            </p>
+          )}
 
           <div className="border-border-subtle flex flex-wrap items-center gap-3 border-t pt-4">
             <Link
