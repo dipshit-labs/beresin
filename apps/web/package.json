@@ -8,6 +8,8 @@
     "dev": "next dev",
     "start": "next start",
     "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:list": "playwright test --list",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
   },
@@ -19,6 +21,7 @@
     "react-dom": "catalog:frontend"
   },
   "devDependencies": {
+    "@playwright/test": "catalog:testing",
     "@tailwindcss/turbopack": "catalog:frontend",
     "@testing-library/jest-dom": "catalog:testing",
     "@testing-library/react": "catalog:testing",
