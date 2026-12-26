@@ -142,7 +142,7 @@ describe('PublicBriefFormView', () => {
     )
   })
 
-  it('hides demo verification banner when API omits demoVerificationUrl (live non-demo mode)', async () => {
+  it('guides guests back to the existing portal when the receipt has no inline link', async () => {
     const user = userEvent.setup()
     const api = createMockApiTransport()
     vi.spyOn(api, 'submitBrief').mockResolvedValueOnce({
@@ -166,6 +166,11 @@ describe('PublicBriefFormView', () => {
 
     expect(await screen.findByText('Brief Anda telah diterima')).toBeInTheDocument()
     expect(screen.queryByText('Tautan verifikasi mode demo tersedia')).not.toBeInTheDocument()
+    expect(screen.getByText(/Jika email belum tiba/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Buka halaman portal komisi' })).toHaveAttribute(
+      'href',
+      '/commissions/20000000-0000-4000-8000-000000009999',
+    )
   })
 
   it('disables form submission when Service intake is closed', async () => {

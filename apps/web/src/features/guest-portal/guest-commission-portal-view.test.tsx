@@ -11,7 +11,9 @@ import {
   ApiError,
   createMockApiTransport,
   MOCK_CLARIFICATION_COMMISSION_ID,
+  MOCK_EXPIRED_TOKEN,
   MOCK_PROPOSAL_COMMISSION_ID,
+  MOCK_PROPOSAL_TOKEN,
 } from '@/lib/api'
 
 import { GuestCommissionPortalView } from './guest-commission-portal-view'
@@ -49,6 +51,38 @@ describe('GuestCommissionPortalView', () => {
         await screen.findByRole('button', { name: 'Kirim ulang tautan verifikasi' })
         window.location.hash = fragment
       }
+
+      expect(await screen.findByRole('button', { name: 'Terima Proposal' })).toBeInTheDocument()
+      expect(window.location.hash).toBe('')
+    } finally {
+      window.history.replaceState(null, '', originalPath)
+    }
+  })
+
+  it('shows progress while a new fragment link replaces an expired link in the same tab', async () => {
+    const api = createMockApiTransport()
+    const originalPath = window.location.pathname
+    const path = `/commissions/${MOCK_PROPOSAL_COMMISSION_ID}`
+    const verify = api.verifyGuestClient.bind(api)
+    const pendingVerification = Promise.withResolvers<void>()
+    vi.spyOn(api, 'verifyGuestClient').mockImplementation(async (id, input) => {
+      if (input.token === MOCK_PROPOSAL_TOKEN) {
+        await pendingVerification.promise
+      }
+      await verify(id, input)
+    })
+    window.history.replaceState(null, '', `${path}#token=${MOCK_EXPIRED_TOKEN}`)
+
+    try {
+      renderWithToast(
+        <GuestCommissionPortalView api={api} commissionId={MOCK_PROPOSAL_COMMISSION_ID} />,
+      )
+      expect(await screen.findByText(/telah kedaluwarsa \(berlaku 15 menit\)/i)).toBeInTheDocument()
+      window.location.hash = `token=${MOCK_PROPOSAL_TOKEN}`
+
+      expect(await screen.findByText('Memverifikasi tautan akses Anda…')).toBeInTheDocument()
+      expect(screen.queryByText(/telah kedaluwarsa \(berlaku 15 menit\)/i)).not.toBeInTheDocument()
+      pendingVerification.resolve()
 
       expect(await screen.findByRole('button', { name: 'Terima Proposal' })).toBeInTheDocument()
       expect(window.location.hash).toBe('')

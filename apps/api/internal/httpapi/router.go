@@ -89,7 +89,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		webBaseURL:              strings.TrimRight(deps.WebBaseURL, "/"), trustedProxies: deps.TrustedProxies,
 		submitLimit: newRateLimiter(12, time.Minute), uploadLimit: newRateLimiter(60, time.Minute),
 		verifyLimit: newRateLimiter(30, time.Minute), resendLimit: newRateLimiter(10, time.Minute),
-		emailSlots: make(chan struct{}, 16), emailPending: emailPending,
+		emailSlots: make(chan struct{}, 16), demoEmailSlots: make(chan struct{}, 16), emailPending: emailPending,
 	}
 
 	crossOrigin := http.NewCrossOriginProtection()

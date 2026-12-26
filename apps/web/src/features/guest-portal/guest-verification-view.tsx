@@ -177,7 +177,7 @@ function VerificationPromptCard({
 
             {resendDone ? (
               <Alert
-                description="Jika komisi ini terdaftar, tautan verifikasi baru yang berlaku selama 15 menit telah dikirim ke alamat email yang Anda gunakan saat mengajukan brief."
+                description="Periksa kotak masuk dan folder spam di email yang Anda gunakan saat mengajukan brief. Jika tautan belum tiba, tunggu satu menit sebelum meminta tautan lagi."
                 title="Permintaan kirim ulang diterima"
                 variant="success"
               />
@@ -202,8 +202,8 @@ function VerificationPromptCard({
                     Tautan kedaluwarsa atau sudah pernah terpakai?
                   </p>
                   <p className="text-ink-secondary text-pretty">
-                    Kirim ulang tautan verifikasi baru ke alamat email pengaju brief. Tautan hanya
-                    berlaku 15 menit dan hanya dapat digunakan satu kali.
+                    Minta tautan verifikasi baru ke alamat email pengaju brief. Tautan hanya berlaku
+                    15 menit dan hanya dapat digunakan satu kali.
                   </p>
                 </div>
               </div>

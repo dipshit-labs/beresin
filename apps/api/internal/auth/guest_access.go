@@ -47,8 +47,8 @@ func IssueGuestVerification(ctx context.Context, tx pgx.Tx, id uuid.UUID, email 
 }
 
 // ResendGuestVerification serializes issuance per Commission. Unknown or throttled IDs
-// return no verification so the caller can send the same response in either case.
-func (s *Service) ResendGuestVerification(ctx context.Context, id uuid.UUID, emailAvailable bool) (GuestVerification, error) {
+// and unavailable delivery return no verification so the caller can send the same response.
+func (s *Service) ResendGuestVerification(ctx context.Context, id uuid.UUID, reserveDelivery func(demo bool) bool) (GuestVerification, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return GuestVerification{}, fmt.Errorf("starting verification resend: %w", err)
@@ -81,7 +81,7 @@ func (s *Service) ResendGuestVerification(ctx context.Context, id uuid.UUID, ema
 	if err != nil {
 		return GuestVerification{}, fmt.Errorf("checking verification resend cooldown: %w", err)
 	}
-	if coolingDown || (!demo && !emailAvailable) {
+	if coolingDown || !reserveDelivery(demo) {
 		return GuestVerification{}, nil
 	}
 
