@@ -403,26 +403,31 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
     await ownerStarted.promise
 
     // Expire the duplicate Resume at max_attempts so recovery runs while ownerWorker is still active.
-    await harness.env.adminPool.query(
-      `UPDATE agent_commands
-       SET status = 'Running', attempts = max_attempts, claimed_by = 'dup-worker',
-           lease_expires_at = clock_timestamp()
-       WHERE id = $1`,
-      [resumeCmd2],
-    )
-    const recoveryWorker = createWorker({ workerId: 'recovery-worker' })
-    expect(await recoveryWorker.processNextCommand()).toEqual({
-      claimed: true,
-      commandId: resumeCmd2,
-      status: 'Failed',
-    })
-    expect((await readRetryBudget(ambiguous.runId))?.status).toBe('Active')
+    try {
+      await harness.env.adminPool.query(
+        `UPDATE agent_commands
+         SET status = 'Claimed', attempts = max_attempts, claimed_by = 'dup-worker',
+             lease_expires_at = clock_timestamp()
+         WHERE id = $1`,
+        [resumeCmd2],
+      )
+      const recoveryWorker = createWorker({ workerId: 'recovery-worker' })
+      expect(await recoveryWorker.processNextCommand()).toEqual({
+        claimed: true,
+        commandId: resumeCmd2,
+        status: 'Failed',
+      })
+      expect((await readRetryBudget(ambiguous.runId))?.status).toBe('Active')
 
-    ownerResponse.resolve([{ type: 'text', text: validDraftJson }])
-    expect(await ownerRun).toMatchObject({
-      commandId: resumeCmd1,
-      status: 'Completed',
-    })
+      ownerResponse.resolve([{ type: 'text', text: validDraftJson }])
+      expect(await ownerRun).toMatchObject({
+        commandId: resumeCmd1,
+        status: 'Completed',
+      })
+    } finally {
+      ownerResponse.resolve([{ type: 'text', text: validDraftJson }])
+      await Promise.allSettled([ownerRun])
+    }
     expect((await readRetryBudget(ambiguous.runId))?.status).toBe('Terminal')
     expect((await readRetryBudget(ambiguous.runId))?.terminal_failure_code).toBe('Completed')
   })
@@ -442,9 +447,10 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       }
       return [{ type: 'text', text: validDraftDecisionJson }]
     })
-    expect(await live.worker.processNextCommand()).toMatchObject({ status: 'Completed' })
-    expect(live.getCalls()).toBe(2)
+    const result = await live.worker.processNextCommand()
     const budget = await readRetryBudget()
+    expect(result, `budget=${JSON.stringify(budget)}`).toMatchObject({ status: 'Completed' })
+    expect(live.getCalls()).toBe(2)
     expect(budget?.status).toBe('Terminal')
     expect(budget?.terminal_failure_code).toBe('Completed')
     expect(budget?.ledger.extraAttempts).toHaveLength(0)
