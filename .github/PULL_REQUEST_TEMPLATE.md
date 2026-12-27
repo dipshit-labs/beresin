@@ -2,7 +2,7 @@
 
 <!-- Explain the previous behavior or problem, what changed, and why. -->
 
-<!-- For a work PR into dev, use Refs #42 for related issues. For the final dev to main PR, record the accepted release scope and link its Epic and Module acceptance evidence. Use Refs for issue references. See docs/agents/issue-tracker.md for closure. -->
+<!-- Use Refs #42 for related issues in a work PR into dev. For the final dev to main PR, state the accepted scope and link the Epic and its Module acceptance evidence. Use Refs for issue references. See docs/agents/issue-tracker.md for closure. -->
 
 ## Verification
 

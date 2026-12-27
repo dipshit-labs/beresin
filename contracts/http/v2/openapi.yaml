@@ -5,7 +5,7 @@ info:
   description: >-
     Initial REST contract for Account access and Brief intake. The Go API owns identity, authorization and business writes.
     Public Designer and Service slug addresses, including previously shared addresses, remain usable. A public address is not a private access grant.
-    This contract does not change the V1 contract or deployment.
+    The deployed MVP continues to use its existing HTTP contract.
   license:
     name: AGPL-3.0-or-later
     identifier: AGPL-3.0-or-later

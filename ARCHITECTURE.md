@@ -4,11 +4,11 @@
 
 Beresin helps individual freelance Designers assess Requests and deliver commissioned work. The Commission Agent recommends terms. The Designer decides what to offer, and the Client decides whether to accept. Neither decision depends on a running model.
 
-The [accepted V2 target](#accepted-v2-target) describes decisions that have not shipped. The [current MVP](#current-mvp) describes the existing v1 architecture and operational notes. The v1 schemas, fixtures, and runtime still govern the current system. See the [glossary](GLOSSARY.md) for domain terms and the [product research](docs/research/beresin-product-and-agent.md) for the original rationale.
+The [target architecture](#target-architecture) describes planned decisions. The [existing architecture](#existing-architecture) describes the current system and operational notes. The current schemas, fixtures, and runtime govern the system. See the [glossary](GLOSSARY.md) for domain terms and the [product research](docs/research/beresin-product-and-agent.md) for the original rationale.
 
-## Accepted V2 target
+## Target architecture
 
-The [V2 HTTP contract](contracts/http/v2/openapi.yaml) and [V2 messaging contracts](contracts/messaging/v2/) define the first implementation wave. Keep the MVP stack isolated until the coordinated cutover. Preserve public Service links. Drain old jobs on their original version or keep that stack isolated. Never reinterpret an old job as a V2 command.
+The [HTTP contract](contracts/http/v2/openapi.yaml) and [messaging contracts](contracts/messaging/v2/) define the planned implementation. Keep the existing stack isolated until the coordinated cutover. Preserve public Service links. Drain old jobs on their original contract or keep that stack isolated. Never reinterpret an old job as a command under the new contract.
 
 ### Applications and agent roles
 
@@ -16,7 +16,7 @@ Next.js remains the browser application. Go owns business state, permissions, pr
 
 ### Business access and model decisions
 
-The worker has no direct SQL access to business data in V2. Its tools call [authenticated internal Go HTTP endpoints](docs/adr/0006-scoped-go-business-tools.md) for scoped data, prices, turnaround, and Capacity. The worker sets trusted scope in Mastra's `RequestContext` from the validated invocation. Go verifies the caller and scope. Model-supplied identifiers cannot establish or expand scope.
+The worker has no direct SQL access to business data in the target architecture. Its tools call [authenticated internal Go HTTP endpoints](docs/adr/0006-scoped-go-business-tools.md) for scoped data, prices, turnaround, and Capacity. The worker sets trusted scope in Mastra's `RequestContext` from the validated invocation. Go verifies the caller and scope. Model-supplied identifiers cannot establish or expand scope.
 
 The model interprets the Brief, decides which facts need Clarification, and composes the recommendation. Use guardrails on inputs, outputs, and risky tool calls. A keyword veto or a deterministic renderer must not replace the model's semantic judgment. Go checks citations against evidence available to the run and validates proposed effects before applying them. Keep input references and relevant tool records as evidence for Designer review, without exposing private model reasoning. The [Designer still authorizes exact Proposal terms and the Client still accepts the exact valid Proposal Version](docs/adr/0003-agent-decision-authority.md).
 
@@ -28,11 +28,11 @@ Go checks the current run, input references, and business state before applying 
 
 ### Intake and demo
 
-Go requires a verified Client Account when a Client submits a Request. Link sign-in methods only after the person proves ownership of both. A matching email address is not proof. A Designer cannot submit a Request to their own Workspace. The demo runs the real application in a separate deployment with separate data and storage. A shared Workspace in the live deployment is not the V2 demo boundary.
+Go requires a verified Client Account when a Client submits a Request. Link sign-in methods only after the person proves ownership of both. A matching email address is not proof. A Designer cannot submit a Request to their own Workspace. The demo runs the real application in a separate deployment with separate data and storage. A shared Workspace in the live deployment is not the demo boundary.
 
-## Current MVP
+## Existing architecture
 
-The architecture and contracts below describe v1. In particular, the worker still reads scoped PostgreSQL business data, and a Client's Clarification reply still resumes the existing analysis run. The operational settings below are for the current deployable stack.
+The architecture and contracts below describe the current system. The worker reads scoped PostgreSQL business data, and a Client's Clarification reply resumes the existing analysis run. The operational settings below are for the current deployable stack.
 
 ### Architecture diagram
 
@@ -65,14 +65,14 @@ The [independent runtime](docs/adr/0001-independent-agent-runtime.md) lets the t
 
 Go is a modular monolith. These modules divide responsibilities within one application, not separate deployments.
 
-| Module                | Owns                                                                                                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and access   | Designer identity (email and password), verified guest access, optional Client Accounts (deferred for MVP) and authorization for private resources. |
-| Workspace and catalog | One personal Workspace per Designer, Intake controls, Services, Add-ons and the choice of a shared or Service-specific policy.                      |
-| Commission intake     | Requests, original Briefs and Clarification replies. The short form combines common fields with up to three Service-specific questions.             |
-| Scheduling            | Working Hours, exceptions, workload, Capacity checks and Holds. Closing Intake stops new Requests without interrupting existing Projects.           |
-| Offers                | Private Drafts, Proposal Versions, Agreements and Change Offers.                                                                                    |
-| Projects and delivery | Milestones, progress, work versions, comments, point annotations (deferred for MVP), review decisions and final acceptance.                         |
+| Module                | Owns                                                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and access   | Designer identity (email and password), verified guest access, optional Client Accounts and authorization for private resources.          |
+| Workspace and catalog | One personal Workspace per Designer, Intake controls, Services, Add-ons and the choice of a shared or Service-specific policy.            |
+| Commission intake     | Requests, original Briefs and Clarification replies. The short form combines common fields with up to three Service-specific questions.   |
+| Scheduling            | Working Hours, exceptions, workload, Capacity checks and Holds. Closing Intake stops new Requests without interrupting existing Projects. |
+| Offers                | Private Drafts, Proposal Versions, Agreements and Change Offers.                                                                          |
+| Projects and delivery | Milestones, progress, work versions, comments, point annotations, review decisions and final acceptance.                                  |
 
 The Inbox and Project Tracker are views of the same Workspace before and after an Agreement. A Commission keeps its identity through negotiation and Project completion. New work after completion starts a new Commission.
 
@@ -84,7 +84,7 @@ The three PostgreSQL stores in the diagram are logical divisions of one database
 
 ### Agent runtime and tools
 
-The model selects tools to read the Brief, Service Policy, structured prices, and Capacity. For MVP, inputs cover text and file metadata without image analysis. Deterministic code calculates recommended terms using Designer-set prices and turnaround in a single Workspace currency (default IDR). The model does not infer charges or availability from free text. Show the Designer relevant tool calls, summarized results, and warnings, not private model reasoning. The web application polls every two seconds while an analysis run is queued or running.
+The model selects tools to read the Brief, Service Policy, structured prices, and Capacity. Inputs cover text and file metadata without image analysis. Deterministic code calculates recommended terms using Designer-set prices and turnaround in a single Workspace currency (default IDR). The model does not infer charges or availability from free text. Show the Designer relevant tool calls, summarized results, and warnings, not private model reasoning. The web application polls every two seconds while an analysis run is queued or running.
 
 If essential Brief details are missing, the worker can request one round of Clarification. Go validates and delivers the questions without Designer approval. If the reply leaves gaps, the worker includes them in its recommendation. The Designer may bypass a pending Clarification at any time, and stale analysis results cannot overwrite Designer actions. A manual re-run starts a new analysis run without overwriting an edited Draft. The worker cannot negotiate, send a Proposal, or reserve Capacity. Go validates the recommendation and saves it as a private Draft, even if Capacity is full.
 
@@ -127,7 +127,7 @@ The API checks the persisted demo reset deadline at startup and every minute unl
 
 ### File storage
 
-Beresin uses Cloudflare R2 from the start (both production and a dedicated dev bucket) via its S3-compatible API (`aws-sdk-go-v2/service/s3`) and generic environment variables, replacing MinIO after `minio/minio` was archived in April 2026. For MVP, uploads accept PNG, JPG, WebP, and PDF files up to 10 MB each and up to five files per Brief or work version. PostgreSQL records file metadata and associates each file with its Service, Request, or Project work version. For private files, the proposed upload and download flow uses short-lived URLs issued by Go after an access check. Public work samples can appear on the public Commission page. Brief attachments, work versions, and final deliveries remain private.
+Beresin uses Cloudflare R2 from the start (both production and a dedicated dev bucket) via its S3-compatible API (`aws-sdk-go-v2/service/s3`) and generic environment variables, replacing MinIO after `minio/minio` was archived in April 2026. Uploads accept PNG, JPG, WebP, and PDF files up to 10 MB each and up to five files per Brief or work version. PostgreSQL records file metadata and associates each file with its Service, Request, or Project work version. For private files, the proposed upload and download flow uses short-lived URLs issued by Go after an access check. Public work samples can appear on the public Commission page. Brief attachments, work versions, and final deliveries remain private.
 
 For Service samples, keep the R2 bucket private and set `STORAGE_PUBLIC_BASE_URL` to a media origin that serves only keys under `public/`. Disable direct [public bucket access](https://developers.cloudflare.com/r2/buckets/public-buckets/) so the media origin controls anonymous reads and uploads under `staging/` require signed access. The API copies a validated sample to `public/` before committing the catalog update. If the update fails, the copied object can remain accessible at its direct URL until cleanup succeeds. Detaching a sample removes it from the catalog and triggers a best-effort object deletion. A shared URL may still work if deletion fails or a cached response remains. Archiving a Service removes it from public discovery and retains its samples.
 

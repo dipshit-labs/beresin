@@ -40,8 +40,8 @@ A test must fail for a plausible bug that a user or caller observes. Give it inp
 
 Use the published schema to decide what a contract accepts. Update affected fixtures in place and run [`pnpm contracts:check`](../package.json):
 
-- REST lint checks both OpenAPI documents. The [bundle checker](../contracts/http/check-bundle.mjs) compiles schema components and validates the [accepted and rejected V2 examples](../contracts/http/v2/examples.json) against the published bundle.
-- The [V1](../contracts/messaging/v1/contract.test.mjs) and [V2](../contracts/messaging/v2/contract.test.mjs) messaging tests validate each version's fixtures and sequences separately. A V1 resume is not a V2 command.
+- REST lint checks both OpenAPI documents. The [bundle checker](../contracts/http/check-bundle.mjs) compiles schema components and validates the [Account and Brief examples](../contracts/http/v2/examples.json) against the published bundle.
+- Run the [existing messaging tests](../contracts/messaging/v1/contract.test.mjs) and the [Analysis Run tests](../contracts/messaging/v2/contract.test.mjs) against their own fixtures. The existing worker resumes the same run after a reply. The refactored worker requires a new command and a fresh run.
 
 Use focused, disposable payloads for cases the contract checks miss. Reserve runtime tests for authorization, transaction effects and other behavior the schema cannot enforce. When REST and the queue publish the same data, reference the canonical schema instead of copying field definitions.
 

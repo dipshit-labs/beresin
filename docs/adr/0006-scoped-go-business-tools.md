@@ -1,6 +1,6 @@
 # 0006. Scoped Go tools for worker business access
 
-- Status: Accepted for V2; the MVP still uses [ADR 0004](./0004-shared-database-access.md).
+- Status: Accepted.
 - Date: 2026-12-28
 
 ## Decision

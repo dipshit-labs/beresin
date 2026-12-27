@@ -4,7 +4,7 @@ Use the [PR template](../../../../.github/PULL_REQUEST_TEMPLATE.md). Remove comm
 
 ## Summary
 
-Start with the previous behavior or missing capability. Explain what changes, why the approach fits, and what stays outside the PR if that affects review. Put each related issue on its own `Refs #42` line. Omit issue references when none apply. For the final `dev` to `main` PR, state the accepted release scope and link Module acceptance evidence. Follow the [issue closure rules](../../../../docs/agents/issue-tracker.md#closing-product-issues).
+Start with the previous behavior or missing capability. Explain what changes, why the approach fits, and what stays outside the PR if that affects review. Put each related issue on its own `Refs #42` line. Omit issue references when none apply. For the final `dev` to `main` PR, state the accepted scope and link Module acceptance evidence. Follow the [issue closure rules](../../../../docs/agents/issue-tracker.md#closing-product-issues).
 
 ## Verification
 

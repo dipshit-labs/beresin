@@ -6,9 +6,11 @@ Track product work in GitHub Issues for `dipshit-labs/beresin`. Before the first
 
 | Issue  | What it records                                                                                                                                         |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Epic   | The product map, release scope, and priorities for its Modules.                                                                                         |
+| Epic   | The product map, agreed scope, and priorities for its Modules.                                                                                          |
 | Module | A standalone capability spec with acceptance criteria. Link it under its Epic. Keep one spec even when the capability spans multiple runtimes.          |
 | Task   | One result under a Module that a fresh session can implement and verify. State the scope, acceptance criteria, verification, and the contracts it uses. |
+
+Name Epics, Modules, and Tasks by the capability, outcome, or refactor they cover. Describe the agreed scope in the issue body. Use contract version identifiers only when they distinguish incompatible wire contracts.
 
 Apply the [type, priority, and triage labels](triage-labels.md). Track blockers as issue dependencies, not labels. A Task is ready when its scope, contracts, and verification are clear enough for the next assignee to start without new decisions. Before claiming or starting a ready Task, check that it has no open blockers. A readiness label does not clear a blocker, and an unblocked Task is not necessarily ready.
 
@@ -25,7 +27,7 @@ Frontend owns design. The Team Lead approves major design references and defines
 
 - **Task.** After the work PR merges into `dev` and the Task's acceptance criteria are met, comment on the Task with the merged PR link, the revision verified, and the results. Then close the Task. Leave it open if the PR completes only part of the Task.
 - **Module.** Close the Module only after you verify and record acceptance of the integrated capability against its spec. Task closures alone do not establish Module acceptance.
-- **Epic.** Close the Epic only after release of its agreed scope. Record the final `dev` to `main` PR, release evidence, and any explicitly deferred scope. Module acceptance alone does not establish release.
+- **Epic.** Close the Epic only after the team deploys and accepts its agreed scope. Record the final `dev` to `main` PR, deployment acceptance evidence, and any explicitly deferred scope. Module acceptance alone does not establish deployment acceptance.
 
 Post the evidence or other closing reason with `gh issue comment <n> --body-file <file>`. After the comment succeeds, close completed work with `gh issue close <n> --reason completed`. Use `--reason "not planned"` when the team decides not to pursue an issue. Follow the [pull request rules](../../CONTRIBUTING.md#pull-requests) for issue references.
 

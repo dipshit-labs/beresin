@@ -14,8 +14,8 @@ Triage does not replace [readiness and blocker checks](issue-tracker.md#product-
 
 Use `type:epic`, `type:module`, or `type:task` to mark a product issue's place in the [issue hierarchy](issue-tracker.md#product-issues). Use priority labels independently of type and triage:
 
-- `priority:p0`: Blocker for the release.
-- `priority:p1`: Strong target for the release.
+- `priority:p0`: Blocks delivery of the agreed scope.
+- `priority:p1`: Strong target for delivery.
 - `priority:p2`: Additional scope if capacity allows.
 - `priority:p3`: Later work.
 

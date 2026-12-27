@@ -12,12 +12,12 @@ Keep each commit focused on one logical change. Use [Conventional Commits](https
 
 ## Pull requests
 
-Open work PRs against `dev`. The final release PR uses the accepted `dev` as its head and `main` as its base. Use a Conventional Commit title and append the issue number when applicable, for example `fix(web): prevent duplicate form submissions (#42)`.
+Open work PRs against `dev`. The final `dev` to `main` PR uses the accepted `dev` as its head and `main` as its base. Use a Conventional Commit title and append the issue number when applicable, for example `fix(web): prevent duplicate form submissions (#42)`.
 
 - Explain what changed and why.
 - List the checks you ran, their results and anything you could not verify.
 - Include before and after screenshots for visible changes.
-- Use `Refs #42` for related issues, including when a work PR completes a Task. Use `Refs` in the final release PR as well. Follow the [issue closure rules](docs/agents/issue-tracker.md#closing-product-issues) instead of closing issues through PR keywords.
+- Use `Refs #42` for related issues, including when a work PR completes a Task. Use `Refs` in the final `dev` to `main` PR as well. Follow the [issue closure rules](docs/agents/issue-tracker.md#closing-product-issues) instead of closing issues through PR keywords.
 
 Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) for verification, intent, and AI disclosure.
 

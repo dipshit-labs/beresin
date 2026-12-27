@@ -9,15 +9,15 @@ Read [Contributing](../../../CONTRIBUTING.md) and the [PR template](../../../.gi
 
 ## Prepare
 
-1. Inspect the working tree, commits, branch, and remotes. Find any existing PR for the source repository and branch. Confirm the intended base and head: a work branch into `dev`, or accepted `dev` into `main` for the final release PR. Review the merge base diff against that base and identify the exact head revision the PR will show. For a copy-only update, use the published head. For a text draft that includes uncommitted work, label that scope separately.
+1. Inspect the working tree, commits, branch, and remotes. Find any existing PR for the source repository and branch. Confirm the intended base and head. A work PR targets `dev` from a work branch. The final `dev` to `main` PR uses the accepted `dev` as its head. Review the merge base diff against the base and identify the exact head revision the PR will show. For a copy-only update, use the published head. For a text draft that includes uncommitted work, label that scope separately.
 2. Read the diff and trace the changed behavior to its callers. Flag unrelated commits or intended changes missing from the proposed head. Leave code and commit changes to implementation. Read any related issue and identify which acceptance criteria the PR addresses. An issue is not required.
 3. Gather the results of focused checks for the proposed head. Record the revision, exact commands or manual steps, observed results, and gaps. Run relevant checks if authorized. For visible changes, follow [Visual evidence](references/visual-evidence.md).
 4. Use a Conventional Commit title. Append the issue number only when applicable. Fill the PR template with the [body guidance](references/pr-body.md). For a request to draft text only, return the title, body, and any evidence gaps. Do not push, upload, post, or change PR status. Creating a draft on GitHub is publication.
 
 ## Publish when authorized
 
-1. Confirm that the target and remote head still match what you reviewed. Push only the intended commits to the work branch, never directly to `dev` or `main` or by rewriting shared history. For a description-only update or the final release PR, use the published head without pushing.
-2. Edit the existing PR with `gh pr edit <pr> --title "..." --body-file <file>` and preserve unrelated author text and settings. If there is no matching PR, use `gh pr create --base dev --head <work-branch> --title "..." --body-file <file>` for work, or use `--base main --head dev` for the final release PR. Open a GitHub draft with `--draft` if requested or if a new PR is not ready for review. Report missing checks and evidence explicitly. Leave an existing PR's status unchanged unless the user authorizes a change.
+1. Confirm that the target and remote head still match what you reviewed. Push only the intended commits to the work branch. Never push directly to `dev` or `main` or rewrite shared history. For a description-only update or the final `dev` to `main` PR, use the published head without pushing.
+2. Edit the existing PR with `gh pr edit <pr> --title "..." --body-file <file>` and preserve unrelated author text and settings. If there is no matching PR, use `gh pr create --base dev --head <work-branch> --title "..." --body-file <file>` for work. Use `--base main --head dev` for the final `dev` to `main` PR. Open a GitHub draft with `--draft` if requested or if a new PR is not ready for review. Report missing checks and evidence explicitly. Leave an existing PR's status unchanged unless the user authorizes a change.
 3. Verify the published title, base, head revision, issue links, and rendered evidence. If publication or attachment fails, check what GitHub saved before retrying.
 
 ## Review
