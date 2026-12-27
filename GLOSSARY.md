@@ -7,6 +7,10 @@ Beresin helps freelance designers assess client requests, agree on work, and del
 **Account**:
 A person's private identity in Beresin. The same **Account** can belong to a **Client** who also works as a **Designer**.
 
+**Account Linking**:
+An explicit choice to add a second sign-in method to the same **Account** after proving control of both methods. It does not combine separate **Accounts** or transfer their **Commissions**.
+_Avoid_: Account merge
+
 **Designer**:
 An individual freelancer who offers a **Service** and takes on a **Commission** for a **Client**.
 
@@ -50,7 +54,7 @@ A **Client**'s submission for a **Service**. It does not commit the **Designer**
 _Avoid_: Order, incoming project
 
 **Brief**:
-The **Client**'s description of the work they need, including their answers and reference material.
+The description of the work a **Client** wants, including answers and reference material. Anyone can prepare a **Brief** before signing in, but only explicit submission creates a **Request**.
 
 **Intended Use**:
 How the **Client** plans to use the work. A **Client** can describe an **Intended Use** without having permission for it.
@@ -65,10 +69,10 @@ The **Designer**'s assistant for one **Commission**, including **Brief** interpr
 The **Designer**'s assistant for turning existing descriptions and terms into a proposed **Service**.
 
 **Analysis Run**:
-One assessment of a **Commission** using the information available at that time. A new reply to a **Clarification** starts a separate assessment.
+One assessment of a **Commission** against specific versions of the **Brief**, replies and other permitted sources. A new reply to a **Clarification** starts a separate assessment.
 
 **Citation**:
-A reference to the exact passage, value, image or calculation behind a recommendation, as it appeared at the time of the assessment.
+A reference to the exact passage, value, image or calculation supporting a finding, as it appeared when the assessment was made.
 
 **Internal Note**:
 A **Designer**'s private observation about a **Commission**, separate from messages to the **Client**.
