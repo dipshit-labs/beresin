@@ -236,6 +236,57 @@ describe('Mastra retry budget enforcement', () => {
     ])
   })
 
+  it('commits step:0 outcome before authorizing step:1 when recordOutcome is async', async () => {
+    const ctx = responseContext()
+    const fake = createFakeRunRetryBudget()
+    let activeOperationId: string | null = null
+    let calls = 0
+    const budget: typeof fake.budget = {
+      authorizeDispatch: async request => {
+        const auth = await fake.budget.authorizeDispatch(request)
+        if (auth.kind === 'Authorized') {
+          activeOperationId = auth.operationId
+        }
+        return auth
+      },
+      inspect: () => fake.budget.inspect(),
+      recordOutcome: async (dispatch, outcome) => {
+        await new Promise(resolve => setTimeout(resolve, 25))
+        if (activeOperationId !== dispatch.operationId) {
+          return {
+            ledger: fake.getSnapshot().ledger,
+            reason: 'Superseded',
+            recorded: false,
+            status: 'Active',
+          }
+        }
+        const recorded = await fake.budget.recordOutcome(dispatch, outcome)
+        if (recorded.recorded) {
+          activeOperationId = null
+        }
+        return recorded
+      },
+    }
+    const adapter = liveAdapter(ctx.tools, () => {
+      calls += 1
+      if (calls === 1) {
+        return [
+          {
+            type: 'tool-call',
+            input: '{}',
+            toolCallId: 'tool-1',
+            toolName: 'ReadStructuredPricing',
+          },
+        ]
+      }
+      return draftContent()
+    })
+
+    expectCompleted(await adapter.analyze({ ...ctx, retryBudget: budget }))
+    expect(calls).toBe(2)
+    expect(fake.getSnapshot().ledger.extraAttempts).toEqual([])
+  })
+
   it.each([
     [
       'auth denied',

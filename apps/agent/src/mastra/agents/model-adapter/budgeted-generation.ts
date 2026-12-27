@@ -36,7 +36,10 @@ interface BudgetedSession {
   abortSignal?: AbortSignal
   activeDispatch: DispatchToken | null
   activeStepKey: string
+  activeStepNumber: number
+  finishedSteps: number
   pendingDispatch: AuthorizedDispatch | null
+  pendingOutcome: Promise<void> | null
   remainingRetries: number
   retryBaseDelayMs?: number
   retryBudget: RunRetryBudget
@@ -83,6 +86,37 @@ async function recordSessionOutcome(session: BudgetedSession, outcome: DispatchO
     session.activeDispatch = null
   }
   return recorded
+}
+
+async function closeActiveStepDispatch(
+  session: BudgetedSession,
+  expectedToken?: DispatchToken,
+): Promise<void> {
+  if (session.pendingOutcome) {
+    await session.pendingOutcome
+  }
+  if (session.terminalError !== null) {
+    throw session.terminalError
+  }
+  const token = session.activeDispatch
+  if (!token || (expectedToken && token.operationId !== expectedToken.operationId)) {
+    return
+  }
+  const work = (async () => {
+    const recorded = await recordSessionOutcome(session, { kind: 'Succeeded' })
+    if (!recorded.recorded) {
+      session.terminalError = new StaleInputError('Analysis Run was superseded')
+      throw session.terminalError
+    }
+  })()
+  session.pendingOutcome = work
+  try {
+    await work
+  } finally {
+    if (session.pendingOutcome === work) {
+      session.pendingOutcome = null
+    }
+  }
 }
 
 async function waitProviderRetryBackoff(
@@ -232,31 +266,42 @@ async function runBudgetedGenerateAttempt<TSchema extends z.ZodTypeAny>(
         },
       ],
       onStepFinish: async step => {
-        if (
-          session.abortSignal?.aborted ||
-          session.terminalError !== null ||
-          !session.activeDispatch
-        ) {
+        if (step.finishReason === 'error' || step.finishReason === 'retry') {
+          return
+        }
+        const finishedStepNumber = session.finishedSteps
+        session.finishedSteps += 1
+        if (session.abortSignal?.aborted || session.terminalError !== null) {
           return
         }
         if (step.finishReason === 'content-filter') {
-          throw await recordHardSafetyBlock(session)
+          if (session.pendingOutcome) {
+            await session.pendingOutcome
+          }
+          if (session.activeStepNumber === finishedStepNumber && session.activeDispatch) {
+            throw await recordHardSafetyBlock(session)
+          }
+          return
         }
         if (step.finishReason === 'tool-calls') {
-          const recorded = await recordSessionOutcome(session, { kind: 'Succeeded' })
-          if (!recorded.recorded) {
-            session.terminalError = new StaleInputError('Analysis Run was superseded')
-            throw session.terminalError
+          if (session.pendingOutcome) {
+            await session.pendingOutcome
           }
+          if (session.activeStepNumber !== finishedStepNumber || !session.activeDispatch) {
+            return
+          }
+          await closeActiveStepDispatch(session, session.activeDispatch)
         }
       },
       prepareStep: async ({ stepNumber }) => {
         session.abortSignal?.throwIfAborted()
         if (session.pendingDispatch) {
           session.activeDispatch = session.pendingDispatch
+          session.activeStepNumber = stepNumber
           session.pendingDispatch = null
           return undefined
         }
+        await closeActiveStepDispatch(session)
         session.activeStepKey = `step:${stepNumber}`
         const auth = await session.retryBudget.authorizeDispatch({
           kind: 'Step',
@@ -267,6 +312,7 @@ async function runBudgetedGenerateAttempt<TSchema extends z.ZodTypeAny>(
           throw session.terminalError
         }
         session.remainingRetries = MAX_EXTRA_INFERENCE_ATTEMPTS - auth.ledger.extraAttempts.length
+        session.activeStepNumber = stepNumber
         session.activeDispatch = auth
         return undefined
       },
@@ -332,7 +378,10 @@ export async function generateStructuredObject<TSchema extends z.ZodTypeAny>(
     abortSignal,
     activeDispatch: null,
     activeStepKey: 'step:0',
+    activeStepNumber: -1,
+    finishedSteps: 0,
     pendingDispatch: null,
+    pendingOutcome: null,
     remainingRetries: initialSnapshot.remainingExtraAttempts,
     retryBaseDelayMs,
     retryBudget,
