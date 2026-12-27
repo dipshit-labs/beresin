@@ -413,6 +413,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       )
       const recoveryWorker = createWorker({ workerId: 'recovery-worker' })
       expect(await recoveryWorker.processNextCommand()).toEqual({
+        alreadyProcessed: false,
         claimed: true,
         commandId: resumeCmd2,
         status: 'Failed',
