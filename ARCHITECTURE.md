@@ -4,9 +4,37 @@
 
 Beresin helps individual freelance Designers assess Requests and deliver commissioned work. The Commission Agent recommends terms. The Designer decides what to offer, and the Client decides whether to accept. Neither decision depends on a running model.
 
-This document describes the target architecture, not a deployed system. See the [glossary](GLOSSARY.md) for domain terms and the [product research](docs/research/beresin-product-and-agent.md) for the evidence and product decisions behind them.
+The [accepted V2 target](#accepted-v2-target) describes decisions that have not shipped. The [current MVP](#current-mvp) describes the existing v1 architecture and operational notes. The v1 schemas, fixtures, and runtime still govern the current system. See the [glossary](GLOSSARY.md) for domain terms and the [product research](docs/research/beresin-product-and-agent.md) for the original rationale.
 
-## Architecture diagram
+## Accepted V2 target
+
+The [V2 HTTP contract](contracts/http/v2/openapi.yaml) and [V2 messaging contracts](contracts/messaging/v2/) define the first implementation wave. Keep the MVP stack isolated until the coordinated cutover. Preserve public Service links. Drain old jobs on their original version or keep that stack isolated. Never reinterpret an old job as a V2 command.
+
+### Applications and agent roles
+
+Next.js remains the browser application. Go owns business state, permissions, pricing, scheduling, and approvals. One independently deployable TypeScript worker uses Mastra for three roles: the Commission Agent analyzes one Commission, the Scheduling Assistant works within one Workspace, and the Service Setup Assistant helps the Designer configure Services. Use Mastra's native agent, tool, and guardrail APIs first. Run inference in the worker with provider profiles, independent of Go. Run one agent per task by default. The roles do not delegate to one another by default.
+
+### Business access and model decisions
+
+The worker has no direct SQL access to business data in V2. Its tools call [authenticated internal Go HTTP endpoints](docs/adr/0006-scoped-go-business-tools.md) for scoped data, prices, turnaround, and Capacity. The worker sets trusted scope in Mastra's `RequestContext` from the validated invocation. Go verifies the caller and scope. Model-supplied identifiers cannot establish or expand scope.
+
+The model interprets the Brief, decides which facts need Clarification, and composes the recommendation. Use guardrails on inputs, outputs, and risky tool calls. A keyword veto or a deterministic renderer must not replace the model's semantic judgment. Go checks citations against evidence available to the run and validates proposed effects before applying them. Keep input references and relevant tool records as evidence for Designer review, without exposing private model reasoning. The [Designer still authorizes exact Proposal terms and the Client still accepts the exact valid Proposal Version](docs/adr/0003-agent-decision-authority.md).
+
+### Durable analysis and Clarification
+
+Keep the [PostgreSQL command and event queue](docs/adr/0005-postgres-backed-agent-queue.md). Go validates and delivers at most one autonomous Clarification round per Commission. Only the Designer may send further rounds. Each reply starts a fresh Analysis Run linked to the Commission and the triggering reply. The run uses immutable references to the original Brief and the replies in order, including the triggering reply. Keep the context once and pass references instead of copying it into each command or run. A reply never resumes an earlier run.
+
+Go checks the current run, input references, and business state before applying an event. Duplicate or stale events cannot send a Clarification, create a Draft, or overwrite Designer work. The worker authorizes at most two extra inference calls per Analysis Run across provider retries, Mastra repairs and queue redeliveries. Disable implicit SDK retries. Persist the charge before dispatch, including when the provider outcome is unknown. Ordinary new steps and initial Guardrail passes are not retries. Never retry stale work, denied access or hard safety rejections. A failed model call does not block valid manual actions.
+
+### Intake and demo
+
+Go requires a verified Client Account when a Client submits a Request. Link sign-in methods only after the person proves ownership of both. A matching email address is not proof. A Designer cannot submit a Request to their own Workspace. The demo runs the real application in a separate deployment with separate data and storage. A shared Workspace in the live deployment is not the V2 demo boundary.
+
+## Current MVP
+
+The architecture and contracts below describe v1. In particular, the worker still reads scoped PostgreSQL business data, and a Client's Clarification reply still resumes the existing analysis run. The operational settings below are for the current deployable stack.
+
+### Architecture diagram
 
 ```mermaid
 flowchart LR
@@ -23,7 +51,7 @@ flowchart LR
     Go -->|Manage file access| Files[(Cloudflare R2)]
 ```
 
-## Application responsibilities
+### Application responsibilities
 
 | Application                   | Responsibility                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -33,7 +61,7 @@ flowchart LR
 
 The [independent runtime](docs/adr/0001-independent-agent-runtime.md) lets the team develop the worker without a running Go API. The two applications still share message contracts and a database read interface.
 
-## Domain modules and ownership
+### Domain modules and ownership
 
 Go is a modular monolith. These modules divide responsibilities within one application, not separate deployments.
 
@@ -48,19 +76,19 @@ Go is a modular monolith. These modules divide responsibilities within one appli
 
 The Inbox and Project Tracker are views of the same Workspace before and after an Agreement. A Commission keeps its identity through negotiation and Project completion. New work after completion starts a new Commission.
 
-## Database access boundaries
+### Database access boundaries
 
 The three PostgreSQL stores in the diagram are logical divisions of one database. Go owns all business writes, enqueues commands, and consumes events. The worker consumes commands, enqueues events, and writes only its own workflow state, including checkpoints. Separate database permissions enforce these boundaries ([ADR 0004](docs/adr/0004-shared-database-access.md), [ADR 0005](docs/adr/0005-postgres-backed-agent-queue.md)).
 
 [Scoped reads](docs/adr/0004-shared-database-access.md) give tools only the records needed for the current Commission, including relevant workload in its Workspace. Derive scope from the validated job, never from identifiers suggested by Claude. The model cannot run arbitrary SQL. Changes to shared reads must remain compatible with both applications during deployment.
 
-## Agent runtime and tools
+### Agent runtime and tools
 
 The model selects tools to read the Brief, Service Policy, structured prices, and Capacity. For MVP, inputs cover text and file metadata without image analysis. Deterministic code calculates recommended terms using Designer-set prices and turnaround in a single Workspace currency (default IDR). The model does not infer charges or availability from free text. Show the Designer relevant tool calls, summarized results, and warnings, not private model reasoning. The web application polls every two seconds while an analysis run is queued or running.
 
 If essential Brief details are missing, the worker can request one round of Clarification. Go validates and delivers the questions without Designer approval. If the reply leaves gaps, the worker includes them in its recommendation. The Designer may bypass a pending Clarification at any time, and stale analysis results cannot overwrite Designer actions. A manual re-run starts a new analysis run without overwriting an edited Draft. The worker cannot negotiate, send a Proposal, or reserve Capacity. Go validates the recommendation and saves it as a private Draft, even if Capacity is full.
 
-## Asynchronous messaging
+### Asynchronous messaging
 
 Go sends commands and the worker returns events through [PostgreSQL queue tables](docs/adr/0005-postgres-backed-agent-queue.md) using `FOR UPDATE SKIP LOCKED` and optional `LISTEN/NOTIFY`. For example, Go enqueues `AnalyzeCommission` after recording a Request. If the worker emits `CommissionClarificationNeeded`, it records where to resume. Go enqueues `ResumeCommissionAnalysis` after recording the Client's reply. The worker eventually emits `CommissionAnalysisCompleted` with its recommendation.
 
@@ -70,7 +98,7 @@ Because the queue lives in PostgreSQL, each producer inserts outgoing messages i
 
 The Go API polls the event queue and sweeps expired Proposal Versions while serving HTTP. Package the canonical schemas at `contracts/messaging/v1/schemas` alongside the repository database directory. Set `AGENT_EVENT_SCHEMAS_DIR` when deploying the schemas elsewhere.
 
-## Human approval lifecycle
+### Human approval lifecycle
 
 Analysis completion means the Draft is ready for review, not that anyone has accepted its terms. [Designer authority](docs/adr/0003-agent-decision-authority.md) applies even when the Client and Designer have already negotiated by direct message.
 
@@ -83,7 +111,7 @@ The Capacity check counts distinct existing active Projects and active Holds. Ea
 
 Keep execution, business, and board statuses separate: agent runs (`Queued`, `Running`, `WaitingClarification`, `Completed`, `Failed`), Commission lifecycle (`Open`, `Agreed`, `Completed`, `Closed`), and Project status (`To Do`, `In Progress`, `In Review`, `Completed`).
 
-## Authentication and client access
+### Authentication and client access
 
 A Designer signs in with email and password (HTTP-only session cookie) to manage their own Workspace. A Guest Client can submit a Brief without a Client Account and verifies their identity through a single-use magic link (15-minute TTL) sent by minimal transactional email. Redeeming the link sets a Commission-scoped HTTP-only session cookie. The private URL stays the same after an Agreement and does not itself grant access.
 
@@ -97,7 +125,7 @@ The poster QR preview opens the public demo Service page without login. The demo
 
 The API checks the persisted demo reset deadline at startup and every minute unless `DEMO_AUTO_RESET=false`. The portable Compose setup disables scheduled resets. Set `DEMO_OPERATOR_TOKEN` to enable an operator to call `POST /api/v1/demo/reset` with a bearer credential. The same PostgreSQL lock protects manual and scheduled resets across replicas. Reseeding atomically assigns a fresh storage generation and queues the retired generation for deletion. If a manual reset commits the database reseed while immediate R2 cleanup fails, the endpoint returns `202 Accepted` (`{"resetCommitted": true, "storageCleanupPending": true}`) instead of an error; cleanup retries automatically every minute and can also be resumed manually with `POST /api/v1/demo/reset?cleanupOnly=true` without reseeding. Once a demo storage generation is active, a PostgreSQL trigger on `file_uploads` rejects demo uploads under legacy or retired prefixes, and operators should still finish retiring pre-generation API replicas before the first generation reset. Before rolling back migration `00007`, drain or reconcile `demo_storage_cleanup`; the down migration refuses to drop the ledger while pending rows remain. Cleanup sweeps retired prefixes again after the signed upload URLs expire. Keep the expiry rule for `staging/` on both buckets to expire abandoned uploads.
 
-## File storage
+### File storage
 
 Beresin uses Cloudflare R2 from the start (both production and a dedicated dev bucket) via its S3-compatible API (`aws-sdk-go-v2/service/s3`) and generic environment variables, replacing MinIO after `minio/minio` was archived in April 2026. For MVP, uploads accept PNG, JPG, WebP, and PDF files up to 10 MB each and up to five files per Brief or work version. PostgreSQL records file metadata and associates each file with its Service, Request, or Project work version. For private files, the proposed upload and download flow uses short-lived URLs issued by Go after an access check. Public work samples can appear on the public Commission page. Brief attachments, work versions, and final deliveries remain private.
 
@@ -107,13 +135,13 @@ Set `STORAGE_PRIVATE_BUCKET` to a separate R2 bucket with public access disabled
 
 An interrupted submission can leave an unreferenced copy under `private/commissions/` or `private/projects/`. The staging lifecycle cannot delete those copies. Storage reconciliation must check committed file references before deleting older private objects. Use the demo reset endpoint for storage cleanup on an existing demo Workspace. The seed command initializes database fixtures.
 
-## Failure handling
+### Failure handling
 
 Messages identify the Commission, analysis run, and input revision. Consumers record processed message IDs with their changes and check the current state before applying a result. A duplicate or stale delivery cannot create a second Draft, repeat a Clarification, or overwrite newer work.
 
 If the worker or the model provider is unavailable, saved Requests, replies, and queued commands remain durable in PostgreSQL and resume when dependencies recover. If PostgreSQL itself is unavailable, Go cannot record new Requests or serve persisted state. Retry transient failures with backoff. Record terminal failures for the Designer without blocking manual review or valid business actions. Next.js shows pending or failed analysis separately from the saved Request. A browser that cannot reach Go must not show an unconfirmed action as complete.
 
-## Deployment topology
+### Deployment topology
 
 Dokploy deploys three application containers on one VPS: Next.js, Go and the worker. Route public HTTPS traffic only to the web application and REST API. Keep the worker and PostgreSQL on a private network. The worker needs outbound access to Claude, and Go needs outbound access to Cloudflare R2 and the email provider. Keep model credentials out of the browser and database credentials separate per application.
 
@@ -121,7 +149,7 @@ Persist PostgreSQL data outside container lifetimes. A single VPS remains a shar
 
 The portable Compose stack uses one database selected by `POSTGRES_DB`. The migration and role reconciliation jobs use the database owner. The API and seed command use `beresin_api` with `API_DB_PASSWORD`, and the Agent uses `beresin_agent` with `AGENT_DB_PASSWORD`. Re-run `docker compose -f infra/compose/compose.production.yaml up -d --wait` after changing a runtime password to reconcile the role on the existing volume. Production Compose requires `ANTHROPIC_API_KEY` before the Agent can start. The local demo override allows the stub when the key is absent.
 
-## Technology stack
+### Technology stack
 
 | Layer                 | Choice                                                                                                                                                                              | Notes                                                                                                       |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -133,7 +161,7 @@ The portable Compose stack uses one database selected by `POSTGRES_DB`. The migr
 | Testing               | Vitest + Testing Library (`apps/web`), Vitest (`apps/agent`), `node:test` (`contracts/messaging/v1`), Go `testing` + `httptest` + `testify/require` + real PostgreSQL, Playwright   | `go test -race ./...` in CI with a PostgreSQL service container; no SQL mocks for transactional invariants. |
 | Tooling               | `pnpm`, `just`, `oxfmt`, `oxlint`, `golangci-lint`, GitHub Actions, Dokploy                                                                                                         | Monorepo checks, contract validation, formatting, linting, and single-VPS deployment.                       |
 
-## Local development environment
+### Local development environment
 
 The monorepo separates `apps/web`, `apps/api` and `apps/agent`. The [OpenAPI contract](contracts/http/v1/openapi.yaml) defines the REST API under `/api/v1`. The [message schemas](contracts/messaging/v1/schemas/) define version 1 commands and events. Use the [example payloads](contracts/messaging/v1/fixtures/) to exercise the clear Brief, Clarification pause and resume, and terminal failure flows without starting the apps. Run `pnpm contracts:check` to validate both contracts and the message examples. CI runs the same check on pushes and pull requests.
 

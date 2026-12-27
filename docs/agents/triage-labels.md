@@ -14,9 +14,9 @@ Triage does not replace [readiness and blocker checks](issue-tracker.md#product-
 
 Use `type:epic`, `type:module`, or `type:task` to mark a product issue's place in the [issue hierarchy](issue-tracker.md#product-issues). Use priority labels independently of type and triage:
 
-- `p0`: Blocker for the release.
-- `p1`: Strong target for the release.
-- `p2`: Additional scope if capacity allows.
-- `p3`: Later work.
+- `priority:p0`: Blocker for the release.
+- `priority:p1`: Strong target for the release.
+- `priority:p2`: Additional scope if capacity allows.
+- `priority:p3`: Later work.
 
-A `p0` priority is not an issue dependency. Use GitHub's blocked-by relationship when one issue cannot proceed until another is resolved.
+A `priority:p0` label is not an issue dependency. Use GitHub's blocked-by relationship when one issue cannot proceed until another is resolved.
