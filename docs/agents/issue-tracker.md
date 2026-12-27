@@ -23,6 +23,46 @@ Frontend owns design. The Team Lead approves major design references and defines
 - Record a blocker with `gh issue edit <task> --add-blocked-by <blocker>`. List open blockers with `gh api repos/dipshit-labs/beresin/issues/<n>/dependencies/blocked_by --paginate --jq '.[] | select(.state == "open") | .number'`. Only a successful command with no output means no open blockers.
 - Change triage with `gh issue edit <n> --add-label <new-label> --remove-label <old-label>`. Omit the remove flag when there is no previous triage label.
 
+## Planning Tasks
+
+Invoke `/plan-wave` (for example, `/plan-wave #70`) to select work across an Epic. Invoke `/to-tickets` to plan Tasks for a single Module. Both skills follow the rules below and use the commands in [Working with issues](#working-with-issues).
+
+### Slicing
+
+1. Confirm that all in-scope Modules are planned under the Epic, with clear boundaries and dependencies, before detailing Tasks. Reconcile observed gaps with the repo and existing issues.
+2. Keep future work at the Module or wave level until its assumptions can be verified. Draft detailed Tasks only for the next wave supported by current evidence, or for a later wave whose prerequisites have resolved.
+3. Slice a narrow, complete result through the layers it needs. An assignee in a fresh session must be able to read the Task and its links, implement it, and verify the result without guessing.
+4. Add a blocker only when it gates the result or the start of work, not because two Tasks share a code area. Schedule a justified preparatory change first if it has its own verifiable result.
+5. Put lead-owned canonical cross-track contract work before dependent consumers. Link the agreed schema and examples when they exist. When a contract or major UI reference is missing, plan the prerequisite work and leave dependent implementation unready.
+6. Frontend owns Design Tasks. A Design Task may explore alternatives and deliver a reference for Team Lead approval. A major UI implementation Task needs that approval before it starts.
+
+### Wide refactors
+
+Keep a refactor in one Task when it can land and be verified together. If a mechanical cross-codebase change cannot land in one verifiable slice, split it into expand, migrate, and remove Tasks:
+
+- Expand without breaking existing callers.
+- Make each migration batch depend on the expansion.
+- Remove the old form only after every migration completes.
+- Where batches must share an integration branch, add a final integration Task that depends on all of them and holds the combined verification.
+
+The work still integrates into `dev`.
+
+### Task issue body
+
+- **Parent Module.** Link the Module, the acceptance criterion this Task supports, and any existing decision references.
+- **Result and non-goals.** State one demonstrable behavior or one inspectable artifact. Name the boundary that keeps this Task distinct from sibling Tasks.
+- **Inputs.** Link the applicable canonical contract, design reference, and repo guidance. Name a skill only if it exists in the current skill catalog and its description matches. Do not invent a skill, contract, or snapshot of a future interface. Record a missing input as a decision or dependency.
+- **Acceptance and evidence.** Write a checklist of observable pass conditions and how to verify each one. Name any agreed test seam. For a Design Task, name the required artifact, states, and review evidence. For example, "The reference shows the empty, pending, and error states and records the decision for each; attach the reference and review outcome."
+- **Blockers.** Record actual gating issues as native blocker links. Record unresolved readiness conditions separately.
+
+Use a sourced contract example or short prototype excerpt when it clarifies acceptance, and link the source. Avoid production snippets and prescriptive file lists.
+
+### Approval and publication
+
+1. **Proposal and approval.** Show the wave as a numbered proposal. For each Task, name the result, blockers, acceptance evidence, and any decision still needed. Ask the user to confirm the size, splits, and blocking edges before publishing. Reuse any approval that already covers this breakdown.
+2. **Publication.** Publish one `type:task` issue per approved result as a sub-issue of its Module, in dependency order. Record native GitHub blocker links for issues that must complete first.
+3. **Readiness and follow-up.** Assess readiness separately under [Product issues](#product-issues). Zero open blockers does not settle product, contract, design, or evidence gaps. Leave parent scope and closure unchanged. Replan the next wave using what completed work actually proved.
+
 ## Closing product issues
 
 - **Task.** After the work PR merges into `dev` and the Task's acceptance criteria are met, comment on the Task with the merged PR link, the revision verified, and the results. Then close the Task. Leave it open if the PR completes only part of the Task.

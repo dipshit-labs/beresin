@@ -1,0 +1,5 @@
+interface:
+  display_name: "Plan Wave"
+  short_description: "Plan parallel work across an Epic"
+policy:
+  allow_implicit_invocation: false
