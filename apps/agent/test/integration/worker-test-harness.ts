@@ -50,6 +50,8 @@ export function setupWorkerHarness() {
       DELETE FROM agent_events;
       DELETE FROM agent_commands;
       DELETE FROM clarifications;
+      DELETE FROM agent_workflow.inference_retry_budgets;
+      DELETE FROM agent_workflow.processed_commands;
       DELETE FROM agent_workflow.workflow_checkpoints;
       UPDATE agent_runs
       SET brief_version = 1,

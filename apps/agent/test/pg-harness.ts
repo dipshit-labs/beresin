@@ -177,7 +177,7 @@ export async function createIsolatedAgentTestEnv(): Promise<IsolatedAgentTestEnv
       '00001_mvp_schema.sql',
       '00002_agent_role_permissions.sql',
       '00008_processed_command_disposition.sql',
-      '00009_inference_retry_budget.sql',
+      '00010_inference_retry_budget.sql',
     ]
     for (const file of migrationFiles) {
       const raw = readFileSync(resolve(migrationsDir, file), 'utf8')

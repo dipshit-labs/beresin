@@ -113,6 +113,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	r.Use(middleware.Recoverer)
 
 	r.Get("/healthz", handleHealthz(deps.DB, logger))
+	r.Get("/api/v2/session", handleAccountSession(authSvc, logger))
 
 	r.Route("/api/v1", func(api chi.Router) {
 		if len(allowedOrigins) > 0 {

@@ -8,7 +8,6 @@ import { ScopedCommissionRepository } from '../../src/db/scoped-repository.ts'
 import { HardSafetyBlockError } from '../../src/errors/stage-errors.ts'
 import { liveAdapter } from '../../src/mastra/agents/model-adapter/test-fixtures.ts'
 import { createCommissionTools } from '../../src/mastra/tools/commission-tools.ts'
-import { LeaseLostError } from '../../src/queue/command-queue.ts'
 import { enqueueAnalyzeCommand, enqueueResumeCommand } from '../fixtures.ts'
 import { resolveTestAdminDatabaseUrl } from '../pg-harness.ts'
 import { setupWorkerHarness } from './worker-test-harness.ts'
@@ -87,7 +86,11 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       return [{ type: 'text', text: 'INVALID_REPAIR_PRIVATE_PROMPT_MARKER' }]
     })
 
-    await expect(live.worker.processNextCommand()).rejects.toBeInstanceOf(LeaseLostError)
+    expect(await live.worker.processNextCommand()).toEqual({
+      claimed: true,
+      commandId: clear.commandId,
+      status: 'LeaseLost',
+    })
     expect(live.getCalls()).toBe(3)
 
     // Redeliver the unprocessed command: it must settle safe failure without calling inference again.
@@ -290,6 +293,13 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
   })
 
   it('gives a resumed Clarification its own initial step while sharing the run retry ledger', async () => {
+    await harness.env.adminPool.query(
+      `UPDATE briefs
+       SET preferred_deadline = NULL,
+           description = 'Maskot kedai kopi, belum pasti untuk penggunaan pribadi atau komersial.'
+       WHERE commission_id = $1`,
+      [ambiguous.commissionId],
+    )
     await enqueueAnalyzeCommand(harness.env.adminPool, ambiguous)
     const analyzeLive = createLiveWorker(callIndex => {
       if (callIndex === 1) throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })
@@ -299,7 +309,12 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
           type: 'text',
           text: JSON.stringify({
             decision: 'ClarificationNeeded',
-            questions: [{ question: 'Is the usage commercial or personal?', topic: 'UsageRights' }],
+            questions: [
+              {
+                question: 'Apakah karya ini untuk penggunaan pribadi atau promosi komersial?',
+                topic: 'UsageRights',
+              },
+            ],
           }),
         },
       ]

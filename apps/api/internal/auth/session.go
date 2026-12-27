@@ -65,13 +65,13 @@ func HashToken(rawToken string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Service manages Designer credential verification and database-backed sessions.
+// Service manages Designer credential verification and database-backed authentication.
 type Service struct {
 	pool       *pgxpool.Pool
 	sessionTTL time.Duration
 }
 
-// NewService constructs a Designer authentication service backed by PostgreSQL.
+// NewService constructs an authentication service backed by PostgreSQL.
 func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{
 		pool:       pool,
