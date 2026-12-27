@@ -11,7 +11,7 @@ import type {
   ClarificationQuestionRow,
 } from './schema.ts'
 
-import { InputUnavailableError } from '../errors.ts'
+import { InputUnavailableError } from '../errors/stage-errors.ts'
 
 export interface CommissionScope {
   commissionId: string

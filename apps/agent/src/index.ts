@@ -2,13 +2,11 @@ import { pathToFileURL } from 'node:url'
 
 import { assertAgentRole, createAgentDb, createAgentPool } from './db/client.ts'
 import { env } from './lib/env.ts'
-import {
-  createCommissionModelAdapter,
-  createMastraDraftSource,
-  createStubCommissionModelAdapter,
-} from './mastra/agents/model-adapter.ts'
+import { createCommissionModelAdapter } from './mastra/agents/model-adapter/commission-adapter.ts'
+import { createMastraDraftSource } from './mastra/agents/model-adapter/mastra-draft-source.ts'
+import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter/stub-adapter.ts'
 import { createMastraRuntime } from './mastra/index.ts'
-import { CommissionWorker } from './worker.ts'
+import { CommissionWorker } from './worker/commission-worker.ts'
 
 async function main(): Promise<void> {
   const pool = createAgentPool(env.AGENT_DATABASE_URL)

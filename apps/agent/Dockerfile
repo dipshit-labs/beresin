@@ -16,6 +16,7 @@ COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
 COPY --from=dependencies /app/node_modules/ /app/node_modules/
 COPY --from=dependencies /app/apps/agent/node_modules/ /app/apps/agent/node_modules/
 COPY contracts/messaging/v1/schemas/ /app/contracts/messaging/v1/schemas/
+COPY contracts/messaging/v2/schemas/ /app/contracts/messaging/v2/schemas/
 
 WORKDIR /app/apps/agent
 COPY apps/agent/package.json ./

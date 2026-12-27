@@ -9,6 +9,7 @@ import {
   validateAnalyzeCommission,
   validateEvent,
   validateResumeCommissionAnalysis,
+  validateRetryBudgetLedger,
 } from './messages.ts'
 
 const fixturesDir = fileURLToPath(
@@ -206,5 +207,74 @@ describe('messaging contracts loader and validator', () => {
     expect(() => validateEvent({ ...fixture, commandType: 'ResumeCommissionAnalysis' })).toThrow(
       ContractValidationError,
     )
+  })
+
+  it('validates canonical v2 retry-budget ledgers and enforces the 2-extra-attempt cap', () => {
+    const commandId = '10000000-0000-4000-8000-000000000001'
+    const runId = '20000000-0000-4000-8000-000000000001'
+    const operationId = '40000000-0000-4000-8000-000000000001'
+    const valid = validateRetryBudgetLedger({
+      commandId,
+      runId,
+      schemaVersion: 2,
+      extraAttempts: [
+        {
+          attemptId: '30000000-0000-4000-8000-000000000001',
+          operationId,
+          origin: 'Provider',
+          reason: 'Timeout',
+        },
+        {
+          attemptId: '30000000-0000-4000-8000-000000000002',
+          operationId,
+          origin: 'Mastra',
+          reason: 'InvalidStructuredOutput',
+        },
+      ],
+    })
+    expect(valid.extraAttempts).toHaveLength(2)
+
+    expect(() =>
+      validateRetryBudgetLedger({
+        commandId,
+        runId,
+        schemaVersion: 2,
+        extraAttempts: [
+          ...valid.extraAttempts,
+          {
+            attemptId: '30000000-0000-4000-8000-000000000003',
+            operationId,
+            origin: 'QueueRedelivery',
+            reason: 'Timeout',
+          },
+        ],
+      }),
+    ).toThrow(ContractValidationError)
+
+    expect(() =>
+      validateRetryBudgetLedger({
+        commandId,
+        extraAttempts: [],
+        runId,
+        schemaVersion: 1,
+      }),
+    ).toThrow(ContractValidationError)
+
+    expect(() =>
+      validateRetryBudgetLedger({
+        commandId,
+        runId,
+        schemaVersion: 2,
+        extraAttempts: [
+          {
+            attemptId: '30000000-0000-4000-8000-000000000001',
+            operationId,
+            origin: 'Provider',
+            rawError: 'PRIVATE_SECRET',
+            reason: 'Timeout',
+          },
+        ],
+      }),
+    ).toThrow(ContractValidationError)
   })
 })

@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers/promises'
 import { describe, expect, it, vi } from 'vitest'
 
 import { validateEvent } from '../../contracts/messages.ts'
-import { createStubCommissionModelAdapter } from '../agents/model-adapter.ts'
+import { createStubCommissionModelAdapter } from '../agents/model-adapter/stub-adapter.ts'
 import { createCommissionRequestContext } from '../request-context.ts'
 import { createCommissionTools } from './commission-tools.ts'
 import {

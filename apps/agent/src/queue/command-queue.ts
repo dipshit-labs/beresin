@@ -9,7 +9,7 @@ import type {
 import type { BriefLanguage } from '../lib/language.ts'
 
 import { validateEvent } from '../contracts/messages.ts'
-import { InputUnavailableError } from '../errors.ts'
+import { InputUnavailableError } from '../errors/stage-errors.ts'
 
 export interface ClaimedCommandRow {
   id: string
@@ -57,7 +57,7 @@ export type StartCommandResult =
   | { kind: 'Duplicate'; status: CommandDisposition }
   | { kind: 'Started'; resumable?: ResumableCheckpoint }
 
-interface CommandClaim {
+export interface CommandClaim {
   attempt: number
   claimedBy: string
   commandId: string
@@ -69,12 +69,12 @@ interface RunKey {
   workspaceId: string
 }
 
-interface CommandKey extends RunKey {
+export interface CommandKey extends RunKey {
   commandId: string
   commandType: CommandType
 }
 
-type QueueCommand = CommandClaim & CommandKey
+export type QueueCommand = CommandClaim & CommandKey
 
 export interface TerminalOutcome {
   checkpointState: Record<string, unknown>
@@ -87,7 +87,7 @@ function leaseSeconds(leaseDurationMs: number): number {
   return Math.max(1, Math.ceil(leaseDurationMs / 1000))
 }
 
-async function inTransaction<T>(
+export async function inTransaction<T>(
   pool: pg.Pool,
   run: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
@@ -253,7 +253,7 @@ const LOCK_CLAIM = `
   )
 `
 
-async function lockLiveClaim(client: pg.PoolClient, claim: CommandClaim): Promise<void> {
+export async function lockLiveClaim(client: pg.PoolClient, claim: CommandClaim): Promise<void> {
   const result = await client.query(
     `${LOCK_CLAIM}
     SELECT id FROM locked WHERE lease_expires_at > clock_timestamp()`,
@@ -294,6 +294,7 @@ async function finishLockedCommand(
   command: CommandKey,
   status: CommandDisposition,
   outcome?: TerminalOutcome,
+  onBeforeCommit?: (client: pg.PoolClient) => Promise<void>,
 ): Promise<boolean> {
   await finalizeCommandStatus(client, command.commandId, status, outcome?.errorSummary ?? null)
   if (!outcome) return true
@@ -311,6 +312,9 @@ async function finishLockedCommand(
   if (outcome.preserveCheckpoint !== true) {
     await saveCheckpoint(client, command, checkpointStatusFor(status), outcome.checkpointState)
   }
+  if (onBeforeCommit) {
+    await onBeforeCommit(client)
+  }
   for (const event of outcome.events) {
     await insertAgentEvent(client, event)
   }
@@ -322,10 +326,11 @@ function finishCommand(
   command: QueueCommand,
   status: CommandDisposition,
   outcome?: TerminalOutcome,
+  onBeforeCommit?: (client: pg.PoolClient) => Promise<void>,
 ): Promise<boolean> {
   return inTransaction(pool, async client => {
     await lockLiveClaim(client, command)
-    return finishLockedCommand(client, command, status, outcome)
+    return finishLockedCommand(client, command, status, outcome, onBeforeCommit)
   })
 }
 
@@ -604,8 +609,12 @@ export function createPgCommandQueue(pool: pg.Pool) {
     claimNextCommand: (options: ClaimCommandOptions) => claimNextCommand(pool, options),
     findDuplicateResumeStatus: (runId: string, clarificationId: string) =>
       findDuplicateResumeStatus(pool, runId, clarificationId),
-    finishCommand: (command: QueueCommand, status: CommandDisposition, outcome?: TerminalOutcome) =>
-      finishCommand(pool, command, status, outcome),
+    finishCommand: (
+      command: QueueCommand,
+      status: CommandDisposition,
+      outcome?: TerminalOutcome,
+      onBeforeCommit?: (client: pg.PoolClient) => Promise<void>,
+    ) => finishCommand(pool, command, status, outcome, onBeforeCommit),
     getProcessedCommandStatus: (commandId: string) => getProcessedCommandStatus(pool, commandId),
     recoverExpiredCommand: (
       buildFailure: (

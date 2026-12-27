@@ -1,171 +1,96 @@
 import type pg from 'pg'
 
-import type { AgentEvent } from './contracts/messages.ts'
-import type { CommissionScope } from './db/scoped-repository.ts'
-import type { WorkerErrorClassification } from './errors.ts'
+import type { AgentEvent } from '../contracts/messages.ts'
+import type { CommissionScope } from '../db/scoped-repository.ts'
 import type {
   CommissionAnalysisOutcome,
   CommissionModelAdapter,
-} from './mastra/agents/model-adapter.ts'
-import type { CommissionTools } from './mastra/tools/commission-tools.ts'
-import type { ToolCallCollector, ToolCallEventEnvelope } from './mastra/tools/tool-call-recorder.ts'
+} from '../mastra/agents/model-adapter/types.ts'
+import type { CommissionTools } from '../mastra/tools/commission-tools.ts'
+import type { ToolCallCollector } from '../mastra/tools/tool-call-recorder.ts'
 import type {
   ClaimedCommandRow,
   CommandDisposition,
   TerminalOutcome,
-} from './queue/command-queue.ts'
+} from '../queue/command-queue.ts'
+import type {
+  CommissionWorkerOptions,
+  EventFields,
+  ProcessResult,
+  Queue,
+  QueueCommand,
+  RetryBudgetStore,
+} from './types.ts'
 
-import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import {
-  ContractValidationError,
-  validateAnalysisResult,
-  validateAnalyzeCommission,
-  validateResumeCommissionAnalysis,
-} from './contracts/messages.ts'
-import { createAgentDb } from './db/client.ts'
-import { resolveResumeRunInput, ScopedCommissionRepository } from './db/scoped-repository.ts'
-import {
-  classifyWorkerError,
-  computeRetryDelayMs,
-  InputUnavailableError,
-  InvalidRecommendationError,
-  sanitizeErrorSummary,
-} from './errors.ts'
-import { UUID_PATTERN, validateClarificationQuestions } from './lib/clarification.ts'
-import { createCommissionRequestContext } from './mastra/request-context.ts'
-import { createCommissionTools } from './mastra/tools/commission-tools.ts'
+import { ContractValidationError } from '../contracts/messages.ts'
+import { createAgentDb } from '../db/client.ts'
+import { resolveResumeRunInput, ScopedCommissionRepository } from '../db/scoped-repository.ts'
+import { classifyInferenceFailure, classifyWorkerError } from '../errors/classification.ts'
+import { computeRetryDelayMs, sanitizeErrorSummary } from '../errors/retry.ts'
+import { InputUnavailableError, StaleInputError } from '../errors/stage-errors.ts'
+import { createCommissionRequestContext } from '../mastra/request-context.ts'
+import { createCommissionTools } from '../mastra/tools/commission-tools.ts'
 import {
   createToolCallCollector,
   runWithToolCallObserver,
-  toToolCallRecordedEvent,
-} from './mastra/tools/tool-call-recorder.ts'
-import { createPgCommandQueue, LeaseLostError } from './queue/command-queue.ts'
+} from '../mastra/tools/tool-call-recorder.ts'
+import { createPgCommandQueue, LeaseLostError } from '../queue/command-queue.ts'
+import { createPgRetryBudgetStore } from '../queue/retry-budget/store.ts'
+import {
+  assertRetryBudgetCanDispatch,
+  recordInferenceFailureOutcome,
+  toAuthorizationError,
+} from '../queue/retry-budget/transitions.ts'
+import {
+  commandEventFields,
+  parseStoredAnalysisOutcome,
+  readReplyHint,
+  validateClaimedCommand,
+} from './command-input.ts'
+import { maintainLease } from './lease.ts'
+import {
+  buildAnalysisOutcomeResult,
+  buildEventMetadata,
+  buildFailureBudgetMeta,
+  buildFailureOutcome,
+  buildRecoveredFailureOutcome,
+  buildToolEvents,
+  toFailureBudgetMeta,
+} from './outcomes.ts'
 
-export interface CommissionWorkerOptions {
-  pool: pg.Pool
-  modelAdapter: CommissionModelAdapter
-  workerId: string
-  tools?: CommissionTools
-  pollIntervalMs?: number
-  leaseDurationMs?: number
-  retryBaseDelayMs?: number
-  now?: () => Date
-  onError?: (err: unknown) => void
-}
+type RunRetryBudget = ReturnType<RetryBudgetStore['createRunBudget']>
+type BudgetSnapshot = Awaited<ReturnType<RetryBudgetStore['getSnapshot']>>
+type CheckpointRow = { state: Record<string, unknown> | null; status: string } | undefined
 
-export interface ProcessResult {
-  claimed: boolean
-  commandId?: string
-  status?: CommandDisposition | 'Retried' | 'LeaseLost'
-  alreadyProcessed?: boolean
-  retryDelayMs?: number
-}
-
-type EventFields = Omit<ToolCallEventEnvelope, 'eventId'>
-type Queue = ReturnType<typeof createPgCommandQueue>
-type QueueCommand = Parameters<Queue['finishCommand']>[0]
-
-function maintainLease(renew: () => Promise<void>, intervalMs: number, command: QueueCommand) {
-  const timer = new AbortController()
-  const ownership = new AbortController()
-  const renewal = (async () => {
-    try {
-      while (!timer.signal.aborted) {
-        await sleep(intervalMs, undefined, { signal: timer.signal }).catch((error: unknown) => {
-          if (!timer.signal.aborted) throw error
-        })
-        if (timer.signal.aborted) return
-        await renew()
-      }
-    } catch (cause) {
-      ownership.abort(
-        cause instanceof LeaseLostError
-          ? cause
-          : new LeaseLostError(command.commandId, command.claimedBy, { cause }),
-      )
-    }
-  })()
-
-  return {
-    signal: ownership.signal,
-    async stop() {
-      timer.abort()
-      await renewal
-    },
-  }
-}
-
-function validateClaimedCommand(row: ClaimedCommandRow) {
-  const envelope =
-    row.command_type === 'ResumeCommissionAnalysis'
-      ? validateResumeCommissionAnalysis(row.payload)
-      : validateAnalyzeCommission(row.payload)
-  if (
-    envelope.commandId !== row.id ||
-    envelope.type !== row.command_type ||
-    envelope.schemaVersion !== row.schema_version ||
-    envelope.runId !== row.run_id ||
-    envelope.commissionId !== row.commission_id ||
-    envelope.workspaceId !== row.workspace_id
-  ) {
-    throw new ContractValidationError(
-      `${row.command_type}.schema.json`,
-      'Command payload does not match queue row metadata',
-    )
-  }
-  return envelope
-}
-
-function readBriefVersionHint(payload: ClaimedCommandRow['payload']): number {
-  const value = payload?.briefVersion
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : 1
-}
-
-function readReplyHint(
-  payload: ClaimedCommandRow['payload'],
-): { clarificationId: string; replyRevision: number } | undefined {
-  const clarificationId = payload?.clarificationId
-  const replyRevision = payload?.replyRevision
-  if (
-    typeof clarificationId === 'string' &&
-    UUID_PATTERN.test(clarificationId) &&
-    typeof replyRevision === 'number' &&
-    Number.isSafeInteger(replyRevision) &&
-    replyRevision >= 1
-  ) {
-    return { clarificationId, replyRevision }
-  }
-  return undefined
-}
-
-function commandEventFields(row: ClaimedCommandRow): EventFields {
-  const replyHint = readReplyHint(row.payload)
-  return {
-    briefVersion: readBriefVersionHint(row.payload),
-    commandId: row.id,
-    commandType: row.command_type,
-    commissionId: row.commission_id,
-    runId: row.run_id,
-    workspaceId: row.workspace_id,
-    ...(replyHint ?? {}),
-  }
+function isDuplicateResumeOwner(
+  cpRow: CheckpointRow,
+  clarificationId: string,
+  commandId: string,
+): boolean {
+  if (cpRow?.state?.clarificationId !== clarificationId) return false
+  return (
+    (cpRow.status === 'Running' && cpRow.state?.startedCommandId !== commandId) ||
+    cpRow.status === 'Completed' ||
+    cpRow.status === 'Failed'
+  )
 }
 
 export class CommissionWorker {
-  readonly #db: ReturnType<typeof createAgentDb>
-  readonly #queue: Queue
-  readonly #modelAdapter: CommissionModelAdapter
-  readonly #tools: CommissionTools
   readonly #createRepository: (scope: CommissionScope) => ScopedCommissionRepository
-  readonly #workerId: string
-  readonly #pollIntervalMs: number
+  readonly #db: ReturnType<typeof createAgentDb>
   readonly #leaseDurationMs: number
-  readonly #retryBaseDelayMs: number | undefined
+  readonly #modelAdapter: CommissionModelAdapter
   readonly #now: () => Date
   readonly #onError: (err: unknown) => void
+  readonly #pollIntervalMs: number
+  readonly #queue: Queue
+  readonly #retryBaseDelayMs: number | undefined
+  readonly #retryBudgets: RetryBudgetStore
   #running = false
+  readonly #tools: CommissionTools
+  readonly #workerId: string
 
   constructor(options: CommissionWorkerOptions) {
     const db = createAgentDb(options.pool)
@@ -175,6 +100,7 @@ export class CommissionWorker {
     this.#tools =
       options.tools ?? createCommissionTools({ createRepository: this.#createRepository })
     this.#queue = createPgCommandQueue(options.pool)
+    this.#retryBudgets = createPgRetryBudgetStore(options.pool)
     this.#workerId = options.workerId
     this.#pollIntervalMs = options.pollIntervalMs ?? 1000
     this.#leaseDurationMs =
@@ -183,53 +109,6 @@ export class CommissionWorker {
     this.#now = options.now ?? (() => new Date())
     this.#onError =
       options.onError ?? (err => console.error(`[commission-worker] ${sanitizeErrorSummary(err)}`))
-  }
-
-  #eventMetadata(fields: EventFields) {
-    return {
-      ...fields,
-      eventId: randomUUID(),
-      occurredAt: this.#now().toISOString(),
-      schemaVersion: 1 as const,
-    }
-  }
-
-  #toolEvents(collector: ToolCallCollector | undefined, fields: EventFields): AgentEvent[] {
-    return (
-      collector
-        ?.getRecords()
-        .map(record => toToolCallRecordedEvent(record, { ...fields, eventId: randomUUID() })) ?? []
-    )
-  }
-
-  #failureOutcome(
-    fields: EventFields,
-    attempts: number,
-    { code, stage }: Pick<WorkerErrorClassification, 'code' | 'stage'>,
-    collector?: ToolCallCollector,
-    preserveCheckpoint = false,
-    skipEvents = false,
-  ): TerminalOutcome {
-    const errorSummary = `${stage}: ${code}`
-    const events = skipEvents ? [] : this.#toolEvents(collector, fields)
-    if (!skipEvents) {
-      events.push({
-        ...this.#eventMetadata(fields),
-        type: 'CommissionAnalysisFailed',
-        failure: { attempts, code, stage },
-      })
-    }
-    return {
-      errorSummary,
-      events,
-      ...(preserveCheckpoint ? { preserveCheckpoint: true } : {}),
-      checkpointState: {
-        attempts,
-        error: errorSummary,
-        failureCode: code,
-        failureStage: stage,
-      },
-    }
   }
 
   async #buildRecoveryOutcome(
@@ -252,12 +131,21 @@ export class CommissionWorker {
         : baseFields
 
     if (row.command_type !== 'ResumeCommissionAnalysis') {
-      return this.#failureOutcome(fields, row.attempts, {
-        code: 'WorkflowFailed',
-        stage: 'Workflow',
+      const recovered = await this.#retryBudgets.recoverAndMarkTerminalIfExists(
+        client,
+        row.run_id,
+        'WorkflowFailed',
+      )
+      return buildRecoveredFailureOutcome({
+        attempts: row.attempts,
+        budget: recovered,
+        fields,
+        now: this.#now,
+        preserveCheckpoint: false,
       })
     }
 
+    // Lock workflow_checkpoints before inference_retry_budgets to preserve global lock ordering.
     const checkpoint = await client.query<{
       state: Record<string, unknown> | null
       status: string
@@ -274,23 +162,25 @@ export class CommissionWorker {
     const ownsCheckpoint = cpRow?.status === 'Running' && cpRow.state?.startedCommandId === row.id
     const replyHint = readReplyHint(row.payload)
     if (!replyHint) {
-      return this.#failureOutcome(
+      const recovered = ownsCheckpoint
+        ? await this.#retryBudgets.recoverAndMarkTerminalIfExists(
+            client,
+            row.run_id,
+            'InputUnavailable',
+          )
+        : null
+      return buildFailureOutcome({
+        attempts: row.attempts,
+        budgetMeta: toFailureBudgetMeta(recovered),
+        failure: { code: 'InputUnavailable', stage: 'Input' },
         fields,
-        row.attempts,
-        { code: 'InputUnavailable', stage: 'Input' },
-        undefined,
-        !ownsCheckpoint,
-        true,
-      )
+        now: this.#now,
+        preserveCheckpoint: !ownsCheckpoint,
+        skipEvents: true,
+      })
     }
 
-    const sameClarification = cpRow?.state?.clarificationId === replyHint.clarificationId
-    const duplicateOwner =
-      sameClarification &&
-      ((cpRow.status === 'Running' && cpRow.state?.startedCommandId !== row.id) ||
-        cpRow.status === 'Completed' ||
-        cpRow.status === 'Failed')
-    if (duplicateOwner) {
+    if (isDuplicateResumeOwner(cpRow, replyHint.clarificationId, row.id)) {
       return {
         checkpointState: {},
         errorSummary: 'Workflow: WorkflowFailed',
@@ -299,13 +189,20 @@ export class CommissionWorker {
       }
     }
 
-    return this.#failureOutcome(
+    const recovered = ownsCheckpoint
+      ? await this.#retryBudgets.recoverAndMarkTerminalIfExists(
+          client,
+          row.run_id,
+          'WorkflowFailed',
+        )
+      : null
+    return buildRecoveredFailureOutcome({
+      attempts: row.attempts,
+      budget: recovered,
       fields,
-      row.attempts,
-      { code: 'WorkflowFailed', stage: 'Workflow' },
-      undefined,
-      !ownsCheckpoint,
-    )
+      now: this.#now,
+      preserveCheckpoint: !ownsCheckpoint,
+    })
   }
 
   async #replay(command: QueueCommand, status: CommandDisposition): Promise<ProcessResult> {
@@ -374,56 +271,24 @@ export class CommissionWorker {
     outcome: CommissionAnalysisOutcome
   }): Promise<ProcessResult> {
     const { allowClarification, command, events, fields, isResume, outcome } = params
-    const claimed = { claimed: true, commandId: command.commandId }
-    const toolCallCount = events.length
-
-    if (outcome.kind === 'ClarificationNeeded') {
-      if (!allowClarification || isResume) {
-        throw new InvalidRecommendationError('Clarification is not allowed for this command')
-      }
-      const questions = validateClarificationQuestions(outcome.questions)
-      events.push({
-        ...this.#eventMetadata(fields),
-        type: 'CommissionClarificationNeeded',
-        clarificationId: outcome.clarificationId,
-        commandType: 'AnalyzeCommission',
-        questions,
-      })
-      const alreadyProcessed = await this.#queue.finishCommand(command, 'ClarificationNeeded', {
-        events,
-        checkpointState: {
-          attempt: command.attempt,
-          briefVersion: fields.briefVersion,
-          clarificationId: outcome.clarificationId,
-          language: outcome.language,
-          questions,
-          startedCommandId: command.commandId,
-        },
-      })
-      return { ...claimed, alreadyProcessed, status: 'ClarificationNeeded' }
-    }
-
-    const result = validateAnalysisResult(outcome.result)
-    events.push({
-      ...this.#eventMetadata(fields),
-      type: 'CommissionAnalysisCompleted',
-      ...result,
-    })
-    const alreadyProcessed = await this.#queue.finishCommand(command, 'Completed', {
+    const { status, terminalOutcome } = buildAnalysisOutcomeResult({
+      allowClarification,
+      command,
       events,
-      checkpointState: {
-        attempt: command.attempt,
-        briefVersion: fields.briefVersion,
-        exceedsSoftLimit: result.schedule.capacity.exceedsSoftLimit,
-        toolCallCount,
-        usageRights: result.recommendation.usageRights.kind,
-        ...(fields.clarificationId !== undefined
-          ? { clarificationId: fields.clarificationId }
-          : {}),
-        ...(fields.replyRevision !== undefined ? { replyRevision: fields.replyRevision } : {}),
-      },
+      fields,
+      isResume,
+      now: this.#now,
+      outcome,
     })
-    return { ...claimed, alreadyProcessed, status: 'Completed' }
+    const alreadyProcessed = await this.#queue.finishCommand(
+      command,
+      status,
+      terminalOutcome,
+      status === 'Completed'
+        ? client => this.#retryBudgets.markTerminalIfExists(client, command.runId, 'Completed')
+        : undefined,
+    )
+    return { alreadyProcessed, claimed: true, commandId: command.commandId, status }
   }
 
   async #finishDuplicateResume(
@@ -460,6 +325,102 @@ export class CommissionWorker {
     return this.#finishDuplicateResume(command, duplicateStatus, finishWork)
   }
 
+  #canRetryAttempt(
+    command: QueueCommand,
+    row: ClaimedCommandRow,
+    classification: ReturnType<typeof classifyWorkerError>,
+    inferenceFailure: ReturnType<typeof classifyInferenceFailure>,
+    budgetSnapshot: BudgetSnapshot,
+  ): boolean {
+    if (!classification.retryable || command.attempt >= row.max_attempts) return false
+    const isInferenceRetry =
+      inferenceFailure.kind === 'Retryable' &&
+      (classification.stage === 'Model' || classification.stage === 'Recommendation')
+    if (!isInferenceRetry || budgetSnapshot === null) return true
+    return (
+      budgetSnapshot.status !== 'Exhausted' &&
+      budgetSnapshot.status !== 'Blocked' &&
+      budgetSnapshot.remainingExtraAttempts > 0
+    )
+  }
+
+  async #recordCoarseAnalyzeFailure(
+    retryBudget: RunRetryBudget,
+    dispatch: { attemptId?: string; operationId: string },
+    analyzeErr: unknown,
+  ): Promise<void> {
+    const classified = classifyInferenceFailure(analyzeErr)
+    const workerClass = classifyWorkerError(analyzeErr)
+    if (
+      classified.kind === 'NonRetryable' &&
+      (workerClass.retryable ||
+        (workerClass.stage !== 'Model' && workerClass.stage !== 'Recommendation'))
+    ) {
+      await retryBudget.recordOutcome(dispatch, { kind: 'NonInferenceFailure' })
+      return
+    }
+    await recordInferenceFailureOutcome(
+      outcome => retryBudget.recordOutcome(dispatch, outcome),
+      classified,
+    )
+  }
+
+  async #analyzeWithCoarseBudget(
+    command: QueueCommand,
+    retryBudget: RunRetryBudget,
+    collector: ToolCallCollector,
+    analyzeInput: Parameters<CommissionModelAdapter['analyze']>[0],
+    signal: AbortSignal,
+  ): Promise<CommissionAnalysisOutcome> {
+    const auth = await retryBudget.authorizeDispatch({ kind: 'Step', stepKey: 'analyze' })
+    if (auth.kind !== 'Authorized') throw toAuthorizationError(auth)
+    let outcome: CommissionAnalysisOutcome
+    try {
+      outcome = await runWithToolCallObserver(collector, () =>
+        this.#modelAdapter.analyze(analyzeInput),
+      )
+    } catch (analyzeErr) {
+      if (analyzeErr instanceof LeaseLostError || signal.aborted) throw analyzeErr
+      await this.#recordCoarseAnalyzeFailure(retryBudget, auth, analyzeErr)
+      throw analyzeErr
+    }
+    signal.throwIfAborted()
+    const recorded = await retryBudget.recordOutcome(auth, {
+      kind: 'Succeeded',
+      recordedOutcome: { kind: 'AnalysisOutcome', value: outcome },
+    })
+    if (!recorded.recorded) {
+      if (recorded.status === 'Blocked') throw new StaleInputError('Analysis Run was superseded')
+      throw new LeaseLostError(command.commandId, this.#workerId)
+    }
+    return outcome
+  }
+
+  async #resolveAnalysisOutcome(params: {
+    analyzeInput: Parameters<CommissionModelAdapter['analyze']>[0]
+    budgetSnapshot: Awaited<ReturnType<RunRetryBudget['inspect']>>
+    collector: ToolCallCollector
+    command: QueueCommand
+    retryBudget: RunRetryBudget
+    signal: AbortSignal
+  }): Promise<CommissionAnalysisOutcome> {
+    const { analyzeInput, budgetSnapshot, collector, command, retryBudget, signal } = params
+    if (budgetSnapshot.recordedOutcome?.kind === 'AnalysisOutcome') {
+      const parsed = parseStoredAnalysisOutcome(budgetSnapshot.recordedOutcome.value)
+      if (parsed === null) {
+        throw new ContractValidationError(
+          'AnalysisResult.schema.json',
+          'Persisted analysis outcome failed validation',
+        )
+      }
+      return parsed
+    }
+    if (this.#modelAdapter.managesRetryBudget) {
+      return runWithToolCallObserver(collector, () => this.#modelAdapter.analyze(analyzeInput))
+    }
+    return this.#analyzeWithCoarseBudget(command, retryBudget, collector, analyzeInput, signal)
+  }
+
   async #handleAttemptError(params: {
     collector: ToolCallCollector | undefined
     command: QueueCommand
@@ -477,8 +438,12 @@ export class CommissionWorker {
     await finishWork()
 
     const claimed = { claimed: true, commandId: command.commandId }
-    const { code, retryable, stage } = classifyWorkerError(err)
-    if (retryable && command.attempt < row.max_attempts) {
+    const classification = classifyWorkerError(err)
+    const { code, stage } = classification
+    const inferenceFailure = classifyInferenceFailure(err)
+    const budgetSnapshot = didStart ? await this.#retryBudgets.getSnapshot(command.runId) : null
+
+    if (this.#canRetryAttempt(command, row, classification, inferenceFailure, budgetSnapshot)) {
       const retryDelayMs = computeRetryDelayMs(command.attempt, {
         baseDelayMs: this.#retryBaseDelayMs,
       })
@@ -486,6 +451,7 @@ export class CommissionWorker {
       return { ...claimed, retryDelayMs, status: 'Retried' }
     }
 
+    const budgetMeta = buildFailureBudgetMeta(budgetSnapshot, inferenceFailure)
     const skipMalformedResumeEvents =
       isResume &&
       !inputValidated &&
@@ -493,14 +459,24 @@ export class CommissionWorker {
     await this.#queue.finishCommand(
       command,
       'Failed',
-      this.#failureOutcome(
-        fields,
-        command.attempt,
-        { code, stage },
+      buildFailureOutcome({
+        attempts: command.attempt,
+        budgetMeta,
         collector,
-        isResume && !didStart,
-        skipMalformedResumeEvents,
-      ),
+        failure: { code, stage },
+        fields,
+        now: this.#now,
+        preserveCheckpoint: isResume && !didStart,
+        skipEvents: skipMalformedResumeEvents,
+      }),
+      isResume && !didStart
+        ? undefined
+        : client =>
+            this.#retryBudgets.markTerminalIfExists(
+              client,
+              command.runId,
+              budgetMeta?.terminalFailureCode ?? code,
+            ),
     )
     return { ...claimed, status: 'Failed' }
   }
@@ -545,11 +521,10 @@ export class CommissionWorker {
       }
       const { allowClarification, scope } = resolved
       lease.signal.throwIfAborted()
-
       const startResult = await this.#queue.startCommand(
         command,
         {
-          ...this.#eventMetadata(fields),
+          ...buildEventMetadata(fields, this.#now),
           type: 'CommissionAnalysisStarted',
         },
         isResume && scope.clarificationId !== undefined
@@ -565,23 +540,33 @@ export class CommissionWorker {
       }
       didStart = true
       lease.signal.throwIfAborted()
-
       collector = createToolCallCollector()
       const referenceTime = this.#now()
+      const retryBudget = this.#retryBudgets.createRunBudget(command, scope)
+      const budgetSnapshot = await retryBudget.inspect()
+      assertRetryBudgetCanDispatch(budgetSnapshot)
       const requestContext = createCommissionRequestContext(scope, referenceTime)
-      const outcome = await runWithToolCallObserver(collector, () =>
-        this.#modelAdapter.analyze({
-          abortSignal: lease.signal,
-          allowClarification,
-          ...(startResult.resumable ? { priorClarification: startResult.resumable } : {}),
-          referenceTime,
-          requestContext,
-          scope,
-          tools: this.#tools,
-        }),
-      )
+      const analyzeInput = {
+        abortSignal: lease.signal,
+        allowClarification,
+        ...(startResult.resumable ? { priorClarification: startResult.resumable } : {}),
+        referenceTime,
+        requestContext,
+        retryBaseDelayMs: this.#retryBaseDelayMs,
+        retryBudget,
+        scope,
+        tools: this.#tools,
+      }
+      const outcome = await this.#resolveAnalysisOutcome({
+        analyzeInput,
+        budgetSnapshot,
+        collector,
+        command,
+        retryBudget,
+        signal: lease.signal,
+      })
       await finishWork()
-      const events = this.#toolEvents(collector, fields)
+      const events = buildToolEvents(collector, fields)
       return await this.#finishAnalysisOutcome({
         allowClarification,
         command,
