@@ -36,7 +36,10 @@ export function createCommissionAgent(options: CreateCommissionAgentOptions) {
   return new Agent({
     id: 'commission-agent',
     name: 'Beresin Commission Agent',
+    errorProcessorDefaults: false,
     instructions: COMMISSION_AGENT_INSTRUCTIONS,
+    maxProcessorRetries: 0,
+    maxRetries: 0,
     model: options.apiKey ? { id: modelId, apiKey: options.apiKey } : modelId,
     requestContextSchema: commissionRequestContextSchema,
     tools: options.tools,

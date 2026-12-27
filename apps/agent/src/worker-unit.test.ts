@@ -2,7 +2,7 @@ import { getEventListeners } from 'node:events'
 import pg from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter.ts'
+import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter/stub-adapter.ts'
 import { CommissionWorker } from './worker.ts'
 
 describe('CommissionWorker loop', () => {

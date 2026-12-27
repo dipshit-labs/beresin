@@ -6,7 +6,7 @@ import type { WorkerErrorClassification } from './errors/classification.ts'
 import type {
   CommissionAnalysisOutcome,
   CommissionModelAdapter,
-} from './mastra/agents/model-adapter.ts'
+} from './mastra/agents/model-adapter/types.ts'
 import type { CommissionTools } from './mastra/tools/commission-tools.ts'
 import type { ToolCallCollector, ToolCallEventEnvelope } from './mastra/tools/tool-call-recorder.ts'
 import type {
