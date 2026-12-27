@@ -18,6 +18,9 @@ contracts/messaging/*
 !contracts/messaging/v1
 contracts/messaging/v1/*
 !contracts/messaging/v1/schemas
+!contracts/messaging/v2
+contracts/messaging/v2/*
+!contracts/messaging/v2/schemas
 
 **/.env*
 **/.npmrc

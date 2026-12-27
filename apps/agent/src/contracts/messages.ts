@@ -6,13 +6,16 @@ import { globSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export type BriefGapTopic =
-  | 'UsageRights'
-  | 'Scope'
-  | 'Deadline'
-  | 'Deliverables'
-  | 'Budget'
-  | 'Other'
+export const BRIEF_GAP_TOPICS = [
+  'UsageRights',
+  'Scope',
+  'Deadline',
+  'Deliverables',
+  'Budget',
+  'Other',
+] as const
+
+export type BriefGapTopic = (typeof BRIEF_GAP_TOPICS)[number]
 
 export type WarningCode = 'CapacityExceeded' | 'RushDeadline' | 'BudgetExceeded' | 'BriefGap'
 
@@ -47,6 +50,32 @@ export type FailureCode =
 
 export type FailureStage = 'Input' | 'ReadData' | 'Model' | 'Tool' | 'Recommendation' | 'Workflow'
 
+export type RetryOrigin = 'Provider' | 'Mastra' | 'QueueRedelivery'
+
+export type RetryableFailureCode =
+  | 'Timeout'
+  | 'ProviderUnavailable'
+  | 'RateLimited'
+  | 'InvalidStructuredOutput'
+  | 'CorrectableGuardrailRejection'
+
+export type BlockedFailureCode = 'AuthorizationDenied' | 'StaleInput' | 'HardSafetyBlock'
+
+export const MAX_EXTRA_INFERENCE_ATTEMPTS = 2
+
+export interface RetryBudgetExtraAttempt {
+  attemptId: string
+  operationId: string
+  origin: RetryOrigin
+  reason: RetryableFailureCode
+}
+
+export interface RetryBudgetLedger {
+  schemaVersion: 2
+  runId: string
+  commandId: string
+  extraAttempts: RetryBudgetExtraAttempt[]
+}
 export type FeeRule =
   | { type: 'fixed'; amount: number }
   | { type: 'percentage'; basisPoints: number }
@@ -246,6 +275,10 @@ const schemaDir = fileURLToPath(
   new URL('../../../../contracts/messaging/v1/schemas/', import.meta.url),
 )
 
+const v2SchemaDir = fileURLToPath(
+  new URL('../../../../contracts/messaging/v2/schemas/', import.meta.url),
+)
+
 const eventTypes = new Set<string>([
   'CommissionAnalysisStarted',
   'CommissionToolCallRecorded',
@@ -269,6 +302,27 @@ function getValidator(schemaName: string): ValidateFunction {
     throw new Error(`Missing messaging schema: ${schemaName}`)
   }
   return validate
+}
+
+const v2Ajv = new Ajv2020({ allErrors: true, strict: true })
+addFormats(v2Ajv)
+
+for (const file of ['common.schema.json', 'retry-budget.schema.json']) {
+  const schema = JSON.parse(readFileSync(join(v2SchemaDir, file), 'utf8')) as Record<
+    string,
+    unknown
+  >
+  v2Ajv.addSchema(schema, file)
+}
+
+function assertValidV2(schemaName: string, payload: unknown): void {
+  const validate = v2Ajv.getSchema(schemaName)
+  if (!validate) {
+    throw new Error(`Missing v2 messaging schema: ${schemaName}`)
+  }
+  if (!validate(payload)) {
+    throw new ContractValidationError(`v2/${schemaName}`, v2Ajv.errorsText(validate.errors))
+  }
 }
 
 function assertValid(schemaName: string, payload: unknown): void {
@@ -305,4 +359,9 @@ export function validateEvent(event: unknown): AgentEvent {
   }
   assertValid(`${typeValue}.schema.json`, event)
   return event as AgentEvent
+}
+
+export function validateRetryBudgetLedger(payload: unknown): RetryBudgetLedger {
+  assertValidV2('retry-budget.schema.json', payload)
+  return payload as RetryBudgetLedger
 }
