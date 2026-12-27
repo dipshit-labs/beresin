@@ -1,5 +1,5 @@
 import type { AnalysisResult } from '../../src/contracts/messages.ts'
-import type { CommissionWorkerOptions, ProcessResult } from '../../src/worker.ts'
+import type { CommissionWorkerOptions, ProcessResult } from '../../src/worker/types.ts'
 import type { IsolatedAgentTestEnv } from '../pg-harness.ts'
 
 import { ErrorCategory, ErrorDomain, MastraError } from '@mastra/core/error'
@@ -11,7 +11,7 @@ import { ScopedCommissionRepository } from '../../src/db/scoped-repository.ts'
 import { DataUnavailableError } from '../../src/errors/stage-errors.ts'
 import { createStubCommissionModelAdapter } from '../../src/mastra/agents/model-adapter/stub-adapter.ts'
 import { claimNextCommand, LeaseLostError } from '../../src/queue/command-queue.ts'
-import { CommissionWorker } from '../../src/worker.ts'
+import { CommissionWorker } from '../../src/worker/commission-worker.ts'
 import {
   enqueueAnalyzeCommand,
   enqueueResumeCommand,

@@ -2,8 +2,8 @@ import { getEventListeners } from 'node:events'
 import pg from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter/stub-adapter.ts'
-import { CommissionWorker } from './worker.ts'
+import { createStubCommissionModelAdapter } from '../mastra/agents/model-adapter/stub-adapter.ts'
+import { CommissionWorker } from './commission-worker.ts'
 
 describe('CommissionWorker loop', () => {
   it('polls again after an unexpected claim failure without retaining an abort listener', async () => {

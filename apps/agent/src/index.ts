@@ -6,7 +6,7 @@ import { createCommissionModelAdapter } from './mastra/agents/model-adapter/comm
 import { createMastraDraftSource } from './mastra/agents/model-adapter/mastra-draft-source.ts'
 import { createStubCommissionModelAdapter } from './mastra/agents/model-adapter/stub-adapter.ts'
 import { createMastraRuntime } from './mastra/index.ts'
-import { CommissionWorker } from './worker.ts'
+import { CommissionWorker } from './worker/commission-worker.ts'
 
 async function main(): Promise<void> {
   const pool = createAgentPool(env.AGENT_DATABASE_URL)
