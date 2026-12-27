@@ -1,0 +1,5 @@
+interface:
+  display_name: "To Epic"
+  short_description: "Map Beresin product outcomes into an Epic"
+policy:
+  allow_implicit_invocation: false

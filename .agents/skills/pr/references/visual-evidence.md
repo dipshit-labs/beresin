@@ -2,7 +2,7 @@
 
 ## Capture
 
-1. List the visible states the diff changes. For shared styles or components, choose representative affected pages and breakpoints. Capture the baseline from the PR's merge base with `main` and the proposed state from its head. Use separate checkouts or existing previews so the working tree stays intact.
+1. List the visible states the diff changes. For shared styles or components, choose representative affected pages and breakpoints. Capture the baseline at the merge base with the PR's target branch and the proposed state at its head. Use separate checkouts or existing previews so the working tree stays intact.
 2. Use the same route, viewport, theme, fixture data, and readiness conditions for each pair. Use fictional data. Keep screenshots and any recording in a temporary directory outside the repository. Use a short recording alongside screenshots when motion or interaction matters.
 3. Inspect every capture for the intended state and private information. Record the revisions, scenario, and viewport. Use `Absent` for a new state and `Removed` for a deleted one. For an unavailable capture, say why and give the reviewer steps to check the state.
 
