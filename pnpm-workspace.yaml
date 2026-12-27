@@ -9,6 +9,7 @@ minimumReleaseAgeExcludePrune: true
 packages:
   - 'apps/web'
   - 'apps/agent'
+  - 'docs/prototypes/m01-account-entry'
   - 'packages/*'
 
 catalogs:

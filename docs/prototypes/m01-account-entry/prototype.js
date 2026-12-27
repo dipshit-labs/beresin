@@ -1,11 +1,18 @@
 // Standalone design fixture. All state is in memory and no form calls an API.
+import { createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+
+import poster from './assets/ruang-dengar.webp'
+import { AccountNav, PrototypeControls } from './chrome.jsx'
+
+import './styles.css'
+
 const main = document.querySelector('#main')
-const nav = document.querySelector('#account-nav')
-const scenarioExtra = document.querySelector('#scenario-extra')
 const skipLink = document.querySelector('.skip-link')
+const accountNav = createRoot(document.querySelector('#account-nav'))
+const prototypeControls = createRoot(document.querySelector('#prototype-controls'))
 const service = 'Poster konser dan panggung'
-const artwork =
-  '<img src="assets/ruang-dengar.webp" alt="Poster Ruang Dengar dengan siluet burung biru, matahari kuning, dan bidang hijau di atas kertas krem" width="1200" height="800" />'
+const artwork = `<img src="${poster}" alt="Poster Ruang Dengar dengan siluet burung biru, matahari kuning, dan bidang hijau di atas kertas krem" width="1200" height="800" />`
 const privateRoute = '#pesanan/poster-ruang-dengar'
 const routes = {
   auth: '#masuk',
@@ -22,6 +29,15 @@ const routes = {
   verify: '#daftar/verifikasi',
   workspace: '#workspace',
 }
+const entryScreens = new Set([
+  'auth',
+  'google',
+  'recovery',
+  'recovery-sent',
+  'register',
+  'reset-password',
+  'verify',
+])
 const money = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 })
 const maxFiles = 5
 const maxBytes = 10_000_000
@@ -29,42 +45,50 @@ const accept = '.png,.jpg,.jpeg,.webp,.pdf'
 const validFile = /\.(?:png|jpe?g|webp|pdf)$/i
 const usageOptions =
   '<option value="">Pilih penggunaan</option><option value="Cetak">Cetak</option><option value="Digital">Digital</option><option value="Cetak dan digital">Cetak dan digital</option>'
+const passwordAccounts = new Map()
 
 let screen = 'service'
 let account = null
+let googleAccount
 let draft
-let receipt
+let receiptOwner
 let returnTo
 let expired
-let denyPrivate
-let conflictingMethod
-let linked
 let currentProof
 let targetProof
+let linkEmail
 let authEmail
-let screenBeforeSignOut
+let passwordReset
 
 function emptyDraft() {
   return { description: '', files: [], usage: '' }
 }
 
 function reset() {
+  clearSession()
+  googleAccount = null
+  passwordAccounts.clear()
+  receiptOwner = null
+}
+
+function clearSession() {
   account = null
   draft = emptyDraft()
-  receipt = false
   returnTo = null
   expired = false
-  denyPrivate = false
-  conflictingMethod = false
-  linked = false
   clearProofs()
   authEmail = ''
-  screenBeforeSignOut = null
+  passwordReset = false
 }
 
 function clearProofs() {
   currentProof = false
   targetProof = false
+  linkEmail = ''
+}
+
+function canOpenReceipt() {
+  return account !== null && receiptOwner === account
 }
 
 function button(label, action, style = 'link-button') {
@@ -72,7 +96,7 @@ function button(label, action, style = 'link-button') {
 }
 
 function link(label, destination, style = 'link-button', current = false) {
-  return `<a class="${style} button-link" href="${routes[destination]}"${current ? ' aria-current="page"' : ''}>${label}</a>`
+  return `<a class="${style}" href="${routes[destination]}"${current ? ' aria-current="page"' : ''}>${label}</a>`
 }
 
 function submit(label) {
@@ -120,18 +144,20 @@ function steps(current) {
 
 function serviceView() {
   const action = account?.owner ? 'Lihat pratinjau brief' : 'Tulis brief'
-  return `<p class="service-crumb"><span class="artist">Studio Sela</span> · Desain untuk acara musik</p>
-    <section class="service-grid" aria-labelledby="service-title">
+  return `<section class="service-grid" aria-labelledby="service-title">
       <div class="service-copy">
         <h1 id="service-title" tabindex="-1">${service}</h1>
-        <p class="lede">Poster siap cetak dan versi digital buat acara musikmu. Untuk gigs, sesi dengar bareng, atau rilisan perdana.</p>
+        <p class="lede">Studio Sela bikin poster siap cetak dan versi digital untuk gigs, sesi dengar bareng, atau rilisan perdana.</p>
+        <div class="actions">${link(action, 'brief', 'btn primary next-action')}</div>
         <dl class="service-specs">
           <div><dt>Harga mulai</dt><dd>Rp${money.format(450000)}</dd></div>
           <div><dt>Waktu pengerjaan</dt><dd>5 hari kerja</dd></div>
         </dl>
-        <div class="actions">${link(action, 'brief', 'btn primary')}</div>
       </div>
-      <figure class="service-art">${artwork}<figcaption>Contoh karya Studio Sela · Ruang Dengar</figcaption></figure>
+      <figure class="service-art">
+        <div class="poster-stage"><div class="poster-print">${artwork}</div></div>
+        <figcaption>Ruang Dengar, contoh karya Studio Sela</figcaption>
+      </figure>
     </section>
     <section class="service-scope" aria-labelledby="scope-title">
       <h2 id="scope-title">Yang kamu dapat</h2>
@@ -141,17 +167,20 @@ function serviceView() {
 
 function contextCard(isAuth) {
   return `<aside class="context-card ${isAuth ? 'auth-context' : ''}" aria-label="Layanan yang kamu pilih">
-    ${isAuth ? `<figure class="context-art">${artwork}</figure>` : ''}
+    <div class="context-art"><div class="poster-print">${artwork}</div></div>
     <h2>${service}</h2>
     <p>Studio Sela · 5 hari kerja</p>
-    <p>${isAuth ? 'Setelah masuk, kamu bisa lanjut dari jawaban dan lampiran yang masih berlaku.' : 'Isi gambaran acara dulu. Studio Sela akan membaca brief setelah kamu mengirimnya.'}</p>
+    ${isAuth ? '<p>Jawaban dan lampiran yang masih berlaku tersimpan selama kamu masuk.</p>' : ''}
   </aside>`
 }
 
 function briefView() {
   const ready = account?.verified
   const title = ready ? 'Cek dan kirim brief' : 'Tulis brief'
-  const body = `<p>Ceritakan acara dan poster yang kamu butuhkan.</p>
+  const intro = ready
+    ? 'Periksa jawaban dan lampiranmu sebelum mengirim brief.'
+    : 'Ceritakan acara dan poster yang kamu butuhkan.'
+  const body = `<p class="intro">${intro}</p>
     ${form(
       'brief-form',
       `
@@ -202,8 +231,8 @@ function previewView() {
 
 function authPanel(title, body) {
   if (returnTo !== 'brief') return single(title, body)
-  return `<div class="flow"><div class="flow-grid auth">
-    ${panel(title, `${steps(1)}${body}`)}${contextCard(true)}
+  return `<div class="flow">${steps(1)}<div class="flow-grid">
+    ${panel(title, body)}${contextCard(true)}
   </div></div>`
 }
 
@@ -216,11 +245,14 @@ function authView() {
   const title = expired ? 'Sesi kamu habis' : 'Masuk ke Beresin'
   const intro = expired
     ? 'Masuk lagi untuk melanjutkan brief. Jawabanmu masih tersimpan.'
-    : 'Pilih Google atau gunakan email dan kata sandi untuk masuk.'
+    : returnTo === 'brief'
+      ? 'Masuk untuk melanjutkan drafmu.'
+      : ''
   return authPanel(
     title,
     `
-    <p>${intro}</p>
+    ${intro ? `<p class="intro">${intro}</p>` : ''}
+    ${passwordReset ? '<p class="notice" id="password-updated">Kata sandi sudah diperbarui. Masuk dengan kata sandi barumu untuk lanjut.</p>' : ''}
     ${button('Lanjutkan dengan Google', 'google', 'btn outline provider-button')}
     <p class="sheet-divider">atau masuk dengan email</p>
     ${form(
@@ -312,7 +344,7 @@ function dashboardView() {
   const title = workspace ? workspaceTitle : 'Pesanan saya'
   const content = workspace
     ? '<h2>Brief masuk</h2><p>Belum ada brief baru.</p>'
-    : receipt
+    : canOpenReceipt()
       ? `<h2>Brief terkirim</h2><p><a href="${privateRoute}">${service}</a></p>`
       : `<h2>Belum ada pesanan</h2><p>Cari layanan untuk mulai menulis brief.</p>${link('Lihat layanan', 'service', 'btn primary')}`
   const contextSwitch = account?.workspace
@@ -328,6 +360,7 @@ function dashboardView() {
 }
 
 function methodsView() {
+  const { linked } = account
   const target = account.method === 'password' ? 'Google' : 'email dan kata sandi'
   return single(
     'Cara masuk',
@@ -402,8 +435,9 @@ function linkView() {
 }
 
 function linkErrorView() {
+  const title = account.method === 'password' ? 'Google belum tertaut' : 'Email belum tertaut'
   return single(
-    'Google belum tertaut',
+    title,
     `
     ${notice('Penautan gagal', 'Coba verifikasi kedua cara masuk lagi, atau kembali ke Cara masuk.', 'error')}
     <div class="actions">${button('Ulangi penautan', 'link', 'btn primary')}${link('Kembali ke cara masuk', 'methods')}</div>`,
@@ -411,7 +445,7 @@ function linkErrorView() {
 }
 
 function privateView() {
-  if (account && receipt && !denyPrivate) {
+  if (canOpenReceipt()) {
     return single(
       'Detail pesanan',
       `<h2>${service}</h2><p>Studio Sela sudah menerima brief kamu.</p>${link('Kembali ke pesanan saya', 'client')}`,
@@ -431,16 +465,7 @@ function receiptView() {
     'Brief sudah diterima',
     `
     <p>Studio Sela akan membaca brief kamu. Pesanan baru mulai setelah kamu menyetujui penawaran.</p>
-    <div class="actions"><a class="btn primary button-link" href="${privateRoute}">Buka detail pesanan</a>${link('Ke pesanan saya', 'client')}</div>`,
-  )
-}
-
-function signOutView() {
-  return single(
-    'Keluar dan hapus draf?',
-    `
-    <p>Kalau kamu keluar sekarang, jawaban dan lampiran pada draf ini akan dihapus.</p>
-    <div class="actions">${button('Tetap masuk', 'cancel-sign-out', 'btn primary')}${button('Keluar dan hapus draf', 'confirm-sign-out', 'link-button danger-action')}</div>`,
+    <div class="actions"><a class="btn primary" href="${privateRoute}">Buka detail pesanan</a>${link('Ke pesanan saya', 'client')}</div>`,
   )
 }
 
@@ -461,7 +486,6 @@ const views = {
   register: registerView,
   'reset-password': resetPasswordView,
   service: serviceView,
-  'sign-out': signOutView,
   verify: verificationView,
   workspace: dashboardView,
 }
@@ -472,27 +496,39 @@ function restoreInputs() {
     document.querySelector('#usage').value = draft.usage
     renderFiles()
   }
-  if (screen === 'verify') document.querySelector('#address').textContent = authEmail
+  if (screen === 'verify') document.querySelector('#address').textContent = account.email
   if (['auth', 'register', 'recovery'].includes(screen))
     document.querySelector('#email').value = authEmail
 }
 
-const simulationActions = {
-  'link-email-pending': button('Simulasikan verifikasi email penautan', 'prove-target'),
-  'recovery-sent': button('Simulasikan buka email pemulihan', 'open-recovery'),
-  verify: button('Simulasikan verifikasi email', 'verify-email'),
+function renderAccountNav() {
+  accountNav.render(
+    createElement(AccountNav, {
+      account,
+      clientUrl: routes.client,
+      hasDraft: Boolean(draft.description || draft.usage || draft.files.length),
+      methodsUrl: routes.methods,
+      onSignIn: signInFromNav,
+      onSignOut: signOut,
+    }),
+  )
 }
 
 function render(destination, focus = true) {
-  screen = destination === 'brief' && account?.owner ? 'preview' : destination
-  nav.innerHTML = account
-    ? `${link('Pesanan saya', 'client', 'btn secondary')}${account.verified ? link('Cara masuk', 'methods') : ''}${button('Keluar', 'sign-out')}`
-    : button('Masuk', 'sign-in', 'btn outline')
+  screen = destination
+  if (screen === 'brief' && account?.owner) screen = 'preview'
+  if (account && entryScreens.has(screen)) screen = account.verified ? 'client' : 'verify'
   main.innerHTML = views[screen]()
   const title = main.querySelector('h1')
   document.title = `${title.textContent} | Beresin`
-  scenarioExtra.innerHTML = simulationActions[screen] ?? ''
-  if (scenarioExtra.firstElementChild) scenarioExtra.closest('details').open = true
+  if (screen === 'auth' && passwordReset) {
+    title.setAttribute('aria-describedby', 'password-updated')
+    passwordReset = false
+  }
+  renderAccountNav()
+  prototypeControls.render(
+    createElement(PrototypeControls, { screen, onAction: runAction, onScenario: scenario }),
+  )
   restoreInputs()
   if (focus) {
     title.focus({ preventScroll: true })
@@ -519,8 +555,8 @@ function routeFromHash(focus = true) {
     return
   }
   if (destination === 'methods') clearProofs()
-  if (destination === 'verify' && (!account || account.verified)) {
-    render(account ? 'client' : 'auth', focus)
+  if (destination === 'verify' && !account) {
+    render('auth', focus)
     return
   }
   if ((destination === 'client' || destination === 'methods') && !account?.verified) {
@@ -535,12 +571,18 @@ function startAuth(destination) {
   go(account && !account.verified ? 'verify' : 'auth')
 }
 
+function signInFromNav() {
+  if (screen === 'brief') startAuth('brief')
+  else startAuth(entryScreens.has(screen) ? returnTo : null)
+}
+
 function finishAuth() {
   expired = false
+  passwordReset = false
   const destination = returnTo
   returnTo = null
   if (destination === 'brief') go('brief')
-  else if (destination === 'private' && receipt && !denyPrivate) go('private')
+  else if (destination === 'private' && canOpenReceipt()) go('private')
   else go('client')
 }
 
@@ -602,6 +644,7 @@ function fileInputChanged(input) {
   if (slot === null) draft.files.push(...added)
   else draft.files.splice(slot, 1, ...added)
   renderFiles()
+  renderAccountNav()
   if (slot !== null)
     document.querySelector(`[data-action="remove-file"][data-index="${slot}"]`).focus()
   document.querySelector('#brief-form [role="status"]').textContent =
@@ -650,8 +693,15 @@ function simulatePending(formElement, label, done) {
 }
 
 function signedIn(verified, method = 'password') {
-  account = { method, verified }
-  if (verified) finishAuth()
+  if (method === 'google') {
+    googleAccount ??= { method, verified }
+    account = googleAccount
+  } else {
+    const email = authEmail.toLowerCase()
+    account = passwordAccounts.get(email) ?? { email: authEmail, method, verified }
+    passwordAccounts.set(email, account)
+  }
+  if (account.verified) finishAuth()
   else go('verify')
 }
 
@@ -661,7 +711,7 @@ document.addEventListener('submit', event => {
   if (formElement.querySelector('[type="submit"][aria-disabled="true"]') || !validate(formElement))
     return
   const email = formElement.elements.namedItem('email')
-  if (email) authEmail = email.value
+  if (email && formElement.id !== 'prove-target-email') authEmail = email.value
   switch (formElement.id) {
     case 'brief-form': {
       if (!account?.verified) {
@@ -676,7 +726,7 @@ document.addEventListener('submit', event => {
         break
       }
       simulatePending(formElement, 'Mengirim brief…', () => {
-        receipt = true
+        receiptOwner = account
         draft = emptyDraft()
         go('receipt')
       })
@@ -698,7 +748,10 @@ document.addEventListener('submit', event => {
       simulatePending(formElement, 'Memproses permintaan…', () => go('recovery-sent'))
       break
     case 'reset-password':
-      simulatePending(formElement, 'Menyimpan kata sandi…', () => signedIn(true))
+      simulatePending(formElement, 'Menyimpan kata sandi…', () => {
+        passwordReset = true
+        go('auth')
+      })
       break
     case 'prove-current':
       simulatePending(formElement, 'Mengonfirmasi kata sandi…', () => {
@@ -706,15 +759,23 @@ document.addEventListener('submit', event => {
         go('link')
       })
       break
-    case 'prove-target-email':
-      simulatePending(formElement, 'Mengirim email verifikasi…', () => go('link-email-pending'))
+    case 'prove-target-email': {
+      const targetEmail = email.value.toLowerCase()
+      simulatePending(formElement, 'Mengirim email verifikasi…', () => {
+        linkEmail = targetEmail
+        go('link-email-pending')
+      })
       break
+    }
   }
 })
 
 main.addEventListener('input', event => {
   const input = event.target
-  if (input.id === 'description' || input.id === 'usage') draft[input.id] = input.value
+  if (input.id === 'description' || input.id === 'usage') {
+    draft[input.id] = input.value
+    renderAccountNav()
+  }
   if (input.type !== 'file' && input.hasAttribute('aria-invalid')) setFieldError(input, '')
 })
 
@@ -752,18 +813,17 @@ function scenario(name) {
       break
     case 'designer':
       account = { method: 'password', verified: true, workspace: 'Studio Pita Selatan' }
-      receipt = true
+      receiptOwner = account
       go('client')
       break
     case 'denied':
       account = { method: 'password', verified: true }
-      denyPrivate = true
-      if (location.hash === privateRoute) render('private')
-      else location.hash = privateRoute
+      receiptOwner = { method: 'google', verified: true }
+      go('private')
       break
     case 'link-conflict':
       account = { method: 'password', verified: true }
-      conflictingMethod = true
+      googleAccount = { method: 'google', verified: true }
       go('methods')
       break
     default:
@@ -772,24 +832,30 @@ function scenario(name) {
 }
 
 function signOut() {
-  reset()
+  clearSession()
   go('service')
 }
 
-const actions = {
-  'confirm-sign-out': signOut,
-  'auth-private': () => startAuth('private'),
-  'cancel-sign-out': () => go(screenBeforeSignOut),
-  'confirm-google': () => signedIn(true, 'google'),
-  'confirm-link': () => {
-    if (!currentProof || !targetProof) return
+function completeLink() {
+  if (!currentProof || !targetProof) return
+  const fromPassword = account.method === 'password'
+  const other = fromPassword ? googleAccount : passwordAccounts.get(linkEmail)
+  if (other && other !== account) {
     clearProofs()
-    if (conflictingMethod) go('link-error')
-    else {
-      linked = true
-      go('methods')
-    }
-  },
+    go('link-error')
+    return
+  }
+  if (fromPassword) googleAccount = account
+  else passwordAccounts.set(linkEmail, account)
+  account.linked = true
+  clearProofs()
+  go('methods')
+}
+
+const actions = {
+  'confirm-link': completeLink,
+  'auth-private': () => startAuth('private'),
+  'confirm-google': () => signedIn(true, 'google'),
   google: () => go('google'),
   link: () => {
     clearProofs()
@@ -808,27 +874,22 @@ const actions = {
     const index = Number(trigger.dataset.index)
     draft.files.splice(index, 1)
     renderFiles()
+    renderAccountNav()
     const next =
       document.querySelector(`[data-action="remove-file"][data-index="${index}"]`) ??
       document.querySelector('#file')
     next.focus()
     document.querySelector('#brief-form [role="status"]').textContent = 'Lampiran dihapus.'
   },
-  'sign-in': () => startAuth(screen === 'brief' ? 'brief' : null),
-  'sign-out': () => {
-    if (!(draft.description || draft.usage || draft.files.length)) {
-      signOut()
-      return
-    }
-    if (screen !== 'sign-out') {
-      screenBeforeSignOut = screen
-      go('sign-out')
-    }
-  },
   'verify-email': () => {
+    if (screen !== 'verify' || account?.verified) return
     account.verified = true
     finishAuth()
   },
+}
+
+function runAction(action, trigger) {
+  actions[action](trigger)
 }
 
 document.addEventListener('click', event => {
@@ -845,10 +906,8 @@ document.addEventListener('click', event => {
     routeFromHash()
     return
   }
-  const trigger = event.target.closest('button[data-action], button[data-scenario]')
-  if (!trigger) return
-  if (trigger.dataset.scenario) scenario(trigger.dataset.scenario)
-  else actions[trigger.dataset.action](trigger)
+  const trigger = event.target.closest('button[data-action]')
+  if (trigger) runAction(trigger.dataset.action, trigger)
 })
 
 skipLink.addEventListener('click', event => {

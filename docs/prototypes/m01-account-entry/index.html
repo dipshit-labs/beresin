@@ -4,43 +4,21 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Prototipe alur akun dan brief | Beresin</title>
-    <link rel="stylesheet" href="styles.css" />
-    <script src="prototype.js" defer></script>
+    <link rel="icon" href="./assets/beresin-mark.svg" type="image/svg+xml" />
+    <script type="module" src="./prototype.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Lewati ke isi</a>
     <header class="site-header">
       <div class="frame header-row">
         <a class="brand" href="#layanan" aria-label="Beresin, kembali ke layanan">
-          <img
-            src="../../../apps/web/public/brand/wordmark-light.svg"
-            alt=""
-            width="112"
-            height="30"
-          />
+          <img src="./assets/beresin-mark.svg" alt="" width="32" height="30" />
+          <span>beresin</span>
         </a>
         <nav class="account-nav" aria-label="Navigasi akun" id="account-nav"></nav>
       </div>
     </header>
     <main class="frame" id="main" tabindex="-1"></main>
-    <footer class="frame prototype-footer">
-      <details>
-        <summary>Skenario prototipe</summary>
-        <p>
-          Gunakan data fiktif. Memilih skenario baru atau memuat ulang halaman akan menghapus isian
-          saat ini.
-        </p>
-        <div class="scenario-actions">
-          <button type="button" data-scenario="guest">Mulai dari layanan</button>
-          <button type="button" data-scenario="expired">Sesi habis saat mengisi</button>
-          <button type="button" data-scenario="attachment">Lampiran kedaluwarsa</button>
-          <button type="button" data-scenario="owner">Pemilik layanan</button>
-          <button type="button" data-scenario="designer">Akun dengan Workspace</button>
-          <button type="button" data-scenario="denied">Buka tautan privat</button>
-          <button type="button" data-scenario="link-conflict">Gagal menautkan metode</button>
-        </div>
-        <div class="scenario-actions" id="scenario-extra"></div>
-      </details>
-    </footer>
+    <footer class="prototype-footer" id="prototype-controls"></footer>
   </body>
 </html>
