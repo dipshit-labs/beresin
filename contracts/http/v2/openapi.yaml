@@ -1,0 +1,624 @@
+openapi: 3.1.0
+info:
+  title: Beresin API
+  version: 2.0.0
+  description: >-
+    Initial REST contract for Account access and Brief intake. The Go API owns identity, authorization and business writes.
+    Public Designer and Service slug addresses, including previously shared addresses, remain usable. A public address is not a private access grant.
+    The deployed MVP continues to use its existing HTTP contract.
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+servers:
+  - url: /api/v2
+security:
+  - accountSession: []
+tags:
+  - name: Identity
+    description: One Account session for Clients and Designers, with explicit authentication method linking.
+  - name: Intake
+    description: Verified Brief submission and temporary private attachments.
+paths:
+  /session:
+    get:
+      operationId: getSession
+      summary: Read the current Account session
+      tags: [Identity]
+      description: >-
+        Return the signed-in Account and its email verification state even if the Account does not own a Designer Workspace or has not verified its email.
+        An Account can act as Client across Designers and can also own one personal Designer Workspace. Switching contexts requires no second session.
+        Return only a Workspace owned by the current Account. Do not derive public Designer Profile data from private Account data.
+        A missing, expired, revoked or invalid session returns 401. Reauthenticate before reopening private work.
+      responses:
+        '200':
+          $ref: '#/components/responses/CurrentSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/link-method:
+    post:
+      operationId: linkAccountMethod
+      summary: Link a second authentication method to the current Account
+      tags: [Identity]
+      description: |
+        Require an explicit confirmation from the signed-in Account and enforce cross-site request forgery protection before processing proofs.
+        Require independent fresh proof of the current linked method and the target method. A valid session alone is not proof of the current method.
+        Bind each short-lived opaque proof to its method, verified subject, purpose, linking intent, Account and session. Require fresh authentication of the current method. For a new Password method, verify control of its email address and complete password setup for this intent without first creating a second Account. For an existing Password method, require successful password authentication for the verified identity. Google proof requires completion of the Google OAuth flow, validation of the provider response and binding to Google's stable subject identifier. Email equality, even for two verified addresses, is not proof.
+
+        Verify the current method still belongs to the signed-in Account. Reject missing, expired, used or mismatched proofs. If the target is linked to a different Account, deny the link without disclosing that Account. Never merge Accounts, transfer an existing method, or move Commission history or Workspace ownership. Atomically consume the proofs once and link the new method. Both methods then authenticate the same Account. Rotate the session and invalidate the previous session on success.
+
+        Return `403 invalid_link_proof` for failed proof validation and reject cross-site requests without changing either method. Return `409 method_link_conflict` if the link cannot be made in the current Account state. Do not disclose proof, provider subject or other Account data in errors. After an expired session or invalid proof, reauthenticate if needed and obtain fresh proofs for a new linking intent. Do not replay old proofs after a lost response. If session rotation invalidated the old session, sign in again with an already linked method. Challenge initiation and regular sign-in, email verification and password recovery are outside this contract.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkMethodRequest'
+      responses:
+        '200':
+          description: The target method is linked and the Account session is rotated.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              required: true
+              description: Sets the rotated account_session cookie. The previous session no longer authorizes requests.
+              schema:
+                type: string
+              example: account_session=opaque-session; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /public/designers/{designerSlug}/services/{serviceSlug}/brief-uploads:
+    parameters:
+      - $ref: '#/components/parameters/DesignerSlug'
+      - $ref: '#/components/parameters/ServiceSlug'
+    post:
+      operationId: createBriefUpload
+      summary: Reserve a private Brief attachment upload
+      tags: [Intake]
+      security: []
+      description: |
+        Reserve one private PNG, JPEG, WebP or PDF upload before authentication or submission. The Service must be unarchived with both its own and its Workspace's Intake open. Return 404 for a missing or unavailable Service and `409 intake_closed` when Intake is closed. If a field ID is supplied, it must be a file field of that Service's effective Request Form. Reserve no Commission, Inbox entry, Analysis Run or Capacity.
+
+        PUT the file to the signed storage URL with every returned header. Do not send the Account cookie or the claim token with the PUT. Keep the file ID and claim token privately through sign-in, verification or session renewal. The claim lasts 30 minutes from reservation, is single-use and is independent of the signed PUT deadline. A completed upload remains eligible to claim until the claim expires even if the PUT URL expires sooner. An expired PUT URL does not allow another PUT. If the upload did not complete, reserve and upload that file again. An expired claim always requires a new reservation and upload for that file. A reservation never authorizes download.
+
+        Bind the claim to the exact file ID, Workspace, Service, optional field and declared metadata. Never put the claim token or signed PUT URL in application URLs, logs, Agent input or public projections.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefUploadRequest'
+      responses:
+        '201':
+          description: A private signed PUT and a single-use attachment claim.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefUploadReservation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /public/designers/{designerSlug}/services/{serviceSlug}/briefs:
+    parameters:
+      - $ref: '#/components/parameters/DesignerSlug'
+      - $ref: '#/components/parameters/ServiceSlug'
+    post:
+      operationId: submitBrief
+      summary: Submit a Brief as a verified Client
+      tags: [Intake]
+      description: |
+        Require a valid Account session and cross-site request forgery protection. Derive Client identity from the session. Missing authentication returns 401. Unverified email returns `403 email_verification_required`. The Designer cannot submit to their own Workspace. Return `403 self_commission_not_allowed` without side effects. Preview, sign-in and email verification do not submit a Brief. Keep compatible answers and private claims in the draft during authentication and require an explicit submission afterwards.
+
+        For a new submission, recheck the Service revision and both Intake settings. Validate fields, types, required answers and option IDs against the effective Request Form. Accept each applicable field once. Resolve visible standalone Add-ons and derive linked Add-ons from validated answers. Reject duplicate or incompatible choices and selections, including an explicit selection for an Add-on derived from an answer. Never trust Client-supplied prices. A budget uses the Workspace currency.
+
+        Validate no more than five distinct uploads across the entire Brief, including file fields. Verify each claim's token, scope, optional field, expiration and availability. Check that the file was uploaded and that its actual type and size match the reservation and allowed limits. File answers reference IDs in `attachments` whose claims are bound to the same field. Each field-bound claim must appear in that field's answer. Unbound claims are general Brief attachments and cannot satisfy a file field. Reject a repeated file ID even if the claim is written differently. A file ID alone is not proof. Return 422 with a JSON Pointer into `/attachments` for each reported invalid claim. Return `attachment_claim_expired` only for a matching expired claim, and `invalid_attachment_claim` for invalid, mismatched, used, incomplete or unavailable claims without exposing cross-scope data. Preserve unaffected answers and attachments. Replace only the affected uploads and submit a changed body under a new key.
+
+        In one transaction create the Request and its Commission, save the immutable Brief and Service revision basis, consume the claims, record the receipt binding and enqueue one Analysis Run. A failed submission has no partial business writes and consumes no claims. Return 201 after commit without waiting for analysis. No booking or Capacity reservation occurs. Do not return Run IDs, worker status, model output, internal failures, credentials or other private analysis data. A post-commit analysis failure is not a failed Client submission and does not block manual work.
+
+        Each Analysis Run has a durable budget of two extra inference calls total across provider SDK, Mastra repairs and PostgreSQL Queue redeliveries. Disable automatic SDK retries. Authorize and count each repeat before dispatch, including a timed-out dispatched call with unknown outcome. Normal tool steps and first mandatory screenings are not retries. Stale work, authorization failures and hard safety failures cannot retry. An HTTP replay cannot enqueue another Run or reset that budget.
+
+        Scope each idempotency binding to the authenticated Account, resolved Service ID and exact submission. Store it with the Request. Compare parsed submission bodies. JSON object member order does not matter, but array order and values do. After response loss retry the same body with the same key. After checking current access, return the original 201 receipt without rechecking mutable Intake, revision or claim state, reclaiming uploads or dispatching another job. Concurrent exact repeats commit at most once. A different body with the same key in that scope returns `409 idempotency_key_conflict`. Never replay a receipt across Accounts or Services.
+
+        On `409 service_changed`, fetch the current public Service, keep compatible values, show material differences and wait for explicit reconfirmation before submitting under a fresh key. On `409 intake_closed`, keep the Brief but do not resubmit while Intake is closed. Respect `Retry-After` on 429. On a transient failure or unknown submission outcome, keep the draft and retry the same submission under the same key, reauthenticating as the same Account when needed. A private Commission URL is stable across its lifecycle. Every private read, mutation and file access must recheck authorization. Return 404 for private resources outside the caller's scope.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefSubmission'
+      responses:
+        '201':
+          description: The Request was received, or the receipt for the same committed Request was recovered.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+components:
+  securitySchemes:
+    accountSession:
+      type: apiKey
+      in: cookie
+      name: account_session
+      description: >-
+        One Secure, HttpOnly, SameSite=Lax cookie for the current Account. Rotate it on authentication and successful method linking.
+        Forward cookies only through the trusted web proxy and require cross-site request forgery protection for authenticated writes.
+        No Guest session, magic-link login or authorization by email equality. Accept only validated in-app return destinations.
+        Do not store session or private responses in caches. Neither a URL nor an identifier grants private access.
+  headers:
+    NoStore:
+      required: true
+      description: Do not store the response in any cache.
+      schema:
+        type: string
+        const: no-store
+  parameters:
+    DesignerSlug:
+      name: designerSlug
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Slug'
+    ServiceSlug:
+      name: serviceSlug
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Slug'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Exactly one UUIDv4 header value. Missing, repeated or malformed values return 400 invalid_idempotency_key.
+      schema:
+        $ref: '#/components/schemas/IdempotencyKey'
+  responses:
+    CurrentSession:
+      description: Private session details for the current Account.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Session'
+    BadRequest:
+      description: The request could not be parsed or a parameter is malformed.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: The required Account session is missing, invalid, expired or revoked.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The authenticated Account cannot perform this action.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: The resource does not exist or is not visible to the caller.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: The action conflicts with the current state or revision or with a saved submission.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unprocessable:
+      description: The request was parsed but its values violate domain rules.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Too many requests. Wait before retrying.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Retry-After:
+          required: true
+          description: Number of seconds before the caller may retry.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unavailable:
+      description: The requested operation is temporarily unavailable.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unexpected:
+      description: An otherwise undocumented client or server error. No internal data is returned.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Id:
+      type: string
+      format: uuid
+    Slug:
+      type: string
+      pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+      maxLength: 80
+    Revision:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    Date:
+      type: string
+      format: date
+      description: Calendar date in the Service Workspace's time zone.
+    Timestamp:
+      type: string
+      format: date-time
+    Money:
+      type: object
+      additionalProperties: false
+      required: [currency, amount]
+      properties:
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code. The Workspace uses one currency without conversion.
+        amount:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Integer minor units of the currency. IDR uses whole rupiah.
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Problem type URI reference as defined in RFC 9457.
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          description: Stable problem code for client logic. Do not branch on title or detail.
+        detail:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                description: JSON Pointer to the affected request body value. An attachment pointer includes its array index.
+              message:
+                type: string
+    Session:
+      type: object
+      additionalProperties: false
+      required: [accountId, emailVerified]
+      properties:
+        accountId:
+          $ref: '#/components/schemas/Id'
+        emailVerified:
+          type: boolean
+        workspaceId:
+          $ref: '#/components/schemas/Id'
+          description: The current Account's personal Designer Workspace. Omit when the Account owns no Workspace.
+    AuthMethod:
+      type: string
+      enum: [google, password]
+    LinkMethodProof:
+      type: string
+      minLength: 1
+      writeOnly: true
+      description: Opaque one-use proof issued for this authentication method, linking intent and session. Never put it in an application URL, a log or a response.
+    LinkMethodRequest:
+      type: object
+      additionalProperties: false
+      required: [currentMethodProof, targetMethodProof]
+      properties:
+        currentMethod:
+          $ref: '#/components/schemas/AuthMethod'
+          description: Method already linked to the current Account.
+        currentMethodProof:
+          $ref: '#/components/schemas/LinkMethodProof'
+        targetMethod:
+          $ref: '#/components/schemas/AuthMethod'
+          description: Different method to link to the current Account.
+        targetMethodProof:
+          $ref: '#/components/schemas/LinkMethodProof'
+      oneOf:
+        - required: [currentMethod, targetMethod]
+          properties:
+            currentMethod:
+              const: google
+            targetMethod:
+              const: password
+        - required: [currentMethod, targetMethod]
+          properties:
+            currentMethod:
+              const: password
+            targetMethod:
+              const: google
+    IdempotencyKey:
+      type: string
+      format: uuid
+      minLength: 36
+      maxLength: 36
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+      description: An unprefixed, hyphenated RFC 9562 UUID version 4 with the RFC variant. Generate it randomly for each new submission.
+    BriefUploadRequest:
+      type: object
+      additionalProperties: false
+      required: [fileName, contentType, sizeBytes]
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+          description: Stable ID of the file field. Omit for a general Brief attachment.
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^(?=.*\S)[^/\\\u0000-\u001f\u007f-\u009f]+$'
+          description: A nonblank file name without path separators or control characters.
+        contentType:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, application/pdf]
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 10000000
+    PresignedUpload:
+      type: object
+      additionalProperties: false
+      required: [fileId, url, expiresAt, headers]
+      description: Private signed storage PUT, not a file download. Send all returned signature headers.
+      properties:
+        fileId:
+          $ref: '#/components/schemas/Id'
+        url:
+          type: string
+          format: uri
+          pattern: '^https://'
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: Deadline for starting the signed PUT, independent of claimExpiresAt.
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: Exact request headers required by the signature.
+    BriefUploadReservation:
+      type: object
+      additionalProperties: false
+      required: [upload, claimToken, claimExpiresAt]
+      properties:
+        upload:
+          $ref: '#/components/schemas/PresignedUpload'
+        claimToken:
+          type: string
+          minLength: 1
+          description: Opaque credential for a single claim of the exact file. Keep it private through authentication.
+        claimExpiresAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: Deadline for claiming the file, 30 minutes after reservation and independent of the signed PUT expiry.
+    BriefAttachmentClaim:
+      type: object
+      additionalProperties: false
+      required: [fileId, claimToken]
+      properties:
+        fileId:
+          $ref: '#/components/schemas/Id'
+        claimToken:
+          type: string
+          minLength: 1
+          writeOnly: true
+        fieldId:
+          $ref: '#/components/schemas/Id'
+          description: Must match the field ID in the reservation. Omit if the reservation was not tied to a field.
+    BriefAnswerInput:
+      type: object
+      additionalProperties: false
+      required: [fieldId, value]
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+        type:
+          type: string
+        value:
+          description: A value matching the field's effective type. Choice values contain stable option IDs and file values contain IDs present in attachments.
+      oneOf:
+        - required: [type]
+          properties:
+            type:
+              const: text
+            value:
+              type: string
+              minLength: 1
+        - required: [type]
+          properties:
+            type:
+              const: choice
+            value:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items:
+                $ref: '#/components/schemas/Id'
+        - required: [type]
+          properties:
+            type:
+              const: number
+            value:
+              type: number
+        - required: [type]
+          properties:
+            type:
+              const: date
+            value:
+              $ref: '#/components/schemas/Date'
+        - required: [type]
+          properties:
+            type:
+              const: files
+            value:
+              type: array
+              minItems: 1
+              maxItems: 5
+              uniqueItems: true
+              items:
+                $ref: '#/components/schemas/Id'
+    BriefAddOnSelection:
+      type: object
+      additionalProperties: false
+      required: [addOnId, quantity]
+      properties:
+        addOnId:
+          $ref: '#/components/schemas/Id'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Requested units of a standalone Add-on, subject to the effective Service's configured limits.
+    BriefSubmission:
+      type: object
+      additionalProperties: false
+      required: [serviceRevision, description, answers, selections, attachments]
+      properties:
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        description:
+          type: string
+          minLength: 1
+        preferredDeadline:
+          $ref: '#/components/schemas/Date'
+        budget:
+          $ref: '#/components/schemas/Money'
+        answers:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BriefAnswerInput'
+        selections:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BriefAddOnSelection'
+        attachments:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BriefAttachmentClaim'
+    BriefReceipt:
+      type: object
+      additionalProperties: false
+      required: [commissionId, commissionUrl, briefVersion]
+      properties:
+        commissionId:
+          $ref: '#/components/schemas/Id'
+        commissionUrl:
+          type: string
+          format: uri-reference
+          pattern: '^/commissions/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+          description: Stable same-origin private Commission page for commissionId. This URL grants no access.
+        briefVersion:
+          $ref: '#/components/schemas/Revision'

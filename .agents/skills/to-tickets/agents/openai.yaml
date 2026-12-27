@@ -1,0 +1,5 @@
+interface:
+  display_name: "To Tickets"
+  short_description: "Plan the next dependency wave of Beresin Tasks"
+policy:
+  allow_implicit_invocation: false

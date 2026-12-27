@@ -1,0 +1,5 @@
+interface:
+  display_name: "Implement"
+  short_description: "Implement and verify one Beresin Task"
+policy:
+  allow_implicit_invocation: false

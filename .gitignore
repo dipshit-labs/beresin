@@ -276,9 +276,13 @@ $RECYCLE.BIN/
 Meeting started *Notes by Gemini.md
 software-development.pdf
 
-# Keep installed skills local except for the team's PR skill.
+# Keep installed skills local except for the team's skills and fork license.
 /.agents/skills/*
 !/.agents/skills/pr/
+!/.agents/skills/to-epic/
+!/.agents/skills/to-spec/
+!/.agents/skills/to-tickets/
+!/.agents/skills/implement/
 .claude/skills
 .codex/skills
 .omp/skills

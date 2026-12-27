@@ -4,11 +4,11 @@ Use the [PR template](../../../../.github/PULL_REQUEST_TEMPLATE.md). Remove comm
 
 ## Summary
 
-Start with the previous behavior or missing capability. Explain what changes, why the approach fits, and what stays outside the PR if that affects review. If the PR relates to an issue, put the link on its own line. Use `Closes #42` if merging completes the issue or `Refs #42` for partial work. Omit the link when there is no issue.
+Start with the previous behavior or missing capability. Explain what changes, why the approach fits, and what stays outside the PR if that affects review. Put each related issue on its own `Refs #42` line. Omit issue references when none apply. For the final `dev` to `main` PR, state the accepted scope and link Module acceptance evidence. Follow the [issue closure rules](../../../../docs/agents/issue-tracker.md#closing-product-issues).
 
 ## Verification
 
-Give the revision, exact commands or manual steps, observed results, and what you could not verify. Separate results you observed from contributor reports. Distinguish fixtures or mocks from live services. Do not infer human signoff from an agent review or a passing check.
+Give the revision, exact commands or manual steps, observed results, and what you could not verify. Separate results you observed from contributor reports. Distinguish fixtures or mocks from live services.
 
 | Change | Evidence |
 | --- | --- |

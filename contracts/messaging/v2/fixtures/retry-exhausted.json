@@ -1,0 +1,133 @@
+{
+  "description": "First screening and useful model steps are free of retry charges. A timed-out call and a bad structured result lead to two charged repeats. The final result still needs correction. Redelivery publishes safe failure, ignores the timed-out call's late response and does not dispatch inference.",
+  "commands": {
+    "analysis": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000010",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000010",
+        "commissionId": "20000000-0000-4000-8000-000000000011",
+        "runId": "30000000-0000-4000-8000-000000000010",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000012",
+        "serviceRevision": 1,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      }
+    }
+  },
+  "events": {
+    "failure": {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000010",
+      "commandId": "10000000-0000-4000-8000-000000000010",
+      "occurredAt": "2026-12-28T03:00:20Z",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000010",
+        "commissionId": "20000000-0000-4000-8000-000000000011",
+        "runId": "30000000-0000-4000-8000-000000000010",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000012",
+        "serviceRevision": 1,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "type": "CommissionAnalysisFailed",
+      "payload": {
+        "code": "RetryExhausted",
+        "safeMessage": "Analysis could not finish. You can continue manually.",
+        "retryable": false
+      }
+    }
+  },
+  "ledgers": {
+    "empty": {
+      "schemaVersion": 2,
+      "runId": "30000000-0000-4000-8000-000000000010",
+      "commandId": "10000000-0000-4000-8000-000000000010",
+      "extraAttempts": []
+    },
+    "one": {
+      "schemaVersion": 2,
+      "runId": "30000000-0000-4000-8000-000000000010",
+      "commandId": "10000000-0000-4000-8000-000000000010",
+      "extraAttempts": [
+        {
+          "attemptId": "80000000-0000-4000-8000-000000000011",
+          "operationId": "90000000-0000-4000-8000-000000000012",
+          "origin": "Provider",
+          "reason": "Timeout"
+        }
+      ]
+    },
+    "spent": {
+      "schemaVersion": 2,
+      "runId": "30000000-0000-4000-8000-000000000010",
+      "commandId": "10000000-0000-4000-8000-000000000010",
+      "extraAttempts": [
+        {
+          "attemptId": "80000000-0000-4000-8000-000000000011",
+          "operationId": "90000000-0000-4000-8000-000000000012",
+          "origin": "Provider",
+          "reason": "Timeout"
+        },
+        {
+          "attemptId": "80000000-0000-4000-8000-000000000012",
+          "operationId": "90000000-0000-4000-8000-000000000012",
+          "origin": "Mastra",
+          "reason": "InvalidStructuredOutput"
+        }
+      ]
+    }
+  },
+  "calls": {
+    "screenInput": {
+      "kind": "Screening",
+      "operationId": "90000000-0000-4000-8000-000000000010",
+      "outcome": "Succeeded"
+    },
+    "decideTool": {
+      "kind": "Step",
+      "operationId": "90000000-0000-4000-8000-000000000011",
+      "outcome": "Succeeded"
+    },
+    "initial": {
+      "kind": "Step",
+      "operationId": "90000000-0000-4000-8000-000000000012",
+      "outcome": "Timeout"
+    },
+    "repeat": {
+      "kind": "Repeat",
+      "operationId": "90000000-0000-4000-8000-000000000012",
+      "attemptId": "80000000-0000-4000-8000-000000000011",
+      "outcome": "InvalidStructuredOutput"
+    },
+    "repair": {
+      "kind": "Repeat",
+      "operationId": "90000000-0000-4000-8000-000000000012",
+      "attemptId": "80000000-0000-4000-8000-000000000012",
+      "outcome": "CorrectableGuardrailRejection"
+    }
+  },
+  "steps": [
+    { "command": "analysis" },
+    { "ledger": "empty" },
+    { "call": "screenInput" },
+    { "call": "decideTool" },
+    { "call": "initial" },
+    { "ledger": "one" },
+    { "call": "repeat" },
+    { "ledger": "spent" },
+    { "call": "repair" },
+    { "command": "analysis" },
+    { "ledger": "spent" },
+    { "lateResult": "initial", "effect": "Ignored" },
+    { "event": "failure", "effect": "Applied" },
+    { "command": "analysis" },
+    { "event": "failure", "effect": "Duplicate" }
+  ]
+}

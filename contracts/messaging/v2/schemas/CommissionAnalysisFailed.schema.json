@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/CommissionAnalysisFailed.schema.json",
+  "title": "CommissionAnalysisFailed",
+  "description": "Terminal outcome. Preserve saved inputs, the existing Draft and manual workflow. No autonomous send. Once terminal, replay republishes or returns the recorded outcome and cannot call inference. RetryExhausted means the durable budget was spent and the operation still needed another call. Never publish a raw provider error, Guardrail feedback or stack trace.",
+  "type": "object",
+  "$ref": "common.schema.json#/$defs/Event",
+  "properties": {
+    "type": { "const": "CommissionAnalysisFailed" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "safeMessage", "retryable"],
+      "properties": {
+        "code": { "type": "string" },
+        "safeMessage": { "type": "string" },
+        "retryable": {
+          "type": "boolean",
+          "description": "Whether the recorded failure class is eligible for a bounded correction or transient retry before a run becomes terminal. This is not permission to reopen this run. An explicit authorized rerun creates a new run. Exhaustion, stale input, denied authority and hard safety blocks are never retryable."
+        }
+      },
+      "if": {
+        "properties": { "code": { "$ref": "common.schema.json#/$defs/RetryableFailureCode" } }
+      },
+      "then": { "properties": { "retryable": { "const": true } } },
+      "else": { "properties": { "retryable": { "const": false } } },
+      "oneOf": [
+        {
+          "properties": {
+            "code": { "const": "Timeout" },
+            "safeMessage": { "const": "Analysis did not finish in time." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "ProviderUnavailable" },
+            "safeMessage": { "const": "Analysis is temporarily unavailable." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "RateLimited" },
+            "safeMessage": { "const": "Analysis is temporarily busy." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "InvalidStructuredOutput" },
+            "safeMessage": { "const": "Analysis did not return a usable result." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "CorrectableGuardrailRejection" },
+            "safeMessage": { "const": "Analysis did not pass the required safety check." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "AuthorizationDenied" },
+            "safeMessage": { "const": "Analysis could not access its inputs." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "StaleInput" },
+            "safeMessage": { "const": "The Commission changed before analysis finished." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "HardSafetyBlock" },
+            "safeMessage": { "const": "Analysis did not pass the required safety check." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "RetryExhausted" },
+            "safeMessage": { "const": "Analysis could not finish. You can continue manually." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "InputUnavailable" },
+            "safeMessage": { "const": "Analysis could not access its inputs." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "ToolFailed" },
+            "safeMessage": { "const": "Analysis could not finish a required step." }
+          }
+        },
+        {
+          "properties": {
+            "code": { "const": "WorkflowFailed" },
+            "safeMessage": { "const": "Analysis could not finish. You can continue manually." }
+          }
+        }
+      ]
+    }
+  },
+  "unevaluatedProperties": false
+}

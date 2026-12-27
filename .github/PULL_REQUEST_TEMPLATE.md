@@ -2,7 +2,7 @@
 
 <!-- Explain the previous behavior or problem, what changed, and why. -->
 
-<!-- If an issue applies, use Closes #42 if merging completes it or Refs #42 for partial work. -->
+<!-- Use Refs #42 for related issues in a work PR into dev. For the final dev to main PR, state the accepted scope and link the Epic and its Module acceptance evidence. Use Refs for issue references. See docs/agents/issue-tracker.md for closure. -->
 
 ## Verification
 

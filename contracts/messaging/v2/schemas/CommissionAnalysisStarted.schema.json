@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/CommissionAnalysisStarted.schema.json",
+  "title": "CommissionAnalysisStarted",
+  "description": "Progress only. It does not establish authority, change the run binding or reset retry accounting.",
+  "type": "object",
+  "$ref": "common.schema.json#/$defs/Event",
+  "properties": {
+    "type": { "const": "CommissionAnalysisStarted" },
+    "payload": { "type": "object", "additionalProperties": false }
+  },
+  "unevaluatedProperties": false
+}

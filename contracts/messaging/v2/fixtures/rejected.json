@@ -1,0 +1,60 @@
+[
+  {
+    "description": "rejects a resume command with a singular live reply instead of an immutable run input",
+    "schema": "AnalyzeCommission",
+    "message": {
+      "schemaVersion": 2,
+      "type": "ResumeCommissionAnalysis",
+      "commandId": "10000000-0000-4000-8000-000000000001",
+      "runId": "30000000-0000-4000-8000-000000000001",
+      "clarificationId": "20000000-0000-4000-8000-000000000004",
+      "replyRevision": 1
+    }
+  },
+  {
+    "description": "rejects a third inference repeat even when queue recovery requests it",
+    "schema": "retry-budget",
+    "message": {
+      "schemaVersion": 2,
+      "runId": "30000000-0000-4000-8000-000000000010",
+      "commandId": "10000000-0000-4000-8000-000000000010",
+      "extraAttempts": [
+        {
+          "attemptId": "80000000-0000-4000-8000-000000000011",
+          "operationId": "90000000-0000-4000-8000-000000000012",
+          "origin": "Provider",
+          "reason": "Timeout"
+        },
+        {
+          "attemptId": "80000000-0000-4000-8000-000000000012",
+          "operationId": "90000000-0000-4000-8000-000000000012",
+          "origin": "Mastra",
+          "reason": "InvalidStructuredOutput"
+        },
+        {
+          "attemptId": "80000000-0000-4000-8000-000000000013",
+          "operationId": "90000000-0000-4000-8000-000000000012",
+          "origin": "QueueRedelivery",
+          "reason": "CorrectableGuardrailRejection"
+        }
+      ]
+    }
+  },
+  {
+    "description": "rejects charging an inference attempt for a hard safety block",
+    "schema": "retry-budget",
+    "message": {
+      "schemaVersion": 2,
+      "runId": "30000000-0000-4000-8000-000000000010",
+      "commandId": "10000000-0000-4000-8000-000000000010",
+      "extraAttempts": [
+        {
+          "attemptId": "80000000-0000-4000-8000-000000000011",
+          "operationId": "90000000-0000-4000-8000-000000000012",
+          "origin": "Mastra",
+          "reason": "HardSafetyBlock"
+        }
+      ]
+    }
+  }
+]

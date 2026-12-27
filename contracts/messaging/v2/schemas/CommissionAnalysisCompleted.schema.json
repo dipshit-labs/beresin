@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/CommissionAnalysisCompleted.schema.json",
+  "title": "CommissionAnalysisCompleted",
+  "description": "Terminal private recommendation. Completion may prepare a first private Draft. It cannot replace an edited Draft, send questions or terms, create a reservation or execute a suggested change. Go checks the original binding and current state before applying any effect.",
+  "type": "object",
+  "$ref": "common.schema.json#/$defs/Event",
+  "properties": {
+    "type": { "const": "CommissionAnalysisCompleted" },
+    "payload": { "$ref": "analysis-result.schema.json" }
+  },
+  "unevaluatedProperties": false
+}

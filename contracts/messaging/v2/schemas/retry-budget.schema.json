@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/retry-budget.schema.json",
+  "title": "Durable Analysis Run retry budget",
+  "description": "Persist one ledger per Analysis Run, bound to the original command. This is durable worker state, not a queue message or a queue delivery count. Record each logical operation's first dispatch in durable progress before inference. On redelivery, a missing result is not proof that a prior dispatch did not happen. Append a unique extra attempt and commit it atomically under the current lease before dispatching a repeat. Never refund a booked attempt after dispatch or when dispatch is uncertain. A timeout has an unknown provider outcome and cannot undo a charge. Discard a late response from a timed-out attempt, a superseded run, a terminal run or a lost lease. Redelivery reads the same ledger. It can finish persistence or republish a recorded outcome without spending a credit. A lease expiration alone is not an inference failure. Any inference repeat it dispatches must use an unspent slot. Disable automatic provider SDK retries. The first inference for each useful step and the first call for each mandatory screening do not spend this budget. Bound normal steps separately. A repeat, including a repair or repeat screening, is not a new useful step. Never reserve for denied authority, stale input or hard safety blocks. Once both slots are spent and another call is needed, publish RetryExhausted and stop inference. A new authorized run gets its own empty ledger.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "runId", "commandId", "extraAttempts"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 2 },
+    "runId": { "$ref": "common.schema.json#/$defs/Id" },
+    "commandId": { "$ref": "common.schema.json#/$defs/Id" },
+    "extraAttempts": {
+      "type": "array",
+      "maxItems": 2,
+      "uniqueItems": true,
+      "description": "Append-only list in reservation order. Each attemptId is unique in the run and authorizes at most one dispatch. Count reserved slots, not completed responses. Derive the remaining credit from the length.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["attemptId", "operationId", "origin", "reason"],
+        "properties": {
+          "attemptId": { "$ref": "common.schema.json#/$defs/Id" },
+          "operationId": {
+            "$ref": "common.schema.json#/$defs/Id",
+            "description": "Stable identity of the logical operation being repeated. A repair of invalid output retains the failed operation ID."
+          },
+          "origin": {
+            "enum": ["Provider", "Mastra", "QueueRedelivery"],
+            "description": "Provider means one explicit worker-authorized provider retry, never an automatic SDK repeat. Mastra means a worker-authorized repair or repeat. QueueRedelivery means a repeated inference dispatched while recovering that operation on a later delivery."
+          },
+          "reason": { "$ref": "common.schema.json#/$defs/RetryableFailureCode" }
+        }
+      }
+    }
+  }
+}

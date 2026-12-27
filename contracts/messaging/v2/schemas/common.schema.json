@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/common.schema.json",
+  "title": "Shared Commission messaging definitions",
+  "$defs": {
+    "Id": { "type": "string", "format": "uuid" },
+    "Text": { "type": "string", "minLength": 1 },
+    "Instant": { "type": "string", "format": "date-time" },
+    "NonnegativeInteger": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "Revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "RetryableFailureCode": {
+      "enum": [
+        "Timeout",
+        "ProviderUnavailable",
+        "RateLimited",
+        "InvalidStructuredOutput",
+        "CorrectableGuardrailRejection"
+      ]
+    },
+    "ClarificationReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clarificationId", "replyRevision"],
+      "properties": {
+        "clarificationId": { "$ref": "#/$defs/Id" },
+        "replyRevision": { "$ref": "#/$defs/Revision" }
+      }
+    },
+    "RunInput": {
+      "type": "object",
+      "description": "The immutable input accepted by Go for one Analysis Run. Validate scope and exact source revisions in Go. The ordered arrays are part of the binding. Do not replace an old reference with the latest version or treat an identifier as authorization. Include no session data, claim tokens, execution credentials, signed URLs, prompts or raw source contents.",
+      "additionalProperties": false,
+      "required": [
+        "workspaceId",
+        "commissionId",
+        "runId",
+        "briefVersion",
+        "serviceId",
+        "serviceRevision",
+        "replies",
+        "instructionRefs",
+        "selectedSources",
+        "autonomousRoundAvailable"
+      ],
+      "properties": {
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "runId": { "$ref": "#/$defs/Id" },
+        "briefVersion": { "$ref": "#/$defs/Revision" },
+        "serviceId": { "$ref": "#/$defs/Id" },
+        "serviceRevision": { "$ref": "#/$defs/Revision" },
+        "draftRevision": { "$ref": "#/$defs/Revision" },
+        "replies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ClarificationReply" }
+        },
+        "instructionRefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "analysis-result.schema.json#/$defs/SourceRef" }
+        },
+        "selectedSources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "analysis-result.schema.json#/$defs/SourceRef" }
+        },
+        "autonomousRoundAvailable": {
+          "type": "boolean",
+          "description": "A snapshot, not permission. Go rechecks the remaining allowance and pending round before sending. A run with replies can only return private suggested questions."
+        }
+      },
+      "if": { "properties": { "replies": { "type": "array", "minItems": 1 } } },
+      "then": { "properties": { "autonomousRoundAvailable": { "const": false } } }
+    },
+    "Question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questionId", "text"],
+      "properties": {
+        "questionId": { "$ref": "#/$defs/Id" },
+        "text": { "$ref": "#/$defs/Text" }
+      }
+    },
+    "Event": {
+      "type": "object",
+      "description": "Apply an event only against its original command and exact RunInput. Current run, authorization, screening and current business state still control effects. Deduplicate the stable event ID in the effects transaction. Never apply a late result to a newer run, bypassed round or edited Draft.",
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "commandId",
+        "occurredAt",
+        "input",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "eventId": { "$ref": "#/$defs/Id" },
+        "commandId": { "$ref": "#/$defs/Id" },
+        "occurredAt": { "$ref": "#/$defs/Instant" },
+        "input": { "$ref": "#/$defs/RunInput" },
+        "type": { "type": "string" },
+        "payload": { "type": "object" }
+      }
+    }
+  }
+}

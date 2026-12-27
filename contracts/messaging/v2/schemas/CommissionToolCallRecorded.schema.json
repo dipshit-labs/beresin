@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json",
+  "title": "CommissionToolCallRecorded",
+  "description": "Summarizes one actual tool call. A tool call is not an inference retry. Report trusted tool names, categories, counts and codes only. Never include raw arguments, source text, prompts, private URLs, credentials or hidden reasoning.",
+  "type": "object",
+  "$ref": "common.schema.json#/$defs/Event",
+  "properties": {
+    "type": { "const": "CommissionToolCallRecorded" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "origin", "status", "durationMs", "summary", "warnings"],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "description": "A registered tool identifier, not the arguments or an API route."
+        },
+        "origin": { "enum": ["Model", "Preload", "Application"] },
+        "status": { "enum": ["Succeeded", "Failed"] },
+        "durationMs": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["SourceRead", "Calculation", "NoResult"] },
+            "recordCount": { "$ref": "common.schema.json#/$defs/NonnegativeInteger" }
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "CapacityExceeded",
+              "RushDeadline",
+              "BudgetExceeded",
+              "BriefGap",
+              "UsageRightsMismatch"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "unevaluatedProperties": false
+}

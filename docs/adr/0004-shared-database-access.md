@@ -1,6 +1,6 @@
 # 0004. Scoped PostgreSQL reads for the Commission Agent
 
-- Status: Accepted
+- Status: Accepted; superseded for business access by [0006. Scoped Go tools for worker business access](./0006-scoped-go-business-tools.md).
 - Date: 2026-12-22
 
 ## Context
