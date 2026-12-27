@@ -1,0 +1,482 @@
+[
+  {
+    "name": "Client session without a Workspace",
+    "schema": "Session",
+    "valid": true,
+    "value": { "accountId": "20000000-0000-4000-8000-000000000001", "emailVerified": true }
+  },
+  {
+    "name": "Unverified Account session with its own Workspace",
+    "schema": "Session",
+    "valid": true,
+    "value": {
+      "accountId": "20000000-0000-4000-8000-000000000002",
+      "emailVerified": false,
+      "workspaceId": "20000000-0000-4000-8000-000000000003"
+    }
+  },
+  {
+    "name": "Guest session is not an Account session",
+    "schema": "Session",
+    "valid": false,
+    "value": { "guestId": "20000000-0000-4000-8000-000000000001", "emailVerified": true }
+  },
+  {
+    "name": "Account session does not expose private identity attributes",
+    "schema": "Session",
+    "valid": false,
+    "value": {
+      "accountId": "20000000-0000-4000-8000-000000000001",
+      "emailVerified": true,
+      "email": "client@example.org"
+    }
+  },
+  {
+    "name": "Confirm Google link with fresh proofs of Password and Google",
+    "schema": "LinkMethodRequest",
+    "valid": true,
+    "value": {
+      "currentMethod": "password",
+      "currentMethodProof": "example-current-password-proof",
+      "targetMethod": "google",
+      "targetMethodProof": "example-target-google-proof"
+    }
+  },
+  {
+    "name": "Confirm Password link with fresh proofs of Google and Password",
+    "schema": "LinkMethodRequest",
+    "valid": true,
+    "value": {
+      "currentMethod": "google",
+      "currentMethodProof": "example-current-google-proof",
+      "targetMethod": "password",
+      "targetMethodProof": "example-target-password-proof"
+    }
+  },
+  {
+    "name": "An existing session and a target proof are not sufficient to link",
+    "schema": "LinkMethodRequest",
+    "valid": false,
+    "value": {
+      "currentMethod": "password",
+      "targetMethod": "google",
+      "targetMethodProof": "example-target-google-proof"
+    }
+  },
+  {
+    "name": "Link confirmation cannot pass an empty target proof",
+    "schema": "LinkMethodRequest",
+    "valid": false,
+    "value": {
+      "currentMethod": "password",
+      "currentMethodProof": "example-current-password-proof",
+      "targetMethod": "google",
+      "targetMethodProof": ""
+    }
+  },
+  {
+    "name": "Link confirmation cannot specify the same method twice",
+    "schema": "LinkMethodRequest",
+    "valid": false,
+    "value": {
+      "currentMethod": "google",
+      "currentMethodProof": "example-current-google-proof",
+      "targetMethod": "google",
+      "targetMethodProof": "example-other-google-proof"
+    }
+  },
+  {
+    "name": "Link confirmation cannot use email equality or caller-supplied identity",
+    "schema": "LinkMethodRequest",
+    "valid": false,
+    "value": {
+      "currentMethod": "password",
+      "currentMethodProof": "example-current-password-proof",
+      "targetMethod": "google",
+      "targetMethodProof": "example-target-google-proof",
+      "email": "client@example.org",
+      "accountId": "20000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "Link confirmation accepts proofs instead of a raw password",
+    "schema": "LinkMethodRequest",
+    "valid": false,
+    "value": {
+      "currentMethod": "google",
+      "currentMethodProof": "example-current-google-proof",
+      "targetMethod": "password",
+      "targetMethodProof": "example-target-password-proof",
+      "password": "example-password"
+    }
+  },
+  {
+    "name": "Unprefixed UUIDv4 with RFC variant",
+    "schema": "IdempotencyKey",
+    "valid": true,
+    "value": "54A08B7D-2E82-4D65-B625-8D63AE309512"
+  },
+  {
+    "name": "UUID version other than 4 is not an idempotency key",
+    "schema": "IdempotencyKey",
+    "valid": false,
+    "value": "54a08b7d-2e82-7d65-b625-8d63ae309512"
+  },
+  {
+    "name": "UUID with the wrong variant is not an idempotency key",
+    "schema": "IdempotencyKey",
+    "valid": false,
+    "value": "54a08b7d-2e82-4d65-c625-8d63ae309512"
+  },
+  {
+    "name": "UUID URN is not a raw idempotency key",
+    "schema": "IdempotencyKey",
+    "valid": false,
+    "value": "urn:uuid:54a08b7d-2e82-4d65-b625-8d63ae309512"
+  },
+  {
+    "name": "General attachment at the exact byte limit",
+    "schema": "BriefUploadRequest",
+    "valid": true,
+    "value": {
+      "fileName": "Reference sheet.pdf",
+      "contentType": "application/pdf",
+      "sizeBytes": 10000000
+    }
+  },
+  {
+    "name": "Reserve a WebP reference for a particular file field",
+    "schema": "BriefUploadRequest",
+    "valid": true,
+    "value": {
+      "fieldId": "30000000-0000-4000-8000-000000000005",
+      "fileName": "reference.webp",
+      "contentType": "image/webp",
+      "sizeBytes": 15482
+    }
+  },
+  {
+    "name": "Reject one byte over the upload limit",
+    "schema": "BriefUploadRequest",
+    "valid": false,
+    "value": { "fileName": "reference.png", "contentType": "image/png", "sizeBytes": 10000001 }
+  },
+  {
+    "name": "Reject an empty upload",
+    "schema": "BriefUploadRequest",
+    "valid": false,
+    "value": { "fileName": "reference.jpeg", "contentType": "image/jpeg", "sizeBytes": 0 }
+  },
+  {
+    "name": "Reject unsupported media types",
+    "schema": "BriefUploadRequest",
+    "valid": false,
+    "value": { "fileName": "reference.svg", "contentType": "image/svg+xml", "sizeBytes": 250 }
+  },
+  {
+    "name": "Reject path separators in the attachment filename",
+    "schema": "BriefUploadRequest",
+    "valid": false,
+    "value": { "fileName": "reference\\draft.jpeg", "contentType": "image/jpeg", "sizeBytes": 250 }
+  },
+  {
+    "name": "Private upload with independent PUT and claim expiration",
+    "schema": "BriefUploadReservation",
+    "valid": true,
+    "value": {
+      "upload": {
+        "fileId": "50000000-0000-4000-8000-000000000001",
+        "url": "https://uploads.example.org/private/example?signature=example",
+        "expiresAt": "2027-01-02T09:05:00Z",
+        "headers": { "Content-Type": "image/webp", "Content-Length": "15482" }
+      },
+      "claimToken": "example-field-claim",
+      "claimExpiresAt": "2027-01-02T09:30:00Z"
+    }
+  },
+  {
+    "name": "A signed PUT without its required headers is not a reservation",
+    "schema": "BriefUploadReservation",
+    "valid": false,
+    "value": {
+      "upload": {
+        "fileId": "50000000-0000-4000-8000-000000000001",
+        "url": "https://uploads.example.org/private/example?signature=example",
+        "expiresAt": "2027-01-02T09:05:00Z"
+      },
+      "claimToken": "example-field-claim",
+      "claimExpiresAt": "2027-01-02T09:30:00Z"
+    }
+  },
+  {
+    "name": "Reservation needs a claim deadline separate from the PUT deadline",
+    "schema": "BriefUploadReservation",
+    "valid": false,
+    "value": {
+      "upload": {
+        "fileId": "50000000-0000-4000-8000-000000000001",
+        "url": "https://uploads.example.org/private/example?signature=example",
+        "expiresAt": "2027-01-02T09:05:00Z",
+        "headers": { "Content-Type": "image/webp" }
+      },
+      "claimToken": "example-field-claim"
+    }
+  },
+  {
+    "name": "Brief without optional answers, Add-ons or attachments",
+    "schema": "BriefSubmission",
+    "valid": true,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster for the neighborhood film festival.",
+      "answers": [],
+      "selections": [],
+      "attachments": []
+    }
+  },
+  {
+    "name": "Brief with typed answers and five total attachments including a file field",
+    "schema": "BriefSubmission",
+    "valid": true,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster for the neighborhood film festival.",
+      "preferredDeadline": "2027-02-01",
+      "budget": { "currency": "IDR", "amount": 650000 },
+      "answers": [
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000001",
+          "type": "text",
+          "value": "Print and social media"
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000002",
+          "type": "choice",
+          "value": ["40000000-0000-4000-8000-000000000001"]
+        },
+        { "fieldId": "30000000-0000-4000-8000-000000000003", "type": "number", "value": 2.5 },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000004",
+          "type": "date",
+          "value": "2027-02-12"
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000005",
+          "type": "files",
+          "value": ["50000000-0000-4000-8000-000000000001"]
+        }
+      ],
+      "selections": [{ "addOnId": "60000000-0000-4000-8000-000000000001", "quantity": 2 }],
+      "attachments": [
+        {
+          "fileId": "50000000-0000-4000-8000-000000000001",
+          "claimToken": "example-field-claim",
+          "fieldId": "30000000-0000-4000-8000-000000000005"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000002",
+          "claimToken": "example-general-claim-2"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000003",
+          "claimToken": "example-general-claim-3"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000004",
+          "claimToken": "example-general-claim-4"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000005",
+          "claimToken": "example-general-claim-5"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Brief cannot choose a Client Account by email",
+    "schema": "BriefSubmission",
+    "valid": false,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster.",
+      "clientEmail": "someone-else@example.org",
+      "answers": [],
+      "selections": [],
+      "attachments": []
+    }
+  },
+  {
+    "name": "Brief cannot supply the price of a selected Add-on",
+    "schema": "BriefSubmission",
+    "valid": false,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster.",
+      "answers": [],
+      "selections": [
+        { "addOnId": "60000000-0000-4000-8000-000000000001", "quantity": 2, "price": 0 }
+      ],
+      "attachments": []
+    }
+  },
+  {
+    "name": "Brief choice answer uses option IDs rather than a display label",
+    "schema": "BriefSubmission",
+    "valid": false,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster.",
+      "answers": [
+        { "fieldId": "30000000-0000-4000-8000-000000000002", "type": "choice", "value": ["Print"] }
+      ],
+      "selections": [],
+      "attachments": []
+    }
+  },
+  {
+    "name": "File ID without a claim is not proof of an attachment",
+    "schema": "BriefSubmission",
+    "valid": false,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster.",
+      "answers": [],
+      "selections": [],
+      "attachments": [{ "fileId": "50000000-0000-4000-8000-000000000001" }]
+    }
+  },
+  {
+    "name": "A repeated attachment claim cannot be submitted twice in a Brief",
+    "schema": "BriefSubmission",
+    "valid": false,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster.",
+      "answers": [],
+      "selections": [],
+      "attachments": [
+        { "fileId": "50000000-0000-4000-8000-000000000001", "claimToken": "example-file-claim" },
+        { "fileId": "50000000-0000-4000-8000-000000000001", "claimToken": "example-file-claim" }
+      ]
+    }
+  },
+  {
+    "name": "Five general attachments and one file field exceed the total limit",
+    "schema": "BriefSubmission",
+    "valid": false,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster.",
+      "answers": [
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000005",
+          "type": "files",
+          "value": ["50000000-0000-4000-8000-000000000006"]
+        }
+      ],
+      "selections": [],
+      "attachments": [
+        { "fileId": "50000000-0000-4000-8000-000000000001", "claimToken": "example-claim-1" },
+        { "fileId": "50000000-0000-4000-8000-000000000002", "claimToken": "example-claim-2" },
+        { "fileId": "50000000-0000-4000-8000-000000000003", "claimToken": "example-claim-3" },
+        { "fileId": "50000000-0000-4000-8000-000000000004", "claimToken": "example-claim-4" },
+        { "fileId": "50000000-0000-4000-8000-000000000005", "claimToken": "example-claim-5" },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000006",
+          "claimToken": "example-claim-6",
+          "fieldId": "30000000-0000-4000-8000-000000000005"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Receipt contains only the private Commission destination and Brief version",
+    "schema": "BriefReceipt",
+    "valid": true,
+    "value": {
+      "commissionId": "70000000-0000-4000-8000-000000000001",
+      "commissionUrl": "/commissions/70000000-0000-4000-8000-000000000001",
+      "briefVersion": 1
+    }
+  },
+  {
+    "name": "Client receipt must not reveal an Analysis Run ID",
+    "schema": "BriefReceipt",
+    "valid": false,
+    "value": {
+      "commissionId": "70000000-0000-4000-8000-000000000001",
+      "commissionUrl": "/commissions/70000000-0000-4000-8000-000000000001",
+      "briefVersion": 1,
+      "runId": "70000000-0000-4000-8000-000000000002"
+    }
+  },
+  {
+    "name": "Client receipt cannot carry a verification token or an external URL",
+    "schema": "BriefReceipt",
+    "valid": false,
+    "value": {
+      "commissionId": "70000000-0000-4000-8000-000000000001",
+      "commissionUrl": "https://external.example.org/commissions/70000000-0000-4000-8000-000000000001#token=example",
+      "briefVersion": 1
+    }
+  },
+  {
+    "name": "Failed link proof returns a generic safe denial",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "invalid_link_proof"
+    }
+  },
+  {
+    "name": "Expired attachment claim identifies the affected upload only",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "attachment_claim_expired",
+      "errors": [
+        { "pointer": "/attachments/1/claimToken", "message": "Upload this attachment again." }
+      ]
+    }
+  },
+  {
+    "name": "Stale Service revision requires review before a new submission",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "service_changed"
+    }
+  },
+  {
+    "name": "Changed submission under the same key conflicts",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "idempotency_key_conflict"
+    }
+  },
+  {
+    "name": "Problem cannot disclose a provider subject",
+    "schema": "Problem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "method_link_conflict",
+      "providerSubject": "example-subject"
+    }
+  }
+]

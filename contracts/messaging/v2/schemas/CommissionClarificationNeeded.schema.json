@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/CommissionClarificationNeeded.schema.json",
+  "title": "CommissionClarificationNeeded",
+  "description": "Terminal outcome for this run. Go may send the questions together only when required screening passed, the run and inputs remain current, the Commission is open, no round is pending and the autonomous allowance has not been used. The Commission owns the waiting state. Never reopen this run after a reply or bypass.",
+  "type": "object",
+  "$ref": "common.schema.json#/$defs/Event",
+  "properties": {
+    "type": { "const": "CommissionClarificationNeeded" },
+    "input": {
+      "type": "object",
+      "properties": {
+        "autonomousRoundAvailable": { "const": true },
+        "replies": { "type": "array", "maxItems": 0 }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questions"],
+      "properties": {
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/Question" }
+        }
+      }
+    }
+  },
+  "unevaluatedProperties": false
+}

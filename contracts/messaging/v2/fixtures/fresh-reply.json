@@ -1,0 +1,237 @@
+{
+  "description": "A Clarification ends its run. The reply creates a fresh run. Delayed progress and replayed questions from the original run do not change the current recommendation.",
+  "commands": {
+    "original": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000001",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000001",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      }
+    },
+    "reply": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000002",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "draftRevision": 1,
+        "replies": [
+          { "clarificationId": "20000000-0000-4000-8000-000000000004", "replyRevision": 1 }
+        ],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000005",
+            "revision": 1
+          },
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000006",
+            "revision": 2
+          }
+        ],
+        "selectedSources": [
+          { "kind": "ServicePolicy", "id": "20000000-0000-4000-8000-000000000003", "revision": 4 }
+        ],
+        "autonomousRoundAvailable": false
+      }
+    }
+  },
+  "events": {
+    "delayedStart": {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000001",
+      "commandId": "10000000-0000-4000-8000-000000000001",
+      "occurredAt": "2026-12-28T09:00:00+07:00",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000001",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "type": "CommissionAnalysisStarted",
+      "payload": {}
+    },
+    "clarification": {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000002",
+      "commandId": "10000000-0000-4000-8000-000000000001",
+      "occurredAt": "2026-12-28T09:00:02+07:00",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000001",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "type": "CommissionClarificationNeeded",
+      "payload": {
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000001",
+            "text": "Will the artwork appear in paid ads?"
+          }
+        ]
+      }
+    },
+    "tool": {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000003",
+      "commandId": "10000000-0000-4000-8000-000000000002",
+      "occurredAt": "2026-12-28T09:10:02+07:00",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "draftRevision": 1,
+        "replies": [
+          { "clarificationId": "20000000-0000-4000-8000-000000000004", "replyRevision": 1 }
+        ],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000005",
+            "revision": 1
+          },
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000006",
+            "revision": 2
+          }
+        ],
+        "selectedSources": [
+          { "kind": "ServicePolicy", "id": "20000000-0000-4000-8000-000000000003", "revision": 4 }
+        ],
+        "autonomousRoundAvailable": false
+      },
+      "type": "CommissionToolCallRecorded",
+      "payload": {
+        "tool": "CalculateQuote",
+        "origin": "Application",
+        "status": "Succeeded",
+        "durationMs": 36,
+        "summary": { "kind": "Calculation" },
+        "warnings": []
+      }
+    },
+    "completed": {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000004",
+      "commandId": "10000000-0000-4000-8000-000000000002",
+      "occurredAt": "2026-12-28T09:10:04+07:00",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "draftRevision": 1,
+        "replies": [
+          { "clarificationId": "20000000-0000-4000-8000-000000000004", "replyRevision": 1 }
+        ],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000005",
+            "revision": 1
+          },
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000006",
+            "revision": 2
+          }
+        ],
+        "selectedSources": [
+          { "kind": "ServicePolicy", "id": "20000000-0000-4000-8000-000000000003", "revision": 4 }
+        ],
+        "autonomousRoundAvailable": false
+      },
+      "type": "CommissionAnalysisCompleted",
+      "payload": {
+        "findings": [
+          {
+            "kind": "Fact",
+            "text": "The Client intends to use the artwork in paid ads.",
+            "citations": [
+              {
+                "source": {
+                  "kind": "ClarificationReply",
+                  "id": "20000000-0000-4000-8000-000000000004",
+                  "revision": 1
+                },
+                "locator": { "kind": "Field", "pointer": "/answers/0/text" }
+              }
+            ]
+          },
+          {
+            "kind": "Calculation",
+            "text": "The configured options total IDR 600000.",
+            "citations": [
+              {
+                "source": {
+                  "kind": "QuoteCalculation",
+                  "id": "60000000-0000-4000-8000-000000000001"
+                },
+                "locator": { "kind": "CalculationLine", "pointer": "/totalAmount" }
+              }
+            ]
+          }
+        ],
+        "unknowns": [
+          { "topic": "UsageRights", "description": "The campaign length is not known." }
+        ],
+        "suggestedQuestions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000002",
+            "text": "How long will the ads run?"
+          }
+        ],
+        "changeGroups": [
+          {
+            "changeGroupId": "70000000-0000-4000-8000-000000000001",
+            "dependsOn": [],
+            "terms": { "usageRights": { "kind": "Commercial" } }
+          }
+        ],
+        "quoteRef": { "kind": "QuoteCalculation", "id": "60000000-0000-4000-8000-000000000001" }
+      }
+    }
+  },
+  "steps": [
+    { "command": "original" },
+    { "event": "clarification", "effect": "Applied" },
+    { "command": "reply" },
+    { "event": "delayedStart", "effect": "Ignored" },
+    { "event": "clarification", "effect": "Duplicate" },
+    { "event": "tool", "effect": "Applied" },
+    { "event": "completed", "effect": "Applied" }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json",
+  "title": "Private Commission analysis result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["findings", "unknowns", "suggestedQuestions", "changeGroups"],
+  "properties": {
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/Finding" } },
+    "unknowns": { "type": "array", "items": { "$ref": "#/$defs/Unknown" } },
+    "suggestedQuestions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/Question" }
+    },
+    "changeGroups": { "type": "array", "items": { "$ref": "#/$defs/ChangeGroup" } },
+    "quoteRef": {
+      "type": "object",
+      "$ref": "#/$defs/CalculationRef",
+      "properties": { "kind": { "const": "QuoteCalculation" } }
+    },
+    "scheduleRef": {
+      "type": "object",
+      "$ref": "#/$defs/CalculationRef",
+      "properties": { "kind": { "const": "ScheduleCalculation" } }
+    }
+  },
+  "$defs": {
+    "SourceRef": {
+      "description": "An exact source revision or an immutable calculation snapshot. Go verifies scope, existence and authorized selection. A reference is not proof of access.",
+      "oneOf": [{ "$ref": "#/$defs/VersionedSourceRef" }, { "$ref": "#/$defs/CalculationRef" }]
+    },
+    "VersionedSourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "revision"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "Brief",
+            "ClarificationReply",
+            "ServicePolicy",
+            "RequestFormField",
+            "AddOn",
+            "DesignerInstruction",
+            "InternalNote",
+            "File"
+          ]
+        },
+        "id": { "$ref": "common.schema.json#/$defs/Id" },
+        "revision": { "$ref": "common.schema.json#/$defs/Revision" }
+      }
+    },
+    "CalculationRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "enum": ["QuoteCalculation", "ScheduleCalculation"] },
+        "id": { "$ref": "common.schema.json#/$defs/Id" }
+      }
+    },
+    "Finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "text", "citations"],
+      "properties": {
+        "kind": { "enum": ["Fact", "Calculation", "Suggestion"] },
+        "text": { "$ref": "common.schema.json#/$defs/Text" },
+        "citations": { "type": "array", "items": { "$ref": "#/$defs/Citation" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "enum": ["Fact", "Calculation"] } } },
+          "then": { "properties": { "citations": { "type": "array", "minItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "Calculation" } } },
+          "then": {
+            "properties": {
+              "citations": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "properties": { "source": { "$ref": "#/$defs/CalculationRef" } }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Citation": {
+      "type": "object",
+      "description": "Go verifies access, revision, locator bounds and quoted text or value against the exact source. Never embed an access URL or hidden reasoning.",
+      "additionalProperties": false,
+      "required": ["source", "locator"],
+      "properties": { "source": { "$ref": "#/$defs/SourceRef" }, "locator": { "type": "object" } },
+      "oneOf": [
+        {
+          "properties": {
+            "source": { "$ref": "#/$defs/VersionedSourceRef" },
+            "locator": { "oneOf": [{ "$ref": "#/$defs/Field" }, { "$ref": "#/$defs/Block" }] }
+          }
+        },
+        {
+          "properties": {
+            "source": { "type": "object", "properties": { "kind": { "const": "File" } } },
+            "locator": { "$ref": "#/$defs/FileRegion" }
+          }
+        },
+        {
+          "properties": {
+            "source": { "$ref": "#/$defs/CalculationRef" },
+            "locator": { "$ref": "#/$defs/CalculationLine" }
+          }
+        }
+      ]
+    },
+    "Field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "pointer"],
+      "properties": {
+        "kind": { "const": "Field" },
+        "pointer": { "type": "string", "format": "json-pointer", "minLength": 1 }
+      }
+    },
+    "Block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "blockId", "quote"],
+      "properties": {
+        "kind": { "const": "Block" },
+        "blockId": { "$ref": "common.schema.json#/$defs/Id" },
+        "quote": { "$ref": "common.schema.json#/$defs/Text" }
+      }
+    },
+    "FileRegion": {
+      "type": "object",
+      "description": "Coordinates are normalized against the original displayed image or the identified PDF page. Go verifies that the upper-left corner precedes the lower-right corner. PDF pages are one-based. Omit page for images.",
+      "additionalProperties": false,
+      "required": ["kind", "left", "top", "right", "bottom"],
+      "properties": {
+        "kind": { "const": "FileRegion" },
+        "page": { "$ref": "common.schema.json#/$defs/Revision" },
+        "left": { "$ref": "#/$defs/Coordinate" },
+        "top": { "$ref": "#/$defs/Coordinate" },
+        "right": { "$ref": "#/$defs/Coordinate" },
+        "bottom": { "$ref": "#/$defs/Coordinate" }
+      }
+    },
+    "Coordinate": { "type": "number", "minimum": 0, "maximum": 1 },
+    "CalculationLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "pointer"],
+      "properties": {
+        "kind": { "const": "CalculationLine" },
+        "pointer": { "type": "string", "format": "json-pointer", "minLength": 1 }
+      }
+    },
+    "Unknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["topic", "description"],
+      "properties": {
+        "topic": {
+          "enum": ["UsageRights", "Scope", "Deadline", "Deliverables", "Budget", "Other"]
+        },
+        "description": { "$ref": "common.schema.json#/$defs/Text" }
+      }
+    },
+    "ChangeGroup": {
+      "type": "object",
+      "description": "A private group of related Draft term suggestions. Dependencies identify other groups in the same result, cannot form a cycle and must be applied together unless already applied. Go validates the selection and Draft revision. These are proposed values, not permissions, prices or write commands.",
+      "additionalProperties": false,
+      "required": ["changeGroupId", "dependsOn", "terms"],
+      "properties": {
+        "changeGroupId": { "$ref": "common.schema.json#/$defs/Id" },
+        "dependsOn": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/Id" }
+        },
+        "terms": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "summary": { "$ref": "common.schema.json#/$defs/Text" },
+            "scope": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["description", "deliverables", "exclusions"],
+              "properties": {
+                "description": { "$ref": "common.schema.json#/$defs/Text" },
+                "deliverables": {
+                  "type": "array",
+                  "items": { "$ref": "common.schema.json#/$defs/Text" }
+                },
+                "exclusions": {
+                  "type": "array",
+                  "items": { "$ref": "common.schema.json#/$defs/Text" }
+                }
+              }
+            },
+            "usageRights": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {
+                "kind": { "enum": ["Personal", "Commercial", "Unknown"] },
+                "terms": { "$ref": "common.schema.json#/$defs/Text" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

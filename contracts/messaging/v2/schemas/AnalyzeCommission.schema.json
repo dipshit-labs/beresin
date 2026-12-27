@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/messaging/v2/AnalyzeCommission.schema.json",
+  "title": "AnalyzeCommission",
+  "description": "Go commits one AnalyzeCommission command per Analysis Run. Use AnalyzeCommission as the queue command type, not a second discriminator in the payload. A saved Clarification reply creates a new run and command. Redelivery preserves the command ID, run ID and exact ordered input. No resume command is supported. Replaying a completed command returns its recorded outcome without inference.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "commandId", "input"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 2 },
+    "commandId": { "$ref": "common.schema.json#/$defs/Id" },
+    "input": { "$ref": "common.schema.json#/$defs/RunInput" }
+  }
+}
