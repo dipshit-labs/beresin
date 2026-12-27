@@ -47,3 +47,7 @@ These standards cover code decisions that automated checks do not settle. The re
 **Assert observable behavior through the affected public interface, changes to test discovery or check configuration must still select the affected test files.**
 
 See the [testing standards](docs/TESTING_STANDARDS.md) for choosing a test boundary, using fakes, and configuring test discovery.
+
+## Frontend design and copy
+
+**Review UI changes in `apps/web` against [DESIGN.md](DESIGN.md), the [frontend standards](docs/FRONTEND_STANDARDS.md), and the installed `better-*` skills (`better-interface`, `better-accessibility`, `better-colors`, `better-layout`, `better-motion`, `better-typography`, `better-ui`, `better-writing`).** Confirm visual craft stays calm and flat two-tone, sample data uses varied Indonesian creative commissions without recycled clichés, SVG or scroll motion respects `prefers-reduced-motion`, and all copy follows active voice, one idea per sentence, sentence case headings, straight quotes, zero em or en dashes, plain words without AI filler or abstract metaphor nouns, casual Bahasa Indonesia voice, and `tabular-nums` Rupiah formatting.

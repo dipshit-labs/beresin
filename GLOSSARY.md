@@ -73,6 +73,9 @@ A reference to the exact passage, value, image or calculation behind a recommend
 **Internal Note**:
 A **Designer**'s private observation about a **Commission**, separate from messages to the **Client**.
 
+**Designer Inbox**:
+The **Workspace** view where the **Designer** reviews **Requests** and **Commission Agent** results, edits the **Draft** or takes over the work, and decides whether to send a **Proposal** or close the **Commission**.
+
 **Clarification**:
 One round of questions sent together to the **Client** to resolve missing or conflicting facts essential to the **Brief**. A **Clarification** does not negotiate terms or commit the **Designer** to a price or delivery date.
 _Avoid_: Negotiation
@@ -128,6 +131,19 @@ The **Designer**'s assistant for comparing dates and workload across a **Workspa
 
 **Project**:
 The work the **Designer** commits to under an **Agreement**. Only the **Client**'s acceptance of the **Final Delivery** completes the **Project**.
+
+**Work Version**:
+A progress update that the **Designer** shares with the **Client** on a **Project**, potentially with several files. Sharing it does not request formal review or use a revision.
+_Avoid_: Draft
+
+**Work Version Comment**:
+A comment on one **Work Version**, without a pin on an image. It stays on that **Work Version** and does not use a revision.
+
+**Point Annotation**:
+A feedback thread pinned to a point on one image in one **Work Version**. Resolving or reopening the thread does not use a revision.
+
+**Review Request**:
+A formal request from the **Designer** for the **Client** to approve one **Work Version** or request changes. Only a _Request changes_ response to an open **Review Request** uses a revision.
 
 **Change Offer**:
 A formal offer by the **Designer** to change the price, scope or dates of a **Project**. The existing terms stay in effect until the **Client** accepts the offer.
