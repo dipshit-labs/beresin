@@ -2,7 +2,7 @@ import type pg from 'pg'
 
 import type { AgentEvent } from './contracts/messages.ts'
 import type { CommissionScope } from './db/scoped-repository.ts'
-import type { WorkerErrorClassification } from './errors.ts'
+import type { WorkerErrorClassification } from './errors/classification.ts'
 import type {
   CommissionAnalysisOutcome,
   CommissionModelAdapter,
@@ -26,13 +26,9 @@ import {
 } from './contracts/messages.ts'
 import { createAgentDb } from './db/client.ts'
 import { resolveResumeRunInput, ScopedCommissionRepository } from './db/scoped-repository.ts'
-import {
-  classifyWorkerError,
-  computeRetryDelayMs,
-  InputUnavailableError,
-  InvalidRecommendationError,
-  sanitizeErrorSummary,
-} from './errors.ts'
+import { classifyWorkerError } from './errors/classification.ts'
+import { computeRetryDelayMs, sanitizeErrorSummary } from './errors/retry.ts'
+import { InputUnavailableError, InvalidRecommendationError } from './errors/stage-errors.ts'
 import { UUID_PATTERN, validateClarificationQuestions } from './lib/clarification.ts'
 import { createCommissionRequestContext } from './mastra/request-context.ts'
 import { createCommissionTools } from './mastra/tools/commission-tools.ts'

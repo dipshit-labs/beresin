@@ -14,7 +14,7 @@ import type { CommissionReadPort } from '../src/mastra/tools/commission-tools.ts
 import { randomUUID } from 'node:crypto'
 
 import { validateAnalysisResult } from '../src/contracts/messages.ts'
-import { sanitizeErrorSummary } from '../src/errors.ts'
+import { sanitizeErrorSummary } from '../src/errors/retry.ts'
 import { validateClarificationQuestions } from '../src/lib/clarification.ts'
 import { createCommissionAgent } from '../src/mastra/agents/commission-agent.ts'
 import {

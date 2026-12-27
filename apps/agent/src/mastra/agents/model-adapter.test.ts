@@ -21,7 +21,7 @@ import {
   DataUnavailableError,
   InputUnavailableError,
   InvalidRecommendationError,
-} from '../../errors.ts'
+} from '../../errors/stage-errors.ts'
 import {
   commissionRequestContextSchema,
   createCommissionRequestContext,

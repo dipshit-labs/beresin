@@ -7,16 +7,14 @@ import type { BriefLanguage } from './language.ts'
 
 import { randomUUID } from 'node:crypto'
 
-import { InvalidRecommendationError } from '../errors.ts'
+import { BRIEF_GAP_TOPICS } from '../contracts/messages.ts'
+import { InvalidRecommendationError } from '../errors/stage-errors.ts'
 
-const VALID_TOPICS = new Set<BriefGapTopic>([
-  'UsageRights',
-  'Scope',
-  'Deadline',
-  'Deliverables',
-  'Budget',
-  'Other',
-])
+const VALID_TOPICS = new Set<string>(BRIEF_GAP_TOPICS)
+
+export function isBriefGapTopic(value: unknown): value is BriefGapTopic {
+  return typeof value === 'string' && VALID_TOPICS.has(value)
+}
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

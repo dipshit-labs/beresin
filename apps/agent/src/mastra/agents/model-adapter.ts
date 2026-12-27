@@ -32,7 +32,7 @@ import {
   InputUnavailableError,
   InvalidRecommendationError,
   ToolExecutionError,
-} from '../../errors.ts'
+} from '../../errors/stage-errors.ts'
 import {
   detectBriefClarificationGaps,
   findUnansweredQuestions,

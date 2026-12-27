@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { validateEvent } from '../../src/contracts/messages.ts'
 import { ScopedCommissionRepository } from '../../src/db/scoped-repository.ts'
-import { DataUnavailableError } from '../../src/errors.ts'
+import { DataUnavailableError } from '../../src/errors/stage-errors.ts'
 import { createStubCommissionModelAdapter } from '../../src/mastra/agents/model-adapter.ts'
 import { claimNextCommand, LeaseLostError } from '../../src/queue/command-queue.ts'
 import { CommissionWorker } from '../../src/worker.ts'

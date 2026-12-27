@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { InvalidRecommendationError } from '../errors.ts'
+import { InvalidRecommendationError } from '../errors/stage-errors.ts'
 import {
   detectBriefClarificationGaps,
   findUnansweredQuestions,

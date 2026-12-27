@@ -9,7 +9,7 @@ import type {
 import type { BriefLanguage } from '../lib/language.ts'
 
 import { validateEvent } from '../contracts/messages.ts'
-import { InputUnavailableError } from '../errors.ts'
+import { InputUnavailableError } from '../errors/stage-errors.ts'
 
 export interface ClaimedCommandRow {
   id: string
