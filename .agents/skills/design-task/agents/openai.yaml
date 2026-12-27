@@ -1,0 +1,5 @@
+interface:
+  display_name: "Design Task"
+  short_description: "Create Frontend design references for review"
+policy:
+  allow_implicit_invocation: false

@@ -34,7 +34,7 @@ Invoke `/plan-wave` (for example, `/plan-wave #70`) to select work across an Epi
 3. Slice a narrow, complete result through the layers it needs. An assignee in a fresh session must be able to read the Task and its links, implement it, and verify the result without guessing.
 4. Add a blocker only when it gates the result or the start of work, not because two Tasks share a code area. Schedule a justified preparatory change first if it has its own verifiable result.
 5. Put lead-owned canonical cross-track contract work before dependent consumers. Link the agreed schema and examples when they exist. When a contract or major UI reference is missing, plan the prerequisite work and leave dependent implementation unready.
-6. Frontend owns Design Tasks. A Design Task may explore alternatives and deliver a reference for Team Lead approval. A major UI implementation Task needs that approval before it starts.
+6. Frontend owns Design Tasks. A Design Task may explore alternatives and deliver an inspectable reference for Team Lead approval, with no production implementation. A major UI implementation Task needs explicit Team Lead approval of the linked reference revision before it starts.
 
 ### Wide refactors
 
@@ -51,7 +51,7 @@ The work still integrates into `dev`.
 
 - **Parent Module.** Link the Module, the acceptance criterion this Task supports, and any existing decision references.
 - **Result and non-goals.** State one demonstrable behavior or one inspectable artifact. Name the boundary that keeps this Task distinct from sibling Tasks.
-- **Inputs.** Link the applicable canonical contract, design reference, and repo guidance. Name a skill only if it exists in the current skill catalog and its description matches. Do not invent a skill, contract, or snapshot of a future interface. Record a missing input as a decision or dependency.
+- **Inputs.** Link the applicable canonical contract, design reference, and repo guidance. Point new Design Tasks to the user-invoked `/design-task` skill with the Task issue reference, such as `/design-task #93`, and UI implementation Tasks to `/implement`. Name any other skill only if it exists in the current skill catalog and its description matches. Do not invent a skill, contract, or snapshot of a future interface. Record a missing input as a decision or dependency.
 - **Acceptance and evidence.** Write a checklist of observable pass conditions and how to verify each one. Name any agreed test seam. For a Design Task, name the required artifact, states, and review evidence. For example, "The reference shows the empty, pending, and error states and records the decision for each; attach the reference and review outcome."
 - **Blockers.** Record actual gating issues as native blocker links. Record unresolved readiness conditions separately.
 
