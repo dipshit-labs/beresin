@@ -1,0 +1,805 @@
+{
+  "description": "Conformance matrix for the initial v2 Analysis Run handoff covering strict JSON boundaries, worker admission checks, immutable invocation mismatches, retired generations, v1 reinterpretation rejections, and #95 replay and retry-budget enforcement.",
+  "activeEnvironment": {
+    "deployment": "competition-wib-01",
+    "fixtureGeneration": 3
+  },
+  "invocations": {
+    "initial": {
+      "queueMetadata": {
+        "id": "10000000-0000-4000-8000-000000000201",
+        "commandType": "AnalyzeCommission",
+        "schemaVersion": 2,
+        "persistedMode": "CommissionAgent",
+        "runId": "30000000-0000-4000-8000-000000000201",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      },
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000201",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000201",
+          "commissionId": "20000000-0000-4000-8000-000000000202",
+          "runId": "30000000-0000-4000-8000-000000000201",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000203",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000205",
+              "revision": 1
+            },
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000206",
+              "revision": 3
+            }
+          ],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000204",
+              "revision": 1
+            },
+            {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000203",
+              "revision": 2
+            },
+            {
+              "kind": "RequestFormField",
+              "id": "20000000-0000-4000-8000-000000000207",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "latestStoredBriefRevision": 2,
+      "allowedFieldPointers": ["/preferredDeadline", "/budget", "/description"],
+      "allowedBlockIds": ["60000000-0000-4000-8000-000000000201"]
+    },
+    "replyLinked": {
+      "queueMetadata": {
+        "id": "10000000-0000-4000-8000-000000000202",
+        "commandType": "AnalyzeCommission",
+        "schemaVersion": 2,
+        "persistedMode": "CommissionAgent",
+        "runId": "30000000-0000-4000-8000-000000000202",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      },
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000202",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000201",
+          "commissionId": "20000000-0000-4000-8000-000000000202",
+          "runId": "30000000-0000-4000-8000-000000000202",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000203",
+          "serviceRevision": 2,
+          "draftRevision": 1,
+          "replies": [
+            {
+              "clarificationId": "20000000-0000-4000-8000-000000000208",
+              "replyRevision": 1
+            },
+            {
+              "clarificationId": "20000000-0000-4000-8000-000000000209",
+              "replyRevision": 1
+            }
+          ],
+          "instructionRefs": [
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000205",
+              "revision": 1
+            }
+          ],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000204",
+              "revision": 1
+            },
+            {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000203",
+              "revision": 2
+            }
+          ],
+          "autonomousRoundAvailable": false
+        }
+      },
+      "latestStoredBriefRevision": 2,
+      "allowedFieldPointers": ["/preferredDeadline", "/budget", "/description"],
+      "allowedBlockIds": ["60000000-0000-4000-8000-000000000201"]
+    }
+  },
+  "schemaBoundaryRejections": [
+    {
+      "id": "boundary-deployment-in-command",
+      "description": "Reject deployment placed inside AnalyzeCommission v2 JSON payload",
+      "schemaNamespace": "messaging",
+      "schemaName": "AnalyzeCommission",
+      "baseKind": "command",
+      "invocationRef": "initial",
+      "patch": {
+        "deployment": "competition-wib-01"
+      }
+    },
+    {
+      "id": "boundary-fixture-generation-in-command",
+      "description": "Reject fixtureGeneration placed inside AnalyzeCommission v2 JSON payload",
+      "schemaNamespace": "messaging",
+      "schemaName": "AnalyzeCommission",
+      "baseKind": "command",
+      "invocationRef": "initial",
+      "patch": {
+        "fixtureGeneration": 3
+      }
+    },
+    {
+      "id": "boundary-queue-metadata-in-run-input",
+      "description": "Reject private queue metadata nested inside RunInput",
+      "schemaNamespace": "messaging",
+      "schemaName": "AnalyzeCommission",
+      "baseKind": "command",
+      "invocationRef": "initial",
+      "inputPatch": {
+        "fixtureGeneration": 3
+      }
+    },
+    {
+      "id": "boundary-type-in-v2-command",
+      "description": "Reject queue command type discriminator placed inside AnalyzeCommission v2 JSON payload",
+      "schemaNamespace": "messaging",
+      "schemaName": "AnalyzeCommission",
+      "baseKind": "command",
+      "invocationRef": "initial",
+      "patch": {
+        "type": "AnalyzeCommission"
+      }
+    },
+    {
+      "id": "boundary-deployment-in-event",
+      "description": "Reject deployment placed inside v2 CommissionAnalysisStarted JSON payload",
+      "schemaNamespace": "messaging",
+      "schemaName": "CommissionAnalysisStarted",
+      "baseKind": "startedEvent",
+      "invocationRef": "initial",
+      "patch": {
+        "deployment": "competition-wib-01"
+      }
+    },
+    {
+      "id": "boundary-generation-in-retry-budget",
+      "description": "Reject fixtureGeneration placed inside v2 retry-budget JSON",
+      "schemaNamespace": "messaging",
+      "schemaName": "retry-budget",
+      "baseKind": "retryBudget",
+      "invocationRef": "initial",
+      "patch": {
+        "fixtureGeneration": 3
+      }
+    },
+    {
+      "id": "boundary-generation-in-brief-evidence-request",
+      "description": "Reject deployment and fixtureGeneration placed inside BriefEvidenceReadRequest",
+      "schemaNamespace": "internal",
+      "schemaName": "BriefEvidenceReadRequest",
+      "baseKind": "briefEvidenceRequest",
+      "invocationRef": "initial",
+      "patch": {
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      }
+    },
+    {
+      "id": "boundary-thread-id-in-brief-evidence-request",
+      "description": "Reject threadId selector placed inside BriefEvidenceReadRequest",
+      "schemaNamespace": "internal",
+      "schemaName": "BriefEvidenceReadRequest",
+      "baseKind": "briefEvidenceRequest",
+      "invocationRef": "initial",
+      "patch": {
+        "threadId": "mastra-thread-selected-by-model"
+      }
+    },
+    {
+      "id": "boundary-credentials-in-brief-evidence-request",
+      "description": "Reject bearerToken placed inside BriefEvidenceReadRequest body",
+      "schemaNamespace": "internal",
+      "schemaName": "BriefEvidenceReadRequest",
+      "baseKind": "briefEvidenceRequest",
+      "invocationRef": "initial",
+      "patch": {
+        "bearerToken": "placeholder-credential-never-in-body"
+      }
+    },
+    {
+      "id": "boundary-fallback-to-latest-in-brief-evidence-request",
+      "description": "Reject fallbackToLatest flag placed inside BriefEvidenceReadRequest",
+      "schemaNamespace": "internal",
+      "schemaName": "BriefEvidenceReadRequest",
+      "baseKind": "briefEvidenceRequest",
+      "invocationRef": "initial",
+      "patch": {
+        "fallbackToLatest": true
+      }
+    },
+    {
+      "id": "boundary-wire-mode-scheduling-assistant",
+      "description": "Reject SchedulingAssistant wire mode on BriefEvidenceReadRequest",
+      "schemaNamespace": "internal",
+      "schemaName": "BriefEvidenceReadRequest",
+      "baseKind": "briefEvidenceRequest",
+      "invocationRef": "initial",
+      "patch": {
+        "mode": "SchedulingAssistant"
+      }
+    },
+    {
+      "id": "boundary-wire-mode-service-setup-assistant",
+      "description": "Reject ServiceSetupAssistant wire mode on BriefEvidenceReadRequest",
+      "schemaNamespace": "internal",
+      "schemaName": "BriefEvidenceReadRequest",
+      "baseKind": "briefEvidenceRequest",
+      "invocationRef": "initial",
+      "patch": {
+        "mode": "ServiceSetupAssistant"
+      }
+    }
+  ],
+  "workerAdmissionRejections": [
+    {
+      "id": "admission-reject-missing-persisted-mode",
+      "description": "Worker admission rejects a command row missing persistedMode with zero retries",
+      "invocationRef": "initial",
+      "queueMetadataOverride": {
+        "persistedMode": null
+      },
+      "expectedReason": "RejectedUnsupportedMode",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "admission-reject-wrong-persisted-mode",
+      "description": "Worker admission rejects a command row whose persistedMode is SchedulingAssistant with zero retries",
+      "invocationRef": "initial",
+      "queueMetadataOverride": {
+        "persistedMode": "SchedulingAssistant"
+      },
+      "expectedReason": "RejectedUnsupportedMode",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "admission-reject-row-payload-run-id-mismatch",
+      "description": "Worker admission rejects a command row whose runId column differs from payload.input.runId",
+      "invocationRef": "initial",
+      "queueMetadataOverride": {
+        "runId": "30000000-0000-4000-8000-000000000999"
+      },
+      "expectedReason": "RejectedRowPayloadMismatch",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "admission-reject-missing-bound-brief-in-selected-sources",
+      "description": "Worker admission rejects a v2 AnalyzeCommission command missing the bound Brief entry in input.selectedSources",
+      "invocationRef": "initial",
+      "selectedSourcesWithoutBrief": true,
+      "expectedReason": "RejectedInvalidBriefBinding",
+      "expectedRetryDelta": 0
+    }
+  ],
+  "runtimeMismatchAndDenialCases": [
+    {
+      "id": "deny-missing-or-invalid-worker-bearer",
+      "description": "Missing or invalid per-environment Bearer credential returns 401 and spends zero retries",
+      "invocationRef": "initial",
+      "auth": "invalid",
+      "expectedStatus": 401,
+      "expectedProblemSchema": "WorkerUnauthorizedProblem",
+      "expectedProblemCode": "worker_authentication_required",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-foreign-workspace",
+      "description": "Foreign Workspace in RunInput returns uniform 403 evidence_access_denied and spends zero retries",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "inputPatch": {
+          "workspaceId": "20000000-0000-4000-8000-000000000999"
+        }
+      },
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-foreign-commission",
+      "description": "Foreign Commission in RunInput returns uniform 403 evidence_access_denied and spends zero retries",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "inputPatch": {
+          "commissionId": "20000000-0000-4000-8000-000000000998"
+        }
+      },
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-foreign-brief-source-id",
+      "description": "Unauthorized Brief source.id not belonging to bound Commission returns uniform 403 and spends zero retries",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "sourcePatch": {
+          "id": "20000000-0000-4000-8000-000000000997"
+        }
+      },
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-persisted-mode-mismatch",
+      "description": "Persisted invocation mode differs from CommissionAgent despite valid wire body",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "persistedModeOverride": "SchedulingAssistant",
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-command-run-mismatch",
+      "description": "Mismatched commandId and input.runId pair returns uniform 403 evidence_access_denied",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "commandId": "10000000-0000-4000-8000-000000000999"
+      },
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-brief-version-mismatch-no-latest-fallback",
+      "description": "Brief source.revision differs from input.briefVersion while revision 2 exists; returns 403 without falling back to latest Brief",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "sourcePatch": {
+          "revision": 2
+        }
+      },
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0,
+      "mustNotFallbackToLatest": true
+    },
+    {
+      "id": "deny-reordered-instruction-refs",
+      "description": "Reordered instructionRefs array in RunInput returns uniform 403 evidence_access_denied",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "reverseArray": "instructionRefs"
+      },
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-reordered-selected-sources",
+      "description": "Reordered selectedSources array in RunInput returns uniform 403 evidence_access_denied",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "reverseArray": "selectedSources"
+      },
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-reordered-replies",
+      "description": "Reordered replies array in reply-linked RunInput returns uniform 403 evidence_access_denied",
+      "invocationRef": "replyLinked",
+      "auth": "valid",
+      "requestOverrides": {
+        "reverseArray": "replies"
+      },
+      "expectedStatus": 403,
+      "expectedProblemSchema": "EvidenceAccessDeniedProblem",
+      "expectedProblemCode": "evidence_access_denied",
+      "expectedFailureCode": "AuthorizationDenied",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-disallowed-field-pointer-claim-token",
+      "description": "Disallowed Field pointer targeting upload claim token returns 422 invalid_evidence_locator and spends zero retries",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "locator": {
+          "kind": "Field",
+          "pointer": "/attachments/0/claimToken"
+        }
+      },
+      "expectedStatus": 422,
+      "expectedProblemSchema": "InvalidEvidenceLocatorProblem",
+      "expectedProblemCode": "invalid_evidence_locator",
+      "expectedFailureCode": "ToolFailed",
+      "expectedToolStatus": "Failed",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "deny-unknown-block-id",
+      "description": "Unknown Block ID absent from bound Brief revision returns 422 invalid_evidence_locator and spends zero retries",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "requestOverrides": {
+        "locator": {
+          "kind": "Block",
+          "blockId": "60000000-0000-4000-8000-000000000999"
+        }
+      },
+      "expectedStatus": 422,
+      "expectedProblemSchema": "InvalidEvidenceLocatorProblem",
+      "expectedProblemCode": "invalid_evidence_locator",
+      "expectedFailureCode": "ToolFailed",
+      "expectedToolStatus": "Failed",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "service-unavailable-preserves-retry-budget",
+      "description": "Internal Go 503 service_unavailable spends zero retries and does not reset the retry-budget ledger",
+      "invocationRef": "initial",
+      "auth": "valid",
+      "serviceUnavailable": true,
+      "expectedStatus": 503,
+      "expectedProblemSchema": "ServiceUnavailableProblem",
+      "expectedProblemCode": "service_unavailable",
+      "expectedFailureCode": "InputUnavailable",
+      "expectedRetryDelta": 0
+    }
+  ],
+  "retiredGenerationAndStaleCases": [
+    {
+      "id": "retired-fixture-generation-reused-ids",
+      "description": "Retired fixtureGeneration grants zero authority even when replacement fixtures reuse exact Workspace, Commission, Service, and Brief IDs",
+      "invocationRef": "initial",
+      "queueMetadataOverride": {
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 2
+      },
+      "activeEnvironment": {
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      },
+      "reusedFixtureIds": true,
+      "runActive": true,
+      "expectedWorkerAdmitted": false,
+      "expectedWorkerReason": "BlockedRetiredGeneration",
+      "expectedGoReadStatus": 409,
+      "expectedProblemSchema": "StaleRunInputProblem",
+      "expectedProblemCode": "stale_run_input",
+      "expectedFailureCode": "StaleInput",
+      "expectedEventEffect": "Ignored",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "mismatched-deployment-metadata",
+      "description": "Mismatched deployment metadata grants zero authority at worker admission and Go enforcement",
+      "invocationRef": "initial",
+      "queueMetadataOverride": {
+        "deployment": "staging-wib-01",
+        "fixtureGeneration": 3
+      },
+      "activeEnvironment": {
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      },
+      "reusedFixtureIds": false,
+      "runActive": true,
+      "expectedWorkerAdmitted": false,
+      "expectedWorkerReason": "BlockedDeploymentMismatch",
+      "expectedGoReadStatus": 409,
+      "expectedProblemSchema": "StaleRunInputProblem",
+      "expectedProblemCode": "stale_run_input",
+      "expectedFailureCode": "StaleInput",
+      "expectedEventEffect": "Ignored",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "superseded-run-input-active-generation",
+      "description": "Superseded Analysis Run under active generation passes generation admission and fails Go active-run check with non-disclosing 409 stale_run_input",
+      "invocationRef": "initial",
+      "queueMetadataOverride": {
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      },
+      "activeEnvironment": {
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      },
+      "reusedFixtureIds": false,
+      "runActive": false,
+      "expectedWorkerAdmitted": true,
+      "expectedWorkerReason": "Admitted",
+      "expectedGoReadStatus": 409,
+      "expectedProblemSchema": "StaleRunInputProblem",
+      "expectedProblemCode": "stale_run_input",
+      "expectedFailureCode": "StaleInput",
+      "expectedEventEffect": "Ignored",
+      "expectedRetryDelta": 0
+    }
+  ],
+  "v1ReinterpretationRejections": [
+    {
+      "id": "reject-v1-analyze-commission-flat",
+      "description": "Legacy v1 AnalyzeCommission command must be rejected under v2 and never upcast",
+      "v1Schema": "AnalyzeCommission",
+      "queueRow": {
+        "id": "10000000-0000-4000-8000-000000000301",
+        "commandType": "AnalyzeCommission",
+        "schemaVersion": 1,
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "deployment": null,
+        "fixtureGeneration": null
+      },
+      "payload": {
+        "type": "AnalyzeCommission",
+        "schemaVersion": 1,
+        "commandId": "10000000-0000-4000-8000-000000000301",
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "briefVersion": 1
+      },
+      "expectedReason": "RejectedLegacyOrUnsupportedCommand",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "reject-v1-analyze-commission-with-reply",
+      "description": "Legacy v1 AnalyzeCommission with paired clarification reply fields must be rejected under v2",
+      "v1Schema": "AnalyzeCommission",
+      "queueRow": {
+        "id": "10000000-0000-4000-8000-000000000302",
+        "commandType": "AnalyzeCommission",
+        "schemaVersion": 1,
+        "runId": "30000000-0000-4000-8000-000000000302",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "deployment": null,
+        "fixtureGeneration": null
+      },
+      "payload": {
+        "type": "AnalyzeCommission",
+        "schemaVersion": 1,
+        "commandId": "10000000-0000-4000-8000-000000000302",
+        "runId": "30000000-0000-4000-8000-000000000302",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "briefVersion": 1,
+        "clarificationId": "20000000-0000-4000-8000-000000000208",
+        "replyRevision": 1
+      },
+      "expectedReason": "RejectedLegacyOrUnsupportedCommand",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "reject-v1-resume-commission-analysis",
+      "description": "Legacy v1 ResumeCommissionAnalysis command must be rejected under v2",
+      "v1Schema": "ResumeCommissionAnalysis",
+      "queueRow": {
+        "id": "10000000-0000-4000-8000-000000000303",
+        "commandType": "ResumeCommissionAnalysis",
+        "schemaVersion": 1,
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "deployment": null,
+        "fixtureGeneration": null
+      },
+      "payload": {
+        "type": "ResumeCommissionAnalysis",
+        "schemaVersion": 1,
+        "commandId": "10000000-0000-4000-8000-000000000303",
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "clarificationId": "20000000-0000-4000-8000-000000000208",
+        "replyRevision": 1
+      },
+      "expectedReason": "RejectedLegacyOrUnsupportedCommand",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "reject-missing-queue-generation-metadata",
+      "description": "Queue row carrying a v2-valid AnalyzeCommission payload without private deployment and fixtureGeneration metadata must be rejected by v2 admission guard",
+      "v1Schema": null,
+      "invocationRef": "initial",
+      "queueRowOverride": {
+        "deployment": null,
+        "fixtureGeneration": null
+      },
+      "expectedReason": "RejectedMissingQueueMetadata",
+      "expectedRetryDelta": 0
+    }
+  ],
+  "replayAndRetryBudgetScenario": {
+    "description": "Handoff replay preserves exact commandId, runId, ordered RunInput, active queue metadata, and #95 two-extra-call retry budget across readBriefEvidence tool calls, a denied locator read, provider retry, Mastra repair, queue redelivery, ignored late timeout, and terminal replay.",
+    "activeEnvironment": {
+      "deployment": "competition-wib-01",
+      "fixtureGeneration": 3
+    },
+    "invocationRef": "initial",
+    "commandName": "analysis",
+    "briefEvidenceCalls": {
+      "readBlock": {
+        "command": "analysis",
+        "locator": {
+          "kind": "Block",
+          "blockId": "60000000-0000-4000-8000-000000000201"
+        },
+        "expectedStatus": 200
+      },
+      "deniedLocator": {
+        "command": "analysis",
+        "locator": {
+          "kind": "Field",
+          "pointer": "/attachments/0/claimToken"
+        },
+        "expectedStatus": 422
+      }
+    },
+    "ledgers": {
+      "empty": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000201",
+        "commandId": "10000000-0000-4000-8000-000000000201",
+        "extraAttempts": []
+      },
+      "one": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000201",
+        "commandId": "10000000-0000-4000-8000-000000000201",
+        "extraAttempts": [
+          {
+            "attemptId": "80000000-0000-4000-8000-000000000201",
+            "operationId": "90000000-0000-4000-8000-000000000203",
+            "origin": "Provider",
+            "reason": "Timeout"
+          }
+        ]
+      },
+      "spent": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000201",
+        "commandId": "10000000-0000-4000-8000-000000000201",
+        "extraAttempts": [
+          {
+            "attemptId": "80000000-0000-4000-8000-000000000201",
+            "operationId": "90000000-0000-4000-8000-000000000203",
+            "origin": "Provider",
+            "reason": "Timeout"
+          },
+          {
+            "attemptId": "80000000-0000-4000-8000-000000000202",
+            "operationId": "90000000-0000-4000-8000-000000000203",
+            "origin": "Mastra",
+            "reason": "InvalidStructuredOutput"
+          }
+        ]
+      }
+    },
+    "calls": {
+      "screenInput": {
+        "kind": "Screening",
+        "operationId": "90000000-0000-4000-8000-000000000201",
+        "outcome": "Succeeded"
+      },
+      "selectEvidence": {
+        "kind": "Step",
+        "operationId": "90000000-0000-4000-8000-000000000202",
+        "outcome": "Succeeded"
+      },
+      "draftRecommendation": {
+        "kind": "Step",
+        "operationId": "90000000-0000-4000-8000-000000000203",
+        "outcome": "Timeout"
+      },
+      "providerRetry": {
+        "kind": "Repeat",
+        "operationId": "90000000-0000-4000-8000-000000000203",
+        "attemptId": "80000000-0000-4000-8000-000000000201",
+        "outcome": "InvalidStructuredOutput"
+      },
+      "mastraRepair": {
+        "kind": "Repeat",
+        "operationId": "90000000-0000-4000-8000-000000000203",
+        "attemptId": "80000000-0000-4000-8000-000000000202",
+        "outcome": "CorrectableGuardrailRejection"
+      }
+    },
+    "events": {
+      "deniedToolSummary": {
+        "eventId": "40000000-0000-4000-8000-000000000210",
+        "occurredAt": "2026-12-28T10:05:02+07:00",
+        "type": "CommissionToolCallRecorded",
+        "payload": {
+          "tool": "readBriefEvidence",
+          "origin": "Model",
+          "status": "Failed",
+          "durationMs": 14,
+          "summary": {
+            "kind": "NoResult"
+          },
+          "warnings": []
+        }
+      },
+      "exhaustedFailure": {
+        "eventId": "40000000-0000-4000-8000-000000000211",
+        "occurredAt": "2026-12-28T10:05:18+07:00",
+        "type": "CommissionAnalysisFailed",
+        "payload": {
+          "code": "RetryExhausted",
+          "safeMessage": "Analysis could not finish. You can continue manually.",
+          "retryable": false
+        }
+      }
+    },
+    "steps": [
+      { "command": "analysis" },
+      { "ledger": "empty" },
+      { "call": "screenInput" },
+      { "call": "selectEvidence" },
+      { "briefEvidence": "readBlock" },
+      { "briefEvidence": "deniedLocator" },
+      { "event": "deniedToolSummary", "effect": "Applied" },
+      { "call": "draftRecommendation" },
+      { "ledger": "one" },
+      { "call": "providerRetry" },
+      { "ledger": "spent" },
+      { "call": "mastraRepair" },
+      { "command": "analysis" },
+      { "ledger": "spent" },
+      { "lateResult": "draftRecommendation", "effect": "Ignored" },
+      { "event": "exhaustedFailure", "effect": "Applied" },
+      { "command": "analysis" },
+      { "event": "exhaustedFailure", "effect": "Duplicate" }
+    ]
+  }
+}
