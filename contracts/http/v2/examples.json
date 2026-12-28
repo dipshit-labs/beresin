@@ -478,5 +478,1278 @@
       "code": "method_link_conflict",
       "providerSubject": "example-subject"
     }
+  },
+  {
+    "name": "Register with email, password, and unfinished Brief return path",
+    "schema": "PasswordRegistrationRequest",
+    "valid": true,
+    "value": {
+      "email": "client@example.org",
+      "password": "correct horse battery staple",
+      "returnTo": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+    }
+  },
+  {
+    "name": "Password registration cannot include a role choice",
+    "schema": "PasswordRegistrationRequest",
+    "valid": false,
+    "value": {
+      "email": "client@example.org",
+      "password": "correct horse battery staple",
+      "role": "client"
+    }
+  },
+  {
+    "name": "Password registration cannot request automatic Workspace creation",
+    "schema": "PasswordRegistrationRequest",
+    "valid": false,
+    "value": {
+      "email": "designer@example.org",
+      "password": "correct horse battery staple",
+      "createWorkspace": true
+    }
+  },
+  {
+    "name": "Password registration rejects a password shorter than 12 characters",
+    "schema": "PasswordRegistrationRequest",
+    "valid": false,
+    "value": {
+      "email": "client@example.org",
+      "password": "shortpass11"
+    }
+  },
+  {
+    "name": "Password registration rejects a password containing only spaces",
+    "schema": "PasswordRegistrationRequest",
+    "valid": false,
+    "value": {
+      "email": "client@example.org",
+      "password": "            "
+    }
+  },
+  {
+    "name": "Password registration rejects an invalid email address",
+    "schema": "PasswordRegistrationRequest",
+    "valid": false,
+    "value": {
+      "email": "client-at-example.org",
+      "password": "correct horse battery staple"
+    }
+  },
+  {
+    "name": "Sign in with email, password, and unfinished Brief return path",
+    "schema": "PasswordSignInRequest",
+    "valid": true,
+    "value": {
+      "email": "client@example.org",
+      "password": "example-password",
+      "returnTo": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+    }
+  },
+  {
+    "name": "Password sign-in cannot substitute a magic link for a password",
+    "schema": "PasswordSignInRequest",
+    "valid": false,
+    "value": {
+      "email": "client@example.org",
+      "magicLink": true
+    }
+  },
+  {
+    "name": "Password sign-in cannot supply an Account ID",
+    "schema": "PasswordSignInRequest",
+    "valid": false,
+    "value": {
+      "email": "client@example.org",
+      "password": "example-password",
+      "accountId": "20000000-0000-4000-8000-000000000010"
+    }
+  },
+  {
+    "name": "Start Google sign-in without a return destination",
+    "schema": "GoogleAuthStartRequest",
+    "valid": true,
+    "value": {}
+  },
+  {
+    "name": "Start Google sign-in with an unfinished Brief return path",
+    "schema": "GoogleAuthStartRequest",
+    "valid": true,
+    "value": {
+      "returnTo": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+    }
+  },
+  {
+    "name": "Google sign-in start cannot include a role choice",
+    "schema": "GoogleAuthStartRequest",
+    "valid": false,
+    "value": {
+      "role": "designer"
+    }
+  },
+  {
+    "name": "Google sign-in start cannot include a caller-supplied email",
+    "schema": "GoogleAuthStartRequest",
+    "valid": false,
+    "value": {
+      "email": "client@example.org"
+    }
+  },
+  {
+    "name": "Google authorization start points to accounts.google.com",
+    "schema": "OAuthAuthorizationStart",
+    "valid": true,
+    "value": {
+      "authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=example-client&redirect_uri=https%3A%2F%2Fapp.example.org%2Fauth%2Fgoogle%2Fcallback&response_type=code&scope=openid%20email&state=example-oauth-state-123456&code_challenge=example-pkce-challenge&code_challenge_method=S256&nonce=example-oidc-nonce",
+      "expiresAt": "2027-01-02T09:10:00Z"
+    }
+  },
+  {
+    "name": "Authorization start rejects a non-Google URL",
+    "schema": "OAuthAuthorizationStart",
+    "valid": false,
+    "value": {
+      "authorizationUrl": "https://identity.example.org/o/oauth2/v2/auth?state=example-oauth-state-123456",
+      "expiresAt": "2027-01-02T09:10:00Z"
+    }
+  },
+  {
+    "name": "Google callback submits only the authorization code and state",
+    "schema": "GoogleAuthCallbackRequest",
+    "valid": true,
+    "value": {
+      "code": "example-google-authorization-code",
+      "state": "example-oauth-state-123456"
+    }
+  },
+  {
+    "name": "Google callback rejects a caller-supplied email",
+    "schema": "GoogleAuthCallbackRequest",
+    "valid": false,
+    "value": {
+      "code": "example-google-authorization-code",
+      "state": "example-oauth-state-123456",
+      "email": "client@example.org"
+    }
+  },
+  {
+    "name": "Google callback rejects a caller-supplied subject",
+    "schema": "GoogleAuthCallbackRequest",
+    "valid": false,
+    "value": {
+      "code": "example-google-authorization-code",
+      "state": "example-oauth-state-123456",
+      "sub": "example-google-subject"
+    }
+  },
+  {
+    "name": "Google callback rejects a caller-supplied ID token",
+    "schema": "GoogleAuthCallbackRequest",
+    "valid": false,
+    "value": {
+      "code": "example-google-authorization-code",
+      "state": "example-oauth-state-123456",
+      "idToken": "example-id-token"
+    }
+  },
+  {
+    "name": "Google callback rejects a state shorter than 16 characters",
+    "schema": "GoogleAuthCallbackRequest",
+    "valid": false,
+    "value": {
+      "code": "example-google-authorization-code",
+      "state": "short-state"
+    }
+  },
+  {
+    "name": "Unverified password Client returns to the unfinished Brief without a Workspace",
+    "schema": "AccountAuthResult",
+    "valid": true,
+    "value": {
+      "session": {
+        "accountId": "20000000-0000-4000-8000-000000000010",
+        "emailVerified": false
+      },
+      "sessionExpiresAt": "2027-01-09T09:00:00Z",
+      "returnTo": {
+        "path": "/designers/studio-nusa/services/poster-ilustrasi/brief",
+        "fallbackApplied": false
+      }
+    }
+  },
+  {
+    "name": "Verified Google Client falls back to the Client Dashboard",
+    "schema": "AccountAuthResult",
+    "valid": true,
+    "value": {
+      "session": {
+        "accountId": "20000000-0000-4000-8000-000000000011",
+        "emailVerified": true
+      },
+      "sessionExpiresAt": "2027-01-09T09:00:00Z",
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      }
+    }
+  },
+  {
+    "name": "Designer with a Workspace returns to the Designer Inbox",
+    "schema": "AccountAuthResult",
+    "valid": true,
+    "value": {
+      "session": {
+        "accountId": "20000000-0000-4000-8000-000000000012",
+        "emailVerified": true,
+        "workspaceId": "20000000-0000-4000-8000-000000000013"
+      },
+      "sessionExpiresAt": "2027-01-09T09:00:00Z",
+      "returnTo": {
+        "path": "/workspace/inbox",
+        "fallbackApplied": false
+      }
+    }
+  },
+  {
+    "name": "Authentication result requires session expiration time",
+    "schema": "AccountAuthResult",
+    "valid": false,
+    "value": {
+      "session": {
+        "accountId": "20000000-0000-4000-8000-000000000010",
+        "emailVerified": true
+      },
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      }
+    }
+  },
+  {
+    "name": "Authentication result cannot expose a role field",
+    "schema": "AccountAuthResult",
+    "valid": false,
+    "value": {
+      "session": {
+        "accountId": "20000000-0000-4000-8000-000000000010",
+        "emailVerified": true
+      },
+      "sessionExpiresAt": "2027-01-09T09:00:00Z",
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      },
+      "role": "client"
+    }
+  },
+  {
+    "name": "Resend email verification with an unfinished Brief return path",
+    "schema": "EmailVerificationResendRequest",
+    "valid": true,
+    "value": {
+      "returnTo": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+    }
+  },
+  {
+    "name": "Email verification resend receipt records the 24-hour window and purpose",
+    "schema": "EmailVerificationResendReceipt",
+    "valid": true,
+    "value": {
+      "purpose": "email_verification",
+      "expiresAt": "2027-01-03T09:00:00Z"
+    }
+  },
+  {
+    "name": "Email verification resend receipt cannot expose a token",
+    "schema": "EmailVerificationResendReceipt",
+    "valid": false,
+    "value": {
+      "purpose": "email_verification",
+      "expiresAt": "2027-01-03T09:00:00Z",
+      "token": "example-verification-token"
+    }
+  },
+  {
+    "name": "Email verification resend receipt rejects a wrong purpose",
+    "schema": "EmailVerificationResendReceipt",
+    "valid": false,
+    "value": {
+      "purpose": "password_reset",
+      "expiresAt": "2027-01-03T09:00:00Z"
+    }
+  },
+  {
+    "name": "Confirm email verification with a token and unfinished Brief return path",
+    "schema": "EmailVerificationConfirmRequest",
+    "valid": true,
+    "value": {
+      "token": "example-email-verification-token",
+      "returnTo": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+    }
+  },
+  {
+    "name": "Email verification confirmation cannot override the token purpose",
+    "schema": "EmailVerificationConfirmRequest",
+    "valid": false,
+    "value": {
+      "token": "example-email-verification-token",
+      "purpose": "password_reset"
+    }
+  },
+  {
+    "name": "Email verification succeeds without a session and preserves the Brief path",
+    "schema": "EmailVerificationConfirmResult",
+    "valid": true,
+    "value": {
+      "verified": true,
+      "sessionActive": false,
+      "returnTo": {
+        "path": "/designers/studio-nusa/services/poster-ilustrasi/brief",
+        "fallbackApplied": false
+      }
+    }
+  },
+  {
+    "name": "Email verification succeeds with an active session for the same Account",
+    "schema": "EmailVerificationConfirmResult",
+    "valid": true,
+    "value": {
+      "verified": true,
+      "sessionActive": true,
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      }
+    }
+  },
+  {
+    "name": "Email verification result cannot embed a session",
+    "schema": "EmailVerificationConfirmResult",
+    "valid": false,
+    "value": {
+      "verified": true,
+      "sessionActive": false,
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      },
+      "session": {
+        "accountId": "20000000-0000-4000-8000-000000000010",
+        "emailVerified": true
+      }
+    }
+  },
+  {
+    "name": "Email verification result cannot expose an Account ID",
+    "schema": "EmailVerificationConfirmResult",
+    "valid": false,
+    "value": {
+      "verified": true,
+      "sessionActive": false,
+      "accountId": "20000000-0000-4000-8000-000000000010",
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      }
+    }
+  },
+  {
+    "name": "Unauthenticated email verification result rejects a private Commission return path",
+    "schema": "EmailVerificationConfirmResult",
+    "valid": false,
+    "value": {
+      "verified": true,
+      "sessionActive": false,
+      "returnTo": {
+        "path": "/commissions/70000000-0000-4000-8000-000000000001",
+        "fallbackApplied": false
+      }
+    }
+  },
+  {
+    "name": "Request a password reset with an unfinished Brief return path",
+    "schema": "PasswordResetRequest",
+    "valid": true,
+    "value": {
+      "email": "client@example.org",
+      "returnTo": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+    }
+  },
+  {
+    "name": "Password reset request returns a generic accepted receipt",
+    "schema": "PasswordResetRequestReceipt",
+    "valid": true,
+    "value": {
+      "accepted": true
+    }
+  },
+  {
+    "name": "Password reset receipt cannot disclose whether an Account exists",
+    "schema": "PasswordResetRequestReceipt",
+    "valid": false,
+    "value": {
+      "accepted": true,
+      "accountExists": false
+    }
+  },
+  {
+    "name": "Confirm password reset with a 30-minute token and Brief return path",
+    "schema": "PasswordResetConfirmRequest",
+    "valid": true,
+    "value": {
+      "token": "example-password-reset-token",
+      "newPassword": "another long example password",
+      "returnTo": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+    }
+  },
+  {
+    "name": "Password reset confirmation rejects a weak password",
+    "schema": "PasswordResetConfirmRequest",
+    "valid": false,
+    "value": {
+      "token": "example-password-reset-token",
+      "newPassword": "too-short"
+    }
+  },
+  {
+    "name": "Password reset confirmation cannot request automatic sign-in",
+    "schema": "PasswordResetConfirmRequest",
+    "valid": false,
+    "value": {
+      "token": "example-password-reset-token",
+      "newPassword": "another long example password",
+      "signIn": true
+    }
+  },
+  {
+    "name": "Password reset revokes all sessions and requires sign-in on the Brief path",
+    "schema": "PasswordResetConfirmResult",
+    "valid": true,
+    "value": {
+      "passwordReset": true,
+      "sessionsRevoked": true,
+      "signInRequired": true,
+      "returnTo": {
+        "path": "/designers/studio-nusa/services/poster-ilustrasi/brief",
+        "fallbackApplied": false
+      }
+    }
+  },
+  {
+    "name": "Password reset result must report all sessions revoked",
+    "schema": "PasswordResetConfirmResult",
+    "valid": false,
+    "value": {
+      "passwordReset": true,
+      "sessionsRevoked": false,
+      "signInRequired": true,
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      }
+    }
+  },
+  {
+    "name": "Password reset result must require fresh sign-in",
+    "schema": "PasswordResetConfirmResult",
+    "valid": false,
+    "value": {
+      "passwordReset": true,
+      "sessionsRevoked": true,
+      "signInRequired": false,
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      }
+    }
+  },
+  {
+    "name": "Password reset result cannot embed a session",
+    "schema": "PasswordResetConfirmResult",
+    "valid": false,
+    "value": {
+      "passwordReset": true,
+      "sessionsRevoked": true,
+      "signInRequired": true,
+      "returnTo": {
+        "path": "/dashboard",
+        "fallbackApplied": true
+      },
+      "session": {
+        "accountId": "20000000-0000-4000-8000-000000000010",
+        "emailVerified": true
+      }
+    }
+  },
+  {
+    "name": "Password reset result rejects a private Workspace return path",
+    "schema": "PasswordResetConfirmResult",
+    "valid": false,
+    "value": {
+      "passwordReset": true,
+      "sessionsRevoked": true,
+      "signInRequired": true,
+      "returnTo": {
+        "path": "/workspace/inbox",
+        "fallbackApplied": false
+      }
+    }
+  },
+  {
+    "name": "Create an Account Linking intent from password to Google",
+    "schema": "LinkMethodIntentRequest",
+    "valid": true,
+    "value": {
+      "currentMethod": "password",
+      "targetMethod": "google"
+    }
+  },
+  {
+    "name": "Create an Account Linking intent from Google to password",
+    "schema": "LinkMethodIntentRequest",
+    "valid": true,
+    "value": {
+      "currentMethod": "google",
+      "targetMethod": "password"
+    }
+  },
+  {
+    "name": "Account Linking intent request rejects duplicate methods",
+    "schema": "LinkMethodIntentRequest",
+    "valid": false,
+    "value": {
+      "currentMethod": "password",
+      "targetMethod": "password"
+    }
+  },
+  {
+    "name": "Account Linking intent request cannot supply an Account ID",
+    "schema": "LinkMethodIntentRequest",
+    "valid": false,
+    "value": {
+      "currentMethod": "password",
+      "targetMethod": "google",
+      "accountId": "20000000-0000-4000-8000-000000000010"
+    }
+  },
+  {
+    "name": "Issued Account Linking intent from password to Google expires in 5 minutes",
+    "schema": "LinkMethodIntent",
+    "valid": true,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000001",
+      "currentMethod": "password",
+      "targetMethod": "google",
+      "expiresAt": "2027-01-02T09:05:00Z"
+    }
+  },
+  {
+    "name": "Issued Account Linking intent from Google to password expires in 5 minutes",
+    "schema": "LinkMethodIntent",
+    "valid": true,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000002",
+      "currentMethod": "google",
+      "targetMethod": "password",
+      "expiresAt": "2027-01-02T09:05:00Z"
+    }
+  },
+  {
+    "name": "Issued Account Linking intent rejects duplicate methods",
+    "schema": "LinkMethodIntent",
+    "valid": false,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000001",
+      "currentMethod": "google",
+      "targetMethod": "google",
+      "expiresAt": "2027-01-02T09:05:00Z"
+    }
+  },
+  {
+    "name": "Issued Account Linking intent cannot expose an Account ID",
+    "schema": "LinkMethodIntent",
+    "valid": false,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000001",
+      "currentMethod": "password",
+      "targetMethod": "google",
+      "expiresAt": "2027-01-02T09:05:00Z",
+      "accountId": "20000000-0000-4000-8000-000000000010"
+    }
+  },
+  {
+    "name": "Current password proof request submits only the password",
+    "schema": "CurrentPasswordProofRequest",
+    "valid": true,
+    "value": {
+      "password": "example-current-password"
+    }
+  },
+  {
+    "name": "Current password proof request rejects a caller-supplied email",
+    "schema": "CurrentPasswordProofRequest",
+    "valid": false,
+    "value": {
+      "password": "example-current-password",
+      "email": "client@example.org"
+    }
+  },
+  {
+    "name": "Current password proof request rejects an email verification token",
+    "schema": "CurrentPasswordProofRequest",
+    "valid": false,
+    "value": {
+      "password": "example-current-password",
+      "verificationToken": "example-verification-token"
+    }
+  },
+  {
+    "name": "Start target password proof email challenge",
+    "schema": "TargetPasswordProofStartRequest",
+    "valid": true,
+    "value": {
+      "email": "client-new-password@example.org"
+    }
+  },
+  {
+    "name": "Target password challenge receipt expires in 5 minutes",
+    "schema": "LinkProofChallengeReceipt",
+    "valid": true,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000002",
+      "method": "password",
+      "proofRole": "target",
+      "expiresAt": "2027-01-02T09:05:00Z"
+    }
+  },
+  {
+    "name": "Target password challenge receipt cannot expose a challenge token",
+    "schema": "LinkProofChallengeReceipt",
+    "valid": false,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000002",
+      "method": "password",
+      "proofRole": "target",
+      "expiresAt": "2027-01-02T09:05:00Z",
+      "challengeToken": "example-target-password-challenge"
+    }
+  },
+  {
+    "name": "Confirm target password proof with the challenge token and new password",
+    "schema": "TargetPasswordProofConfirmRequest",
+    "valid": true,
+    "value": {
+      "challengeToken": "example-target-password-challenge",
+      "password": "new linking password value"
+    }
+  },
+  {
+    "name": "Target password proof confirmation requires a challenge token",
+    "schema": "TargetPasswordProofConfirmRequest",
+    "valid": false,
+    "value": {
+      "password": "new linking password value"
+    }
+  },
+  {
+    "name": "Target password proof confirmation rejects a weak password",
+    "schema": "TargetPasswordProofConfirmRequest",
+    "valid": false,
+    "value": {
+      "challengeToken": "example-target-password-challenge",
+      "password": "weak"
+    }
+  },
+  {
+    "name": "Target password proof confirmation cannot request a new Account",
+    "schema": "TargetPasswordProofConfirmRequest",
+    "valid": false,
+    "value": {
+      "challengeToken": "example-target-password-challenge",
+      "password": "new linking password value",
+      "createAccount": true
+    }
+  },
+  {
+    "name": "Target password proof confirmation rejects a wrong-purpose override",
+    "schema": "TargetPasswordProofConfirmRequest",
+    "valid": false,
+    "value": {
+      "challengeToken": "example-target-password-challenge",
+      "password": "new linking password value",
+      "purpose": "email_verification"
+    }
+  },
+  {
+    "name": "Target password proof confirmation rejects a caller-supplied email",
+    "schema": "TargetPasswordProofConfirmRequest",
+    "valid": false,
+    "value": {
+      "challengeToken": "example-target-password-challenge",
+      "password": "new linking password value",
+      "email": "client@example.org"
+    }
+  },
+  {
+    "name": "Start Google linking proof for the current method",
+    "schema": "GoogleLinkProofStartRequest",
+    "valid": true,
+    "value": {
+      "proofRole": "current"
+    }
+  },
+  {
+    "name": "Start Google linking proof for the target method",
+    "schema": "GoogleLinkProofStartRequest",
+    "valid": true,
+    "value": {
+      "proofRole": "target"
+    }
+  },
+  {
+    "name": "Google linking proof start rejects an authentication proof role",
+    "schema": "GoogleLinkProofStartRequest",
+    "valid": false,
+    "value": {
+      "proofRole": "authenticate"
+    }
+  },
+  {
+    "name": "Issued current password linking proof expires in 5 minutes",
+    "schema": "IssuedLinkMethodProof",
+    "valid": true,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000001",
+      "method": "password",
+      "proofRole": "current",
+      "proof": "example-issued-current-password-proof",
+      "expiresAt": "2027-01-02T09:05:00Z"
+    }
+  },
+  {
+    "name": "Issued target Google linking proof expires in 5 minutes",
+    "schema": "IssuedLinkMethodProof",
+    "valid": true,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000001",
+      "method": "google",
+      "proofRole": "target",
+      "proof": "example-issued-target-google-proof",
+      "expiresAt": "2027-01-02T09:05:00Z"
+    }
+  },
+  {
+    "name": "Issued linking proof requires an intent ID",
+    "schema": "IssuedLinkMethodProof",
+    "valid": false,
+    "value": {
+      "method": "password",
+      "proofRole": "current",
+      "proof": "example-issued-current-password-proof",
+      "expiresAt": "2027-01-02T09:05:00Z"
+    }
+  },
+  {
+    "name": "Issued linking proof cannot expose a provider subject",
+    "schema": "IssuedLinkMethodProof",
+    "valid": false,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000001",
+      "method": "google",
+      "proofRole": "target",
+      "proof": "example-issued-target-google-proof",
+      "expiresAt": "2027-01-02T09:05:00Z",
+      "providerSubject": "example-google-subject"
+    }
+  },
+  {
+    "name": "Confirm Google link with an explicit intent ID and both independent proofs",
+    "schema": "LinkMethodRequest",
+    "valid": true,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000001",
+      "currentMethod": "password",
+      "currentMethodProof": "example-issued-current-password-proof",
+      "targetMethod": "google",
+      "targetMethodProof": "example-issued-target-google-proof"
+    }
+  },
+  {
+    "name": "Link confirmation cannot pass an empty current proof",
+    "schema": "LinkMethodRequest",
+    "valid": false,
+    "value": {
+      "intentId": "80000000-0000-4000-8000-000000000001",
+      "currentMethod": "password",
+      "currentMethodProof": "",
+      "targetMethod": "google",
+      "targetMethodProof": "example-issued-target-google-proof"
+    }
+  },
+  {
+    "name": "Resolve return destination without a candidate path",
+    "schema": "ResolveReturnRequest",
+    "valid": true,
+    "value": {}
+  },
+  {
+    "name": "Resolve return destination with an unfinished Brief path",
+    "schema": "ResolveReturnRequest",
+    "valid": true,
+    "value": {
+      "returnTo": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+    }
+  },
+  {
+    "name": "Resolve return destination accepts an external candidate so the API applies fallback",
+    "schema": "ResolveReturnRequest",
+    "valid": true,
+    "value": {
+      "returnTo": "https://external.example.org/phish"
+    }
+  },
+  {
+    "name": "Resolve return destination accepts an unauthorized private path so the API applies fallback",
+    "schema": "ResolveReturnRequest",
+    "valid": true,
+    "value": {
+      "returnTo": "/commissions/70000000-0000-4000-8000-000000000099"
+    }
+  },
+  {
+    "name": "Return destination preserves an unfinished Brief path",
+    "schema": "ReturnDestination",
+    "valid": true,
+    "value": {
+      "path": "/designers/studio-nusa/services/poster-ilustrasi/brief",
+      "fallbackApplied": false
+    }
+  },
+  {
+    "name": "Return destination preserves an authorized Commission path",
+    "schema": "ReturnDestination",
+    "valid": true,
+    "value": {
+      "path": "/commissions/70000000-0000-4000-8000-000000000001",
+      "fallbackApplied": false
+    }
+  },
+  {
+    "name": "Return destination preserves the Designer Inbox path",
+    "schema": "ReturnDestination",
+    "valid": true,
+    "value": {
+      "path": "/workspace/inbox",
+      "fallbackApplied": false
+    }
+  },
+  {
+    "name": "Return destination falls back to the Client Dashboard",
+    "schema": "ReturnDestination",
+    "valid": true,
+    "value": {
+      "path": "/dashboard",
+      "fallbackApplied": true
+    }
+  },
+  {
+    "name": "Return destination rejects fallback applied to a non-dashboard path",
+    "schema": "ReturnDestination",
+    "valid": false,
+    "value": {
+      "path": "/workspace/inbox",
+      "fallbackApplied": true
+    }
+  },
+  {
+    "name": "Return destination cannot request automatic Brief submission",
+    "schema": "ReturnDestination",
+    "valid": false,
+    "value": {
+      "path": "/designers/studio-nusa/services/poster-ilustrasi/brief",
+      "fallbackApplied": false,
+      "autoSubmit": true
+    }
+  },
+  {
+    "name": "Safe return path allows an unfinished Brief route",
+    "schema": "SafeReturnPath",
+    "valid": true,
+    "value": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+  },
+  {
+    "name": "Safe return path allows an authorized Commission route",
+    "schema": "SafeReturnPath",
+    "valid": true,
+    "value": "/commissions/70000000-0000-4000-8000-000000000001"
+  },
+  {
+    "name": "Safe return path allows the Designer Inbox route",
+    "schema": "SafeReturnPath",
+    "valid": true,
+    "value": "/workspace/inbox"
+  },
+  {
+    "name": "Safe return path rejects an external HTTPS URL",
+    "schema": "SafeReturnPath",
+    "valid": false,
+    "value": "https://external.example.org/dashboard"
+  },
+  {
+    "name": "Safe return path rejects a protocol-relative URL",
+    "schema": "SafeReturnPath",
+    "valid": false,
+    "value": "//external.example.org/dashboard"
+  },
+  {
+    "name": "Safe return path rejects path traversal segments",
+    "schema": "SafeReturnPath",
+    "valid": false,
+    "value": "/designers/../workspace/inbox"
+  },
+  {
+    "name": "Safe return path rejects a Brief URL with a claim token query parameter",
+    "schema": "SafeReturnPath",
+    "valid": false,
+    "value": "/designers/studio-nusa/services/poster-ilustrasi/brief?claimToken=example"
+  },
+  {
+    "name": "Safe return path rejects a Commission URL with a token fragment",
+    "schema": "SafeReturnPath",
+    "valid": false,
+    "value": "/commissions/70000000-0000-4000-8000-000000000001#token=example"
+  },
+  {
+    "name": "Safe return path rejects an API submission path",
+    "schema": "SafeReturnPath",
+    "valid": false,
+    "value": "/api/v2/public/designers/studio-nusa/services/poster-ilustrasi/briefs"
+  },
+  {
+    "name": "Safe return path rejects a Designer slug longer than 80 characters",
+    "schema": "SafeReturnPath",
+    "valid": false,
+    "value": "/designers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/services/poster-ilustrasi/brief"
+  },
+  {
+    "name": "Unauthenticated return path allows an unfinished Brief route",
+    "schema": "UnauthenticatedReturnPath",
+    "valid": true,
+    "value": "/designers/studio-nusa/services/poster-ilustrasi/brief"
+  },
+  {
+    "name": "Unauthenticated return path allows the Client Dashboard route",
+    "schema": "UnauthenticatedReturnPath",
+    "valid": true,
+    "value": "/dashboard"
+  },
+  {
+    "name": "Unauthenticated return path rejects a private Commission route",
+    "schema": "UnauthenticatedReturnPath",
+    "valid": false,
+    "value": "/commissions/70000000-0000-4000-8000-000000000001"
+  },
+  {
+    "name": "Unauthenticated return path rejects the Designer Inbox route",
+    "schema": "UnauthenticatedReturnPath",
+    "valid": false,
+    "value": "/workspace/inbox"
+  },
+  {
+    "name": "Unauthenticated return destination preserves an unfinished Brief path",
+    "schema": "UnauthenticatedReturnDestination",
+    "valid": true,
+    "value": {
+      "path": "/designers/studio-nusa/services/poster-ilustrasi/brief",
+      "fallbackApplied": false
+    }
+  },
+  {
+    "name": "Unauthenticated return destination falls back to the Client Dashboard",
+    "schema": "UnauthenticatedReturnDestination",
+    "valid": true,
+    "value": {
+      "path": "/dashboard",
+      "fallbackApplied": true
+    }
+  },
+  {
+    "name": "Unauthenticated return destination rejects a private Commission path",
+    "schema": "UnauthenticatedReturnDestination",
+    "valid": false,
+    "value": {
+      "path": "/commissions/70000000-0000-4000-8000-000000000001",
+      "fallbackApplied": false
+    }
+  },
+  {
+    "name": "Unauthenticated return destination rejects the Designer Inbox path",
+    "schema": "UnauthenticatedReturnDestination",
+    "valid": false,
+    "value": {
+      "path": "/workspace/inbox",
+      "fallbackApplied": false
+    }
+  },
+  {
+    "name": "Unauthenticated return destination rejects fallback applied to a non-dashboard path",
+    "schema": "UnauthenticatedReturnDestination",
+    "valid": false,
+    "value": {
+      "path": "/designers/studio-nusa/services/poster-ilustrasi/brief",
+      "fallbackApplied": true
+    }
+  },
+  {
+    "name": "Missing or expired session returns unauthorized",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unauthorized",
+      "status": 401,
+      "code": "unauthorized"
+    }
+  },
+  {
+    "name": "Invalid password sign-in returns generic invalid credentials",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unauthorized",
+      "status": 401,
+      "code": "invalid_credentials"
+    }
+  },
+  {
+    "name": "Unverified email blocks Brief submission",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "email_verification_required"
+    }
+  },
+  {
+    "name": "Go rejects mismatched Google OAuth state",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "invalid_oauth_state"
+    }
+  },
+  {
+    "name": "Go rejects an unverified Google email",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "google_email_unverified"
+    }
+  },
+  {
+    "name": "Existing email registration returns a generic conflict",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "registration_conflict"
+    }
+  },
+  {
+    "name": "Unlinked Google sign-in matching an existing email requires Account Linking",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "account_link_required"
+    }
+  },
+  {
+    "name": "Resending email verification for a verified Account conflicts",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "email_already_verified"
+    }
+  },
+  {
+    "name": "Conflicting Account Linking state returns method link conflict",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "method_link_conflict"
+    }
+  },
+  {
+    "name": "Expired email verification token returns unprocessable content",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "verification_token_expired"
+    }
+  },
+  {
+    "name": "Replayed or wrong-purpose verification token returns invalid verification token",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_verification_token"
+    }
+  },
+  {
+    "name": "Expired password reset token returns unprocessable content",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "password_reset_token_expired"
+    }
+  },
+  {
+    "name": "Replayed or wrong-purpose reset token returns invalid password reset token",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_password_reset_token"
+    }
+  },
+  {
+    "name": "Weak reset password points to newPassword",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_password",
+      "errors": [
+        {
+          "pointer": "/newPassword",
+          "message": "Use at least 12 characters with at least one visible character."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Problem cannot disclose an email address",
+    "schema": "Problem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "registration_conflict",
+      "email": "client@example.org"
+    }
+  },
+  {
+    "name": "Problem cannot disclose an Account ID",
+    "schema": "Problem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "account_link_required",
+      "accountId": "20000000-0000-4000-8000-000000000010"
+    }
+  },
+  {
+    "name": "Problem cannot disclose a linking proof",
+    "schema": "Problem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "invalid_link_proof",
+      "proof": "example-link-proof"
+    }
+  },
+  {
+    "name": "Problem cannot disclose existing authentication methods",
+    "schema": "Problem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "registration_conflict",
+      "existingMethods": ["google"]
+    }
+  },
+  {
+    "name": "Cross-site request forgery check rejects the request",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "cross_origin_forbidden"
+    }
+  },
+  {
+    "name": "Invalid Google authorization code or ID token returns forbidden",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "invalid_google_token"
+    }
+  },
+  {
+    "name": "Wrong identity, intent, session, or reused proof returns invalid link proof without disclosure",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "invalid_link_proof"
+    }
+  },
+  {
+    "name": "Cross-Account linking conflict returns method link conflict without transfer or disclosure",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "method_link_conflict"
+    }
   }
 ]

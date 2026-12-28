@@ -3,8 +3,10 @@ info:
   title: Beresin API
   version: 2.0.0
   description: >-
-    Initial REST contract for Account access and Brief intake. The Go API owns identity, authorization and business writes.
-    Public Designer and Service slug addresses, including previously shared addresses, remain usable. A public address is not a private access grant.
+    HTTP contract for Account entry, session lifecycle, email verification, password recovery, Account Linking proof initiation and confirmation, authorized return resolution and Brief intake.
+    The Go API owns identity, authorization and business writes.
+    Public Designer and Service slug addresses, including previously shared addresses, remain usable.
+    A public address is not a private access grant.
     The deployed MVP continues to use its existing HTTP contract.
   license:
     name: AGPL-3.0-or-later
@@ -19,6 +21,54 @@ tags:
   - name: Intake
     description: Verified Brief submission and temporary private attachments.
 paths:
+  /accounts:
+    post:
+      operationId: registerPasswordAccount
+      summary: Register a new Account with a password
+      tags: [Identity]
+      security: []
+      description: |
+        Enforce cross-site request forgery and same-origin protection before validating the request. Return `403 cross_origin_forbidden` on violation.
+
+        Create one Account with `emailVerified: false` and a password method hashed with Argon2id. Offer no role choice, create no automatic Workspace and omit `workspaceId` from the session. Do not offer magic-link login or link Accounts by email match.
+
+        If the normalized email already belongs to any Account, return `409 registration_conflict` without disclosing an Account ID, linked methods or verification status. Do not create a session on conflict. Validate password policy and return `422 invalid_password` with pointer `/password` when the password is invalid.
+
+        On success, rotate and replace any prior `account_session`, set the new `account_session` cookie and dispatch a one-use email verification link with a 24-hour lifetime. Place the verification token only in the URL fragment, never in query parameters or logs. Resolve `returnTo` against allowed in-app routes and Account authority. Fall back to `/dashboard` for missing, external, malformed or unauthorized destinations. Failure or return preserves any recoverable client-side unfinished Brief answers and still-valid attachment claims, never replaces unaffected valid attachments and never submits automatically.
+
+        Unverified Accounts cannot submit Briefs and receive `403 email_verification_required`. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordRegistrationRequest'
+      responses:
+        '201':
+          description: Go created the Account, rotated the session and queued a verification link.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/SetAccountSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAuthResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
   /session:
     get:
       operationId: getSession
@@ -36,19 +86,122 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         default:
           $ref: '#/components/responses/Unexpected'
+    delete:
+      operationId: signOutAccount
+      summary: Sign out of the current Account session
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before revoking the session. Return `403 cross_origin_forbidden` on violation.
+
+        Revoke the current `account_session` on the server so later private requests fail with `401 unauthorized`. Expire the `account_session` cookie in the response. Do not alter other Accounts or existing contract session cookies. Every response sends `Cache-Control: no-store`.
+      responses:
+        '204':
+          description: Go revoked the current Account session and cleared the session cookie.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/ClearAccountSessionCookie'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/password:
+    post:
+      operationId: signInWithPassword
+      summary: Sign in with email and password
+      tags: [Identity]
+      security: []
+      description: |
+        Enforce cross-site request forgery and same-origin protection before checking credentials. Return `403 cross_origin_forbidden` on violation.
+
+        Perform a constant-time Argon2id check and run a dummy hash check when the email is unknown. Return an identical `401 invalid_credentials` for an unknown email, a Google-only Account and a wrong password. Offer no magic-link login, no email-match linking, no automatic Workspace and no role choice.
+
+        Allow both verified and unverified password Accounts to sign in. Reflect the true verification state in `session.emailVerified`. Unverified Accounts remain blocked from Brief submission with `403 email_verification_required`.
+
+        Rotate `account_session` and revoke any prior presented session. Validate `returnTo` against allowed in-app routes and Account authority, with `/dashboard` as fallback. Never submit a Brief automatically or clear recoverable client-side unfinished Briefs or valid attachment claims on failure or return. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordSignInRequest'
+      responses:
+        '200':
+          description: Go authenticated the Account and rotated the session.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/SetAccountSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAuthResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/return-destination:
+    post:
+      operationId: resolveReturnDestination
+      summary: Resolve an authorized in-app return destination
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before resolving the destination. Return `403 cross_origin_forbidden` on violation.
+
+        Recheck `returnTo` in Go for the authenticated Account against allowed in-app routes and Account authority. Allow `/commissions/{id}` only when the Account is an authorized party on that Commission. Allow `/workspace` routes only when the Account owns a Workspace. Allow public Brief routes without submitting a Brief.
+
+        Return `{ "path": "/dashboard", "fallbackApplied": true }` for missing, external, malformed, nonexistent or unauthorized destinations without disclosing resource existence. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveReturnRequest'
+      responses:
+        '200':
+          description: The authorized in-app return destination or `/dashboard` fallback.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReturnDestination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Unexpected'
   /session/link-method:
     post:
       operationId: linkAccountMethod
       summary: Link a second authentication method to the current Account
       tags: [Identity]
       description: |
-        Require an explicit confirmation from the signed-in Account and enforce cross-site request forgery protection before processing proofs.
+        Require an explicit confirmation from the signed-in Account and enforce cross-site request forgery protection before processing proofs. Return `403 cross_origin_forbidden` on violation.
         Require independent fresh proof of the current linked method and the target method. A valid session alone is not proof of the current method.
-        Bind each short-lived opaque proof to its method, verified subject, purpose, linking intent, Account and session. Require fresh authentication of the current method. For a new Password method, verify control of its email address and complete password setup for this intent without first creating a second Account. For an existing Password method, require successful password authentication for the verified identity. Google proof requires completion of the Google OAuth flow, validation of the provider response and binding to Google's stable subject identifier. Email equality, even for two verified addresses, is not proof.
+        Obtain the linking intent and proofs through `POST /session/link-method/intents` and its proof endpoints: `proofs/current-password`, `proofs/target-password/start`, `proofs/target-password/confirm`, `proofs/google/start` and `proofs/google/callback`.
+        Each proof has a 5-minute lifetime and binds `{ intentId, accountId, sessionId, method, proofRole, verifiedSubject }` together with its linking purpose. Both proofs must share the exact same unexpired `intentId`, `accountId` and `sessionId` even when `intentId` is omitted from the request body. When `intentId` is supplied, both proofs must match that `intentId`.
+        For a new password method, verify control of its email address and complete password setup for this intent without first creating a second Account. For an existing password method, require successful password authentication for the verified identity. Google proof requires completion of the Google OAuth flow, validation of the provider response and binding to the Google subject identifier. Email equality, even for two verified addresses, is not proof.
 
         Verify the current method still belongs to the signed-in Account. Reject missing, expired, used or mismatched proofs. If the target is linked to a different Account, deny the link without disclosing that Account. Never merge Accounts, transfer an existing method, or move Commission history or Workspace ownership. Atomically consume the proofs once and link the new method. Both methods then authenticate the same Account. Rotate the session and invalidate the previous session on success.
 
-        Return `403 invalid_link_proof` for failed proof validation and reject cross-site requests without changing either method. Return `409 method_link_conflict` if the link cannot be made in the current Account state. Do not disclose proof, provider subject or other Account data in errors. After an expired session or invalid proof, reauthenticate if needed and obtain fresh proofs for a new linking intent. Do not replay old proofs after a lost response. If session rotation invalidated the old session, sign in again with an already linked method. Challenge initiation and regular sign-in, email verification and password recovery are outside this contract.
+        Return `403 invalid_link_proof` for failed proof validation and reject cross-site requests without changing either method. Return `409 method_link_conflict` when the current Account state prevents linking. Do not disclose proofs, Google subject identifiers or other Account data in errors. After an expired session or invalid proof, reauthenticate if needed and obtain fresh proofs for a new linking intent. Do not replay old proofs after a lost response. If session rotation invalidated the old session, sign in again with an already linked method. Every response sends `Cache-Control: no-store`.
       requestBody:
         required: true
         content:
@@ -57,16 +210,12 @@ paths:
               $ref: '#/components/schemas/LinkMethodRequest'
       responses:
         '200':
-          description: The target method is linked and the Account session is rotated.
+          description: Go linked the target method and rotated the Account session.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
             Set-Cookie:
-              required: true
-              description: Sets the rotated account_session cookie. The previous session no longer authorizes requests.
-              schema:
-                type: string
-              example: account_session=opaque-session; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
+              $ref: '#/components/headers/SetAccountSessionCookie'
           content:
             application/json:
               schema:
@@ -79,6 +228,578 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/link-method/intents:
+    post:
+      operationId: createLinkMethodIntent
+      summary: Create an Account Linking intent
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before creating the intent. Return `403 cross_origin_forbidden` on violation.
+
+        Verify the signed-in Account has `currentMethod` linked and does not already have `targetMethod` linked. Return `409 method_link_conflict` otherwise.
+
+        Create one linking intent with a 5-minute lifetime bound to `{ accountId, sessionId, currentMethod, targetMethod }`. Return the `intentId` used by the proof-initiation and proof-confirmation endpoints. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkMethodIntentRequest'
+      responses:
+        '201':
+          description: Go created the Account Linking intent.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkMethodIntent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/link-method/intents/{intentId}/proofs/current-password:
+    parameters:
+      - $ref: '#/components/parameters/IntentId'
+    post:
+      operationId: issueCurrentPasswordLinkProof
+      summary: Issue a linking proof for the current password method
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before validating the proof request. Return `403 cross_origin_forbidden` on violation.
+
+        Verify the unexpired intent belongs to `{ accountId, sessionId }` and has `currentMethod` set to `password`. Perform a fresh Argon2id check against the signed-in Account's password credential. Return `403 invalid_link_proof` without disclosure for a wrong password, wrong intent, wrong session or expired intent.
+
+        Issue one opaque one-use proof with a 5-minute lifetime bound to `{ intentId, accountId, sessionId, method: "password", proofRole: "current", purpose: "link_method" }`. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CurrentPasswordProofRequest'
+      responses:
+        '201':
+          description: Go issued a one-use proof for the current password method.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedLinkMethodProof'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/link-method/intents/{intentId}/proofs/target-password/start:
+    parameters:
+      - $ref: '#/components/parameters/IntentId'
+    post:
+      operationId: startTargetPasswordLinkProof
+      summary: Start email verification for a target password linking proof
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before issuing the challenge. Return `403 cross_origin_forbidden` on violation.
+
+        Verify the unexpired intent belongs to `{ accountId, sessionId }` and has `targetMethod` set to `password`. Return `403 invalid_link_proof` otherwise.
+
+        Dispatch a one-use email verification challenge with a 5-minute lifetime and purpose `link_target_password_email` bound to `{ intentId, accountId, sessionId, normalizedEmail }`. Do not create a second Account. Do not disclose whether `email` is already registered on another Account. Regular 24-hour email verification links and 30-minute password reset links cannot substitute for this challenge. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetPasswordProofStartRequest'
+      responses:
+        '202':
+          description: Go queued the target password email challenge.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkProofChallengeReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/link-method/intents/{intentId}/proofs/target-password/confirm:
+    parameters:
+      - $ref: '#/components/parameters/IntentId'
+    post:
+      operationId: confirmTargetPasswordLinkProof
+      summary: Confirm email control and issue a target password linking proof
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before validating the challenge. Return `403 cross_origin_forbidden` on violation.
+
+        Verify the unexpired intent belongs to `{ accountId, sessionId }` and has `targetMethod` set to `password`. Validate the `password` policy and return `422 invalid_password` with pointer `/password` without consuming the challenge token.
+
+        Atomically consume the one-use `link_target_password_email` challenge token with a 5-minute lifetime bound to `{ intentId, accountId, sessionId }`. Return `403 invalid_link_proof` for expired, reused, wrong-intent, wrong-session or wrong-purpose tokens. If the normalized email belongs to another Account, return `409 method_link_conflict` without disclosing that Account or transferring credentials.
+
+        Store the Argon2id pending credential inside one opaque one-use proof record with a 5-minute lifetime bound to `{ intentId, accountId, sessionId, method: "password", proofRole: "target", subject: normalizedEmail, purpose: "link_method" }`. Do not create a second Account or complete the link yet. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetPasswordProofConfirmRequest'
+      responses:
+        '201':
+          description: Go issued a one-use proof for the target password method.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedLinkMethodProof'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/link-method/intents/{intentId}/proofs/google/start:
+    parameters:
+      - $ref: '#/components/parameters/IntentId'
+    post:
+      operationId: startGoogleLinkProof
+      summary: Start Google OAuth for an Account Linking proof
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before creating the OAuth transaction. Return `403 cross_origin_forbidden` on violation.
+
+        Verify the unexpired intent belongs to `{ accountId, sessionId }` and `google` matches the requested `proofRole`. Return `403 invalid_link_proof` on mismatch.
+
+        Start a one-use Google OAuth transaction with a 5-minute lifetime using Proof Key for Code Exchange `S256`, opaque `state` and `nonce`. Bind the transaction to `purpose: "link_method"` and `{ intentId, accountId, sessionId, proofRole }`. Request fresh Google re-authentication with `prompt=login` and `max_age=0` when `proofRole` is `current`. Set the `oauth_transaction` cookie. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleLinkProofStartRequest'
+      responses:
+        '200':
+          description: Go started the Google OAuth linking proof transaction.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/SetOAuthTransactionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAuthorizationStart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /session/link-method/intents/{intentId}/proofs/google/callback:
+    parameters:
+      - $ref: '#/components/parameters/IntentId'
+    post:
+      operationId: completeGoogleLinkProof
+      summary: Complete Google OAuth and issue an Account Linking proof
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before reading the OAuth transaction. Return `403 cross_origin_forbidden` on violation.
+
+        Require a matching `oauth_transaction` cookie. Atomically consume the one-use transaction with a 5-minute lifetime bound to `state`, cookie, `{ intentId, accountId, sessionId }` and `purpose: "link_method"`. Clear `oauth_transaction` whenever the callback reaches transaction consumption. Early rejections before reading the transaction, namely `400`, `401`, `403 cross_origin_forbidden` and `429`, do not consume or clear `oauth_transaction`.
+
+        Exchange `code` and the Proof Key for Code Exchange verifier with Google from Go. Verify the ID token signature, `iss`, `aud`, `exp`, `nonce`, stable `sub` and `email_verified: true`. Return `403 google_email_unverified` only when `email_verified` is false. Return `403 invalid_link_proof` for invalid, expired, replayed, wrong-session, wrong-intent or wrong-purpose state, sign-in state with `purpose: "authenticate"`, an invalid Google authorization code or ID token signature, `iss`, `aud`, `exp`, `nonce` or `sub`, or a wrong current Google subject identifier.
+
+        For `proofRole` equal to `current`, require the Google subject identifier in `sub` to match the signed-in Account's linked Google subject identifier. For `proofRole` equal to `target`, reject a Google subject identifier already linked to another Account with `409 method_link_conflict` without disclosure or transfer.
+
+        Issue one opaque one-use proof with a 5-minute lifetime bound to `{ intentId, accountId, sessionId, method: "google", proofRole, subject: sub, purpose: "link_method" }`. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthCallbackRequest'
+      responses:
+        '201':
+          description: Go issued a one-use Google linking proof and cleared the OAuth transaction cookie.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/ClearOAuthTransactionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedLinkMethodProof'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Go rejected the proof state, Google token or Google email, or cross-site request forgery protection rejected the request.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/OptionalClearOAuthTransactionCookie'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Go found the target Google subject identifier already linked to another Account.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/OptionalClearOAuthTransactionCookie'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: Go could not complete the Google token exchange.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/OptionalClearOAuthTransactionCookie'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /auth/google/start:
+    post:
+      operationId: startGoogleAuth
+      summary: Start Google OAuth sign-in or registration
+      tags: [Identity]
+      security: []
+      description: |
+        Enforce cross-site request forgery and same-origin protection before creating the transaction. Return `403 cross_origin_forbidden` on violation.
+
+        Start Google OAuth 2.0 and OpenID Connect authorization with Proof Key for Code Exchange `S256`, opaque `state` and `nonce`. Create a server-stored transaction with a 10-minute lifetime, `purpose: "authenticate"` and the candidate `returnTo`. Bind the transaction to the browser through the `oauth_transaction` cookie.
+
+        Offer no role choice and create no automatic Workspace. Put no secrets or attachment claims in the authorization URL. This transaction cannot be used as an Account Linking proof and returns `403 invalid_link_proof` if presented there. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthStartRequest'
+      responses:
+        '200':
+          description: Go started the Google OAuth authentication transaction.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/SetOAuthTransactionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthAuthorizationStart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /auth/google/callback:
+    post:
+      operationId: completeGoogleAuth
+      summary: Complete Google OAuth sign-in or registration
+      tags: [Identity]
+      security: []
+      description: |
+        Enforce cross-site request forgery and same-origin protection before reading the OAuth transaction. Return `403 cross_origin_forbidden` on violation.
+
+        Require a matching `oauth_transaction` cookie. Atomically consume the one-use `oauth_transaction` bound to `state`, cookie and `purpose: "authenticate"`. Clear `oauth_transaction` whenever the callback reaches transaction consumption. Early rejections before reading the transaction, namely `400`, `403 cross_origin_forbidden` and `429`, do not consume or clear `oauth_transaction`. Return `403 invalid_oauth_state` for missing, expired, replayed, mismatched or wrong-purpose state or transaction.
+
+        Exchange `code` and the Proof Key for Code Exchange verifier directly from Go. Verify the ID token signature, `iss`, `aud`, `exp`, `nonce`, stable `sub` and `email_verified: true`. Return `403 invalid_google_token` for an invalid Google authorization code or ID token signature, `iss`, `aud`, `exp`, `nonce` or `sub`. Return `403 google_email_unverified` only when `email_verified` is false. Look up the Google method strictly by the Google subject identifier in `sub`, never by email.
+
+        For an existing linked Google subject identifier, rotate `account_session` and revoke any prior presented session, clear `oauth_transaction`, resolve the stored `returnTo` and return `200`. For an unlinked Google subject identifier whose verified email matches an existing Account, return `409 account_link_required` and clear `oauth_transaction`. Do not link automatically, create a duplicate Account, issue a session or disclose the existing Account ID or data.
+
+        For an unlinked Google subject identifier with an unused email, create one new Account with `emailVerified: true`, no Workspace and no role choice. Issue a rotated `account_session` and revoke any prior presented session, clear `oauth_transaction`, resolve the stored `returnTo` and return `201`. Failure leaves recoverable Brief answers and valid attachment claims intact without submitting a Brief. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthCallbackRequest'
+      responses:
+        '200':
+          description: Go signed in the existing Google Account, rotated the session and cleared the OAuth transaction cookie.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionAndClearOAuthCookies'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAuthResult'
+        '201':
+          description: Go created a new Google Account, rotated the session and cleared the OAuth transaction cookie.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionAndClearOAuthCookies'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAuthResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: Go rejected the OAuth state, Google token or Google email, or cross-site request forgery protection rejected the request.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/OptionalClearOAuthTransactionCookie'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Go found an existing Account for the verified email and requires explicit Account Linking.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/OptionalClearOAuthTransactionCookie'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: Go could not complete the Google token exchange.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/OptionalClearOAuthTransactionCookie'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /auth/email-verification/resend:
+    post:
+      operationId: resendAccountEmailVerification
+      summary: Resend the Account email verification link
+      tags: [Identity]
+      description: |
+        Enforce cross-site request forgery and same-origin protection before issuing the link. Return `403 cross_origin_forbidden` on violation.
+
+        For a signed-in unverified Account, issue and send a fresh one-use verification link with a 24-hour lifetime and purpose `email_verification`. Validate any optional `returnTo` against safe in-app routes before carrying it into the email link, and fall back to `/dashboard` when missing, external or malformed. Never place external URLs, raw tokens or attachment claim tokens in emailed URLs or query parameters. Place the verification token only in the URL fragment, never in query parameters or logs.
+
+        Reject an already-verified Account with `409 email_already_verified`. Do not return the email address or verification token. Apply rate limiting. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationResendRequest'
+      responses:
+        '202':
+          description: Go queued a fresh email verification link.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailVerificationResendReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /auth/email-verification/confirm:
+    post:
+      operationId: confirmAccountEmailVerification
+      summary: Confirm an Account email verification token
+      tags: [Identity]
+      security: []
+      description: |
+        Enforce cross-site request forgery and same-origin protection before redeeming the token. Return `403 cross_origin_forbidden` on violation.
+
+        Redeem a one-use `email_verification` token within its 24-hour lifetime. The web app reads the token from the URL fragment and sends it in the JSON body. Atomically mark `emailVerified: true` and consume the token once. Never sign the caller in and never send `Set-Cookie`.
+
+        Set `sessionActive: true` only when the request already holds a valid `account_session` for that exact Account. When `sessionActive` is `true`, recheck `returnTo` against allowed in-app routes and the current Account's access, and fall back to `/dashboard` for missing, external, malformed or unauthorized destinations. When `sessionActive` is `false`, allow only `/dashboard` or public Designer, Service and Brief routes, and fall back to `/dashboard` otherwise. `/dashboard` is the mandated fallback route for the Client Dashboard, and when `sessionActive` is `false`, the web client requires sign-in before loading private data.
+
+        Failure or return preserves any recoverable client-side unfinished Brief answers and still-valid attachment claims, never replaces unaffected valid attachments and never submits automatically.
+
+        Reject an unused token older than 24 hours with `422 verification_token_expired`. Reject unknown, replayed or wrong-purpose tokens, including password reset or link proof tokens, with `422 invalid_verification_token` without disclosure or mutation. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerificationConfirmRequest'
+      responses:
+        '200':
+          description: Go redeemed the email verification token without creating a session.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailVerificationConfirmResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /auth/password-reset/request:
+    post:
+      operationId: requestPasswordReset
+      summary: Request a password reset link
+      tags: [Identity]
+      security: []
+      description: |
+        Enforce cross-site request forgery and same-origin protection before handling the request. Return `403 cross_origin_forbidden` on violation.
+
+        If the normalized email matches an Account with a linked password method, dispatch a one-use reset link with a 30-minute lifetime and purpose `password_reset`. Validate any optional `returnTo` against safe in-app routes before carrying it into the email link, and fall back to `/dashboard` when missing, external or malformed. Never place external URLs, raw tokens or attachment claim tokens in emailed URLs or query parameters. Place the reset token only in the URL fragment, never in query parameters or logs.
+
+        Always return an identical `202` response `{ "accepted": true }` for password Accounts, Google-only Accounts and unknown emails to prevent Account enumeration. Never create an Account, link a method, sign in or expose tokens. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+      responses:
+        '202':
+          description: Go accepted the password reset request without disclosing Account status.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetRequestReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /auth/password-reset/confirm:
+    post:
+      operationId: confirmPasswordReset
+      summary: Confirm a password reset token and revoke all sessions
+      tags: [Identity]
+      security: []
+      description: |
+        Enforce cross-site request forgery and same-origin protection before validating the token. Return `403 cross_origin_forbidden` on violation.
+
+        Validate the one-use `password_reset` token within its 30-minute lifetime and check `newPassword` against password policy. Return `422 invalid_password` with pointer `/newPassword` for a weak password without consuming the token.
+
+        In one transaction, consume the reset token once, invalidate other pending reset tokens for that Account, update the original Account password hash and revoke every active `account_session` for that Account across all devices. Never create a new Account and never sign the caller in. Expire `account_session` with `ClearAccountSessionCookie` and require fresh sign-in to the original Account.
+
+        Validate `returnTo` against safe non-private continuation routes. Allow only `/dashboard` or public Designer, Service and Brief routes, and fall back to `/dashboard` for external, malformed or private destinations. `/dashboard` is the mandated fallback route for the Client Dashboard, and when `signInRequired` is `true`, the web client requires sign-in before loading private data. Failure or return preserves any recoverable client-side unfinished Brief answers and still-valid attachment claims, never replaces unaffected valid attachments and never submits automatically.
+
+        Reject an unused token older than 30 minutes with `422 password_reset_token_expired`. Reject unknown, replayed or wrong-purpose tokens, including email verification or link proof tokens, with `422 invalid_password_reset_token` without mutation or disclosure. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+      responses:
+        '200':
+          description: Go updated the password, revoked all sessions and cleared the session cookie.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/ClearAccountSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetConfirmResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/Unprocessable'
         '429':
@@ -206,7 +927,55 @@ components:
       schema:
         type: string
         const: no-store
+    SetAccountSessionCookie:
+      required: true
+      description: Sets the rotated account_session cookie with Path=/api/v2, HttpOnly, Secure and SameSite=Lax. The previous session no longer authorizes requests.
+      schema:
+        type: string
+      example: account_session=opaque-session; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
+    ClearAccountSessionCookie:
+      required: true
+      description: Expires the account_session cookie with Max-Age=0, Path=/api/v2, HttpOnly, Secure and SameSite=Lax.
+      schema:
+        type: string
+      example: account_session=; Max-Age=0; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
+    SetOAuthTransactionCookie:
+      required: true
+      description: Sets the short-lived oauth_transaction cookie with Path=/api/v2, HttpOnly, Secure and SameSite=Lax.
+      schema:
+        type: string
+      example: oauth_transaction=opaque-oauth-transaction; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
+    ClearOAuthTransactionCookie:
+      required: true
+      description: Expires the oauth_transaction cookie with Max-Age=0, Path=/api/v2, HttpOnly, Secure and SameSite=Lax.
+      schema:
+        type: string
+      example: oauth_transaction=; Max-Age=0; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
+    OptionalClearOAuthTransactionCookie:
+      required: false
+      description: Expires the oauth_transaction cookie with Max-Age=0, Path=/api/v2, HttpOnly, Secure and SameSite=Lax whenever a request reaches transaction consumption. Omitted when an early rejection occurs before reading the transaction.
+      schema:
+        type: string
+      example: oauth_transaction=; Max-Age=0; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
+    SetSessionAndClearOAuthCookies:
+      required: true
+      description: Sends two Set-Cookie headers. One sets the rotated account_session cookie with Path=/api/v2, HttpOnly, Secure and SameSite=Lax. The other expires oauth_transaction with Max-Age=0.
+      schema:
+        type: array
+        minItems: 2
+        maxItems: 2
+        items:
+          type: string
+      example:
+        - account_session=opaque-session; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
+        - oauth_transaction=; Max-Age=0; Path=/api/v2; HttpOnly; Secure; SameSite=Lax
   parameters:
+    IntentId:
+      name: intentId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
     DesignerSlug:
       name: designerSlug
       in: path
@@ -408,13 +1177,17 @@ components:
     LinkMethodProof:
       type: string
       minLength: 1
+      maxLength: 512
       writeOnly: true
-      description: Opaque one-use proof issued for this authentication method, linking intent and session. Never put it in an application URL, a log or a response.
+      description: Opaque one-use proof issued for this authentication method, linking intent and session. Never put it in an application URL, a log, a cache, an error response or any response other than its single issuance response.
     LinkMethodRequest:
       type: object
       additionalProperties: false
       required: [currentMethodProof, targetMethodProof]
       properties:
+        intentId:
+          $ref: '#/components/schemas/Id'
+          description: Optional linking intent ID returned by POST /session/link-method/intents. When supplied, it must match both proofs.
         currentMethod:
           $ref: '#/components/schemas/AuthMethod'
           description: Method already linked to the current Account.
@@ -438,6 +1211,362 @@ components:
               const: password
             targetMethod:
               const: google
+    EmailAddress:
+      type: string
+      format: email
+      minLength: 3
+      maxLength: 254
+    PasswordInput:
+      type: string
+      format: password
+      minLength: 1
+      maxLength: 128
+      writeOnly: true
+    NewPassword:
+      type: string
+      format: password
+      minLength: 12
+      maxLength: 128
+      pattern: '^(?=.*\S)[^\u0000-\u001f\u007f-\u009f]{12,128}$'
+      writeOnly: true
+    ReturnDestinationInput:
+      type: string
+      minLength: 1
+      maxLength: 512
+    OpaqueToken:
+      type: string
+      minLength: 1
+      maxLength: 512
+      writeOnly: true
+    SafeReturnPath:
+      type: string
+      format: uri-reference
+      maxLength: 256
+      pattern: '^/(?:dashboard|designers/(?=[a-z0-9-]{1,80}(?:/|$))[a-z0-9]+(?:-[a-z0-9]+)*(?:/services/(?=[a-z0-9-]{1,80}(?:/|$))[a-z0-9]+(?:-[a-z0-9]+)*(?:/brief)?)?|commissions/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|workspace(?:/(?:inbox(?:/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?|projects(?:/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?|services|settings))?)$'
+    ReturnDestination:
+      type: object
+      additionalProperties: false
+      required: [path, fallbackApplied]
+      properties:
+        path:
+          $ref: '#/components/schemas/SafeReturnPath'
+        fallbackApplied:
+          type: boolean
+      oneOf:
+        - required: [fallbackApplied]
+          properties:
+            fallbackApplied:
+              const: false
+        - required: [fallbackApplied, path]
+          properties:
+            fallbackApplied:
+              const: true
+            path:
+              const: /dashboard
+    UnauthenticatedReturnPath:
+      type: string
+      format: uri-reference
+      maxLength: 256
+      pattern: '^/(?:dashboard|designers/(?=[a-z0-9-]{1,80}(?:/|$))[a-z0-9]+(?:-[a-z0-9]+)*(?:/services/(?=[a-z0-9-]{1,80}(?:/|$))[a-z0-9]+(?:-[a-z0-9]+)*(?:/brief)?)?)$'
+    UnauthenticatedReturnDestination:
+      type: object
+      additionalProperties: false
+      required: [path, fallbackApplied]
+      properties:
+        path:
+          $ref: '#/components/schemas/UnauthenticatedReturnPath'
+        fallbackApplied:
+          type: boolean
+      oneOf:
+        - required: [fallbackApplied]
+          properties:
+            fallbackApplied:
+              const: false
+        - required: [fallbackApplied, path]
+          properties:
+            fallbackApplied:
+              const: true
+            path:
+              const: /dashboard
+    ResolveReturnRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestinationInput'
+    AccountAuthResult:
+      type: object
+      additionalProperties: false
+      required: [session, sessionExpiresAt, returnTo]
+      properties:
+        session:
+          $ref: '#/components/schemas/Session'
+        sessionExpiresAt:
+          $ref: '#/components/schemas/Timestamp'
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestination'
+    PasswordRegistrationRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/EmailAddress'
+        password:
+          $ref: '#/components/schemas/NewPassword'
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestinationInput'
+    PasswordSignInRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/EmailAddress'
+        password:
+          $ref: '#/components/schemas/PasswordInput'
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestinationInput'
+    GoogleAuthStartRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestinationInput'
+    OAuthAuthorizationStart:
+      type: object
+      additionalProperties: false
+      required: [authorizationUrl, expiresAt]
+      properties:
+        authorizationUrl:
+          type: string
+          format: uri
+          pattern: '^https://accounts\.google\.com/'
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
+    GoogleAuthCallbackRequest:
+      type: object
+      additionalProperties: false
+      required: [code, state]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          writeOnly: true
+        state:
+          type: string
+          minLength: 16
+          maxLength: 512
+          writeOnly: true
+    EmailVerificationResendRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestinationInput'
+    EmailVerificationResendReceipt:
+      type: object
+      additionalProperties: false
+      required: [purpose, expiresAt]
+      properties:
+        purpose:
+          type: string
+          const: email_verification
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
+    EmailVerificationConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          $ref: '#/components/schemas/OpaqueToken'
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestinationInput'
+    EmailVerificationConfirmResult:
+      type: object
+      additionalProperties: false
+      required: [verified, sessionActive, returnTo]
+      properties:
+        verified:
+          type: boolean
+          const: true
+        sessionActive:
+          type: boolean
+        returnTo:
+          description: Authorized destination when sessionActive is true, or non-private destination when sessionActive is false.
+      oneOf:
+        - required: [sessionActive, returnTo]
+          properties:
+            sessionActive:
+              const: true
+            returnTo:
+              $ref: '#/components/schemas/ReturnDestination'
+        - required: [sessionActive, returnTo]
+          properties:
+            sessionActive:
+              const: false
+            returnTo:
+              $ref: '#/components/schemas/UnauthenticatedReturnDestination'
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          $ref: '#/components/schemas/EmailAddress'
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestinationInput'
+    PasswordResetRequestReceipt:
+      type: object
+      additionalProperties: false
+      required: [accepted]
+      properties:
+        accepted:
+          type: boolean
+          const: true
+    PasswordResetConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [token, newPassword]
+      properties:
+        token:
+          $ref: '#/components/schemas/OpaqueToken'
+        newPassword:
+          $ref: '#/components/schemas/NewPassword'
+        returnTo:
+          $ref: '#/components/schemas/ReturnDestinationInput'
+    PasswordResetConfirmResult:
+      type: object
+      additionalProperties: false
+      required: [passwordReset, sessionsRevoked, signInRequired, returnTo]
+      properties:
+        passwordReset:
+          type: boolean
+          const: true
+        sessionsRevoked:
+          type: boolean
+          const: true
+        signInRequired:
+          type: boolean
+          const: true
+        returnTo:
+          $ref: '#/components/schemas/UnauthenticatedReturnDestination'
+    LinkProofRole:
+      type: string
+      enum: [current, target]
+    LinkMethodIntentRequest:
+      type: object
+      additionalProperties: false
+      required: [currentMethod, targetMethod]
+      properties:
+        currentMethod:
+          $ref: '#/components/schemas/AuthMethod'
+        targetMethod:
+          $ref: '#/components/schemas/AuthMethod'
+      oneOf:
+        - required: [currentMethod, targetMethod]
+          properties:
+            currentMethod:
+              const: google
+            targetMethod:
+              const: password
+        - required: [currentMethod, targetMethod]
+          properties:
+            currentMethod:
+              const: password
+            targetMethod:
+              const: google
+    LinkMethodIntent:
+      type: object
+      additionalProperties: false
+      required: [intentId, currentMethod, targetMethod, expiresAt]
+      properties:
+        intentId:
+          $ref: '#/components/schemas/Id'
+        currentMethod:
+          $ref: '#/components/schemas/AuthMethod'
+        targetMethod:
+          $ref: '#/components/schemas/AuthMethod'
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
+      oneOf:
+        - required: [currentMethod, targetMethod]
+          properties:
+            currentMethod:
+              const: google
+            targetMethod:
+              const: password
+        - required: [currentMethod, targetMethod]
+          properties:
+            currentMethod:
+              const: password
+            targetMethod:
+              const: google
+    CurrentPasswordProofRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          $ref: '#/components/schemas/PasswordInput'
+    TargetPasswordProofStartRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          $ref: '#/components/schemas/EmailAddress'
+    LinkProofChallengeReceipt:
+      type: object
+      additionalProperties: false
+      required: [intentId, method, proofRole, expiresAt]
+      properties:
+        intentId:
+          $ref: '#/components/schemas/Id'
+        method:
+          type: string
+          const: password
+        proofRole:
+          type: string
+          const: target
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
+    TargetPasswordProofConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [challengeToken, password]
+      properties:
+        challengeToken:
+          $ref: '#/components/schemas/OpaqueToken'
+        password:
+          $ref: '#/components/schemas/NewPassword'
+    GoogleLinkProofStartRequest:
+      type: object
+      additionalProperties: false
+      required: [proofRole]
+      properties:
+        proofRole:
+          $ref: '#/components/schemas/LinkProofRole'
+    IssuedLinkMethodProof:
+      type: object
+      additionalProperties: false
+      required: [intentId, method, proofRole, proof, expiresAt]
+      properties:
+        intentId:
+          $ref: '#/components/schemas/Id'
+        method:
+          $ref: '#/components/schemas/AuthMethod'
+        proofRole:
+          $ref: '#/components/schemas/LinkProofRole'
+        proof:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: 'Opaque one-use proof returned once over TLS with Cache-Control: no-store. Hold it in memory only for link confirmation. Never put it in an application URL, a log, persistent browser storage, a cache or another response.'
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
     IdempotencyKey:
       type: string
       format: uuid
