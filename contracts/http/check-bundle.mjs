@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const redocly = fileURLToPath(import.meta.resolve('@redocly/cli/bin/cli.js'))
-function checkBundle(version) {
+
+function checkBundle(contractDir) {
   const bundle = JSON.parse(
     execFileSync(
       process.execPath,
@@ -15,7 +16,7 @@ function checkBundle(version) {
         'bundle',
         '--config',
         'contracts/http/redocly.yaml',
-        `contracts/http/${version}/openapi.yaml`,
+        `contracts/http/${contractDir}/openapi.yaml`,
         '--ext',
         'json',
         '--component-renaming-conflicts-severity=error',
@@ -24,7 +25,7 @@ function checkBundle(version) {
     ),
   )
 
-  const bundleId = `${version}/openapi.json`
+  const bundleId = `${contractDir}/openapi.json`
   const ajv = new Ajv2020({ strict: false })
   addFormats(ajv)
   ajv.addSchema(bundle, bundleId)
@@ -42,12 +43,18 @@ function checkBundle(version) {
   return validators
 }
 
-checkBundle('v1')
-const validators = checkBundle('v2')
-const examples = JSON.parse(readFileSync(new URL('./v2/examples.json', import.meta.url), 'utf8'))
-for (const { name, schema, value, valid } of examples) {
-  const validate = validators.get(schema)
-  assert.ok(validate, `${name}: unknown schema ${schema}`)
-  assert.equal(validate(value), valid, `${name} (${schema}): ${JSON.stringify(validate.errors)}`)
+function checkExamples(examplesPath, validators, label) {
+  const examples = JSON.parse(readFileSync(new URL(examplesPath, import.meta.url), 'utf8'))
+  for (const { name, schema, value, valid } of examples) {
+    const validate = validators.get(schema)
+    assert.ok(validate, `${name}: unknown schema ${schema}`)
+    assert.equal(validate(value), valid, `${name} (${schema}): ${JSON.stringify(validate.errors)}`)
+  }
+  process.stdout.write(
+    `Checked ${examples.length} ${label} examples against the bundled schemas.\n`,
+  )
 }
-process.stdout.write(`Checked ${examples.length} V2 HTTP examples against the bundled schemas.\n`)
+
+checkBundle('v1')
+checkExamples('./v2/examples.json', checkBundle('v2'), 'V2 HTTP')
+checkExamples('./internal/v2/examples.json', checkBundle('internal/v2'), 'V2 internal HTTP')

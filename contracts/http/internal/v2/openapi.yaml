@@ -1,0 +1,481 @@
+openapi: 3.1.0
+info:
+  title: Beresin Internal Worker API
+  version: 2.0.0
+  description: >-
+    Private worker-to-Go HTTP contract for scoped Analysis Run evidence reads under ADR 0006.
+    The Go API owns authorization, business data and scope enforcement.
+    The Mastra worker authenticates with a dedicated per-environment Bearer service credential over private HTTPS.
+    Never mount these routes on the public web proxy or under /api/v1 or /api/v2.
+    Keep credentials out of model arguments, examples, queue messages, logs and responses.
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+servers:
+  - url: https://{internalHost}/internal/v2
+    description: >-
+      Private HTTPS origin for internal worker-to-Go calls on the service network.
+      Keep this origin and path prefix off the public web proxy.
+    variables:
+      internalHost:
+        default: api.internal.beresin.example
+        description: Private HTTPS hostname of the Go API for the active environment.
+security:
+  - workerBearer: []
+tags:
+  - name: Evidence
+    description: Scoped read-only Brief evidence access for one active Analysis Run.
+paths:
+  /analysis-runs/brief-evidence:
+    post:
+      operationId: readBriefEvidence
+      summary: Read one permitted Brief field or passage for an active Analysis Run
+      tags: [Evidence]
+      security:
+        - workerBearer: []
+      description: |
+        Read one permitted field value or passage from the exact Brief revision bound to an active Commission Agent Analysis Run. This operation is private to the worker over private HTTPS and must stay off the public web proxy.
+
+        Go authenticates the caller with a dedicated per-environment Bearer credential before parsing or querying business data. Go rejects missing, malformed, revoked, wrong-scheme, cookie-based or cross-environment credentials with `401 worker_authentication_required` and a `WWW-Authenticate: Bearer` header. Go never echoes presented tokens, environment identifiers or token failure details.
+
+        The worker derives `commandId`, `mode` and `input` from the validated `AnalyzeCommission` command in trusted Mastra `RequestContext`, never from model arguments or thread IDs. Identifiers alone never grant access. Go enforces these checks in order on every read:
+
+        1. **Worker authentication.** Go validates the environment Bearer credential and returns `401 worker_authentication_required` on failure.
+        2. **Wire shape.** Go validates `schemaVersion: 2`, required fields, `mode: CommissionAgent`, `BriefSourceRef` with `kind: Brief` and an explicit positive `revision`, and a typed `Field` or `Block` locator. Go returns `400 invalid_request` on wire validation failure.
+        3. **Immutable invocation binding and authorization.** Go looks up the committed `AnalyzeCommission` invocation by `commandId` and `input.runId`. Go verifies that `commandId` and `input.runId` belong to the same committed invocation and that the persisted invocation mode is `CommissionAgent`. Go verifies that `input.workspaceId` and `input.commissionId` match that invocation and that the Workspace owns the Commission. Go verifies that the full `RunInput`, including ordered `replies`, `instructionRefs` and `selectedSources`, matches the committed invocation. Go verifies that `source` identifies the Commission's authorized Brief and that `source.revision` equals `input.briefVersion`. Go returns uniform, non-disclosing `403 evidence_access_denied` for any mismatch, foreign Workspace or Commission, wrong mode, wrong or unauthorized Brief revision, or unpermitted source. Go never discloses whether a foreign Commission, Workspace, invocation or newer Brief revision exists. Go never falls back to the latest Brief revision.
+        4. **Active run and freshness.** After verifying the exact committed invocation binding, Go checks that `input.runId` is still active and that the committed `RunInput` and active fixture generation have not been superseded, cancelled, completed, failed or invalidated. Go returns non-disclosing `409 stale_run_input` when the bound run or input is stale or superseded. Go never discloses the newer run ID or newer Brief revision.
+        5. **Locator resolution.** Go resolves the typed `Field` JSON pointer or `Block` ID against the bound Brief revision's allowlisted evidence fields and passages. Go rejects missing, out-of-bounds or disallowed locators, including upload claim tokens, signed storage URLs, Account credentials, private metadata or other Commissions, with non-disclosing `422 invalid_evidence_locator`. Go never discloses valid pointers, valid block IDs or other Brief fields.
+
+        On `200`, Go returns only the selected value or passage and the exact `source` and `locator` pair needed to construct a `Citation` under `contracts/messaging/v2/schemas/analysis-result.schema.json`. Reading evidence does not by itself create or validate a `Citation`. Go returns no unrelated Brief fields, other inputs, signed URLs, credentials or model reasoning.
+
+        Every denial across `400`, `401`, `403`, `409` and `422` is non-disclosing. Denials never authorize an inference retry, spend retry-budget credit or fall back to the latest Brief revision. The worker preserves the shared two-extra-inference-call policy across the provider SDK, Mastra repairs and PostgreSQL queue redeliveries. The worker maps `401` and `403` to non-retryable `AuthorizationDenied` and maps `409` to non-retryable `StaleInput`. For `400` and `422`, the worker records a safe `Failed` tool summary without raw arguments, spends zero inference retries, and emits non-retryable `ToolFailed` if the run cannot continue without retrying inference. For `503`, the worker does not spend or reset the inference retry budget and emits non-retryable `InputUnavailable` or `ToolFailed` if recovery fails. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BriefEvidenceReadRequest'
+      responses:
+        '200':
+          description: Go returned the selected value or passage from the bound Brief revision with its exact Citation source and locator.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BriefEvidenceReadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/WorkerUnauthorized'
+        '403':
+          $ref: '#/components/responses/EvidenceAccessDenied'
+        '409':
+          $ref: '#/components/responses/StaleRunInput'
+        '422':
+          $ref: '#/components/responses/InvalidEvidenceLocator'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+components:
+  securitySchemes:
+    workerBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: OpaqueServiceCredential
+      description: >-
+        Dedicated per-environment Bearer service credential for private worker-to-Go HTTPS calls.
+        Account cookies, Guest tokens, demo operator tokens, model arguments and thread IDs cannot authenticate this operation.
+        Keep the credential out of model inputs, examples, queue messages, logs, problem bodies and responses.
+  headers:
+    NoStore:
+      required: true
+      description: Responses carry no-store so caches never retain private evidence or denial bodies.
+      schema:
+        type: string
+        const: no-store
+    WWWAuthenticateBearer:
+      required: true
+      description: Go sends a Bearer challenge when worker authentication is missing or invalid. Go never discloses token or environment details.
+      schema:
+        type: string
+        const: Bearer
+  responses:
+    BadRequest:
+      description: Go could not parse the request body or the body failed wire schema validation. This denial is non-disclosing and does not authorize an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/InvalidRequestProblem'
+    WorkerUnauthorized:
+      description: The dedicated per-environment worker Bearer credential is missing, malformed, revoked or invalid for this environment. This denial is non-disclosing and does not authorize an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        WWW-Authenticate:
+          $ref: '#/components/headers/WWWAuthenticateBearer'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/WorkerUnauthorizedProblem'
+    EvidenceAccessDenied:
+      description: Go returned a uniform non-disclosing denial for a foreign Workspace or Commission, mismatched commandId and runId, mismatched RunInput binding, wrong mode, wrong Brief revision or unpermitted source. Go never falls back to the latest Brief and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/EvidenceAccessDeniedProblem'
+    StaleRunInput:
+      description: The verified invocation is no longer active or its RunInput or fixture generation has been superseded. This denial is non-disclosing, never falls back to the latest Brief and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/StaleRunInputProblem'
+    InvalidEvidenceLocator:
+      description: The typed Field pointer or Block ID does not resolve to a permitted evidence element in the bound Brief revision. This denial is non-disclosing, never falls back to the latest Brief and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/InvalidEvidenceLocatorProblem'
+    Unavailable:
+      description: The internal Go service or its database is temporarily unavailable. This failure does not spend or reset the Analysis Run inference retry budget.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ServiceUnavailableProblem'
+    Unexpected:
+      description: Go encountered an undocumented internal error. The response includes no internal details, secrets or evidence.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '../../v2/openapi.yaml#/components/schemas/Problem'
+  schemas:
+    BriefEvidenceReadMode:
+      type: string
+      const: CommissionAgent
+      description: >-
+        Worker execution mode permitted for Brief evidence reads.
+        Only CommissionAgent may call this operation.
+        The schema rejects SchedulingAssistant and ServiceSetupAssistant, and Go verifies the persisted invocation mode at runtime.
+    BriefSourceRef:
+      description: >-
+        Exact Brief source reference narrowed from VersionedSourceRef to kind "Brief".
+        Go verifies ownership in the bound Workspace and Commission and exact equality with input.briefVersion.
+        A reference alone never grants access and never falls back to the latest Brief revision.
+      allOf:
+        - $ref: '../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/VersionedSourceRef'
+        - type: object
+          properties:
+            kind:
+              const: Brief
+    BriefBlockReadLocator:
+      type: object
+      additionalProperties: false
+      required: [kind, blockId]
+      description: >-
+        A passage block selector for the bound Brief revision identified by its stable block ID.
+        The schema rejects caller-supplied quotes so Go returns the authoritative passage and Citation locator.
+      properties:
+        kind:
+          type: string
+          const: Block
+        blockId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+    BriefEvidenceReadLocator:
+      description: >-
+        A typed Field or Block selector for one Brief evidence read.
+        The schema rejects empty JSON pointers, FileRegion, CalculationLine and arbitrary query selectors.
+      oneOf:
+        - $ref: '../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Field'
+        - $ref: '#/components/schemas/BriefBlockReadLocator'
+    BriefEvidenceReadRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, commandId, mode, input, source, locator]
+      description: >-
+        Private worker request for one scoped Brief field or passage read.
+        The worker derives commandId, mode and input from the validated AnalyzeCommission invocation in trusted Mastra RequestContext.
+        The schema rejects model-selected tenant, Workspace, Commission, run or thread selectors and request body credentials.
+      properties:
+        schemaVersion:
+          type: integer
+          const: 2
+          description: Wire contract version matching AnalyzeCommission and v2 events.
+        commandId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+          description: Immutable AnalyzeCommission command ID bound to the same committed invocation as input.runId.
+        mode:
+          $ref: '#/components/schemas/BriefEvidenceReadMode'
+        input:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput'
+          description: >-
+            Exact immutable RunInput from the leased AnalyzeCommission command.
+            The object carries runId, workspaceId, commissionId, briefVersion and ordered input bindings for Go verification.
+        source:
+          $ref: '#/components/schemas/BriefSourceRef'
+        locator:
+          $ref: '#/components/schemas/BriefEvidenceReadLocator'
+    BriefAddOnSelectionValue:
+      type: object
+      additionalProperties: false
+      required: [addOnId, quantity]
+      description: Selected standalone Add-on reference and requested quantity from the bound Brief.
+      properties:
+        addOnId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    BriefFieldValue:
+      description: >-
+        Selected non-secret value from one allowlisted Brief field.
+        The schema permits non-empty strings, numbers, booleans, Money, BriefAddOnSelectionValue and non-empty scalar arrays.
+        The schema excludes open objects, signed URLs, upload claim tokens, credentials and model reasoning.
+      oneOf:
+        - type: string
+          minLength: 1
+        - type: number
+        - type: boolean
+        - $ref: '../../v2/openapi.yaml#/components/schemas/Money'
+        - $ref: '#/components/schemas/BriefAddOnSelectionValue'
+        - type: array
+          minItems: 1
+          items:
+            oneOf:
+              - type: string
+                minLength: 1
+              - type: number
+              - type: boolean
+    BriefFieldEvidence:
+      type: object
+      additionalProperties: false
+      required: [source, locator, value]
+      description: >-
+        Selected Brief field value with the exact source and Field locator needed to construct a Citation.
+        Reading evidence does not by itself constitute a Citation.
+      properties:
+        source:
+          $ref: '#/components/schemas/BriefSourceRef'
+        locator:
+          $ref: '../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Field'
+        value:
+          $ref: '#/components/schemas/BriefFieldValue'
+    BriefBlockEvidence:
+      type: object
+      additionalProperties: false
+      required: [source, locator, passage]
+      description: >-
+        Selected Brief passage with the exact source and Block locator needed to construct a Citation.
+        Go sets locator.quote to the exact passage text returned from the bound Brief block.
+        Reading evidence does not by itself constitute a Citation.
+      properties:
+        source:
+          $ref: '#/components/schemas/BriefSourceRef'
+        locator:
+          $ref: '../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Block'
+        passage:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Text'
+          description: Exact selected passage text from the bound Brief block, matching locator.quote.
+    BriefEvidenceReadResponse:
+      description: >-
+        Scoped read result returning only the selected Brief value or passage and the exact source and locator for a Citation.
+        The response includes no unrelated inputs, signed URLs, credentials or model reasoning.
+      oneOf:
+        - $ref: '#/components/schemas/BriefFieldEvidence'
+        - $ref: '#/components/schemas/BriefBlockEvidence'
+    InvalidRequestProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 400 RFC 9457 problem returned when the request body fails parsing or wire schema validation.
+        Optional detail and errors must remain generic and never disclose business state, secrets or Brief content.
+        This denial never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 400
+        code:
+          type: string
+          const: invalid_request
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never echo credentials or business state.
+        errors:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                format: json-pointer
+                minLength: 1
+              message:
+                type: string
+                minLength: 1
+    WorkerUnauthorizedProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 401 RFC 9457 problem returned when worker Bearer authentication is missing or invalid.
+        This denial never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 401
+        code:
+          type: string
+          const: worker_authentication_required
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never echo presented tokens or environment names.
+    EvidenceAccessDeniedProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Uniform non-disclosing 403 RFC 9457 problem returned for out-of-scope, mismatched, wrong-mode, wrong-revision or unpermitted evidence reads.
+        Go never discloses which check failed and never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 403
+        code:
+          type: string
+          const: evidence_access_denied
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never identify which predicate failed or disclose foreign IDs or revisions.
+    StaleRunInputProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 409 RFC 9457 problem returned for an inactive Analysis Run or superseded RunInput.
+        Go never discloses a newer run or Brief revision and never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 409
+        code:
+          type: string
+          const: stale_run_input
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never disclose the superseding run ID or newer Brief revision.
+    InvalidEvidenceLocatorProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 422 RFC 9457 problem returned for an unknown, out-of-bounds or disallowed Brief locator.
+        Optional errors may point only inside /locator without revealing valid pointers, block IDs or Brief content.
+        This denial never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 422
+        code:
+          type: string
+          const: invalid_evidence_locator
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never list valid pointers, block IDs or Brief values.
+        errors:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                pattern: '^/locator(?:/(?:pointer|blockId))?$'
+                description: JSON Pointer restricted to /locator, /locator/pointer or /locator/blockId.
+              message:
+                type: string
+                minLength: 1
+    ServiceUnavailableProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 503 RFC 9457 problem returned when the internal Go service or database is temporarily unavailable.
+        This failure never spends or resets the Analysis Run inference retry budget.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 503
+        code:
+          type: string
+          const: service_unavailable
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never expose database errors or stack traces.
