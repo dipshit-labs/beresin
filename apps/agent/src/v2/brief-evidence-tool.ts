@@ -18,7 +18,7 @@ import {
   readV2CommissionRequestContext,
   v2CommissionRequestContextSchema,
 } from './request-context.ts'
-import { toV2FailureOutcome, V2_SCHEMA_VERSION } from './types.ts'
+import { toV2FailureOutcome, V2_SCHEMA_VERSION, V2AuthorizationDeniedError } from './types.ts'
 
 export const READ_BRIEF_EVIDENCE_TOOL_ID = 'readBriefEvidence' as const
 
@@ -163,12 +163,12 @@ export function toV2AnalysisFailedEvent(
   }
 }
 
-function createSanitizedValidationError(): ValidationError {
+function createSanitizedInputValidationError(): ValidationError {
   return {
     error: true,
-    message: 'Validation failed for readBriefEvidence.',
+    message: 'Input validation failed for readBriefEvidence.',
     validationErrors: {
-      errors: ['Invalid readBriefEvidence input or trusted RequestContext.'],
+      errors: ['Invalid readBriefEvidence locator input.'],
       fields: {},
     },
   }
@@ -245,14 +245,15 @@ export function createReadBriefEvidenceTool(options: CreateReadBriefEvidenceTool
     const scoped = v2ObserverStorage.getStore()
 
     const work = (async () => {
-      // Fail closed before Mastra formats any raw RequestContext into a ValidationError message.
+      // Missing, invalid, wrong-mode, or polluted RequestContext must halt immediately with
+      // non-retryable AuthorizationDenied (0 retries), never a Mastra ValidationError.
       if (
         !hasValidTrustedRequestContext(
           context?.requestContext as V2CommissionRequestContextReader | undefined,
         )
       ) {
         notifyObservers(options.onToolCall, createRecordedToolCall(origin, 'Failed', startedMs))
-        return createSanitizedValidationError()
+        throw new V2AuthorizationDeniedError()
       }
 
       let result: Awaited<ReturnType<typeof baseExecute>>
@@ -265,7 +266,7 @@ export function createReadBriefEvidenceTool(options: CreateReadBriefEvidenceTool
 
       if (isValidationError(result)) {
         notifyObservers(options.onToolCall, createRecordedToolCall(origin, 'Failed', startedMs))
-        return createSanitizedValidationError()
+        return createSanitizedInputValidationError()
       }
 
       notifyObservers(options.onToolCall, createRecordedToolCall(origin, 'Succeeded', startedMs))

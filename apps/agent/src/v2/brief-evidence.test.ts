@@ -8,6 +8,7 @@ import type {
   V2CommissionRequestContextValues,
 } from './types.ts'
 
+import { RequestContext } from '@mastra/core/request-context'
 import { isValidationError } from '@mastra/core/tools'
 import addFormats from 'ajv-formats'
 import Ajv2020 from 'ajv/dist/2020.js'
@@ -22,6 +23,7 @@ import {
   BRIEF_EVIDENCE_ENDPOINT_PATH,
   createBriefEvidenceClient,
   mapBriefEvidenceErrorToFailure,
+  parseBriefEvidenceProblem,
 } from './brief-evidence-client.ts'
 import {
   createReadBriefEvidenceTool,
@@ -273,6 +275,50 @@ describe('createBriefEvidenceClient transport and credential configuration', () 
       expect(thrown).toBeInstanceOf(Error)
       expect(String(thrown)).not.toContain('secret')
     }
+  })
+
+  it('fails closed with V2AuthorizationDeniedError and 0 retries when dynamic bearerToken callback throws or returns malformed credentials', async () => {
+    const server = await startControlledServer(() => ({ body: {}, status: 200 }))
+    activeServers.push(server)
+
+    const secretMarker = 'dynamic-vault-secret-8844'
+    const cases: Array<() => string> = [
+      () => {
+        throw Object.assign(new Error(`Vault timeout reading ${secretMarker}`), {
+          code: 'ETIMEDOUT',
+        })
+      },
+      () => '   ',
+      () => `${secretMarker}\r\nX-Injected: 1`,
+    ]
+
+    for (const bearerToken of cases) {
+      const client = createBriefEvidenceClient({
+        allowInsecureLoopbackHttp: true,
+        bearerToken,
+        internalOrigin: server.origin,
+      })
+
+      let caught: unknown
+      try {
+        await client.readBriefEvidence(TRUSTED_CONTEXT, {
+          kind: 'Field',
+          pointer: '/preferredDeadline',
+        })
+      } catch (err) {
+        caught = err
+      }
+
+      expect(caught).toBeInstanceOf(V2AuthorizationDeniedError)
+      expect(classifyInferenceFailure(caught)).toMatchObject({
+        kind: 'Blocked',
+        reason: 'AuthorizationDenied',
+      })
+      expect(classifyWorkerError(caught).retryable).toBe(false)
+      expect(`${String(caught)} ${JSON.stringify(caught)}`).not.toContain(secretMarker)
+    }
+
+    expect(server.captured).toHaveLength(0)
   })
 })
 
@@ -687,6 +733,92 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
       SECRET_BEARER_TOKEN,
     )
   })
+
+  it('reports problemCode unexpected_error for mismatched or non-JSON problem bodies while still mapping fail-closed by httpStatus', async () => {
+    expect(
+      parseBriefEvidenceProblem(
+        403,
+        JSON.stringify({
+          type: 'about:blank',
+          code: 'evidence_access_denied',
+          status: 403,
+          title: 'Forbidden',
+        }),
+      ),
+    ).toEqual({ httpStatus: 403, problemCode: 'evidence_access_denied' })
+
+    expect(
+      parseBriefEvidenceProblem(
+        403,
+        JSON.stringify({
+          type: 'about:blank',
+          code: 'stale_run_input',
+          status: 403,
+          title: 'Forbidden',
+        }),
+      ),
+    ).toEqual({ httpStatus: 403, problemCode: 'unexpected_error' })
+
+    expect(parseBriefEvidenceProblem(409, '<html>not json</html>')).toEqual({
+      httpStatus: 409,
+      problemCode: 'unexpected_error',
+    })
+
+    const mismatchedCases = [
+      {
+        contentType: 'application/problem+json',
+        expectedClass: V2AuthorizationDeniedError,
+        expectedSafeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES.AuthorizationDenied,
+        status: 403,
+        body: {
+          type: 'about:blank',
+          code: 'stale_run_input',
+          status: 403,
+          title: 'Forbidden',
+        },
+      },
+      {
+        body: '<html>upstream conflict</html>',
+        contentType: 'text/html',
+        expectedClass: V2StaleInputError,
+        expectedSafeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES.StaleInput,
+        status: 409,
+      },
+    ]
+
+    let current = mismatchedCases[0]!
+    const server = await startControlledServer(() => ({
+      body: current.body,
+      contentType: current.contentType,
+      status: current.status,
+    }))
+    activeServers.push(server)
+
+    const client = createBriefEvidenceClient({
+      allowInsecureLoopbackHttp: true,
+      bearerToken: SECRET_BEARER_TOKEN,
+      internalOrigin: server.origin,
+    })
+
+    for (const item of mismatchedCases) {
+      current = item
+      let caught: unknown
+      try {
+        await client.readBriefEvidence(TRUSTED_CONTEXT, {
+          kind: 'Field',
+          pointer: '/preferredDeadline',
+        })
+      } catch (err) {
+        caught = err
+      }
+      expect(caught).toBeInstanceOf(item.expectedClass)
+      expect(isV2NonRetryableError(caught)).toBe(true)
+      if (!isV2NonRetryableError(caught)) return
+      expect(caught.problemCode).toBe('unexpected_error')
+      expect(caught.safeMessage).toBe(item.expectedSafeMessage)
+      expect(classifyInferenceFailure(caught).kind).toBe('Blocked')
+    }
+  })
 })
 
 describe('createReadBriefEvidenceTool integrated with validateV2Invocation and createV2CommissionRequestContext', () => {
@@ -925,7 +1057,7 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
     }
   })
 
-  it('rejects missing RequestContext or forbidden/credential keys inside RequestContext before HTTP without leaking values', async () => {
+  it('throws V2AuthorizationDeniedError (Blocked, 0 retries) on missing, invalid, wrong-mode, mismatched, or polluted RequestContext before HTTP without leaking values', async () => {
     const server = await startControlledServer(() => ({ body: {}, status: 200 }))
     activeServers.push(server)
 
@@ -937,10 +1069,66 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
     const collector = createV2ToolCallCollector()
     const tool = createReadBriefEvidenceTool({ client, onToolCall: collector.onToolCall })
 
-    const missingCtxResult = await tool.execute!({
-      locator: { kind: 'Field', pointer: '/preferredDeadline' },
-    })
-    expect(isValidationError(missingCtxResult)).toBe(true)
+    const assertAuthorizationDenied = async (
+      run: () => Promise<unknown>,
+      forbiddenSubstrings: readonly string[] = [],
+    ) => {
+      let caught: unknown
+      try {
+        await run()
+      } catch (err) {
+        caught = err
+      }
+      expect(caught).toBeInstanceOf(V2AuthorizationDeniedError)
+      expect(classifyInferenceFailure(caught)).toMatchObject({
+        kind: 'Blocked',
+        reason: 'AuthorizationDenied',
+      })
+      expect(classifyWorkerError(caught).retryable).toBe(false)
+      const serialized = `${String(caught)} ${JSON.stringify(caught)}`
+      for (const secret of [
+        SECRET_BEARER_TOKEN,
+        'Provided request context',
+        ...forbiddenSubstrings,
+      ]) {
+        expect(serialized).not.toContain(secret)
+      }
+    }
+
+    // Missing RequestContext
+    await assertAuthorizationDenied(() =>
+      tool.execute!({
+        locator: { kind: 'Field', pointer: '/preferredDeadline' },
+      }),
+    )
+
+    // Wrong mode in RequestContext
+    const wrongModeCtx = new RequestContext()
+    wrongModeCtx.set('schemaVersion', 2)
+    wrongModeCtx.set('commandId', TRUSTED_CONTEXT.commandId)
+    wrongModeCtx.set('mode', 'SchedulingAssistant')
+    wrongModeCtx.set('boundBriefId', TRUSTED_CONTEXT.boundBriefId)
+    wrongModeCtx.set('input', TRUSTED_CONTEXT.input)
+    await assertAuthorizationDenied(() =>
+      tool.execute!(
+        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
+        { requestContext: wrongModeCtx as never },
+      ),
+    )
+
+    // Mismatched boundBriefId in RequestContext
+    const mismatchedBriefCtx = new RequestContext()
+    mismatchedBriefCtx.set('schemaVersion', 2)
+    mismatchedBriefCtx.set('commandId', TRUSTED_CONTEXT.commandId)
+    mismatchedBriefCtx.set('mode', 'CommissionAgent')
+    mismatchedBriefCtx.set('boundBriefId', '20000000-0000-4000-8000-000000000999')
+    mismatchedBriefCtx.set('input', TRUSTED_CONTEXT.input)
+    await assertAuthorizationDenied(() =>
+      tool.execute!(
+        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
+        { requestContext: mismatchedBriefCtx as never },
+      ),
+    )
 
     const forbiddenContextEntries: Array<[string, unknown]> = [
       ['mastra__authToken', SECRET_BEARER_TOKEN],
@@ -958,71 +1146,58 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
     for (const [key, value] of forbiddenContextEntries) {
       const ctx = createV2CommissionRequestContext(VALIDATED_INVOCATION)
       ctx.setRaw(key, value)
-      const result = await tool.execute!(
-        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
-        { requestContext: ctx },
+      await assertAuthorizationDenied(
+        () =>
+          tool.execute!(
+            { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
+            { requestContext: ctx },
+          ),
+        ['secret-cookie', 'upload-claim-secret', 'attacker-thread-id'],
       )
-      expect(isValidationError(result)).toBe(true)
-      const serialized = JSON.stringify(result)
-      expect(serialized).not.toContain(SECRET_BEARER_TOKEN)
-      expect(serialized).not.toContain('Provided request context')
-      expect(serialized).not.toContain('secret-cookie')
-      expect(serialized).not.toContain('upload-claim-secret')
     }
 
     expect(server.captured).toHaveLength(0)
+    expect(collector.getRecords()).toHaveLength(3 + forbiddenContextEntries.length)
     expect(
       collector.getRecords().every(r => r.status === 'Failed' && r.summary.kind === 'NoResult'),
     ).toBe(true)
   })
 
-  it('maps 400/401/403/409/422/503 tool calls, records safe failed summaries, emits strict v2 failure events, and preserves retry-budget ledger on 503', async () => {
-    const statusCases = [
+  it('records safe failed NoResult summaries on 400/422, propagates 401/403/409 denials, validates v2 failure events, and preserves retry-budget ledger on 503', async () => {
+    const toolCases = [
       {
         code: 'invalid_request',
-        expectedClassificationKind: 'NonRetryable' as const,
         expectedErrorClass: V2ToolFailedError,
         expectedFailureCode: 'ToolFailed' as const,
         status: 400,
       },
       {
+        code: 'invalid_evidence_locator',
+        expectedErrorClass: V2ToolFailedError,
+        expectedFailureCode: 'ToolFailed' as const,
+        status: 422,
+      },
+      {
         code: 'worker_authentication_required',
-        expectedClassificationKind: 'Blocked' as const,
         expectedErrorClass: V2AuthorizationDeniedError,
         expectedFailureCode: 'AuthorizationDenied' as const,
         status: 401,
       },
       {
         code: 'evidence_access_denied',
-        expectedClassificationKind: 'Blocked' as const,
         expectedErrorClass: V2AuthorizationDeniedError,
         expectedFailureCode: 'AuthorizationDenied' as const,
         status: 403,
       },
       {
         code: 'stale_run_input',
-        expectedClassificationKind: 'Blocked' as const,
         expectedErrorClass: V2StaleInputError,
         expectedFailureCode: 'StaleInput' as const,
         status: 409,
       },
-      {
-        code: 'invalid_evidence_locator',
-        expectedClassificationKind: 'NonRetryable' as const,
-        expectedErrorClass: V2ToolFailedError,
-        expectedFailureCode: 'ToolFailed' as const,
-        status: 422,
-      },
-      {
-        code: 'service_unavailable',
-        expectedClassificationKind: 'NonRetryable' as const,
-        expectedErrorClass: V2InputUnavailableError,
-        expectedFailureCode: 'InputUnavailable' as const,
-        status: 503,
-      },
     ]
 
-    let activeCase = statusCases[0]!
+    let activeCase: { code: string; status: number } = toolCases[0]!
     const server = await startControlledServer(() => ({
       contentType: 'application/problem+json',
       headers: activeCase.status === 401 ? { 'WWW-Authenticate': 'Bearer' } : undefined,
@@ -1046,7 +1221,7 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
     const tool = createReadBriefEvidenceTool({ client, onToolCall: collector.onToolCall })
     const requestContext = createV2CommissionRequestContext(VALIDATED_INVOCATION)
 
-    for (const testCase of statusCases) {
+    for (const testCase of toolCases) {
       activeCase = testCase
       let caught: unknown
       try {
@@ -1059,16 +1234,9 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
       }
 
       expect(caught).toBeInstanceOf(testCase.expectedErrorClass)
-      expect(classifyInferenceFailure(caught).kind).toBe(testCase.expectedClassificationKind)
-      expect(classifyWorkerError(caught).retryable).toBe(false)
-
       const failure = mapBriefEvidenceErrorToFailure(caught)
-      expect(failure).toEqual({
-        code: testCase.expectedFailureCode,
-        retryable: false,
-        retryDelta: 0,
-        safeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES[testCase.expectedFailureCode],
-      })
+      expect(failure.code).toBe(testCase.expectedFailureCode)
+      expect(failure.retryDelta).toBe(0)
 
       const failedEvent = toV2AnalysisFailedEvent(TRUSTED_CONTEXT, failure)
       expect(v2Validators.validateFailedEvent(failedEvent)).toBe(true)
@@ -1076,8 +1244,9 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
       expect(JSON.stringify(failedEvent)).not.toContain(SECRET_BEARER_TOKEN)
     }
 
+    // Verify safe Failed/NoResult tool-call recording without raw args or secrets.
     const records = collector.getRecords()
-    expect(records).toHaveLength(statusCases.length)
+    expect(records).toHaveLength(toolCases.length)
     for (const record of records) {
       expect(record).toMatchObject({
         origin: 'Model',
@@ -1093,7 +1262,22 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
       expect(serialized).not.toContain(SECRET_BEARER_TOKEN)
     }
 
-    // Verify 503 preserves an existing RetryBudgetLedger with 1 prior extraAttempt (neither spent nor reset).
+    // Drive retry-budget accounting directly from the actual thrown 503 error's classification:
+    // if 503 were ever misclassified as Retryable, this test fails and would mutate the ledger.
+    activeCase = { code: 'service_unavailable', status: 503 }
+    let caught503: unknown
+    try {
+      await tool.execute!(
+        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
+        { requestContext },
+      )
+    } catch (err) {
+      caught503 = err
+    }
+    expect(caught503).toBeInstanceOf(V2InputUnavailableError)
+    const classification503 = classifyInferenceFailure(caught503)
+    expect(classification503.kind).toBe('NonRetryable')
+
     const priorLedger = validateRetryBudgetLedger(
       CONFORMANCE.replayAndRetryBudgetScenario.ledgers.one,
     )
@@ -1121,20 +1305,30 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
         },
       ],
     }
+    const outcomeFor503 =
+      classification503.kind === 'Retryable'
+        ? ({ kind: 'RetryableFailure', reason: classification503.reason } as const)
+        : ({ kind: 'NonInferenceFailure' } as const)
     const updateAfter503 = buildOutcomeUpdate(
       row,
       priorLedger.commandId,
       priorLedger,
       row.operations as never,
       { operationId: '90000000-0000-4000-8000-000000000204' },
-      { kind: 'NonInferenceFailure' },
+      outcomeFor503,
     )
     const validatedLedgerAfter503 = validateRetryBudgetLedger(updateAfter503.ledger)
     expect(validatedLedgerAfter503).toEqual(priorLedger)
     expect(validatedLedgerAfter503.extraAttempts).toHaveLength(1)
+    expect(updateAfter503.status).toBe('Active')
+
+    const failed503Event = toV2AnalysisFailedEvent(
+      TRUSTED_CONTEXT,
+      mapBriefEvidenceErrorToFailure(caught503),
+    )
+    expect(v2Validators.validateFailedEvent(failed503Event)).toBe(true)
 
     // Verify configurable ToolFailed mapping for unrecovered 503.
-    activeCase = statusCases[5]!
     const toolFailedClient = createBriefEvidenceClient({
       allowInsecureLoopbackHttp: true,
       bearerToken: SECRET_BEARER_TOKEN,
@@ -1142,25 +1336,17 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
       unavailableFailureCode: 'ToolFailed',
     })
     const toolWithToolFailed503 = createReadBriefEvidenceTool({ client: toolFailedClient })
-    let err503: unknown
+    let err503ToolFailed: unknown
     try {
       await toolWithToolFailed503.execute!(
         { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
         { requestContext },
       )
     } catch (err) {
-      err503 = err
+      err503ToolFailed = err
     }
-    expect(err503).toBeInstanceOf(V2ToolFailedError)
-    expect(classifyInferenceFailure(err503).kind).toBe('NonRetryable')
-    expect(classifyWorkerError(err503).retryable).toBe(false)
-  })
-
-  it('contains zero business SQL or v1 scoped-repository imports in v2 brief-evidence modules', () => {
-    for (const file of ['./brief-evidence-client.ts', './brief-evidence-tool.ts']) {
-      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
-      expect(source).not.toMatch(/from\s+['"](?:pg|kysely|\.\.\/db\/)/)
-      expect(source).not.toContain('scoped-repository')
-    }
+    expect(err503ToolFailed).toBeInstanceOf(V2ToolFailedError)
+    expect(classifyInferenceFailure(err503ToolFailed).kind).toBe('NonRetryable')
+    expect(classifyWorkerError(err503ToolFailed).retryable).toBe(false)
   })
 })

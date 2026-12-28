@@ -329,7 +329,7 @@ export function parseBriefEvidenceProblem(
   } catch {
     // Discard malformed problem bodies without leaking raw text.
   }
-  return { httpStatus, problemCode: expectedCode }
+  return { httpStatus, problemCode: 'unexpected_error' }
 }
 
 export function validateBriefEvidenceReadResponse(
@@ -435,7 +435,13 @@ export function createBriefEvidenceClient(
     endpointUrl: endpoint.toString(),
     async readBriefEvidence(context, locator, callOptions) {
       const request = buildBriefEvidenceReadRequest(context, locator)
-      const token = validateBearerToken(getBearerToken())
+      let token: string
+      try {
+        token = validateBearerToken(getBearerToken())
+      } catch {
+        // Fail closed on missing/malformed/throwing dynamic credentials without leaking secrets or transport codes.
+        throw new V2AuthorizationDeniedError()
+      }
 
       let response: Response
       try {
