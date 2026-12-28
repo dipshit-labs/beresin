@@ -1,6 +1,8 @@
-import type { Content } from '../../src/mastra/agents/model-adapter/test-fixtures.ts'
+import type { Content, Model } from '../../src/mastra/agents/model-adapter/test-fixtures.ts'
 import type { CommissionWorkerOptions } from '../../src/worker/types.ts'
+import type { V2CommissionWorkerOptions } from '../../src/worker/v2-commission-worker.ts'
 
+import { Agent } from '@mastra/core/agent'
 import { describe, expect, it } from 'vitest'
 
 import { createAgentDb } from '../../src/db/client.ts'
@@ -8,9 +10,17 @@ import { ScopedCommissionRepository } from '../../src/db/scoped-repository.ts'
 import { HardSafetyBlockError } from '../../src/errors/stage-errors.ts'
 import { liveAdapter } from '../../src/mastra/agents/model-adapter/test-fixtures.ts'
 import { createCommissionTools } from '../../src/mastra/tools/commission-tools.ts'
+import { hasPrivateQueueMetadata } from '../../src/v2/events.ts'
+import { createV2MastraModelAdapter } from '../../src/v2/model-adapter.ts'
+import { v2CommissionRequestContextSchema } from '../../src/v2/request-context.ts'
 import { enqueueAnalyzeCommand, enqueueResumeCommand } from '../fixtures.ts'
 import { resolveTestAdminDatabaseUrl } from '../pg-harness.ts'
-import { setupWorkerHarness } from './worker-test-harness.ts'
+import {
+  buildV2AnalysisResult,
+  buildV2RunInput,
+  setupWorkerHarness,
+  V2_TEST_DEPLOYMENT,
+} from './worker-test-harness.ts'
 
 describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (#95)', () => {
   const harness = setupWorkerHarness()
@@ -455,5 +465,335 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
     expect(budget?.status).toBe('Terminal')
     expect(budget?.terminal_failure_code).toBe('Completed')
     expect(budget?.ledger.extraAttempts).toHaveLength(0)
+  })
+
+  describe('v2 durable inference retry budget and replay (#113)', () => {
+    const {
+      createV2Worker,
+      enqueueV2Command,
+      expireCommandClaim,
+      readV2CommandRow,
+      readV2EventRows,
+      replayV2Command,
+      setV2Generation,
+    } = harness
+
+    function createLiveV2Worker(
+      produce: (callIndex: number, abortSignal?: AbortSignal) => Content | Promise<Content>,
+      options: {
+        finishReasonOverride?: 'content-filter' | 'length'
+        workerOptions?: Partial<V2CommissionWorkerOptions>
+      } = {},
+    ) {
+      let callIndex = 0
+      const model: Model = {
+        modelId: 'v2-test',
+        provider: 'local',
+        specificationVersion: 'v3',
+        supportedUrls: {},
+        async doGenerate({ abortSignal }) {
+          const content = await produce(++callIndex, abortSignal)
+          return {
+            content,
+            warnings: [],
+            finishReason: {
+              raw: undefined,
+              unified:
+                options.finishReasonOverride ??
+                (content.some(c => c.type === 'tool-call') ? 'tool-calls' : 'stop'),
+            },
+            usage: {
+              inputTokens: { cacheRead: 0, cacheWrite: 0, noCache: 1, total: 1 },
+              outputTokens: { reasoning: 0, text: 1, total: 1 },
+            },
+          }
+        },
+        async doStream() {
+          throw new Error('Test model only supports generate')
+        },
+      }
+      const agent = new Agent({
+        id: 'v2-commission-agent',
+        name: 'V2 Commission agent test',
+        errorProcessorDefaults: false,
+        instructions: 'Analyze the bound Commission Brief.',
+        maxProcessorRetries: 0,
+        maxRetries: 0,
+        model,
+        requestContextSchema: v2CommissionRequestContextSchema,
+      })
+      const worker = createV2Worker({
+        modelAdapter: createV2MastraModelAdapter(agent),
+        retryBaseDelayMs: 0,
+        ...options.workerOptions,
+      })
+      return { worker, getCalls: () => callIndex }
+    }
+
+    const validV2CompletedDecisionJson = JSON.stringify({
+      decision: 'Completed',
+      result: buildV2AnalysisResult(),
+    })
+
+    it('enforces 2 extra attempts across timeout, invalid repeat, failed repair, and worker restart redelivery with exact ordered RunInput, sanitized records, and replay deduplication', async () => {
+      await setV2Generation(1)
+      const orderedInput = buildV2RunInput({
+        autonomousRoundAvailable: false,
+        draftRevision: 2,
+        instructionRefs: [
+          {
+            id: '20000000-0000-4000-8000-000000000206',
+            kind: 'DesignerInstruction',
+            revision: 3,
+          },
+          {
+            id: '20000000-0000-4000-8000-000000000205',
+            kind: 'DesignerInstruction',
+            revision: 1,
+          },
+        ],
+        replies: [
+          {
+            clarificationId: '80000000-0000-4000-8000-000000000002',
+            replyRevision: 2,
+          },
+          {
+            clarificationId: '80000000-0000-4000-8000-000000000001',
+            replyRevision: 1,
+          },
+        ],
+        selectedSources: [
+          {
+            id: '20000000-0000-4000-8000-000000000207',
+            kind: 'RequestFormField',
+            revision: 1,
+          },
+          {
+            id: '21000000-0000-4000-8000-000000000001',
+            kind: 'Brief',
+            revision: 1,
+          },
+          {
+            id: '11000000-0000-4000-8000-000000000001',
+            kind: 'ServicePolicy',
+            revision: 2,
+          },
+        ],
+      })
+      const { commandId } = await enqueueV2Command({
+        commandId: '40000000-0000-4000-8000-000000000301',
+        fixtureGeneration: 1,
+        input: orderedInput,
+        maxAttempts: 5,
+      })
+
+      // First worker spends initial attempt (timeout) + 2 extra attempts (invalid repeat + failed repair),
+      // then loses its lease right before terminal outcome commits.
+      const worker1 = createLiveV2Worker(
+        async callIndex => {
+          if (callIndex === 1) {
+            throw Object.assign(new Error('SECRET_V2_PROVIDER_TIMEOUT_BODY'), {
+              code: 'ETIMEDOUT',
+            })
+          }
+          if (callIndex === 2) {
+            return [
+              {
+                type: 'text',
+                text: '{"decision":"Completed","result":{"broken":"SECRET_V2_PROMPT_MARKER"}}',
+              },
+            ]
+          }
+          await expireCommandClaim(commandId)
+          return [{ type: 'text', text: 'INVALID_V2_REPAIR_SECRET_PROMPT_MARKER' }]
+        },
+        { workerOptions: { workerId: 'v2-worker-1' } },
+      )
+
+      expect(await worker1.worker.processNextCommand()).toEqual({
+        claimed: true,
+        commandId,
+        status: 'LeaseLost',
+      })
+      expect(worker1.getCalls()).toBe(3)
+
+      // Fresh V2CommissionWorker simulates restart / redelivery: must settle RetryExhausted with 0 new model calls.
+      const worker2 = createLiveV2Worker(
+        () => [{ type: 'text', text: validV2CompletedDecisionJson }],
+        { workerOptions: { workerId: 'v2-worker-2' } },
+      )
+      expect(await worker2.worker.processNextCommand()).toEqual({
+        claimed: true,
+        commandId,
+        status: 'Failed',
+      })
+      expect(worker2.getCalls()).toBe(0)
+
+      const budget = await readRetryBudget(orderedInput.runId)
+      expect(budget?.status).toBe('Exhausted')
+      expect(budget?.terminal_failure_code).toBe('RetryExhausted')
+      expect(budget?.ledger.schemaVersion).toBe(2)
+      expect(budget?.ledger.runId).toBe(orderedInput.runId)
+      expect(budget?.ledger.commandId).toBe(commandId)
+      expect(
+        budget?.ledger.extraAttempts.map(a => ({ origin: a.origin, reason: a.reason })),
+      ).toEqual([
+        { origin: 'Provider', reason: 'Timeout' },
+        { origin: 'Mastra', reason: 'InvalidStructuredOutput' },
+      ])
+      const attemptIds = budget?.ledger.extraAttempts.map(a => a.attemptId) ?? []
+      expect(new Set(attemptIds).size).toBe(2)
+
+      const eventRows = await readV2EventRows(commandId)
+      expect(eventRows.map(row => row.event_type)).toEqual([
+        'CommissionAnalysisStarted',
+        'CommissionAnalysisFailed',
+      ])
+      const failedRow = eventRows.find(row => row.event_type === 'CommissionAnalysisFailed')!
+      expect(failedRow.deployment).toBe(V2_TEST_DEPLOYMENT)
+      expect(failedRow.fixture_generation).toBe('1')
+      expect(hasPrivateQueueMetadata(failedRow.payload)).toBe(false)
+      expect(failedRow.event.input).toEqual(orderedInput)
+      expect(failedRow.event.payload).toEqual({
+        code: 'RetryExhausted',
+        retryable: false,
+        safeMessage: 'Analysis could not finish. You can continue manually.',
+      })
+
+      const cmd = await readV2CommandRow(commandId)
+      const checkpoint = await readCheckpoint(orderedInput.runId)
+      expect(cmd).toMatchObject({
+        attempts: 2,
+        last_error: 'Recommendation: RetryExhausted',
+        status: 'DeadLettered',
+      })
+      expect(checkpoint?.status).toBe('Failed')
+      expect(checkpoint?.state).toMatchObject({
+        extraAttemptsUsed: 2,
+        input: orderedInput,
+        terminalFailureCode: 'RetryExhausted',
+      })
+      expect(hasPrivateQueueMetadata(checkpoint?.state)).toBe(false)
+
+      const serialized = JSON.stringify({ budget, checkpoint, cmd, events: eventRows })
+      expect(serialized).not.toContain('SECRET_V2_PROVIDER_TIMEOUT_BODY')
+      expect(serialized).not.toContain('SECRET_V2_PROMPT_MARKER')
+      expect(serialized).not.toContain('INVALID_V2_REPAIR_SECRET_PROMPT_MARKER')
+
+      // Replay the failed/processed command: alreadyProcessed with 0 new inference calls and 0 duplicate events.
+      await replayV2Command(commandId)
+      expect(await worker2.worker.processNextCommand()).toEqual({
+        alreadyProcessed: true,
+        claimed: true,
+        commandId,
+        status: 'Failed',
+      })
+      expect(worker2.getCalls()).toBe(0)
+      expect((await readV2EventRows(commandId)).map(row => row.id)).toEqual(
+        eventRows.map(row => row.id),
+      )
+      expect(await readRetryBudget(orderedInput.runId)).toEqual(budget)
+    })
+
+    it('does not retry HardSafetyBlock, grants a fresh v2 Run its own 2-extra-call budget, and deduplicates completed replay', async () => {
+      await setV2Generation(1)
+
+      // 1. Non-retryable HardSafetyBlock spends 0 extra attempts.
+      const blockedInput = buildV2RunInput()
+      const blocked = await enqueueV2Command({
+        commandId: '40000000-0000-4000-8000-000000000302',
+        fixtureGeneration: 1,
+        input: blockedInput,
+      })
+      const blockedWorker = createLiveV2Worker(
+        () => {
+          throw new HardSafetyBlockError('SECRET_V2_SAFETY_POLICY_DETAIL')
+        },
+        { workerOptions: { workerId: 'v2-blocked-worker' } },
+      )
+      expect(await blockedWorker.worker.processNextCommand()).toEqual({
+        claimed: true,
+        commandId: blocked.commandId,
+        status: 'Failed',
+      })
+      expect(blockedWorker.getCalls()).toBe(1)
+
+      const blockedBudget = await readRetryBudget(blockedInput.runId)
+      expect(blockedBudget?.status).toBe('Blocked')
+      expect(blockedBudget?.terminal_failure_code).toBe('HardSafetyBlock')
+      expect(blockedBudget?.ledger.extraAttempts).toHaveLength(0)
+
+      const blockedEvents = await readV2EventRows(blocked.commandId)
+      expect(blockedEvents.map(row => row.event_type)).toEqual([
+        'CommissionAnalysisStarted',
+        'CommissionAnalysisFailed',
+      ])
+      expect(blockedEvents[1]!.event.payload).toEqual({
+        code: 'HardSafetyBlock',
+        retryable: false,
+        safeMessage: 'Analysis did not pass the required safety check.',
+      })
+      expect(JSON.stringify(blockedEvents)).not.toContain('SECRET_V2_SAFETY_POLICY_DETAIL')
+
+      // 2. Fresh v2 Run receives its own 2-extra-attempt budget and completes on the 3rd call.
+      const freshRunId = '30000000-0000-4000-8000-000000000399'
+      const freshInput = buildV2RunInput({ runId: freshRunId })
+      await harness.env.adminPool.query(
+        `INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+         VALUES ($1, $2, $3, 1, 'Queued')`,
+        [freshRunId, freshInput.commissionId, freshInput.workspaceId],
+      )
+      const fresh = await enqueueV2Command({
+        commandId: '40000000-0000-4000-8000-000000000399',
+        fixtureGeneration: 1,
+        input: freshInput,
+      })
+      const freshWorker = createLiveV2Worker(
+        callIndex => {
+          if (callIndex === 1) {
+            throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })
+          }
+          if (callIndex === 2) {
+            return [{ type: 'text', text: '{"decision":"Completed","result":{}}' }]
+          }
+          return [{ type: 'text', text: validV2CompletedDecisionJson }]
+        },
+        { workerOptions: { workerId: 'v2-fresh-worker' } },
+      )
+
+      expect(await freshWorker.worker.processNextCommand()).toEqual({
+        alreadyProcessed: false,
+        claimed: true,
+        commandId: fresh.commandId,
+        status: 'Completed',
+      })
+      expect(freshWorker.getCalls()).toBe(3)
+
+      const freshBudget = await readRetryBudget(freshRunId)
+      expect(freshBudget?.status).toBe('Terminal')
+      expect(freshBudget?.terminal_failure_code).toBe('Completed')
+      expect(freshBudget?.ledger.extraAttempts).toHaveLength(2)
+      expect(new Set(freshBudget?.ledger.extraAttempts.map(a => a.attemptId)).size).toBe(2)
+
+      const eventsBeforeReplay = await readV2EventRows(fresh.commandId)
+      expect(eventsBeforeReplay.map(row => row.event_type)).toEqual([
+        'CommissionAnalysisStarted',
+        'CommissionAnalysisCompleted',
+      ])
+
+      // 3. Replay completed fresh Run: alreadyProcessed with 0 new inference calls and 0 duplicate events.
+      await replayV2Command(fresh.commandId)
+      expect(await freshWorker.worker.processNextCommand()).toEqual({
+        alreadyProcessed: true,
+        claimed: true,
+        commandId: fresh.commandId,
+        status: 'Completed',
+      })
+      expect(freshWorker.getCalls()).toBe(3)
+      expect((await readV2EventRows(fresh.commandId)).map(row => row.id)).toEqual(
+        eventsBeforeReplay.map(row => row.id),
+      )
+      expect(await readRetryBudget(freshRunId)).toEqual(freshBudget)
+    })
   })
 })

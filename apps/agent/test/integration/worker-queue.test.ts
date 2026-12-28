@@ -1,4 +1,6 @@
 import type { AnalysisResult } from '../../src/contracts/messages.ts'
+import type { V2QueueCommand } from '../../src/queue/v2-command-queue.ts'
+import type { V2CommissionAnalysisStartedEvent } from '../../src/v2/events.ts'
 import type { ProcessResult } from '../../src/worker/types.ts'
 
 import { ErrorCategory, ErrorDomain, MastraError } from '@mastra/core/error'
@@ -11,9 +13,17 @@ import { ScopedCommissionRepository } from '../../src/db/scoped-repository.ts'
 import { DataUnavailableError } from '../../src/errors/stage-errors.ts'
 import { createStubCommissionModelAdapter } from '../../src/mastra/agents/model-adapter/stub-adapter.ts'
 import { claimNextCommand, LeaseLostError } from '../../src/queue/command-queue.ts'
-import { enqueueAnalyzeCommand, WORKSPACE_A } from '../fixtures.ts'
+import { createPgRetryBudgetStore } from '../../src/queue/retry-budget/store.ts'
+import { createPgV2CommandQueue, StaleGenerationError } from '../../src/queue/v2-command-queue.ts'
+import { hasPrivateQueueMetadata } from '../../src/v2/events.ts'
+import { enqueueAnalyzeCommand, enqueueResumeCommand, WORKSPACE_A } from '../fixtures.ts'
 import { resolveTestAdminDatabaseUrl } from '../pg-harness.ts'
-import { setupWorkerHarness } from './worker-test-harness.ts'
+import {
+  buildV2AnalysisResult,
+  buildV2RunInput,
+  setupWorkerHarness,
+  V2_TEST_DEPLOYMENT,
+} from './worker-test-harness.ts'
 
 function transportFailure() {
   const cause = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
@@ -656,6 +666,700 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
       } finally {
         updateBrief(original.rows[0]!.description)
       }
+    })
+
+    describe('v2 worker admission, generation checks, cutover fencing, and replay (#113)', () => {
+      const {
+        createV2Worker,
+        enqueueV2Command,
+        readProcessedCommands,
+        readRetryBudget,
+        readV2CommandRow,
+        readV2EventRows,
+        replayV2Command,
+        resumeCmd1,
+        setV2Generation,
+      } = harness
+
+      async function waitForBlockedLockInCurrentDb(): Promise<void> {
+        await vi.waitFor(
+          async () => {
+            const { rows } = await harness.env.adminPool.query<{ blocked: number }>(
+              `SELECT COUNT(*)::int AS blocked
+               FROM pg_locks AS l
+               JOIN pg_stat_activity AS a ON a.pid = l.pid
+               WHERE a.datname = current_database()
+                 AND NOT l.granted`,
+            )
+            expect(rows[0]?.blocked ?? 0).toBeGreaterThan(0)
+          },
+          { interval: 25, timeout: 3_000 },
+        )
+      }
+
+      async function assertZeroSideEffects(commandId: string, runId: string) {
+        expect(await readV2EventRows(commandId)).toHaveLength(0)
+        expect(await readRetryBudget(runId)).toBeUndefined()
+        expect(await readCheckpoint(runId)).toBeUndefined()
+        expect(await readProcessedCommands(commandId)).toHaveLength(0)
+      }
+
+      it('claims and completes v2 commands without consuming queued v1 Analyze or Resume commands and writes private event metadata', async () => {
+        await setV2Generation(1)
+        await enqueueAnalyzeCommand(harness.env.adminPool, clear)
+        await enqueueResumeCommand(harness.env.adminPool, {
+          clarificationId: '70000000-0000-4000-8000-000000000099',
+          commandId: resumeCmd1,
+          commissionId: WORKSPACE_A.ambiguousCommissionId,
+          replyRevision: 1,
+          runId: WORKSPACE_A.ambiguousRunId,
+          workspaceId: WORKSPACE_A.workspaceId,
+        })
+        const { commandId, input } = await enqueueV2Command({
+          fixtureGeneration: 1,
+        })
+
+        const analyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const worker = createV2Worker({ modelAdapter: { analyze } })
+
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId,
+          status: 'Completed',
+        })
+        expect(analyze).toHaveBeenCalledTimes(1)
+
+        // v1 AnalyzeCommission and ResumeCommissionAnalysis rows remain untouched.
+        expect(await harness.readCommandById(clear.commandId)).toMatchObject({ status: 'Pending' })
+        expect(await harness.readCommandById(resumeCmd1)).toMatchObject({ status: 'Pending' })
+        expect(await worker.processNextCommand()).toEqual({ claimed: false })
+
+        // Even an expired v1 command at max_attempts is never recovered by the v2 worker.
+        await harness.env.adminPool.query(
+          `UPDATE agent_commands
+           SET status = 'Claimed', attempts = max_attempts, lease_expires_at = now() - interval '1 minute'
+           WHERE id = $1`,
+          clearId,
+        )
+        expect(await worker.processNextCommand()).toEqual({ claimed: false })
+        expect(await harness.readCommandById(clear.commandId)).toMatchObject({ status: 'Claimed' })
+
+        // Private columns are copied on agent_events while JSON payloads carry zero private metadata.
+        const eventRows = await readV2EventRows(commandId)
+        expect(eventRows.map(row => row.event_type)).toEqual([
+          'CommissionAnalysisStarted',
+          'CommissionAnalysisCompleted',
+        ])
+        for (const row of eventRows) {
+          expect(row.deployment).toBe(V2_TEST_DEPLOYMENT)
+          expect(row.fixture_generation).toBe('1')
+          expect(hasPrivateQueueMetadata(row.payload)).toBe(false)
+          expect(row.event.input).toEqual(input)
+        }
+      })
+
+      it.each([
+        {
+          name: 'absent generation (no analysis_queue_generations row)',
+          expectedReason: 'BlockedRetiredGeneration',
+          setup: async () => enqueueV2Command({ fixtureGeneration: 1 }),
+        },
+        {
+          name: 'retired generation (fixture_generation < active)',
+          expectedReason: 'BlockedRetiredGeneration',
+          setup: async () => {
+            await setV2Generation(2)
+            return enqueueV2Command({ fixtureGeneration: 1 })
+          },
+        },
+        {
+          name: 'unsafe BIGINT generation (9007199254740992)',
+          expectedReason: 'RejectedMissingQueueMetadata',
+          setup: async () => {
+            await setV2Generation(1)
+            return enqueueV2Command({ fixtureGeneration: '9007199254740992' })
+          },
+        },
+        {
+          name: 'unsafe BIGINT generation (9223372036854775807)',
+          expectedReason: 'RejectedMissingQueueMetadata',
+          setup: async () => {
+            await setV2Generation(1)
+            return enqueueV2Command({ fixtureGeneration: '9223372036854775807' })
+          },
+        },
+        {
+          name: 'wrong deployment',
+          expectedReason: 'BlockedDeploymentMismatch',
+          setup: async () => {
+            await setV2Generation(1)
+            await setV2Generation(1, 'other-deployment')
+            return enqueueV2Command({ deployment: 'other-deployment', fixtureGeneration: 1 })
+          },
+        },
+        {
+          name: 'invalid RunInput with extra property',
+          expectedReason: 'RejectedInvalidV2Payload',
+          setup: async () => {
+            await setV2Generation(1)
+            const input = buildV2RunInput()
+            const commandId = randomUUID()
+            return enqueueV2Command({
+              commandId,
+              fixtureGeneration: 1,
+              input,
+              payload: {
+                commandId,
+                input: { ...input, unexpectedKey: 'nope' },
+                schemaVersion: 2,
+              },
+            })
+          },
+        },
+        {
+          name: 'missing Brief in selectedSources',
+          expectedReason: 'RejectedInvalidBriefBinding',
+          setup: async () => {
+            await setV2Generation(1)
+            const base = buildV2RunInput()
+            return enqueueV2Command({
+              commandId: randomUUID(),
+              fixtureGeneration: 1,
+              input: {
+                ...base,
+                selectedSources: base.selectedSources.filter(source => source.kind !== 'Brief'),
+              },
+            })
+          },
+        },
+        {
+          name: 'duplicate Brief in selectedSources',
+          expectedReason: 'RejectedInvalidBriefBinding',
+          setup: async () => {
+            await setV2Generation(1)
+            const base = buildV2RunInput()
+            const brief = base.selectedSources.find(source => source.kind === 'Brief')!
+            return enqueueV2Command({
+              commandId: randomUUID(),
+              fixtureGeneration: 1,
+              input: {
+                ...base,
+                selectedSources: [
+                  ...base.selectedSources,
+                  { ...brief, id: '21000000-0000-4000-8000-000000000299' },
+                ],
+              },
+            })
+          },
+        },
+        {
+          name: 'mismatched Brief revision vs briefVersion',
+          expectedReason: 'RejectedInvalidBriefBinding',
+          setup: async () => {
+            await setV2Generation(1)
+            const base = buildV2RunInput({ briefVersion: 1 })
+            return enqueueV2Command({
+              commandId: randomUUID(),
+              fixtureGeneration: 1,
+              input: {
+                ...base,
+                briefVersion: 2,
+              },
+            })
+          },
+        },
+      ])(
+        'rejects $name before inference with 0 dispatches and 0 workflow side effects',
+        async ({ expectedReason, setup }) => {
+          const { commandId, input } = await setup()
+          const analyze = vi.fn(async () => ({
+            kind: 'Completed' as const,
+            result: buildV2AnalysisResult(),
+          }))
+          const worker = createV2Worker({ modelAdapter: { analyze } })
+
+          expect(await worker.processNextCommand()).toEqual({
+            claimed: true,
+            commandId,
+            rejectionReason: expectedReason,
+            status: 'DeadLettered',
+          })
+          expect(analyze).not.toHaveBeenCalled()
+          expect(await readV2CommandRow(commandId)).toMatchObject({
+            last_error: `Input: ${expectedReason}`,
+            lease_expires_at: null,
+            status: 'DeadLettered',
+          })
+          await assertZeroSideEffects(commandId, input.runId)
+        },
+      )
+
+      it('rejects a pre-inference expired lease on real PostgreSQL with 0 dispatches and 0 side effects', async () => {
+        await setV2Generation(1)
+        const { commandId, input } = await enqueueV2Command({ fixtureGeneration: 1 })
+        const analyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const onError = vi.fn()
+        const worker = createV2Worker({
+          leaseDurationMs: 1_000,
+          modelAdapter: { analyze },
+          onError,
+        })
+
+        let resultPromise: ReturnType<typeof worker.processNextCommand> | undefined
+        try {
+          await whileLocked(
+            'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
+            async () => {
+              resultPromise = worker.processNextCommand()
+              await vi.waitFor(async () => {
+                expect(await readV2CommandRow(commandId)).toMatchObject({
+                  attempts: 1,
+                  status: 'Claimed',
+                })
+              })
+              await waitForBlockedLockInCurrentDb()
+              const claimed = await readV2CommandRow(commandId)
+              expect(claimed?.lease_expires_at).not.toBeNull()
+              await harness.env.adminPool.query(
+                `SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - clock_timestamp())) + 0.05))`,
+                [claimed!.lease_expires_at],
+              )
+            },
+            [V2_TEST_DEPLOYMENT],
+          )
+        } finally {
+          await resultPromise
+        }
+
+        expect(await resultPromise).toEqual({
+          claimed: true,
+          commandId,
+          status: 'LeaseLost',
+        })
+        expect(onError).toHaveBeenCalledWith(expect.any(LeaseLostError))
+        expect(analyze).not.toHaveBeenCalled()
+        await assertZeroSideEffects(commandId, input.runId)
+      })
+
+      it('serializes v2 admission, provider dispatch authorization, progress writes, and event publication behind the reset FOR UPDATE generation lock', async () => {
+        await setV2Generation(1)
+        const { commandId, input } = await enqueueV2Command({
+          fixtureGeneration: 1,
+          maxAttempts: 5,
+        })
+        const queue = createPgV2CommandQueue(harness.env.agentPool)
+        const retryBudgetStore = createPgRetryBudgetStore(harness.env.agentPool)
+
+        async function expectBlockedByResetLock<T>(operation: () => Promise<T>): Promise<T> {
+          let settled = false
+          const adminClient = await harness.env.adminPool.connect()
+          try {
+            await adminClient.query('BEGIN')
+            await adminClient.query(
+              'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
+              [V2_TEST_DEPLOYMENT],
+            )
+            const opPromise = operation().finally(() => {
+              settled = true
+            })
+            await waitForBlockedLockInCurrentDb()
+            expect(settled).toBe(false)
+            await adminClient.query('COMMIT')
+            return await opPromise
+          } catch (err) {
+            await adminClient.query('ROLLBACK').catch(() => undefined)
+            throw err
+          } finally {
+            adminClient.release()
+          }
+        }
+
+        const claimed = await queue.claimNextCommand('v2-lock-worker', 60_000)
+        expect(claimed?.id).toBe(commandId)
+        const command: V2QueueCommand = {
+          attempt: claimed!.attempts,
+          claimedBy: 'v2-lock-worker',
+          commandId,
+          commandType: 'AnalyzeCommission',
+          commissionId: input.commissionId,
+          deployment: V2_TEST_DEPLOYMENT,
+          fixtureGeneration: 1,
+          input,
+          runId: input.runId,
+          schemaVersion: 2,
+          workspaceId: input.workspaceId,
+        }
+        const startedEvent: V2CommissionAnalysisStartedEvent = {
+          type: 'CommissionAnalysisStarted',
+          commandId,
+          eventId: randomUUID(),
+          input,
+          occurredAt: '2027-01-05T03:00:00.000Z',
+          payload: {},
+          schemaVersion: 2,
+        }
+
+        // 1. Admission (startCommand) blocks until reset tx commits.
+        const started = await expectBlockedByResetLock(() =>
+          queue.startCommand(command, startedEvent),
+        )
+        expect(started).toEqual({ kind: 'Started' })
+
+        // 2. Provider dispatch admission (authorizeDispatch) blocks until reset tx commits.
+        const budget = retryBudgetStore.createV2RunBudget(command)
+        const auth = await expectBlockedByResetLock(() =>
+          budget.authorizeDispatch({ kind: 'Step', stepKey: 'step:0' }),
+        )
+        expect(auth.kind).toBe('Authorized')
+        if (auth.kind !== 'Authorized') throw new Error('expected authorized dispatch')
+
+        // 3. Progress writes (recordOutcome + retryCommand) block until reset tx commits.
+        const recorded = await expectBlockedByResetLock(() =>
+          budget.recordOutcome(auth, { kind: 'RetryableFailure', reason: 'Timeout' }),
+        )
+        expect(recorded.recorded).toBe(true)
+
+        await expectBlockedByResetLock(() =>
+          queue.retryCommand(command, 0, 'Model: Timeout', {
+            attempt: command.attempt,
+            commandId,
+            error: 'Model: Timeout',
+            input,
+            schemaVersion: 2,
+          }),
+        )
+
+        // Reclaim for finalization and prove event publication (finishCommand) blocks on reset lock.
+        const reclaimed = await queue.claimNextCommand('v2-lock-worker', 60_000)
+        expect(reclaimed?.attempts).toBe(2)
+        const finalCommand: V2QueueCommand = { ...command, attempt: reclaimed!.attempts }
+        await expectBlockedByResetLock(() =>
+          queue.finishCommand(
+            finalCommand,
+            'Completed',
+            {
+              checkpointState: {
+                attempt: finalCommand.attempt,
+                commandId,
+                input,
+                schemaVersion: 2,
+              },
+              events: [
+                {
+                  type: 'CommissionAnalysisCompleted',
+                  commandId,
+                  eventId: randomUUID(),
+                  input,
+                  occurredAt: '2027-01-05T03:00:05.000Z',
+                  payload: buildV2AnalysisResult(),
+                  schemaVersion: 2,
+                },
+              ],
+            },
+            'Completed',
+          ),
+        )
+        expect(await readV2CommandRow(commandId)).toMatchObject({ status: 'Completed' })
+        expect((await readV2EventRows(commandId)).map(r => r.event_type)).toEqual([
+          'CommissionAnalysisStarted',
+          'CommissionAnalysisCompleted',
+        ])
+      })
+
+      it('fences a stale worker across generation cutover with reused UUIDs and lets a gen-2 worker complete cleanly', async () => {
+        await setV2Generation(1)
+        const reusedInput = buildV2RunInput()
+        const reusedCommandId = '40000000-0000-4000-8000-000000000250'
+        await enqueueV2Command({
+          commandId: reusedCommandId,
+          fixtureGeneration: 1,
+          input: reusedInput,
+        })
+
+        const entered = Promise.withResolvers<void>()
+        const release = Promise.withResolvers<void>()
+        const onErrorA = vi.fn()
+        const workerA = createV2Worker({
+          leaseDurationMs: 60_000,
+          workerId: 'v2-stale-worker-a',
+          modelAdapter: {
+            analyze: async () => {
+              entered.resolve()
+              await release.promise
+              return { kind: 'Completed', result: buildV2AnalysisResult() }
+            },
+          },
+          onError: onErrorA,
+        })
+
+        const staleRun = workerA.processNextCommand()
+        await Promise.race([entered.promise, staleRun])
+
+        // Execute atomic reset cutover: advance generation 1 -> 2, clear gen-1 rows,
+        // and re-enqueue with the exact same commandId, runId, commissionId, and workspaceId.
+        const resetClient = await harness.env.adminPool.connect()
+        try {
+          await resetClient.query('BEGIN')
+          await resetClient.query(
+            'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
+            [V2_TEST_DEPLOYMENT],
+          )
+          await resetClient.query(
+            'UPDATE public.analysis_queue_generations SET fixture_generation = 2 WHERE deployment = $1',
+            [V2_TEST_DEPLOYMENT],
+          )
+          await resetClient.query('DELETE FROM public.agent_events')
+          await resetClient.query('DELETE FROM public.agent_commands')
+          await resetClient.query('DELETE FROM agent_workflow.workflow_checkpoints')
+          await resetClient.query('DELETE FROM agent_workflow.inference_retry_budgets')
+          await resetClient.query('DELETE FROM agent_workflow.processed_commands')
+          await resetClient.query(
+            `INSERT INTO public.agent_commands (
+               id, command_type, schema_version, persisted_mode, run_id, commission_id, workspace_id,
+               deployment, fixture_generation, payload
+             )
+             VALUES ($1, 'AnalyzeCommission', 2, 'CommissionAgent', $2, $3, $4, $5, 2, $6::jsonb)`,
+            [
+              reusedCommandId,
+              reusedInput.runId,
+              reusedInput.commissionId,
+              reusedInput.workspaceId,
+              V2_TEST_DEPLOYMENT,
+              JSON.stringify({
+                commandId: reusedCommandId,
+                input: reusedInput,
+                schemaVersion: 2,
+              }),
+            ],
+          )
+          await resetClient.query('COMMIT')
+        } catch (err) {
+          await resetClient.query('ROLLBACK').catch(() => undefined)
+          throw err
+        } finally {
+          resetClient.release()
+        }
+
+        // Direct stale gen-1 queue and retry-budget operations are fenced with StaleGenerationError.
+        const staleCommand: V2QueueCommand = {
+          attempt: 1,
+          claimedBy: 'v2-stale-worker-a',
+          commandId: reusedCommandId,
+          commandType: 'AnalyzeCommission',
+          commissionId: reusedInput.commissionId,
+          deployment: V2_TEST_DEPLOYMENT,
+          fixtureGeneration: 1,
+          input: reusedInput,
+          runId: reusedInput.runId,
+          schemaVersion: 2,
+          workspaceId: reusedInput.workspaceId,
+        }
+        const queue = createPgV2CommandQueue(harness.env.agentPool)
+        const staleBudget = createPgRetryBudgetStore(harness.env.agentPool).createV2RunBudget(
+          staleCommand,
+        )
+        await expect(
+          staleBudget.authorizeDispatch({ kind: 'Step', stepKey: 'step:1' }),
+        ).rejects.toBeInstanceOf(StaleGenerationError)
+        await expect(
+          queue.retryCommand(staleCommand, 0, 'Model: Timeout', {
+            attempt: 1,
+            commandId: reusedCommandId,
+            input: reusedInput,
+            schemaVersion: 2,
+          }),
+        ).rejects.toBeInstanceOf(StaleGenerationError)
+        await expect(
+          queue.finishCommand(
+            staleCommand,
+            'Completed',
+            {
+              checkpointState: { commandId: reusedCommandId, input: reusedInput, schemaVersion: 2 },
+              events: [
+                {
+                  type: 'CommissionAnalysisCompleted',
+                  commandId: reusedCommandId,
+                  eventId: randomUUID(),
+                  input: reusedInput,
+                  occurredAt: '2027-01-05T03:00:05.000Z',
+                  payload: buildV2AnalysisResult(),
+                  schemaVersion: 2,
+                },
+              ],
+            },
+            'Completed',
+          ),
+        ).rejects.toBeInstanceOf(StaleGenerationError)
+
+        // Release stale worker A: it must abort with StaleGeneration and leave gen-2 untouched.
+        release.resolve()
+        expect(await staleRun).toEqual({
+          claimed: true,
+          commandId: reusedCommandId,
+          rejectionReason: 'BlockedRetiredGeneration',
+          status: 'StaleGeneration',
+        })
+        expect(onErrorA).toHaveBeenCalledWith(expect.any(StaleGenerationError))
+
+        expect(await readV2CommandRow(reusedCommandId)).toMatchObject({
+          attempts: 0,
+          claimed_by: null,
+          fixture_generation: '2',
+          status: 'Pending',
+        })
+        await assertZeroSideEffects(reusedCommandId, reusedInput.runId)
+
+        // Gen-2 worker processes the reused-ID command cleanly.
+        const workerB = createV2Worker({ workerId: 'v2-worker-b' })
+        expect(await workerB.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId: reusedCommandId,
+          status: 'Completed',
+        })
+        expect(await readV2CommandRow(reusedCommandId)).toMatchObject({
+          attempts: 1,
+          fixture_generation: '2',
+          status: 'Completed',
+        })
+        const gen2Events = await readV2EventRows(reusedCommandId)
+        expect(gen2Events.map(row => row.event_type)).toEqual([
+          'CommissionAnalysisStarted',
+          'CommissionAnalysisCompleted',
+        ])
+        for (const row of gen2Events) {
+          expect(row.deployment).toBe(V2_TEST_DEPLOYMENT)
+          expect(row.fixture_generation).toBe('2')
+          expect(hasPrivateQueueMetadata(row.payload)).toBe(false)
+        }
+      })
+
+      it('aborts an in-flight provider call during mid-flight lease renewal when generation advances', async () => {
+        await setV2Generation(1)
+        const { commandId, input } = await enqueueV2Command({ fixtureGeneration: 1 })
+        const entered = Promise.withResolvers<AbortSignal | undefined>()
+        const release = Promise.withResolvers<void>()
+        const onError = vi.fn()
+        const worker = createV2Worker({
+          leaseDurationMs: 1_000,
+          workerId: 'v2-renewal-worker',
+          modelAdapter: {
+            analyze: async ctx => {
+              entered.resolve(ctx.abortSignal)
+              await release.promise
+              return { kind: 'Completed', result: buildV2AnalysisResult() }
+            },
+          },
+          onError,
+        })
+
+        const attempt = worker.processNextCommand()
+        try {
+          const signal = await Promise.race([entered.promise, attempt.then(() => undefined)])
+          expect(signal).toBeDefined()
+
+          // Advance generation 1 -> 2 while provider is mid-flight; renewal must fail and abort.
+          const adminClient = await harness.env.adminPool.connect()
+          try {
+            await adminClient.query('BEGIN')
+            await adminClient.query(
+              'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
+              [V2_TEST_DEPLOYMENT],
+            )
+            await adminClient.query(
+              'UPDATE public.analysis_queue_generations SET fixture_generation = 2 WHERE deployment = $1',
+              [V2_TEST_DEPLOYMENT],
+            )
+            await adminClient.query('COMMIT')
+          } catch (err) {
+            await adminClient.query('ROLLBACK').catch(() => undefined)
+            throw err
+          } finally {
+            adminClient.release()
+          }
+
+          await vi.waitFor(() => expect(signal?.aborted).toBe(true), { timeout: 2_500 })
+        } finally {
+          release.resolve()
+        }
+
+        expect(await attempt).toEqual({
+          claimed: true,
+          commandId,
+          rejectionReason: 'BlockedRetiredGeneration',
+          status: 'StaleGeneration',
+        })
+        expect(onError).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'LeaseLostError',
+            cause: expect.any(StaleGenerationError),
+          }),
+        )
+        expect((await readV2EventRows(commandId)).map(row => row.event_type)).toEqual([
+          'CommissionAnalysisStarted',
+        ])
+        expect(await readProcessedCommands(commandId)).toHaveLength(0)
+        expect(await readCheckpoint(input.runId)).toMatchObject({ status: 'Running' })
+      })
+
+      it('replays a completed v2 job with 0 new inference calls, 0 duplicate events, and unchanged retry budget', async () => {
+        await setV2Generation(1)
+        const { commandId, input } = await enqueueV2Command({ fixtureGeneration: 1 })
+        const analyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const worker = createV2Worker({ modelAdapter: { analyze } })
+
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId,
+          status: 'Completed',
+        })
+        expect(analyze).toHaveBeenCalledTimes(1)
+
+        const eventsBefore = await readV2EventRows(commandId)
+        const budgetBefore = await readRetryBudget(input.runId)
+        const checkpointBefore = await readCheckpoint(input.runId)
+        expect(eventsBefore.map(row => row.event_type)).toEqual([
+          'CommissionAnalysisStarted',
+          'CommissionAnalysisCompleted',
+        ])
+
+        // Verify 00012 immutability trigger blocks rebinding payload, while mutable queue columns replay cleanly.
+        await expect(
+          harness.env.adminPool.query(
+            `UPDATE public.agent_commands SET payload = 'null'::jsonb WHERE id = $1`,
+            [commandId],
+          ),
+        ).rejects.toMatchObject({ code: '23514' })
+
+        await replayV2Command(commandId)
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: true,
+          claimed: true,
+          commandId,
+          status: 'Completed',
+        })
+
+        expect(analyze).toHaveBeenCalledTimes(1)
+        expect(await readV2CommandRow(commandId)).toMatchObject({
+          attempts: 1,
+          status: 'Completed',
+        })
+        const eventsAfter = await readV2EventRows(commandId)
+        expect(eventsAfter.map(row => row.id)).toEqual(eventsBefore.map(row => row.id))
+        expect(await readRetryBudget(input.runId)).toEqual(budgetBefore)
+        expect(await readCheckpoint(input.runId)).toEqual(checkpointBefore)
+      })
     })
   },
 )
