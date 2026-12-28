@@ -751,10 +751,23 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
       problemCode: 'unexpected_error',
     })
 
-    const mismatchedCases = [
+    const mismatchedCases: Array<{
+      body: unknown
+      contentType: string
+      expectedClassificationKind: 'Blocked' | 'NonRetryable'
+      expectedSafeMessage: string
+      status: number
+      unavailableFailureCode?: 'ToolFailed'
+      expectedClass:
+        | typeof V2AuthorizationDeniedError
+        | typeof V2StaleInputError
+        | typeof V2InputUnavailableError
+        | typeof V2ToolFailedError
+    }> = [
       {
         contentType: 'application/problem+json',
         expectedClass: V2AuthorizationDeniedError,
+        expectedClassificationKind: 'Blocked',
         expectedSafeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES.AuthorizationDenied,
         status: 403,
         body: {
@@ -768,8 +781,57 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
         body: '<html>upstream conflict</html>',
         contentType: 'text/html',
         expectedClass: V2StaleInputError,
+        expectedClassificationKind: 'Blocked',
         expectedSafeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES.StaleInput,
         status: 409,
+      },
+      {
+        body: '<html>upstream unavailable</html>',
+        contentType: 'text/html',
+        expectedClass: V2InputUnavailableError,
+        expectedClassificationKind: 'NonRetryable',
+        expectedSafeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES.InputUnavailable,
+        status: 503,
+      },
+      {
+        contentType: 'application/problem+json',
+        expectedClass: V2InputUnavailableError,
+        expectedClassificationKind: 'NonRetryable',
+        expectedSafeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES.InputUnavailable,
+        status: 503,
+        body: {
+          type: 'about:blank',
+          code: 'stale_run_input',
+          status: 503,
+          title: 'Service Unavailable',
+        },
+      },
+      {
+        contentType: 'application/problem+json',
+        expectedClass: V2InputUnavailableError,
+        expectedClassificationKind: 'NonRetryable',
+        expectedSafeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES.InputUnavailable,
+        status: 503,
+        body: {
+          type: 'about:blank',
+          code: 'service_unavailable',
+          status: 502,
+          title: 'Service Unavailable',
+        },
+      },
+      {
+        contentType: 'application/problem+json',
+        expectedClass: V2ToolFailedError,
+        expectedClassificationKind: 'NonRetryable',
+        expectedSafeMessage: V2_NON_RETRYABLE_SAFE_MESSAGES.ToolFailed,
+        status: 503,
+        unavailableFailureCode: 'ToolFailed',
+        body: {
+          type: 'about:blank',
+          code: 'service_unavailable',
+          status: 502,
+          title: 'Service Unavailable',
+        },
       },
     ]
 
@@ -780,18 +842,26 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
       status: current.status,
     }))
     const client = createTestClient(server.origin)
+    const toolFailedClient = createTestClient(server.origin, {
+      unavailableFailureCode: 'ToolFailed',
+    })
 
     for (const item of mismatchedCases) {
       current = item
+      const beforeCount = server.captured.length
+      const activeClient = item.unavailableFailureCode === 'ToolFailed' ? toolFailedClient : client
       const caught = await captureError(() =>
-        client.readBriefEvidence(TRUSTED_CONTEXT, FIELD_LOCATOR),
+        activeClient.readBriefEvidence(TRUSTED_CONTEXT, FIELD_LOCATOR),
       )
+      expect(server.captured.length - beforeCount).toBe(1)
       expect(caught).toBeInstanceOf(item.expectedClass)
       expect(isV2NonRetryableError(caught)).toBe(true)
       if (!isV2NonRetryableError(caught)) return
+      expect(caught.httpStatus).toBe(item.status)
       expect(caught.problemCode).toBe('unexpected_error')
       expect(caught.safeMessage).toBe(item.expectedSafeMessage)
-      expect(classifyInferenceFailure(caught).kind).toBe('Blocked')
+      expect(classifyInferenceFailure(caught).kind).toBe(item.expectedClassificationKind)
+      expect(classifyWorkerError(caught).retryable).toBe(false)
     }
   })
 })
@@ -1126,6 +1196,10 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
       tool.execute!({ locator: FIELD_LOCATOR }, { requestContext }),
     )
     expect(caught503).toBeInstanceOf(V2InputUnavailableError)
+    expect(caught503).toMatchObject({
+      httpStatus: 503,
+      problemCode: 'service_unavailable',
+    })
     const classification503 = classifyInferenceFailure(caught503)
     expect(classification503.kind).toBe('NonRetryable')
 

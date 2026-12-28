@@ -426,7 +426,7 @@ export function createBriefEvidenceClient(
           case 409:
             throw new V2StaleInputError(problem)
           case 503:
-            throw new UnavailableError({ httpStatus: 503, problemCode: 'service_unavailable' })
+            throw new UnavailableError(problem)
           default:
             // 400, 422, and unexpected statuses fail closed as ToolFailed.
             throw new V2ToolFailedError(problem)
