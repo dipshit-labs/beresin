@@ -1,11 +1,21 @@
 package db_test
 
 import (
+	"context"
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
+	"github.com/dipshit-labs/beresin/apps/api/internal/db"
 	"github.com/dipshit-labs/beresin/apps/api/internal/testutil"
 )
 
@@ -257,4 +267,324 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 		_, err = agentPool.Exec(ctx, `DROP TABLE agent_workflow.mastra_smoke`)
 		require.NoError(t, err)
 	})
+}
+
+const (
+	testQueueDeployment = "competition-test"
+	testQueueGeneration = 3
+)
+
+func TestAnalysisQueueV2WorkerRole(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewMigratedDB(t)
+	owner := iso.Pool
+	worker := testutil.OpenAgentPool(t, iso.DatabaseURL)
+	g := seedMinimalCommission(t, ctx, owner, "queue-v2-worker")
+	commandID, eventID, legacyCommandID := uuid.New(), uuid.New(), uuid.New()
+	command, event := queueV2Example(t, iso.MigrationsDir, g, commandID, eventID)
+
+	_, err := owner.Exec(ctx, `
+		INSERT INTO analysis_queue_generations (deployment, fixture_generation)
+		VALUES ($1, $2), ('other-deployment', $2)
+	`, testQueueDeployment, testQueueGeneration)
+	require.NoError(t, err)
+
+	var role string
+	require.NoError(t, worker.QueryRow(ctx, `SELECT current_user`).Scan(&role))
+	require.Equal(t, "beresin_agent", role)
+
+	const insertCommand = `
+		INSERT INTO agent_commands
+		    (id, command_type, schema_version, run_id, commission_id, workspace_id, payload, persisted_mode, deployment, fixture_generation)
+		VALUES ($1, $2, 2, $3, $4, $5, $6, $7, $8, $9)
+	`
+	for _, tc := range []struct {
+		name, commandType            string
+		mode, deployment, generation any
+	}{
+		{"legacy resume", "ResumeCommissionAnalysis", "CommissionAgent", testQueueDeployment, testQueueGeneration},
+		{"missing mode", "AnalyzeCommission", nil, testQueueDeployment, testQueueGeneration},
+		{"wrong mode", "AnalyzeCommission", "SchedulingAssistant", testQueueDeployment, testQueueGeneration},
+		{"missing deployment", "AnalyzeCommission", "CommissionAgent", nil, testQueueGeneration},
+		{"missing generation", "AnalyzeCommission", "CommissionAgent", testQueueDeployment, nil},
+		{"invalid generation", "AnalyzeCommission", "CommissionAgent", testQueueDeployment, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := owner.Exec(ctx, insertCommand, commandID, tc.commandType, g.runID, g.commissionID,
+				g.workspaceID, command, tc.mode, tc.deployment, tc.generation)
+			requirePgErrorCode(t, err, "23514")
+		})
+	}
+	leakedCommand := maps.Clone(command)
+	leakedInput := maps.Clone(command["input"].(map[string]any))
+	leakedInput["fixtureGeneration"] = testQueueGeneration
+	leakedCommand["input"] = leakedInput
+	_, err = owner.Exec(ctx, insertCommand, commandID, "AnalyzeCommission", g.runID, g.commissionID,
+		g.workspaceID, leakedCommand, "CommissionAgent", testQueueDeployment, testQueueGeneration)
+	requirePgErrorCode(t, err, "23514")
+
+	_, err = owner.Exec(ctx, insertCommand, commandID, "AnalyzeCommission", g.runID, g.commissionID,
+		g.workspaceID, command, "CommissionAgent", testQueueDeployment, testQueueGeneration)
+	require.NoError(t, err)
+	_, err = owner.Exec(ctx, `
+		INSERT INTO agent_commands (id, command_type, run_id, commission_id, workspace_id, payload)
+		VALUES ($1, 'AnalyzeCommission', $2, $3, $4, '{"schemaVersion":1}'::jsonb)
+	`, legacyCommandID, g.runID, g.commissionID, g.workspaceID)
+	require.NoError(t, err)
+
+	_, err = owner.Exec(ctx, `UPDATE agent_commands SET fixture_generation = 4 WHERE id = $1`, commandID)
+	requirePgErrorCode(t, err, "23514")
+
+	promoted := maps.Clone(command)
+	promoted["commandId"] = legacyCommandID
+	_, err = owner.Exec(ctx, `
+		UPDATE agent_commands
+		SET schema_version = 2, persisted_mode = 'CommissionAgent', deployment = $2, fixture_generation = $3, payload = $4
+		WHERE id = $1
+	`, legacyCommandID, testQueueDeployment, testQueueGeneration, promoted)
+	requirePgErrorCode(t, err, "23514")
+
+	var selectedID uuid.UUID
+	err = worker.QueryRow(ctx, `
+		UPDATE agent_commands
+		SET status = 'Claimed', attempts = attempts + 1, claimed_by = 'synthetic-worker',
+		    lease_expires_at = clock_timestamp() + interval '5 minutes', updated_at = now()
+		WHERE id = $1 AND schema_version = 2 AND persisted_mode = 'CommissionAgent'
+		    AND deployment = $2 AND fixture_generation = $3 AND status = 'Pending'
+		RETURNING id
+	`, commandID, testQueueDeployment, testQueueGeneration).Scan(&selectedID)
+	require.NoError(t, err)
+	require.Equal(t, commandID, selectedID)
+
+	for _, column := range []string{
+		"id", "command_type", "schema_version", "run_id", "commission_id",
+		"workspace_id", "payload", "persisted_mode", "deployment", "fixture_generation",
+	} {
+		identifier := pgx.Identifier{column}.Sanitize()
+		_, err = worker.Exec(ctx, "UPDATE agent_commands SET "+identifier+" = "+identifier+" WHERE id = $1", commandID)
+		requirePgErrorCode(t, err, "42501")
+	}
+	_, err = worker.Exec(ctx, `SELECT fixture_generation FROM analysis_queue_generations`)
+	requirePgErrorCode(t, err, "42501")
+	_, err = worker.Exec(ctx, `UPDATE analysis_queue_generations SET fixture_generation = 4`)
+	requirePgErrorCode(t, err, "42501")
+
+	const insertEvent = `
+		INSERT INTO agent_events
+		    (id, event_type, schema_version, command_id, run_id, commission_id, workspace_id, payload, occurred_at, deployment, fixture_generation)
+		VALUES ($1, 'CommissionAnalysisStarted', $2, $3, $4, $5, $6, $7,
+		        ($7::jsonb ->> 'occurredAt')::timestamptz, $8, $9)
+	`
+	for _, tc := range []struct {
+		name                   string
+		deployment, generation any
+	}{
+		{"missing event deployment", nil, testQueueGeneration},
+		{"other active deployment", "other-deployment", testQueueGeneration},
+		{"missing event generation", testQueueDeployment, nil},
+		{"wrong event generation", testQueueDeployment, testQueueGeneration + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := worker.Exec(ctx, insertEvent, eventID, 2, commandID, g.runID, g.commissionID,
+				g.workspaceID, event, tc.deployment, tc.generation)
+			requirePgErrorCode(t, err, "23514")
+		})
+	}
+	wrongInput := maps.Clone(event)
+	input := maps.Clone(event["input"].(map[string]any))
+	input["briefVersion"] = 2
+	wrongInput["input"] = input
+	_, err = worker.Exec(ctx, insertEvent, eventID, 2, commandID, g.runID, g.commissionID, g.workspaceID,
+		wrongInput, testQueueDeployment, testQueueGeneration)
+	requirePgErrorCode(t, err, "23514")
+	wrongCommand := maps.Clone(event)
+	wrongCommand["commandId"] = legacyCommandID
+	_, err = worker.Exec(ctx, insertEvent, eventID, 2, legacyCommandID, g.runID, g.commissionID, g.workspaceID,
+		wrongCommand, testQueueDeployment, testQueueGeneration)
+	requirePgErrorCode(t, err, "23514")
+	leakedEvent := maps.Clone(event)
+	leakedEvent["deployment"] = testQueueDeployment
+	_, err = worker.Exec(ctx, insertEvent, eventID, 2, commandID, g.runID, g.commissionID, g.workspaceID,
+		leakedEvent, testQueueDeployment, testQueueGeneration)
+	requirePgErrorCode(t, err, "23514")
+	_, err = worker.Exec(ctx, insertEvent, eventID, 1, commandID, g.runID, g.commissionID, g.workspaceID, event, nil, nil)
+	requirePgErrorCode(t, err, "23503")
+
+	_, err = worker.Exec(ctx, insertEvent, eventID, 2, commandID, g.runID, g.commissionID, g.workspaceID,
+		event, testQueueDeployment, testQueueGeneration)
+	require.NoError(t, err)
+	t.Run("legacy Go consumer quarantines only the v1 event", func(t *testing.T) {
+		legacyEventID := uuid.New()
+		_, err := worker.Exec(ctx, insertEvent, legacyEventID, 1, legacyCommandID, g.runID, g.commissionID,
+			g.workspaceID, `{"occurredAt":"2027-01-04T02:00:00Z"}`, nil, nil)
+		require.NoError(t, err)
+		consumer, err := commission.NewEventConsumer(owner, os.DirFS(filepath.Join(iso.MigrationsDir,
+			"..", "..", "contracts", "messaging", "v1", "schemas")))
+		require.NoError(t, err)
+		_, err = owner.Exec(ctx, `
+			UPDATE agent_events
+			SET schema_version = 1, command_id = $2, deployment = NULL, fixture_generation = NULL,
+			    payload = '{"occurredAt":"2027-01-04T02:00:00Z"}'::jsonb
+			WHERE id = $1
+		`, eventID, legacyCommandID)
+		requirePgErrorCode(t, err, "23514")
+		reclassified := maps.Clone(event)
+		reclassified["eventId"] = legacyEventID
+		_, err = owner.Exec(ctx, `
+			UPDATE agent_events
+			SET schema_version = 2, command_id = $2, deployment = $3, fixture_generation = $4, payload = $5
+			WHERE id = $1
+		`, legacyEventID, commandID, testQueueDeployment, testQueueGeneration, reclassified)
+		requirePgErrorCode(t, err, "23514")
+
+		// The v2 fixture is older than the malformed v1 record. Only the v1 record is quarantined.
+		consumed, err := consumer.ConsumeNext(ctx)
+		require.NoError(t, err)
+		require.True(t, consumed)
+		consumed, err = consumer.ConsumeNext(ctx)
+		require.NoError(t, err)
+		require.False(t, consumed)
+		var legacyStatus string
+		require.NoError(t, owner.QueryRow(ctx, `SELECT status FROM agent_events WHERE id = $1`, legacyEventID).Scan(&legacyStatus))
+		require.Equal(t, "DeadLettered", legacyStatus)
+	})
+
+	// A retired generation cannot publish even with the same invocation and fixture IDs.
+	_, err = owner.Exec(ctx, `UPDATE analysis_queue_generations SET fixture_generation = 4 WHERE deployment = $1`, testQueueDeployment)
+	require.NoError(t, err)
+	lateEventID := uuid.New()
+	lateEvent := maps.Clone(event)
+	lateEvent["eventId"] = lateEventID
+	_, err = worker.Exec(ctx, insertEvent, lateEventID, 2, commandID, g.runID, g.commissionID, g.workspaceID,
+		lateEvent, testQueueDeployment, testQueueGeneration)
+	requirePgErrorCode(t, err, "23514")
+
+	_, err = owner.Exec(ctx, `
+		UPDATE analysis_queue_generations SET fixture_generation = $2 WHERE deployment = $1
+	`, testQueueDeployment, testQueueGeneration)
+	requirePgErrorCode(t, err, "23514")
+
+	t.Run("downgrade preserves bound command and event", func(t *testing.T) {
+		// Exercise the downgrade check for queue data independently of registered generations.
+		_, err := owner.Exec(ctx, `DELETE FROM analysis_queue_generations`)
+		require.NoError(t, err)
+		requirePgErrorCode(t, db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir), "23514")
+
+		var preserved bool
+		require.NoError(t, owner.QueryRow(ctx, `
+		SELECT c.payload = $3::jsonb AND e.payload = $4::jsonb
+		   AND c.persisted_mode = 'CommissionAgent' AND c.schema_version = 2 AND e.schema_version = 2
+		   AND c.deployment = e.deployment AND c.fixture_generation = e.fixture_generation
+		   AND e.status = 'Pending'
+		FROM agent_commands c JOIN agent_events e ON e.command_id = c.id
+		WHERE c.id = $1 AND e.id = $2
+	`, commandID, eventID, command, event).Scan(&preserved))
+		require.True(t, preserved)
+	})
+}
+
+func TestAnalysisQueueV2GenerationGuardSerializesReset(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewMigratedDB(t)
+	owner := iso.Pool
+	worker := testutil.OpenAgentPool(t, iso.DatabaseURL)
+	const guard = `SELECT public.lock_analysis_queue_generation($1, $2)`
+	const resetLock = `SELECT fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE`
+
+	_, err := owner.Exec(ctx, `
+		INSERT INTO analysis_queue_generations (deployment, fixture_generation) VALUES ($1, $2)
+	`, testQueueDeployment, testQueueGeneration)
+	require.NoError(t, err)
+
+	for _, values := range [][2]any{{nil, testQueueGeneration}, {testQueueDeployment, nil}, {"other-deployment", testQueueGeneration}} {
+		var active bool
+		require.NoError(t, worker.QueryRow(ctx, guard, values[:]...).Scan(&active))
+		require.False(t, active)
+	}
+
+	admission, err := worker.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = admission.Rollback(ctx) }()
+	var active bool
+	require.NoError(t, admission.QueryRow(ctx, guard, testQueueDeployment, testQueueGeneration).Scan(&active))
+	require.True(t, active)
+
+	var generation int64
+	err = owner.QueryRow(ctx, resetLock+" NOWAIT", testQueueDeployment).Scan(&generation)
+	requirePgErrorCode(t, err, "55P03")
+	require.NoError(t, admission.Commit(ctx))
+
+	reset, err := owner.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = reset.Rollback(ctx) }()
+	require.NoError(t, reset.QueryRow(ctx, resetLock, testQueueDeployment).Scan(&generation))
+	require.EqualValues(t, testQueueGeneration, generation)
+	_, err = reset.Exec(ctx, `
+		UPDATE analysis_queue_generations SET fixture_generation = $2 WHERE deployment = $1
+	`, testQueueDeployment, testQueueGeneration+1)
+	require.NoError(t, err)
+
+	waiting, err := worker.Acquire(ctx)
+	require.NoError(t, err)
+	defer waiting.Release()
+	pid := waiting.Conn().PgConn().PID()
+	type guardResult struct {
+		active bool
+		err    error
+	}
+	results := make(chan guardResult, 1)
+	waitCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	go func() {
+		defer close(results)
+		var result guardResult
+		result.err = waiting.QueryRow(waitCtx, guard, testQueueDeployment, testQueueGeneration).Scan(&result.active)
+		results <- result
+	}()
+	defer func() {
+		cancel()
+		// Ensure the query has returned before releasing its connection on failure.
+		for range results {
+		}
+	}()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		var blocked bool
+		err := owner.QueryRow(ctx, `SELECT cardinality(pg_blocking_pids($1)) > 0`, pid).Scan(&blocked)
+		require.NoError(c, err)
+		require.True(c, blocked, "admission should wait on the reset transaction")
+	}, 4*time.Second, 10*time.Millisecond)
+	require.NoError(t, reset.Commit(ctx))
+	result := <-results
+	require.NoError(t, result.err)
+	require.False(t, result.active, "the waiting admission must recheck the generation after reset")
+
+	require.NoError(t, worker.QueryRow(ctx, guard, testQueueDeployment, testQueueGeneration+1).Scan(&active))
+	require.True(t, active)
+}
+
+func queueV2Example(t *testing.T, migrationsDir string, g minimalGraph, commandID, eventID uuid.UUID) (map[string]any, map[string]any) {
+	t.Helper()
+
+	source, err := os.ReadFile(filepath.Join(migrationsDir, "..", "..", "contracts", "handoff", "v2", "example-handoff.json"))
+	require.NoError(t, err)
+	var example struct {
+		Command map[string]any
+		Events  []map[string]any
+	}
+	require.NoError(t, json.Unmarshal(source, &example))
+	require.NotEmpty(t, example.Events)
+	event := example.Events[0]
+	for _, message := range []map[string]any{example.Command, event} {
+		message["commandId"] = commandID
+		input, ok := message["input"].(map[string]any)
+		require.True(t, ok)
+		input["runId"] = g.runID
+		input["commissionId"] = g.commissionID
+		input["workspaceId"] = g.workspaceID
+	}
+	event["eventId"] = eventID
+	return example.Command, event
 }

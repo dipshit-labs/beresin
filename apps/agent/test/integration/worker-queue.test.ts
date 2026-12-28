@@ -2,6 +2,8 @@ import type { AnalysisResult } from '../../src/contracts/messages.ts'
 import type { ProcessResult } from '../../src/worker/types.ts'
 
 import { ErrorCategory, ErrorDomain, MastraError } from '@mastra/core/error'
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -78,6 +80,47 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
       })
       expect(completed.schedule.projectedDeliveryDate).toBe('2027-01-12')
       expect(completed.recommendation.summary).toContain('Rekomendasi draf')
+    })
+
+    it('drains v1 without claiming or recovering v2 commands', async () => {
+      const example = JSON.parse(
+        readFileSync(
+          new URL('../../../../contracts/handoff/v2/example-handoff.json', import.meta.url),
+          'utf8',
+        ),
+      )
+      const commandId = randomUUID()
+      const payload = {
+        ...example.command,
+        commandId,
+        input: {
+          ...example.command.input,
+          commissionId: clear.commissionId,
+          runId: clear.runId,
+          workspaceId: clear.workspaceId,
+        },
+      }
+      await harness.env.adminPool.query(
+        `INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id,
+          payload, persisted_mode, deployment, fixture_generation, available_at)
+         VALUES ($1, 'AnalyzeCommission', 2, $2, $3, $4, $5, 'CommissionAgent', 'competition-test', 3,
+           now() - interval '1 minute')`,
+        [commandId, clear.runId, clear.commissionId, clear.workspaceId, payload],
+      )
+      await enqueueAnalyzeCommand(harness.env.adminPool, clear)
+      expect(await createWorker().processNextCommand()).toMatchObject({
+        commandId: clear.commandId,
+        status: 'Completed',
+      })
+      expect(await harness.readCommandById(commandId)).toMatchObject({ status: 'Pending' })
+
+      await harness.env.adminPool.query(
+        `UPDATE agent_commands SET status = 'Claimed', attempts = max_attempts,
+          lease_expires_at = now() - interval '1 minute' WHERE id = $1`,
+        [commandId],
+      )
+      expect(await createWorker().processNextCommand()).toEqual({ claimed: false })
+      expect(await harness.readCommandById(commandId)).toMatchObject({ status: 'Claimed' })
     })
 
     it('computes commercial usage, add-on, rush fee, and Capacity overlaps for an ambiguous Brief', async () => {

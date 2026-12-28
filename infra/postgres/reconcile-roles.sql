@@ -22,6 +22,12 @@ GRANT USAGE ON SCHEMA public, agent_workflow TO beresin_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO beresin_api;
 REVOKE ALL ON public.goose_db_version FROM beresin_api;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO beresin_api;
+SELECT to_regclass('public.analysis_queue_generations') IS NOT NULL AS has_analysis_queue_generations \gset
+\if :has_analysis_queue_generations
+REVOKE INSERT, UPDATE, DELETE ON public.analysis_queue_generations FROM beresin_api;
+GRANT UPDATE (fixture_generation) ON public.analysis_queue_generations TO beresin_api;
+GRANT EXECUTE ON FUNCTION public.lock_analysis_queue_generation(TEXT, BIGINT) TO beresin_api;
+\endif
 GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
 GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
 
