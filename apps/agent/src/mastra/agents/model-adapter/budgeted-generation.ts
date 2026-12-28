@@ -8,7 +8,8 @@ import type {
   DispatchToken,
   RunRetryBudget,
 } from '../../../queue/retry-budget/types.ts'
-import type { AnalyzeCommissionContext } from './types.ts'
+import type { V2CommissionRequestContext } from '../../../v2/request-context.ts'
+import type { CommissionRequestContext } from '../../request-context.ts'
 
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -48,7 +49,7 @@ interface BudgetedSession {
 
 interface BaseGenerateOptions {
   abortSignal?: AbortSignal
-  requestContext: AnalyzeCommissionContext['requestContext']
+  requestContext: CommissionRequestContext | V2CommissionRequestContext
   runId: string
 }
 
