@@ -52,12 +52,9 @@ const HANDOFF_EXAMPLE = JSON.parse(
     'utf8',
   ),
 ) as {
-  trustedRequestContext: V2CommissionRequestContextValues
   activeEnvironment: {
     deployment: string
-    endpointPath: string
     fixtureGeneration: number
-    internalOrigin: string
   }
   briefEvidenceReads: Array<{
     request: BriefEvidenceReadRequest
@@ -138,6 +135,18 @@ const TRUSTED_CONTEXT: V2CommissionRequestContextValues = readV2CommissionReques
   createV2CommissionRequestContext(VALIDATED_INVOCATION),
 )
 const SECRET_BEARER_TOKEN = 'env-secret-worker-token-9f3c7a21'
+const FIELD_LOCATOR = { kind: 'Field', pointer: '/preferredDeadline' } as const
+const BLOCK_LOCATOR = {
+  blockId: '60000000-0000-4000-8000-000000000201',
+  kind: 'Block',
+} as const
+const FOREIGN_ID = '20000000-0000-4000-8000-000000000999'
+const BOUND_SOURCE = {
+  id: TRUSTED_CONTEXT.boundBriefId,
+  kind: 'Brief' as const,
+  revision: TRUSTED_CONTEXT.input.briefVersion,
+}
+const activeServers: Array<{ close: () => Promise<void> }> = []
 
 interface CapturedRequest {
   authorization: string | undefined
@@ -179,12 +188,65 @@ async function startControlledServer(
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = server.address() as AddressInfo
-  return {
+  const handle = {
     captured,
     origin: `http://127.0.0.1:${address.port}`,
     close: () =>
       new Promise<void>((resolve, reject) => server.close(err => (err ? reject(err) : resolve()))),
   }
+  activeServers.push(handle)
+  return handle
+}
+
+function startHandoffEvidenceServer() {
+  const [fieldExample, blockExample] = HANDOFF_EXAMPLE.briefEvidenceReads
+  return startControlledServer(req => {
+    const parsed = JSON.parse(req.bodyText) as BriefEvidenceReadRequest
+    return {
+      body: parsed.locator.kind === 'Field' ? fieldExample!.response : blockExample!.response,
+      status: 200,
+    }
+  })
+}
+
+function createTestClient(
+  origin: string,
+  options: {
+    bearerToken?: string | (() => string)
+    unavailableFailureCode?: 'InputUnavailable' | 'ToolFailed'
+  } = {},
+) {
+  return createBriefEvidenceClient({
+    allowInsecureLoopbackHttp: true,
+    bearerToken: options.bearerToken ?? SECRET_BEARER_TOKEN,
+    internalOrigin: origin,
+    ...(options.unavailableFailureCode
+      ? { unavailableFailureCode: options.unavailableFailureCode }
+      : {}),
+  })
+}
+
+async function captureError(run: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await run()
+    return undefined
+  } catch (err) {
+    return err
+  }
+}
+
+function makeRawRequestContext(overrides: Record<string, unknown>) {
+  const ctx = new RequestContext()
+  const values: Record<string, unknown> = {
+    boundBriefId: TRUSTED_CONTEXT.boundBriefId,
+    commandId: TRUSTED_CONTEXT.commandId,
+    input: TRUSTED_CONTEXT.input,
+    mode: 'CommissionAgent',
+    schemaVersion: 2,
+    ...overrides,
+  }
+  for (const [key, value] of Object.entries(values)) ctx.set(key, value)
+  return ctx
 }
 
 function createV2MessagingValidators() {
@@ -210,7 +272,6 @@ function createV2MessagingValidators() {
 }
 
 const v2Validators = createV2MessagingValidators()
-const activeServers: Array<{ close: () => Promise<void> }> = []
 
 afterEach(async () => {
   while (activeServers.length > 0) {
@@ -254,15 +315,13 @@ describe('createBriefEvidenceClient transport and credential configuration', () 
   })
 
   it('rejects empty, whitespace, or header-injecting bearer credentials without echoing them', () => {
-    for (const emptyToken of ['', '   ']) {
-      expect(() =>
-        createBriefEvidenceClient({
-          bearerToken: emptyToken,
-          internalOrigin: 'https://api.internal.beresin.example',
-        }),
-      ).toThrow()
-    }
-    for (const badToken of ['secret with space', 'secret\r\nX-Evil: 1', 'secret\ntail']) {
+    for (const badToken of [
+      '',
+      '   ',
+      'secret with space',
+      'secret\r\nX-Evil: 1',
+      'secret\ntail',
+    ]) {
       let thrown: unknown
       try {
         createBriefEvidenceClient({
@@ -279,7 +338,6 @@ describe('createBriefEvidenceClient transport and credential configuration', () 
 
   it('fails closed with V2AuthorizationDeniedError and 0 retries when dynamic bearerToken callback throws or returns malformed credentials', async () => {
     const server = await startControlledServer(() => ({ body: {}, status: 200 }))
-    activeServers.push(server)
 
     const secretMarker = 'dynamic-vault-secret-8844'
     const cases: Array<() => string> = [
@@ -293,21 +351,10 @@ describe('createBriefEvidenceClient transport and credential configuration', () 
     ]
 
     for (const bearerToken of cases) {
-      const client = createBriefEvidenceClient({
-        allowInsecureLoopbackHttp: true,
-        bearerToken,
-        internalOrigin: server.origin,
-      })
-
-      let caught: unknown
-      try {
-        await client.readBriefEvidence(TRUSTED_CONTEXT, {
-          kind: 'Field',
-          pointer: '/preferredDeadline',
-        })
-      } catch (err) {
-        caught = err
-      }
+      const client = createTestClient(server.origin, { bearerToken })
+      const caught = await captureError(() =>
+        client.readBriefEvidence(TRUSTED_CONTEXT, FIELD_LOCATOR),
+      )
 
       expect(caught).toBeInstanceOf(V2AuthorizationDeniedError)
       expect(classifyInferenceFailure(caught)).toMatchObject({
@@ -325,29 +372,11 @@ describe('createBriefEvidenceClient transport and credential configuration', () 
 describe('createBriefEvidenceClient Field and Block wire reads', () => {
   it('sends exact handoff Field and Block requests with Bearer credential only in Authorization header', async () => {
     const [fieldExample, blockExample] = HANDOFF_EXAMPLE.briefEvidenceReads
-    const server = await startControlledServer(req => {
-      const parsed = JSON.parse(req.bodyText) as BriefEvidenceReadRequest
-      if (parsed.locator.kind === 'Field') {
-        return { body: fieldExample!.response, status: 200 }
-      }
-      return { body: blockExample!.response, status: 200 }
-    })
-    activeServers.push(server)
+    const server = await startHandoffEvidenceServer()
+    const client = createTestClient(server.origin)
 
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
-
-    const fieldResult = await client.readBriefEvidence(TRUSTED_CONTEXT, {
-      kind: 'Field',
-      pointer: '/preferredDeadline',
-    })
-    const blockResult = await client.readBriefEvidence(TRUSTED_CONTEXT, {
-      blockId: '60000000-0000-4000-8000-000000000201',
-      kind: 'Block',
-    })
+    const fieldResult = await client.readBriefEvidence(TRUSTED_CONTEXT, FIELD_LOCATOR)
+    const blockResult = await client.readBriefEvidence(TRUSTED_CONTEXT, BLOCK_LOCATOR)
 
     expect(fieldResult).toEqual(fieldExample!.response)
     expect(blockResult).toEqual(blockExample!.response)
@@ -368,11 +397,6 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
   })
 
   it('accepts all permitted BriefFieldValue shapes (Money, AddOnSelection, non-empty scalar arrays, number, boolean)', async () => {
-    const boundSource = {
-      id: TRUSTED_CONTEXT.boundBriefId,
-      kind: 'Brief' as const,
-      revision: TRUSTED_CONTEXT.input.briefVersion,
-    }
     const cases = [
       { pointer: '/budget', value: { amount: 1_250_000, currency: 'IDR' } },
       {
@@ -395,18 +419,12 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
         status: 200,
         body: {
           locator: parsed.locator,
-          source: boundSource,
+          source: BOUND_SOURCE,
           value: byPointer.get(parsed.locator.pointer),
         },
       }
     })
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
+    const client = createTestClient(server.origin)
 
     for (const item of cases) {
       const response = await client.readBriefEvidence(TRUSTED_CONTEXT, {
@@ -415,19 +433,13 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
       })
       expect(response).toEqual({
         locator: { kind: 'Field', pointer: item.pointer },
-        source: boundSource,
+        source: BOUND_SOURCE,
         value: item.value,
       })
     }
   })
 
   it('rejects strict 200 contract violations including latest-Brief revision fallback, quote mismatch, and leaked fields', async () => {
-    const boundSource = {
-      id: TRUSTED_CONTEXT.boundBriefId,
-      kind: 'Brief',
-      revision: TRUSTED_CONTEXT.input.briefVersion,
-    }
-    const blockId = '60000000-0000-4000-8000-000000000201'
     const badResponses: Array<{
       name: string
       body: unknown
@@ -435,47 +447,47 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
     }> = [
       {
         name: 'latest-Brief revision fallback (revision 2 instead of bound revision 1)',
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
+        locator: FIELD_LOCATOR,
         body: {
-          locator: { kind: 'Field', pointer: '/preferredDeadline' },
-          source: { ...boundSource, revision: 2 },
+          locator: FIELD_LOCATOR,
+          source: { ...BOUND_SOURCE, revision: 2 },
           value: '2027-02-20',
         },
       },
       {
         name: 'foreign Brief source ID',
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
+        locator: FIELD_LOCATOR,
         body: {
-          locator: { kind: 'Field', pointer: '/preferredDeadline' },
-          source: { ...boundSource, id: '20000000-0000-4000-8000-000000000999' },
+          locator: FIELD_LOCATOR,
+          source: { ...BOUND_SOURCE, id: FOREIGN_ID },
           value: '2027-02-10',
         },
       },
       {
         name: 'mismatched Field pointer',
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
+        locator: FIELD_LOCATOR,
         body: {
           locator: { kind: 'Field', pointer: '/description' },
-          source: boundSource,
+          source: BOUND_SOURCE,
           value: 'Unrequested description field',
         },
       },
       {
         name: 'Block passage not matching locator.quote',
-        locator: { blockId, kind: 'Block' },
+        locator: BLOCK_LOCATOR,
         body: {
-          locator: { blockId, kind: 'Block', quote: 'Exact quote A' },
+          locator: { ...BLOCK_LOCATOR, quote: 'Exact quote A' },
           passage: 'Different passage B',
-          source: boundSource,
+          source: BOUND_SOURCE,
         },
       },
       {
         name: 'top-level leaked signedUrl',
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
+        locator: FIELD_LOCATOR,
         body: {
-          locator: { kind: 'Field', pointer: '/preferredDeadline' },
+          locator: FIELD_LOCATOR,
           signedUrl: 'https://storage.beresin.example/private/secret.png',
-          source: boundSource,
+          source: BOUND_SOURCE,
           value: '2027-02-10',
         },
       },
@@ -484,7 +496,7 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
         locator: { kind: 'Field', pointer: '/attachments/0' },
         body: {
           locator: { kind: 'Field', pointer: '/attachments/0' },
-          source: boundSource,
+          source: BOUND_SOURCE,
           value: {
             claimToken: 'secret-claim-token',
             fileId: '20000000-0000-4000-8000-000000000140',
@@ -496,36 +508,33 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
         locator: { kind: 'Field', pointer: '/answers/0/value' },
         body: {
           locator: { kind: 'Field', pointer: '/answers/0/value' },
-          source: boundSource,
+          source: BOUND_SOURCE,
           value: [],
         },
       },
       {
         name: 'non-JSON 200 response body',
         body: 'not-valid-json',
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
+        locator: FIELD_LOCATOR,
       },
     ]
 
     let currentBody: unknown = null
     const server = await startControlledServer(() => ({ body: currentBody, status: 200 }))
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
+    const client = createTestClient(server.origin)
 
     for (const testCase of badResponses) {
       currentBody = testCase.body
-      let caught: unknown
-      try {
-        await client.readBriefEvidence(TRUSTED_CONTEXT, testCase.locator)
-      } catch (err) {
-        caught = err
-      }
-      expect(caught).toBeInstanceOf(V2ToolFailedError)
+      const caught = await captureError(() =>
+        client.readBriefEvidence(TRUSTED_CONTEXT, testCase.locator),
+      )
+      expect({
+        name: testCase.name,
+        error: caught instanceof V2ToolFailedError ? 'V2ToolFailedError' : caught,
+      }).toEqual({
+        name: testCase.name,
+        error: 'V2ToolFailedError',
+      })
       expect(isV2NonRetryableError(caught)).toBe(true)
       expect(mapBriefEvidenceErrorToFailure(caught)).toEqual({
         code: 'ToolFailed',
@@ -581,11 +590,11 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
         body: {
           type: 'about:blank',
           code: 'evidence_access_denied',
-          detail: 'Foreign workspace 20000000-0000-4000-8000-000000000999 has latestBriefVersion 9',
+          detail: `Foreign workspace ${FOREIGN_ID} has latestBriefVersion 9`,
           latestBriefVersion: 9,
           status: 403,
           title: 'Forbidden',
-          workspaceId: '20000000-0000-4000-8000-000000000999',
+          workspaceId: FOREIGN_ID,
         },
       },
       {
@@ -639,45 +648,36 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
       },
     ]
 
-    let activeScenario = scenarios[0]!
+    let activeScenario: {
+      body: unknown
+      contentType?: string
+      headers?: Record<string, string>
+      status: number
+    } = scenarios[0]!
     const server = await startControlledServer(() => ({
       body: activeScenario.body,
       contentType: activeScenario.contentType ?? 'application/problem+json',
       headers: activeScenario.headers,
       status: activeScenario.status,
     }))
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
+    const client = createTestClient(server.origin)
 
     for (const scenario of scenarios) {
       activeScenario = scenario
       const beforeCount = server.captured.length
-      let caught: unknown
-      try {
-        await client.readBriefEvidence(TRUSTED_CONTEXT, {
-          kind: 'Field',
-          pointer: '/preferredDeadline',
-        })
-      } catch (err) {
-        caught = err
-      }
+      const caught = await captureError(() =>
+        client.readBriefEvidence(TRUSTED_CONTEXT, FIELD_LOCATOR),
+      )
 
       // Client must perform exactly 1 HTTP request (zero implicit retries).
       expect(server.captured.length - beforeCount).toBe(1)
       expect(caught).toBeInstanceOf(scenario.expectedClass)
       expect(isV2NonRetryableError(caught)).toBe(true)
-      expect(caught).not.toHaveProperty('status')
-      expect(caught).not.toHaveProperty('statusCode')
-      expect(caught).not.toHaveProperty('cause')
-      expect(caught).not.toHaveProperty('details')
+      for (const forbiddenProp of ['status', 'statusCode', 'cause', 'details']) {
+        expect(caught).not.toHaveProperty(forbiddenProp)
+      }
 
-      const failure = mapBriefEvidenceErrorToFailure(caught)
-      expect(failure).toEqual({
+      expect(mapBriefEvidenceErrorToFailure(caught)).toEqual({
         code: scenario.expectedCode,
         retryable: false,
         retryDelta: 0,
@@ -696,7 +696,7 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
         'availablePointers',
         'internal-db-01',
         'upstream crash',
-        '20000000-0000-4000-8000-000000000999',
+        FOREIGN_ID,
         '30000000-0000-4000-8000-000000000999',
       ]) {
         expect(leakedSurface).not.toContain(secretOrOracle)
@@ -704,28 +704,15 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
     }
 
     // HTTP redirect must fail closed as non-retryable InputUnavailable without leaking token.
-    const redirectServer = await startControlledServer(() => ({
+    activeScenario = {
       body: '',
+      contentType: 'text/plain',
       headers: { Location: 'https://evil.example/steal-token' },
       status: 302,
-    }))
-    activeServers.push(redirectServer)
-
-    const redirectClient = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: redirectServer.origin,
-    })
-
-    let redirectErr: unknown
-    try {
-      await redirectClient.readBriefEvidence(TRUSTED_CONTEXT, {
-        kind: 'Field',
-        pointer: '/preferredDeadline',
-      })
-    } catch (err) {
-      redirectErr = err
     }
+    const redirectErr = await captureError(() =>
+      client.readBriefEvidence(TRUSTED_CONTEXT, FIELD_LOCATOR),
+    )
     expect(redirectErr).toBeInstanceOf(V2InputUnavailableError)
     expect(classifyInferenceFailure(redirectErr).kind).toBe('NonRetryable')
     expect(classifyWorkerError(redirectErr).retryable).toBe(false)
@@ -792,25 +779,13 @@ describe('createBriefEvidenceClient Field and Block wire reads', () => {
       contentType: current.contentType,
       status: current.status,
     }))
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
+    const client = createTestClient(server.origin)
 
     for (const item of mismatchedCases) {
       current = item
-      let caught: unknown
-      try {
-        await client.readBriefEvidence(TRUSTED_CONTEXT, {
-          kind: 'Field',
-          pointer: '/preferredDeadline',
-        })
-      } catch (err) {
-        caught = err
-      }
+      const caught = await captureError(() =>
+        client.readBriefEvidence(TRUSTED_CONTEXT, FIELD_LOCATOR),
+      )
       expect(caught).toBeInstanceOf(item.expectedClass)
       expect(isV2NonRetryableError(caught)).toBe(true)
       if (!isV2NonRetryableError(caught)) return
@@ -836,52 +811,22 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
     expect(JSON.stringify(requestContext.toJSON())).not.toContain(SECRET_BEARER_TOKEN)
 
     const [fieldExample, blockExample] = HANDOFF_EXAMPLE.briefEvidenceReads
-    const server = await startControlledServer(req => {
-      const parsed = JSON.parse(req.bodyText) as BriefEvidenceReadRequest
-      if (parsed.locator.kind === 'Field') {
-        return { body: fieldExample!.response, status: 200 }
-      }
-      return { body: blockExample!.response, status: 200 }
-    })
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
+    const server = await startHandoffEvidenceServer()
+    const client = createTestClient(server.origin)
     const tool = createReadBriefEvidenceTool({ client })
     const collector = createV2ToolCallCollector()
+    const makeAgent = (toolCallId: string) => ({
+      agentId: 'commission-agent',
+      messages: [],
+      resourceId: 'foreign-resource-id',
+      threadId: 'foreign-thread-id-must-be-ignored',
+      toolCallId,
+      suspend: async () => undefined,
+    })
 
     const [fieldResult, blockResult] = await runWithV2ToolCallObserver(collector, async () => [
-      await tool.execute!(
-        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
-        {
-          requestContext,
-          agent: {
-            agentId: 'commission-agent',
-            messages: [],
-            resourceId: 'foreign-resource-id',
-            threadId: 'foreign-thread-id-must-be-ignored',
-            toolCallId: 'tc-1',
-            suspend: async () => undefined,
-          },
-        },
-      ),
-      await tool.execute!(
-        { locator: { blockId: '60000000-0000-4000-8000-000000000201', kind: 'Block' } },
-        {
-          requestContext,
-          agent: {
-            agentId: 'commission-agent',
-            messages: [],
-            resourceId: 'foreign-resource-id',
-            threadId: 'foreign-thread-id-must-be-ignored',
-            toolCallId: 'tc-2',
-            suspend: async () => undefined,
-          },
-        },
-      ),
+      await tool.execute!({ locator: FIELD_LOCATOR }, { agent: makeAgent('tc-1'), requestContext }),
+      await tool.execute!({ locator: BLOCK_LOCATOR }, { agent: makeAgent('tc-2'), requestContext }),
     ])
 
     expect(fieldResult).toEqual(fieldExample!.response)
@@ -911,7 +856,7 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
       for (const secret of [
         SECRET_BEARER_TOKEN,
         '/preferredDeadline',
-        '60000000-0000-4000-8000-000000000201',
+        BLOCK_LOCATOR.blockId,
         'Ilustrasi motif kakao',
         '2027-02-10',
         server.origin,
@@ -944,18 +889,8 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
         },
       }
     })
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
-    const tool = createReadBriefEvidenceTool({ client })
-    const result = await tool.execute!(
-      { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
-      { requestContext },
-    )
+    const tool = createReadBriefEvidenceTool({ client: createTestClient(server.origin) })
+    const result = await tool.execute!({ locator: FIELD_LOCATOR }, { requestContext })
     expect(isValidationError(result)).toBe(false)
     const sent = JSON.parse(server.captured[0]!.bodyText) as BriefEvidenceReadRequest
     expect(sent.input.replies).toEqual(CONFORMANCE.invocations.replyLinked.command.input.replies)
@@ -971,64 +906,29 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
 
   it('rejects scope overrides, caller quotes, bad pointers, SQL, and thread overrides before HTTP and sanitizes validation output', async () => {
     const server = await startControlledServer(() => ({ body: {}, status: 200 }))
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
     const collector = createV2ToolCallCollector()
-    const tool = createReadBriefEvidenceTool({ client, onToolCall: collector.onToolCall })
+    const tool = createReadBriefEvidenceTool({
+      client: createTestClient(server.origin),
+      onToolCall: collector.onToolCall,
+    })
     const requestContext = createV2CommissionRequestContext(VALIDATED_INVOCATION)
 
     const injectedSecret = 'injected-raw-arg-sentinel-9911'
     const invalidInputs: unknown[] = [
-      {
-        locator: {
-          blockId: '60000000-0000-4000-8000-000000000201',
-          kind: 'Block',
-          quote: injectedSecret,
-        },
-      },
+      { locator: { ...BLOCK_LOCATOR, quote: injectedSecret } },
       { locator: { kind: 'Field', pointer: '' } },
       { locator: { kind: 'Field', pointer: 'preferredDeadline' } },
       { locator: { kind: 'Field', pointer: `/bad~2/${injectedSecret}` } },
       { locator: { kind: 'Field', pointer: '/dangling~' } },
       { locator: { bottom: 0.5, kind: 'FileRegion', left: 0.1, right: 0.5, top: 0.1 } },
       { locator: { kind: 'CalculationLine', pointer: '/totalAmount' } },
-      {
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
-        workspaceId: '20000000-0000-4000-8000-000000000999',
-      },
-      {
-        commissionId: '20000000-0000-4000-8000-000000000999',
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
-      },
-      {
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
-        threadId: injectedSecret,
-      },
-      {
-        bearerToken: injectedSecret,
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
-      },
-      {
-        fallbackToLatest: true,
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
-      },
-      {
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
-        source: {
-          id: TRUSTED_CONTEXT.boundBriefId,
-          kind: 'Brief',
-          revision: 99,
-        },
-      },
-      {
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
-        sql: `SELECT * FROM briefs WHERE secret = '${injectedSecret}'`,
-      },
+      { locator: FIELD_LOCATOR, workspaceId: FOREIGN_ID },
+      { commissionId: FOREIGN_ID, locator: FIELD_LOCATOR },
+      { locator: FIELD_LOCATOR, threadId: injectedSecret },
+      { bearerToken: injectedSecret, locator: FIELD_LOCATOR },
+      { fallbackToLatest: true, locator: FIELD_LOCATOR },
+      { locator: FIELD_LOCATOR, source: { ...BOUND_SOURCE, revision: 99 } },
+      { locator: FIELD_LOCATOR, sql: `SELECT * FROM briefs WHERE secret = '${injectedSecret}'` },
     ]
 
     for (const badInput of invalidInputs) {
@@ -1059,26 +959,17 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
 
   it('throws V2AuthorizationDeniedError (Blocked, 0 retries) on missing, invalid, wrong-mode, mismatched, or polluted RequestContext before HTTP without leaking values', async () => {
     const server = await startControlledServer(() => ({ body: {}, status: 200 }))
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
     const collector = createV2ToolCallCollector()
-    const tool = createReadBriefEvidenceTool({ client, onToolCall: collector.onToolCall })
+    const tool = createReadBriefEvidenceTool({
+      client: createTestClient(server.origin),
+      onToolCall: collector.onToolCall,
+    })
 
     const assertAuthorizationDenied = async (
       run: () => Promise<unknown>,
       forbiddenSubstrings: readonly string[] = [],
     ) => {
-      let caught: unknown
-      try {
-        await run()
-      } catch (err) {
-        caught = err
-      }
+      const caught = await captureError(run)
       expect(caught).toBeInstanceOf(V2AuthorizationDeniedError)
       expect(classifyInferenceFailure(caught)).toMatchObject({
         kind: 'Blocked',
@@ -1096,39 +987,16 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
     }
 
     // Missing RequestContext
-    await assertAuthorizationDenied(() =>
-      tool.execute!({
-        locator: { kind: 'Field', pointer: '/preferredDeadline' },
-      }),
-    )
+    await assertAuthorizationDenied(() => tool.execute!({ locator: FIELD_LOCATOR }))
 
-    // Wrong mode in RequestContext
-    const wrongModeCtx = new RequestContext()
-    wrongModeCtx.set('schemaVersion', 2)
-    wrongModeCtx.set('commandId', TRUSTED_CONTEXT.commandId)
-    wrongModeCtx.set('mode', 'SchedulingAssistant')
-    wrongModeCtx.set('boundBriefId', TRUSTED_CONTEXT.boundBriefId)
-    wrongModeCtx.set('input', TRUSTED_CONTEXT.input)
-    await assertAuthorizationDenied(() =>
-      tool.execute!(
-        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
-        { requestContext: wrongModeCtx as never },
-      ),
-    )
-
-    // Mismatched boundBriefId in RequestContext
-    const mismatchedBriefCtx = new RequestContext()
-    mismatchedBriefCtx.set('schemaVersion', 2)
-    mismatchedBriefCtx.set('commandId', TRUSTED_CONTEXT.commandId)
-    mismatchedBriefCtx.set('mode', 'CommissionAgent')
-    mismatchedBriefCtx.set('boundBriefId', '20000000-0000-4000-8000-000000000999')
-    mismatchedBriefCtx.set('input', TRUSTED_CONTEXT.input)
-    await assertAuthorizationDenied(() =>
-      tool.execute!(
-        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
-        { requestContext: mismatchedBriefCtx as never },
-      ),
-    )
+    for (const overrides of [{ mode: 'SchedulingAssistant' }, { boundBriefId: FOREIGN_ID }]) {
+      await assertAuthorizationDenied(() =>
+        tool.execute!(
+          { locator: FIELD_LOCATOR },
+          { requestContext: makeRawRequestContext(overrides) as never },
+        ),
+      )
+    }
 
     const forbiddenContextEntries: Array<[string, unknown]> = [
       ['mastra__authToken', SECRET_BEARER_TOKEN],
@@ -1136,7 +1004,7 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
       ['deployment', 'competition-wib-01'],
       ['fixtureGeneration', 3],
       ['threadId', 'attacker-thread-id'],
-      ['tenantId', '20000000-0000-4000-8000-000000000999'],
+      ['tenantId', FOREIGN_ID],
       ['fallbackToLatest', true],
       ['sessionCookie', 'account_session=secret-cookie'],
       ['claimToken', 'upload-claim-secret'],
@@ -1147,11 +1015,7 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
       const ctx = createV2CommissionRequestContext(VALIDATED_INVOCATION)
       ctx.setRaw(key, value)
       await assertAuthorizationDenied(
-        () =>
-          tool.execute!(
-            { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
-            { requestContext: ctx },
-          ),
+        () => tool.execute!({ locator: FIELD_LOCATOR }, { requestContext: ctx }),
         ['secret-cookie', 'upload-claim-secret', 'attacker-thread-id'],
       )
     }
@@ -1210,28 +1074,21 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
         title: 'Problem',
       },
     }))
-    activeServers.push(server)
-
-    const client = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-    })
     const collector = createV2ToolCallCollector()
-    const tool = createReadBriefEvidenceTool({ client, onToolCall: collector.onToolCall })
+    const tool = createReadBriefEvidenceTool({
+      client: createTestClient(server.origin),
+      onToolCall: collector.onToolCall,
+    })
     const requestContext = createV2CommissionRequestContext(VALIDATED_INVOCATION)
 
     for (const testCase of toolCases) {
       activeCase = testCase
-      let caught: unknown
-      try {
-        await tool.execute!(
+      const caught = await captureError(() =>
+        tool.execute!(
           { locator: { kind: 'Field', pointer: '/attachments/0/claimToken' } },
           { requestContext },
-        )
-      } catch (err) {
-        caught = err
-      }
+        ),
+      )
 
       expect(caught).toBeInstanceOf(testCase.expectedErrorClass)
       const failure = mapBriefEvidenceErrorToFailure(caught)
@@ -1265,15 +1122,9 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
     // Drive retry-budget accounting directly from the actual thrown 503 error's classification:
     // if 503 were ever misclassified as Retryable, this test fails and would mutate the ledger.
     activeCase = { code: 'service_unavailable', status: 503 }
-    let caught503: unknown
-    try {
-      await tool.execute!(
-        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
-        { requestContext },
-      )
-    } catch (err) {
-      caught503 = err
-    }
+    const caught503 = await captureError(() =>
+      tool.execute!({ locator: FIELD_LOCATOR }, { requestContext }),
+    )
     expect(caught503).toBeInstanceOf(V2InputUnavailableError)
     const classification503 = classifyInferenceFailure(caught503)
     expect(classification503.kind).toBe('NonRetryable')
@@ -1329,22 +1180,12 @@ describe('createReadBriefEvidenceTool integrated with validateV2Invocation and c
     expect(v2Validators.validateFailedEvent(failed503Event)).toBe(true)
 
     // Verify configurable ToolFailed mapping for unrecovered 503.
-    const toolFailedClient = createBriefEvidenceClient({
-      allowInsecureLoopbackHttp: true,
-      bearerToken: SECRET_BEARER_TOKEN,
-      internalOrigin: server.origin,
-      unavailableFailureCode: 'ToolFailed',
+    const toolWithToolFailed503 = createReadBriefEvidenceTool({
+      client: createTestClient(server.origin, { unavailableFailureCode: 'ToolFailed' }),
     })
-    const toolWithToolFailed503 = createReadBriefEvidenceTool({ client: toolFailedClient })
-    let err503ToolFailed: unknown
-    try {
-      await toolWithToolFailed503.execute!(
-        { locator: { kind: 'Field', pointer: '/preferredDeadline' } },
-        { requestContext },
-      )
-    } catch (err) {
-      err503ToolFailed = err
-    }
+    const err503ToolFailed = await captureError(() =>
+      toolWithToolFailed503.execute!({ locator: FIELD_LOCATOR }, { requestContext }),
+    )
     expect(err503ToolFailed).toBeInstanceOf(V2ToolFailedError)
     expect(classifyInferenceFailure(err503ToolFailed).kind).toBe('NonRetryable')
     expect(classifyWorkerError(err503ToolFailed).retryable).toBe(false)

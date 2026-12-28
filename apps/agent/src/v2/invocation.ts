@@ -14,6 +14,7 @@ import type {
   V2InvocationValidationResult,
   ValidatedV2CommandLease,
   ValidatedV2QueueMetadata,
+  VersionedSourceRef,
 } from './types.ts'
 
 import addFormats from 'ajv-formats'
@@ -142,7 +143,7 @@ function parseLiveLease(
   const expiresAt =
     lease.leaseExpiresAt instanceof Date
       ? new Date(lease.leaseExpiresAt.getTime())
-      : typeof lease.leaseExpiresAt === 'string' && lease.leaseExpiresAt.trim().length > 0
+      : isNonEmptyString(lease.leaseExpiresAt)
         ? new Date(lease.leaseExpiresAt)
         : null
   if (!expiresAt || Number.isNaN(expiresAt.getTime())) {
@@ -173,13 +174,12 @@ function rejectInvocation(reason: V2InvocationRejectionReason): V2InvocationVali
 }
 
 export function extractBoundBrief(input: RunInput): BriefSourceRef | null {
-  const briefRefs = input.selectedSources.filter(
-    (source): source is BriefSourceRef => source.kind === 'Brief',
-  )
-  if (briefRefs.length !== 1) {
-    return null
+  let brief: VersionedSourceRef | undefined
+  for (const source of input.selectedSources) {
+    if (source.kind !== 'Brief') continue
+    if (brief) return null
+    brief = source
   }
-  const [brief] = briefRefs
   if (!brief || brief.revision !== input.briefVersion) {
     return null
   }

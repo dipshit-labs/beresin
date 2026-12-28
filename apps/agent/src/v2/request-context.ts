@@ -22,12 +22,8 @@ export const V2_TRUSTED_CONTEXT_KEYS = [
 const TRUSTED_CONTEXT_KEY_SET: ReadonlySet<string> = new Set(V2_TRUSTED_CONTEXT_KEYS)
 
 const ALLOWED_INVOCATION_KEYS: ReadonlySet<string> = new Set([
-  'schemaVersion',
-  'commandId',
-  'mode',
+  ...V2_TRUSTED_CONTEXT_KEYS,
   'boundBrief',
-  'boundBriefId',
-  'input',
   'queueMetadata',
 ])
 
@@ -70,47 +66,39 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function freezeContextValues(
-  values: V2CommissionRequestContextValues,
-): V2CommissionRequestContextValues {
-  return Object.freeze({
-    boundBriefId: values.boundBriefId,
-    commandId: values.commandId,
-    input: cloneAndFreezeRunInput(values.input),
-    mode: V2_COMMISSION_AGENT_MODE,
-    schemaVersion: V2_SCHEMA_VERSION,
-  })
-}
-
-function addUnknownKeys(keys: Iterable<string>, extra: Set<string>): void {
+function hasUnknownKey(keys: Iterable<string>): boolean {
   for (const key of keys) {
-    if (!TRUSTED_CONTEXT_KEY_SET.has(key)) extra.add(key)
+    if (!TRUSTED_CONTEXT_KEY_SET.has(key)) return true
   }
+  return false
 }
 
-function collectExtraContextKeys(requestContext: V2CommissionRequestContextReader): string[] {
-  const extra = new Set<string>()
-  if (typeof requestContext.keys === 'function') {
-    addUnknownKeys(requestContext.keys(), extra)
+function hasUnknownEntryKey(entries: Iterable<[string, unknown]>): boolean {
+  for (const [key] of entries) {
+    if (!TRUSTED_CONTEXT_KEY_SET.has(key)) return true
   }
-  if (typeof requestContext.entries === 'function') {
-    addUnknownKeys(
-      Array.from(requestContext.entries(), ([key]) => key),
-      extra,
-    )
+  return false
+}
+
+function hasUnknownRecordKey(value: unknown): boolean {
+  return isPlainRecord(value) && hasUnknownKey(Object.keys(value))
+}
+
+function hasExtraContextKey(requestContext: V2CommissionRequestContextReader): boolean {
+  if (typeof requestContext.keys === 'function' && hasUnknownKey(requestContext.keys())) {
+    return true
   }
-  if (requestContext.all instanceof Map) {
-    addUnknownKeys(requestContext.all.keys(), extra)
-  } else if (isPlainRecord(requestContext.all)) {
-    addUnknownKeys(Object.keys(requestContext.all), extra)
+  if (
+    typeof requestContext.entries === 'function' &&
+    hasUnknownEntryKey(requestContext.entries())
+  ) {
+    return true
   }
-  if (typeof requestContext.toJSON === 'function') {
-    const serialized = requestContext.toJSON()
-    if (isPlainRecord(serialized)) {
-      addUnknownKeys(Object.keys(serialized), extra)
-    }
+  const all = requestContext.all
+  if (all instanceof Map ? hasUnknownKey(all.keys()) : hasUnknownRecordKey(all)) {
+    return true
   }
-  return Array.from(extra)
+  return typeof requestContext.toJSON === 'function' && hasUnknownRecordKey(requestContext.toJSON())
 }
 
 export function validateV2CommissionRequestContextValues(
@@ -120,7 +108,13 @@ export function validateV2CommissionRequestContextValues(
   if (!parsed.success) {
     throw new V2AuthorizationDeniedError()
   }
-  return freezeContextValues(parsed.data)
+  return Object.freeze({
+    boundBriefId: parsed.data.boundBriefId,
+    commandId: parsed.data.commandId,
+    input: cloneAndFreezeRunInput(parsed.data.input),
+    mode: V2_COMMISSION_AGENT_MODE,
+    schemaVersion: V2_SCHEMA_VERSION,
+  })
 }
 
 export function createV2CommissionRequestContext(
@@ -167,7 +161,7 @@ export function readV2CommissionRequestContext(
   if (!requestContext || typeof requestContext.get !== 'function') {
     throw new V2AuthorizationDeniedError()
   }
-  if (collectExtraContextKeys(requestContext).length > 0) {
+  if (hasExtraContextKey(requestContext)) {
     throw new V2AuthorizationDeniedError()
   }
 

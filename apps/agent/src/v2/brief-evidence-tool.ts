@@ -1,5 +1,3 @@
-import type { ValidationError } from '@mastra/core/tools'
-
 import type { BriefEvidenceClient } from './brief-evidence-client.ts'
 import type { V2CommissionRequestContextReader } from './request-context.ts'
 import type { RunInput, V2CommissionRequestContextValues, V2FailureOutcome } from './types.ts'
@@ -18,7 +16,7 @@ import {
   readV2CommissionRequestContext,
   v2CommissionRequestContextSchema,
 } from './request-context.ts'
-import { toV2FailureOutcome, V2_SCHEMA_VERSION, V2AuthorizationDeniedError } from './types.ts'
+import { V2_SCHEMA_VERSION, V2AuthorizationDeniedError } from './types.ts'
 
 export const READ_BRIEF_EVIDENCE_TOOL_ID = 'readBriefEvidence' as const
 
@@ -147,7 +145,6 @@ export function toV2AnalysisFailedEvent(
   meta: { eventId?: string; occurredAt?: string } = {},
 ): V2CommissionAnalysisFailedEvent {
   // Keep retryDelta strictly outside the serialized CommissionAnalysisFailed payload.
-  const outcome = toV2FailureOutcome(failure)
   return {
     type: 'CommissionAnalysisFailed',
     commandId: context.commandId,
@@ -156,58 +153,10 @@ export function toV2AnalysisFailedEvent(
     occurredAt: meta.occurredAt ?? new Date().toISOString(),
     schemaVersion: V2_SCHEMA_VERSION,
     payload: {
-      code: outcome.code,
+      code: failure.code,
       retryable: false,
-      safeMessage: outcome.safeMessage,
+      safeMessage: failure.safeMessage,
     },
-  }
-}
-
-function createSanitizedInputValidationError(): ValidationError {
-  return {
-    error: true,
-    message: 'Input validation failed for readBriefEvidence.',
-    validationErrors: {
-      errors: ['Invalid readBriefEvidence locator input.'],
-      fields: {},
-    },
-  }
-}
-
-function createRecordedToolCall(
-  origin: V2ToolCallOrigin,
-  status: 'Succeeded' | 'Failed',
-  startedMs: number,
-): V2RecordedToolCall {
-  const durationMs = Math.max(0, Math.round(performance.now() - startedMs))
-  return {
-    durationMs,
-    occurredAt: new Date().toISOString(),
-    origin,
-    status,
-    summary: status === 'Succeeded' ? { kind: 'SourceRead', recordCount: 1 } : { kind: 'NoResult' },
-    tool: READ_BRIEF_EVIDENCE_TOOL_ID,
-    warnings: [],
-  }
-}
-
-function notifyObservers(
-  directCallback: ((record: V2RecordedToolCall) => void) | undefined,
-  record: V2RecordedToolCall,
-): void {
-  directCallback?.(record)
-  const scoped = v2ObserverStorage.getStore()
-  scoped?.observer.onToolCall?.call(scoped.observer, record)
-}
-
-function hasValidTrustedRequestContext(
-  requestContext: V2CommissionRequestContextReader | undefined,
-): boolean {
-  try {
-    readV2CommissionRequestContext(requestContext)
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -243,33 +192,54 @@ export function createReadBriefEvidenceTool(options: CreateReadBriefEvidenceTool
   tool.execute = (input, context) => {
     const startedMs = performance.now()
     const scoped = v2ObserverStorage.getStore()
+    const record = (status: 'Succeeded' | 'Failed') => {
+      if (!options.onToolCall && !scoped?.observer.onToolCall) return
+      const summary: V2ToolCallSummary =
+        status === 'Succeeded' ? { kind: 'SourceRead', recordCount: 1 } : { kind: 'NoResult' }
+      const entry: V2RecordedToolCall = {
+        durationMs: Math.max(0, Math.round(performance.now() - startedMs)),
+        occurredAt: new Date().toISOString(),
+        origin,
+        status,
+        summary,
+        tool: READ_BRIEF_EVIDENCE_TOOL_ID,
+        warnings: [],
+      }
+      options.onToolCall?.(entry)
+      scoped?.observer.onToolCall?.call(scoped.observer, entry)
+    }
 
     const work = (async () => {
-      // Missing, invalid, wrong-mode, or polluted RequestContext must halt immediately with
-      // non-retryable AuthorizationDenied (0 retries), never a Mastra ValidationError.
-      if (
-        !hasValidTrustedRequestContext(
-          context?.requestContext as V2CommissionRequestContextReader | undefined,
-        )
-      ) {
-        notifyObservers(options.onToolCall, createRecordedToolCall(origin, 'Failed', startedMs))
-        throw new V2AuthorizationDeniedError()
-      }
-
       let result: Awaited<ReturnType<typeof baseExecute>>
       try {
+        // Missing, invalid, wrong-mode, or polluted RequestContext must halt immediately with
+        // non-retryable AuthorizationDenied (0 retries), never a Mastra ValidationError.
+        try {
+          readV2CommissionRequestContext(
+            context?.requestContext as V2CommissionRequestContextReader | undefined,
+          )
+        } catch {
+          throw new V2AuthorizationDeniedError()
+        }
         result = await baseExecute(input, context)
       } catch (error) {
-        notifyObservers(options.onToolCall, createRecordedToolCall(origin, 'Failed', startedMs))
+        record('Failed')
         throw error
       }
 
       if (isValidationError(result)) {
-        notifyObservers(options.onToolCall, createRecordedToolCall(origin, 'Failed', startedMs))
-        return createSanitizedInputValidationError()
+        record('Failed')
+        return {
+          error: true as const,
+          message: 'Input validation failed for readBriefEvidence.',
+          validationErrors: {
+            errors: ['Invalid readBriefEvidence locator input.'],
+            fields: {},
+          },
+        }
       }
 
-      notifyObservers(options.onToolCall, createRecordedToolCall(origin, 'Succeeded', startedMs))
+      record('Succeeded')
       return result
     })()
 

@@ -2,7 +2,6 @@ import type {
   BriefSourceRef,
   RunInput,
   V2CommissionRequestContextValues,
-  V2NonRetryableError,
   V2NonRetryableFailure,
 } from './types.ts'
 
@@ -29,12 +28,11 @@ export const DEFAULT_BRIEF_EVIDENCE_TIMEOUT_MS = 10_000
  */
 export const NON_EMPTY_JSON_POINTER_PATTERN = /^(?:\/(?:[^~/]|~0|~1)*)+$/
 
-const POSITIVE_SAFE_INT = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
-const NONNEGATIVE_SAFE_INT = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const POSITIVE_SAFE_INT = z.number().int().min(1)
+const NONNEGATIVE_SAFE_INT = z.number().int().min(0)
 const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/
 const OPAQUE_BEARER_TOKEN_PATTERN = /^[\x21-\x7E]+$/
-const PUBLIC_PROXY_PATH_PATTERN = /^\/api\/v[12](?:\/|$)/i
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 export interface BriefFieldReadLocator {
   readonly kind: 'Field'
@@ -158,7 +156,7 @@ const briefAddOnSelectionValueSchema = z
   })
   .strict()
 
-const briefFieldScalarSchema = z.union([z.string().min(1), z.number().finite(), z.boolean()])
+const briefFieldScalarSchema = z.union([z.string().min(1), z.number(), z.boolean()])
 
 export const briefFieldValueSchema = z.union([
   briefFieldScalarSchema,
@@ -243,35 +241,27 @@ export function resolveInternalBriefEvidenceUrl(
   if (parsed.search !== '' || parsed.hash !== '') {
     throw new Error('Internal Brief evidence origin must not include a query string or fragment')
   }
-  if (PUBLIC_PROXY_PATH_PATTERN.test(parsed.pathname) || parsed.pathname !== '/') {
+  if (parsed.pathname !== '/') {
     throw new Error('Internal Brief evidence origin must be a bare private origin without a path')
   }
 
-  if (parsed.protocol === 'https:') {
-    return new URL(BRIEF_EVIDENCE_ENDPOINT_PATH, parsed.origin)
-  }
-  if (
+  const isAllowedLoopback =
     allowInsecureLoopbackHttp &&
     parsed.protocol === 'http:' &&
     LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())
-  ) {
-    return new URL(BRIEF_EVIDENCE_ENDPOINT_PATH, parsed.origin)
-  }
 
-  throw new Error(
-    allowInsecureLoopbackHttp
-      ? 'Internal Brief evidence origin must use https:, or loopback http: in test mode'
-      : 'Internal Brief evidence origin must use https:',
-  )
+  if (parsed.protocol !== 'https:' && !isAllowedLoopback) {
+    throw new Error(
+      allowInsecureLoopbackHttp
+        ? 'Internal Brief evidence origin must use https:, or loopback http: in test mode'
+        : 'Internal Brief evidence origin must use https:',
+    )
+  }
+  return new URL(BRIEF_EVIDENCE_ENDPOINT_PATH, parsed.origin)
 }
 
 export function validateBearerToken(token: unknown): string {
-  if (
-    typeof token !== 'string' ||
-    token.length === 0 ||
-    token.trim() !== token ||
-    !OPAQUE_BEARER_TOKEN_PATTERN.test(token)
-  ) {
+  if (typeof token !== 'string' || !OPAQUE_BEARER_TOKEN_PATTERN.test(token)) {
     throw new Error('Worker Bearer service credential must be a non-empty opaque ASCII token')
   }
   return token
@@ -285,7 +275,7 @@ export function buildBriefEvidenceReadRequest(
   if (!trusted.success) {
     throw new V2AuthorizationDeniedError()
   }
-  const boundBrief = getBoundBriefSourceRef(trusted.data as V2CommissionRequestContextValues)
+  const boundBrief = getBoundBriefSourceRef(trusted.data)
   const parsedLocator = briefEvidenceReadLocatorSchema.safeParse(locator)
   if (!parsedLocator.success) {
     throw new V2ToolFailedError()
@@ -293,12 +283,9 @@ export function buildBriefEvidenceReadRequest(
   return {
     commandId: trusted.data.commandId,
     input: cloneAndFreezeRunInput(trusted.data.input),
+    locator: parsedLocator.data,
     mode: V2_COMMISSION_AGENT_MODE,
     schemaVersion: V2_SCHEMA_VERSION,
-    locator:
-      parsedLocator.data.kind === 'Field'
-        ? { kind: 'Field', pointer: parsedLocator.data.pointer }
-        : { blockId: parsedLocator.data.blockId, kind: 'Block' },
     source: {
       id: boundBrief.id,
       kind: 'Brief',
@@ -342,7 +329,6 @@ export function validateBriefEvidenceReadResponse(
   }
   const response = parsed.data
   if (
-    response.source.kind !== 'Brief' ||
     response.source.id !== request.source.id ||
     response.source.revision !== request.source.revision
   ) {
@@ -358,7 +344,6 @@ export function validateBriefEvidenceReadResponse(
 
   if (
     !('passage' in response) ||
-    response.locator.kind !== 'Block' ||
     response.locator.blockId !== request.locator.blockId ||
     response.passage !== response.locator.quote
   ) {
@@ -372,44 +357,6 @@ export function mapBriefEvidenceErrorToFailure(error: unknown): V2NonRetryableFa
     return error.failure
   }
   return createV2NonRetryableFailure('ToolFailed')
-}
-
-function createUnavailableError(
-  unavailableFailureCode: 'InputUnavailable' | 'ToolFailed',
-  httpStatus?: number,
-): V2NonRetryableError {
-  const meta =
-    httpStatus !== undefined
-      ? { httpStatus, problemCode: 'service_unavailable' as const }
-      : { problemCode: 'service_unavailable' as const }
-  return unavailableFailureCode === 'ToolFailed'
-    ? new V2ToolFailedError(meta)
-    : new V2InputUnavailableError(meta)
-}
-
-function mapNonOkResponseToError(
-  problem: ParsedBriefEvidenceProblem,
-  unavailableFailureCode: 'InputUnavailable' | 'ToolFailed',
-): never {
-  switch (problem.httpStatus) {
-    case 401:
-    case 403:
-      throw new V2AuthorizationDeniedError(problem)
-    case 409:
-      throw new V2StaleInputError(problem)
-    case 400:
-    case 422:
-      throw new V2ToolFailedError(problem)
-    case 503:
-      throw createUnavailableError(unavailableFailureCode, 503)
-    default:
-      throw new V2ToolFailedError(problem)
-  }
-}
-
-function buildAbortSignal(timeoutMs: number, callerSignal?: AbortSignal): AbortSignal {
-  const timeoutSignal = AbortSignal.timeout(timeoutMs)
-  return callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal
 }
 
 export function createBriefEvidenceClient(
@@ -426,46 +373,64 @@ export function createBriefEvidenceClient(
 
   const staticToken =
     typeof options.bearerToken === 'string' ? validateBearerToken(options.bearerToken) : undefined
-  const getBearerToken =
-    typeof options.bearerToken === 'function' ? options.bearerToken : () => staticToken!
+  const getBearerToken = typeof options.bearerToken === 'function' ? options.bearerToken : undefined
   const fetchImpl = options.fetch ?? globalThis.fetch
-  const unavailableFailureCode = options.unavailableFailureCode ?? 'InputUnavailable'
+  const UnavailableError =
+    options.unavailableFailureCode === 'ToolFailed' ? V2ToolFailedError : V2InputUnavailableError
 
   return {
     endpointUrl: endpoint.toString(),
     async readBriefEvidence(context, locator, callOptions) {
       const request = buildBriefEvidenceReadRequest(context, locator)
       let token: string
-      try {
-        token = validateBearerToken(getBearerToken())
-      } catch {
-        // Fail closed on missing/malformed/throwing dynamic credentials without leaking secrets or transport codes.
-        throw new V2AuthorizationDeniedError()
+      if (staticToken !== undefined) {
+        token = staticToken
+      } else {
+        try {
+          token = validateBearerToken(getBearerToken?.())
+        } catch {
+          // Fail closed on missing/malformed/throwing dynamic credentials without leaking secrets or transport codes.
+          throw new V2AuthorizationDeniedError()
+        }
       }
 
       let response: Response
       try {
+        const timeoutSignal = AbortSignal.timeout(timeoutMs)
         response = await fetchImpl(endpoint, {
           body: JSON.stringify(request),
           credentials: 'omit',
           method: 'POST',
           redirect: 'error',
-          signal: buildAbortSignal(timeoutMs, callOptions?.signal),
           headers: {
             accept: 'application/json, application/problem+json',
             authorization: `Bearer ${token}`,
             'content-type': 'application/json',
           },
+          signal: callOptions?.signal
+            ? AbortSignal.any([callOptions.signal, timeoutSignal])
+            : timeoutSignal,
         })
       } catch {
         // Never attach raw transport/fetch causes so credentials or provider classifiers cannot leak/retry.
-        throw createUnavailableError(unavailableFailureCode)
+        throw new UnavailableError({ problemCode: 'service_unavailable' })
       }
 
       const rawBody = await response.text().catch(() => '')
       if (response.status !== 200) {
         const problem = parseBriefEvidenceProblem(response.status, rawBody)
-        mapNonOkResponseToError(problem, unavailableFailureCode)
+        switch (problem.httpStatus) {
+          case 401:
+          case 403:
+            throw new V2AuthorizationDeniedError(problem)
+          case 409:
+            throw new V2StaleInputError(problem)
+          case 503:
+            throw new UnavailableError({ httpStatus: 503, problemCode: 'service_unavailable' })
+          default:
+            // 400, 422, and unexpected statuses fail closed as ToolFailed.
+            throw new V2ToolFailedError(problem)
+        }
       }
 
       let parsedBody: unknown

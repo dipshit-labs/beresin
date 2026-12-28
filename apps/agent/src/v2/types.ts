@@ -36,10 +36,8 @@ export interface VersionedSourceRef {
   readonly revision: number
 }
 
-export interface BriefSourceRef {
+export interface BriefSourceRef extends VersionedSourceRef {
   readonly kind: 'Brief'
-  readonly id: string
-  readonly revision: number
 }
 
 export interface CalculationRef {
@@ -119,22 +117,17 @@ export interface ActiveV2Environment {
   readonly now?: Date
 }
 
-export interface TrustedV2Invocation {
-  readonly schemaVersion: V2SchemaVersion
-  readonly commandId: string
-  readonly mode: V2AgentMode
-  readonly boundBrief: BriefSourceRef
-  readonly boundBriefId: string
-  readonly input: RunInput
-  readonly queueMetadata: ValidatedV2QueueMetadata
-}
-
 export interface V2CommissionRequestContextValues {
   readonly schemaVersion: V2SchemaVersion
   readonly commandId: string
   readonly mode: V2AgentMode
   readonly boundBriefId: string
   readonly input: RunInput
+}
+
+export interface TrustedV2Invocation extends V2CommissionRequestContextValues {
+  readonly boundBrief: BriefSourceRef
+  readonly queueMetadata: ValidatedV2QueueMetadata
 }
 
 export type V2NonRetryableFailureCode =
@@ -319,11 +312,11 @@ export function createV2InvocationRejectedError(
   reason: V2InvocationRejectionReason,
   code: 'AuthorizationDenied' | 'StaleInput' | 'InputUnavailable',
 ): V2InvocationRejectedError {
-  if (code === 'StaleInput') {
-    return new V2StaleInputError({ reason }) as V2InvocationRejectedError
-  }
-  if (code === 'AuthorizationDenied') {
-    return new V2AuthorizationDeniedError({ reason }) as V2InvocationRejectedError
-  }
-  return new V2InputUnavailableError({ reason }) as V2InvocationRejectedError
+  const RejectionError =
+    code === 'StaleInput'
+      ? V2StaleInputError
+      : code === 'AuthorizationDenied'
+        ? V2AuthorizationDeniedError
+        : V2InputUnavailableError
+  return new RejectionError({ reason }) as V2InvocationRejectedError
 }
