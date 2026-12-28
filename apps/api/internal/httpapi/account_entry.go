@@ -18,17 +18,19 @@ import (
 )
 
 type accountEntryHandlers struct {
-	auth           *auth.Service
-	email          boundaries.AccountEmailSender
-	emailPending   *sync.WaitGroup
-	emailSlots     chan struct{}
-	logger         *slog.Logger
-	webBaseURL     string
-	trustedProxies []netip.Prefix
-	registerLimit  *rateLimiter
-	passwordLimit  *rateLimiter
-	resendLimit    *rateLimiter
-	confirmLimit   *rateLimiter
+	auth              *auth.Service
+	email             boundaries.AccountEmailSender
+	emailPending      *sync.WaitGroup
+	emailSlots        chan struct{}
+	logger            *slog.Logger
+	webBaseURL        string
+	trustedProxies    []netip.Prefix
+	registerLimit     *rateLimiter
+	passwordLimit     *rateLimiter
+	resendLimit       *rateLimiter
+	confirmLimit      *rateLimiter
+	resetRequestLimit *rateLimiter
+	resetConfirmLimit *rateLimiter
 }
 
 type accountPasswordRequest struct {
@@ -62,9 +64,7 @@ func (h *accountEntryHandlers) register(w http.ResponseWriter, r *http.Request) 
 	case errors.Is(err, auth.ErrInvalidAccountEmail):
 		h.badRequest(w)
 	case errors.Is(err, auth.ErrInvalidNewPassword):
-		writeProblem(w, h.logger, http.StatusUnprocessableEntity, "invalid_password", "Unprocessable Entity", "Password does not meet the requirements.", FieldError{
-			Pointer: "/password", Message: "Use 12 to 128 characters with no control characters and at least one non-space character.",
-		})
+		h.invalidPassword(w, "/password")
 	case errors.Is(err, auth.ErrRegistrationConflict):
 		writeProblem(w, h.logger, http.StatusConflict, "registration_conflict", "Conflict", "Registration could not be completed for this email.")
 	case err != nil:
@@ -146,44 +146,69 @@ func validReturnDestinationInput(field OptionalField[string]) bool {
 	return !field.Null && field.Value != "" && utf8.RuneCountInString(field.Value) <= 512
 }
 
-func (h *accountEntryHandlers) reserveVerification(w http.ResponseWriter) (func(*auth.AccountVerification), bool) {
+func (h *accountEntryHandlers) reserveEmailSlot(w http.ResponseWriter, unavailableDetail string) (func(func(context.Context)), bool) {
 	if h.email == nil || h.webBaseURL == "" {
-		h.verificationUnavailable(w)
+		h.emailUnavailable(w, unavailableDetail)
 		return nil, false
 	}
 	select {
 	case h.emailSlots <- struct{}{}:
 	default:
-		h.verificationUnavailable(w)
+		h.emailUnavailable(w, unavailableDetail)
 		return nil, false
 	}
 
 	reserved := true
-	return func(verification *auth.AccountVerification) {
+	return func(send func(context.Context)) {
 		if !reserved {
 			return
 		}
 		reserved = false
-		if verification == nil {
+		if send == nil {
 			<-h.emailSlots
 			return
 		}
+		h.emailPending.Go(func() {
+			defer func() { <-h.emailSlots }()
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			send(ctx)
+		})
+	}, true
+}
 
+func (h *accountEntryHandlers) reserveVerification(w http.ResponseWriter) (func(*auth.AccountVerification), bool) {
+	dispatch, ok := h.reserveEmailSlot(w, "Verification email delivery is unavailable.")
+	if !ok {
+		return nil, false
+	}
+	return func(verification *auth.AccountVerification) {
+		if verification == nil {
+			dispatch(nil)
+			return
+		}
 		fragment := url.Values{"token": {verification.Token}, "returnTo": {verification.ReturnTo.Path}}
 		message := boundaries.AccountVerificationEmail{
 			To:        verification.Email,
 			VerifyURL: h.webBaseURL + "/auth/email-verification#" + fragment.Encode(),
 			ExpiresAt: verification.ExpiresAt,
 		}
-		h.emailPending.Go(func() {
-			defer func() { <-h.emailSlots }()
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-			defer cancel()
+		dispatch(func(ctx context.Context) {
 			if err := h.email.SendAccountVerification(ctx, message); err != nil {
 				h.logger.Warn("Account verification email failed")
 			}
 		})
 	}, true
+}
+
+func (h *accountEntryHandlers) invalidPassword(w http.ResponseWriter, pointer string) {
+	writeProblem(w, h.logger, http.StatusUnprocessableEntity, "invalid_password", "Unprocessable Entity", "Password does not meet the requirements.", FieldError{
+		Pointer: pointer, Message: "Use 12 to 128 characters with no control characters and at least one non-space character.",
+	})
+}
+
+func (h *accountEntryHandlers) emailUnavailable(w http.ResponseWriter, detail string) {
+	writeProblem(w, h.logger, http.StatusServiceUnavailable, "email_unavailable", "Service Unavailable", detail)
 }
 
 func (h *accountEntryHandlers) available(w http.ResponseWriter) bool {

@@ -118,10 +118,12 @@ func NewRouter(deps Dependencies) http.Handler {
 		auth: authSvc, email: deps.AccountEmail, emailPending: emailPending,
 		logger: logger, webBaseURL: strings.TrimRight(deps.WebBaseURL, "/"),
 		emailSlots: make(chan struct{}, 16), trustedProxies: deps.TrustedProxies,
-		registerLimit: newRateLimiter(12, time.Minute),
-		passwordLimit: newRateLimiter(signInLimit, defaultSignInRateWindow),
-		resendLimit:   newRateLimiter(10, time.Minute),
-		confirmLimit:  newRateLimiter(30, time.Minute),
+		registerLimit:     newRateLimiter(12, time.Minute),
+		passwordLimit:     newRateLimiter(signInLimit, defaultSignInRateWindow),
+		resendLimit:       newRateLimiter(10, time.Minute),
+		confirmLimit:      newRateLimiter(30, time.Minute),
+		resetRequestLimit: newRateLimiter(10, time.Minute),
+		resetConfirmLimit: newRateLimiter(30, time.Minute),
 	}
 	r.Route("/api/v2", func(api chi.Router) {
 		if len(allowedOrigins) > 0 {
@@ -133,6 +135,8 @@ func NewRouter(deps Dependencies) http.Handler {
 		api.Post("/session/password", accountEntryH.signIn)
 		api.Post("/auth/email-verification/resend", accountEntryH.resendVerification)
 		api.Post("/auth/email-verification/confirm", accountEntryH.confirmVerification)
+		api.Post("/auth/password-reset/request", accountEntryH.requestPasswordReset)
+		api.Post("/auth/password-reset/confirm", accountEntryH.confirmPasswordReset)
 	})
 
 	r.Route("/api/v1", func(api chi.Router) {
