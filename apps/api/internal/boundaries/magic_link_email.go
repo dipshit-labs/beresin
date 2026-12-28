@@ -76,19 +76,37 @@ func verificationText(msg MagicLinkEmail) string {
 		msg.VerifyURL + "\r\n"
 }
 
+const (
+	guestVerificationSubject   = "Verifikasi akses komisi Beresin"
+	accountVerificationSubject = "Verifikasi email akun Beresin"
+)
+
+func accountVerificationText(msg AccountVerificationEmail) string {
+	return "Buka tautan ini untuk memverifikasi email akun Beresin Anda. Tautan berlaku 24 jam dan hanya dapat digunakan sekali.\r\n\r\n" +
+		msg.VerifyURL + "\r\n"
+}
+
 type resendEmailSender struct {
 	from string
 	key  string
 }
 
 func (s resendEmailSender) SendMagicLink(ctx context.Context, msg MagicLinkEmail) error {
+	return s.send(ctx, msg.To, guestVerificationSubject, verificationText(msg))
+}
+
+func (s resendEmailSender) SendAccountVerification(ctx context.Context, msg AccountVerificationEmail) error {
+	return s.send(ctx, msg.To, accountVerificationSubject, accountVerificationText(msg))
+}
+
+func (s resendEmailSender) send(ctx context.Context, to, subject, text string) error {
 	body, err := json.Marshal(struct {
 		From    string   `json:"from"`
 		To      []string `json:"to"`
 		Subject string   `json:"subject"`
 		Text    string   `json:"text"`
 	}{
-		From: s.from, To: []string{msg.To}, Subject: "Verifikasi akses komisi Beresin", Text: verificationText(msg),
+		From: s.from, To: []string{to}, Subject: subject, Text: text,
 	})
 	if err != nil {
 		return err
@@ -118,8 +136,16 @@ type smtpEmailSender struct {
 }
 
 func (s smtpEmailSender) SendMagicLink(ctx context.Context, msg MagicLinkEmail) error {
-	recipient, err := mail.ParseAddress(msg.To)
-	if err != nil || recipient.Address != msg.To {
+	return s.send(ctx, msg.To, guestVerificationSubject, verificationText(msg))
+}
+
+func (s smtpEmailSender) SendAccountVerification(ctx context.Context, msg AccountVerificationEmail) error {
+	return s.send(ctx, msg.To, accountVerificationSubject, accountVerificationText(msg))
+}
+
+func (s smtpEmailSender) send(ctx context.Context, to, subject, text string) error {
+	recipient, err := mail.ParseAddress(to)
+	if err != nil || recipient.Address != to {
 		return errors.New("invalid verification recipient")
 	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", s.cfg.SMTPAddr)
@@ -165,8 +191,8 @@ func (s smtpEmailSender) SendMagicLink(ctx context.Context, msg MagicLinkEmail) 
 		return err
 	}
 	if _, err := fmt.Fprintf(data,
-		"From: %s\r\nTo: %s\r\nSubject: Verifikasi akses komisi Beresin\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		s.from.String(), recipient.String(), verificationText(msg)); err != nil {
+		"From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
+		s.from.String(), recipient.String(), subject, text); err != nil {
 		return err
 	}
 	return data.Close()

@@ -229,6 +229,7 @@ func NewTestEnv(t *testing.T) *TestEnv {
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB:             iso.Pool,
 		Email:          emailStub,
+		AccountEmail:   emailStub,
 		Storage:        storageStub,
 		PrivateStorage: privateStub,
 		WebBaseURL:     "https://web.test.local",

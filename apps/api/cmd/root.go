@@ -128,6 +128,7 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	}()
 
 	var emailPending sync.WaitGroup
+	accountEmail, _ := email.(boundaries.AccountEmailSender)
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB:                      pool,
 		DisableDemoAutoReset:    !cfg.DemoAutoReset,
@@ -136,6 +137,7 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		Storage:                 storage,
 		PrivateStorage:          privateStorage,
 		Email:                   email,
+		AccountEmail:            accountEmail,
 		EmailPending:            &emailPending,
 		WebBaseURL:              cfg.WebBaseURL,
 		Logger:                  logger,

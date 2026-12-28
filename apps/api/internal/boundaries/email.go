@@ -22,10 +22,23 @@ type EmailSender interface {
 	SendMagicLink(ctx context.Context, msg MagicLinkEmail) error
 }
 
-// StubEmailSender records outgoing magic-link emails in memory for tests.
+// AccountVerificationEmail is a transactional message to verify an Account email address.
+type AccountVerificationEmail struct {
+	To        string
+	VerifyURL string
+	ExpiresAt time.Time
+}
+
+// AccountEmailSender sends Account verification through a transactional provider.
+type AccountEmailSender interface {
+	SendAccountVerification(ctx context.Context, msg AccountVerificationEmail) error
+}
+
+// StubEmailSender records outgoing verification emails in memory for tests.
 type StubEmailSender struct {
-	mu   sync.Mutex
-	sent []MagicLinkEmail
+	mu                   sync.Mutex
+	sent                 []MagicLinkEmail
+	accountVerifications []AccountVerificationEmail
 }
 
 // NewStubEmailSender returns an empty in-memory email sender stub.
@@ -48,4 +61,19 @@ func (s *StubEmailSender) Sent() []MagicLinkEmail {
 	out := make([]MagicLinkEmail, len(s.sent))
 	copy(out, s.sent)
 	return out
+}
+
+// SendAccountVerification captures the outbound Account email.
+func (s *StubEmailSender) SendAccountVerification(_ context.Context, msg AccountVerificationEmail) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.accountVerifications = append(s.accountVerifications, msg)
+	return nil
+}
+
+// AccountVerifications returns a copy of the captured Account verification emails.
+func (s *StubEmailSender) AccountVerifications() []AccountVerificationEmail {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]AccountVerificationEmail(nil), s.accountVerifications...)
 }
