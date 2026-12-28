@@ -23,7 +23,8 @@ CREATE INDEX commissions_client_account_id_idx ON commissions (client_account_id
 
 -- +goose Down
 -- Keep writes blocked between checking for stored data and dropping the schema.
-LOCK TABLE accounts, account_password_methods, account_email_tokens, commissions IN ACCESS EXCLUSIVE MODE;
+-- Fail immediately on contention so in-flight writes can finish.
+LOCK TABLE accounts, account_password_methods, account_email_tokens, commissions IN ACCESS EXCLUSIVE MODE NOWAIT;
 
 -- +goose StatementBegin
 DO $$
