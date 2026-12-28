@@ -215,9 +215,18 @@ jobs:
           TEST_DATABASE_URL: postgres://beresin:beresin@localhost:5432/postgres?sslmode=disable
         run: pnpm --filter agent test
 
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+
   ci:
     name: CI
-    needs: [changes, typescript, api-go, agent-test]
+    needs: [changes, typescript, api-go, agent-test, dependency-review]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -228,9 +237,14 @@ jobs:
           TS_RESULT: ${{ needs.typescript.result }}
           GO_RESULT: ${{ needs.api-go.result }}
           AGENT_RESULT: ${{ needs.agent-test.result }}
+          DEPENDENCY_REVIEW_RESULT: ${{ needs.dependency-review.result }}
         run: |
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "changes failed ($CHANGES_RESULT)"
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "$DEPENDENCY_REVIEW_RESULT" != "success" ]; then
+            echo "dependency-review failed ($DEPENDENCY_REVIEW_RESULT)"
             exit 1
           fi
           for result in "$TS_RESULT" "$GO_RESULT" "$AGENT_RESULT"; do
