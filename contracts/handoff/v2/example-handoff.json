@@ -1,0 +1,553 @@
+{
+  "description": "Complete initial v2 Analysis Run handoff from a Go-committed AnalyzeCommission command (with the bound Brief in input.selectedSources) to trusted Mastra RequestContext, private readBriefEvidence Field and Block reads, an initial retry-budget ledger, and emitted v2 events.",
+  "activeEnvironment": {
+    "deployment": "competition-wib-01",
+    "fixtureGeneration": 3,
+    "internalOrigin": "https://api.internal.beresin.example",
+    "endpointPath": "/internal/v2/analysis-runs/brief-evidence"
+  },
+  "queueMetadata": {
+    "commandRow": {
+      "id": "10000000-0000-4000-8000-000000000201",
+      "commandType": "AnalyzeCommission",
+      "schemaVersion": 2,
+      "persistedMode": "CommissionAgent",
+      "runId": "30000000-0000-4000-8000-000000000201",
+      "commissionId": "20000000-0000-4000-8000-000000000202",
+      "workspaceId": "20000000-0000-4000-8000-000000000201",
+      "deployment": "competition-wib-01",
+      "fixtureGeneration": 3
+    },
+    "eventRowTemplate": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000201",
+      "runId": "30000000-0000-4000-8000-000000000201",
+      "commissionId": "20000000-0000-4000-8000-000000000202",
+      "workspaceId": "20000000-0000-4000-8000-000000000201",
+      "deployment": "competition-wib-01",
+      "fixtureGeneration": 3
+    }
+  },
+  "command": {
+    "schemaVersion": 2,
+    "commandId": "10000000-0000-4000-8000-000000000201",
+    "input": {
+      "workspaceId": "20000000-0000-4000-8000-000000000201",
+      "commissionId": "20000000-0000-4000-8000-000000000202",
+      "runId": "30000000-0000-4000-8000-000000000201",
+      "briefVersion": 1,
+      "serviceId": "20000000-0000-4000-8000-000000000203",
+      "serviceRevision": 2,
+      "replies": [],
+      "instructionRefs": [
+        {
+          "kind": "DesignerInstruction",
+          "id": "20000000-0000-4000-8000-000000000205",
+          "revision": 1
+        },
+        {
+          "kind": "DesignerInstruction",
+          "id": "20000000-0000-4000-8000-000000000206",
+          "revision": 3
+        }
+      ],
+      "selectedSources": [
+        {
+          "kind": "Brief",
+          "id": "20000000-0000-4000-8000-000000000204",
+          "revision": 1
+        },
+        {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000203",
+          "revision": 2
+        },
+        {
+          "kind": "RequestFormField",
+          "id": "20000000-0000-4000-8000-000000000207",
+          "revision": 1
+        }
+      ],
+      "autonomousRoundAvailable": true
+    }
+  },
+  "trustedRequestContext": {
+    "schemaVersion": 2,
+    "commandId": "10000000-0000-4000-8000-000000000201",
+    "mode": "CommissionAgent",
+    "boundBriefId": "20000000-0000-4000-8000-000000000204",
+    "input": {
+      "workspaceId": "20000000-0000-4000-8000-000000000201",
+      "commissionId": "20000000-0000-4000-8000-000000000202",
+      "runId": "30000000-0000-4000-8000-000000000201",
+      "briefVersion": 1,
+      "serviceId": "20000000-0000-4000-8000-000000000203",
+      "serviceRevision": 2,
+      "replies": [],
+      "instructionRefs": [
+        {
+          "kind": "DesignerInstruction",
+          "id": "20000000-0000-4000-8000-000000000205",
+          "revision": 1
+        },
+        {
+          "kind": "DesignerInstruction",
+          "id": "20000000-0000-4000-8000-000000000206",
+          "revision": 3
+        }
+      ],
+      "selectedSources": [
+        {
+          "kind": "Brief",
+          "id": "20000000-0000-4000-8000-000000000204",
+          "revision": 1
+        },
+        {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000203",
+          "revision": 2
+        },
+        {
+          "kind": "RequestFormField",
+          "id": "20000000-0000-4000-8000-000000000207",
+          "revision": 1
+        }
+      ],
+      "autonomousRoundAvailable": true
+    }
+  },
+  "briefEvidenceReads": [
+    {
+      "name": "Read Brief preferredDeadline Field from bound revision 1 without creating a Citation",
+      "modelToolArguments": {
+        "locator": {
+          "kind": "Field",
+          "pointer": "/preferredDeadline"
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/internal/v2/analysis-runs/brief-evidence",
+        "authScheme": "Bearer",
+        "credentialSource": "workerEnvConfig",
+        "responseStatus": 200,
+        "responseHeaders": {
+          "Cache-Control": "no-store"
+        }
+      },
+      "request": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000201",
+        "mode": "CommissionAgent",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000201",
+          "commissionId": "20000000-0000-4000-8000-000000000202",
+          "runId": "30000000-0000-4000-8000-000000000201",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000203",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000205",
+              "revision": 1
+            },
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000206",
+              "revision": 3
+            }
+          ],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000204",
+              "revision": 1
+            },
+            {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000203",
+              "revision": 2
+            },
+            {
+              "kind": "RequestFormField",
+              "id": "20000000-0000-4000-8000-000000000207",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "source": {
+          "kind": "Brief",
+          "id": "20000000-0000-4000-8000-000000000204",
+          "revision": 1
+        },
+        "locator": {
+          "kind": "Field",
+          "pointer": "/preferredDeadline"
+        }
+      },
+      "response": {
+        "source": {
+          "kind": "Brief",
+          "id": "20000000-0000-4000-8000-000000000204",
+          "revision": 1
+        },
+        "locator": {
+          "kind": "Field",
+          "pointer": "/preferredDeadline"
+        },
+        "value": "2027-02-10"
+      },
+      "citationCreatedByRead": false
+    },
+    {
+      "name": "Read Brief Block passage from bound revision 1 with Citation-ready quote",
+      "modelToolArguments": {
+        "locator": {
+          "kind": "Block",
+          "blockId": "60000000-0000-4000-8000-000000000201"
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/internal/v2/analysis-runs/brief-evidence",
+        "authScheme": "Bearer",
+        "credentialSource": "workerEnvConfig",
+        "responseStatus": 200,
+        "responseHeaders": {
+          "Cache-Control": "no-store"
+        }
+      },
+      "request": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000201",
+        "mode": "CommissionAgent",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000201",
+          "commissionId": "20000000-0000-4000-8000-000000000202",
+          "runId": "30000000-0000-4000-8000-000000000201",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000203",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000205",
+              "revision": 1
+            },
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000206",
+              "revision": 3
+            }
+          ],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000204",
+              "revision": 1
+            },
+            {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000203",
+              "revision": 2
+            },
+            {
+              "kind": "RequestFormField",
+              "id": "20000000-0000-4000-8000-000000000207",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "source": {
+          "kind": "Brief",
+          "id": "20000000-0000-4000-8000-000000000204",
+          "revision": 1
+        },
+        "locator": {
+          "kind": "Block",
+          "blockId": "60000000-0000-4000-8000-000000000201"
+        }
+      },
+      "response": {
+        "source": {
+          "kind": "Brief",
+          "id": "20000000-0000-4000-8000-000000000204",
+          "revision": 1
+        },
+        "locator": {
+          "kind": "Block",
+          "blockId": "60000000-0000-4000-8000-000000000201",
+          "quote": "Ilustrasi motif kakao ini akan dicetak pada kemasan cokelat batangan edisi pameran di Makassar."
+        },
+        "passage": "Ilustrasi motif kakao ini akan dicetak pada kemasan cokelat batangan edisi pameran di Makassar."
+      },
+      "citationCreatedByRead": false
+    }
+  ],
+  "retryBudget": {
+    "schemaVersion": 2,
+    "runId": "30000000-0000-4000-8000-000000000201",
+    "commandId": "10000000-0000-4000-8000-000000000201",
+    "extraAttempts": []
+  },
+  "events": [
+    {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000201",
+      "commandId": "10000000-0000-4000-8000-000000000201",
+      "occurredAt": "2026-12-28T10:00:00+07:00",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "runId": "30000000-0000-4000-8000-000000000201",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000203",
+        "serviceRevision": 2,
+        "replies": [],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000205",
+            "revision": 1
+          },
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000206",
+            "revision": 3
+          }
+        ],
+        "selectedSources": [
+          {
+            "kind": "Brief",
+            "id": "20000000-0000-4000-8000-000000000204",
+            "revision": 1
+          },
+          {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000203",
+            "revision": 2
+          },
+          {
+            "kind": "RequestFormField",
+            "id": "20000000-0000-4000-8000-000000000207",
+            "revision": 1
+          }
+        ],
+        "autonomousRoundAvailable": true
+      },
+      "type": "CommissionAnalysisStarted",
+      "payload": {}
+    },
+    {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000202",
+      "commandId": "10000000-0000-4000-8000-000000000201",
+      "occurredAt": "2026-12-28T10:00:01+07:00",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "runId": "30000000-0000-4000-8000-000000000201",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000203",
+        "serviceRevision": 2,
+        "replies": [],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000205",
+            "revision": 1
+          },
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000206",
+            "revision": 3
+          }
+        ],
+        "selectedSources": [
+          {
+            "kind": "Brief",
+            "id": "20000000-0000-4000-8000-000000000204",
+            "revision": 1
+          },
+          {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000203",
+            "revision": 2
+          },
+          {
+            "kind": "RequestFormField",
+            "id": "20000000-0000-4000-8000-000000000207",
+            "revision": 1
+          }
+        ],
+        "autonomousRoundAvailable": true
+      },
+      "type": "CommissionToolCallRecorded",
+      "payload": {
+        "tool": "readBriefEvidence",
+        "origin": "Model",
+        "status": "Succeeded",
+        "durationMs": 24,
+        "summary": {
+          "kind": "SourceRead",
+          "recordCount": 1
+        },
+        "warnings": []
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000203",
+      "commandId": "10000000-0000-4000-8000-000000000201",
+      "occurredAt": "2026-12-28T10:00:02+07:00",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "runId": "30000000-0000-4000-8000-000000000201",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000203",
+        "serviceRevision": 2,
+        "replies": [],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000205",
+            "revision": 1
+          },
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000206",
+            "revision": 3
+          }
+        ],
+        "selectedSources": [
+          {
+            "kind": "Brief",
+            "id": "20000000-0000-4000-8000-000000000204",
+            "revision": 1
+          },
+          {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000203",
+            "revision": 2
+          },
+          {
+            "kind": "RequestFormField",
+            "id": "20000000-0000-4000-8000-000000000207",
+            "revision": 1
+          }
+        ],
+        "autonomousRoundAvailable": true
+      },
+      "type": "CommissionToolCallRecorded",
+      "payload": {
+        "tool": "readBriefEvidence",
+        "origin": "Model",
+        "status": "Succeeded",
+        "durationMs": 29,
+        "summary": {
+          "kind": "SourceRead",
+          "recordCount": 1
+        },
+        "warnings": []
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "eventId": "40000000-0000-4000-8000-000000000204",
+      "commandId": "10000000-0000-4000-8000-000000000201",
+      "occurredAt": "2026-12-28T10:00:05+07:00",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000201",
+        "commissionId": "20000000-0000-4000-8000-000000000202",
+        "runId": "30000000-0000-4000-8000-000000000201",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000203",
+        "serviceRevision": 2,
+        "replies": [],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000205",
+            "revision": 1
+          },
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000206",
+            "revision": 3
+          }
+        ],
+        "selectedSources": [
+          {
+            "kind": "Brief",
+            "id": "20000000-0000-4000-8000-000000000204",
+            "revision": 1
+          },
+          {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000203",
+            "revision": 2
+          },
+          {
+            "kind": "RequestFormField",
+            "id": "20000000-0000-4000-8000-000000000207",
+            "revision": 1
+          }
+        ],
+        "autonomousRoundAvailable": true
+      },
+      "type": "CommissionAnalysisCompleted",
+      "payload": {
+        "findings": [
+          {
+            "kind": "Fact",
+            "text": "The artwork will be printed on commercial exhibition chocolate bar packaging in Makassar.",
+            "citations": [
+              {
+                "source": {
+                  "kind": "Brief",
+                  "id": "20000000-0000-4000-8000-000000000204",
+                  "revision": 1
+                },
+                "locator": {
+                  "kind": "Block",
+                  "blockId": "60000000-0000-4000-8000-000000000201",
+                  "quote": "Ilustrasi motif kakao ini akan dicetak pada kemasan cokelat batangan edisi pameran di Makassar."
+                }
+              }
+            ]
+          }
+        ],
+        "unknowns": [
+          {
+            "topic": "Scope",
+            "description": "The number of chocolate bar packaging variants and print run size are not specified."
+          }
+        ],
+        "suggestedQuestions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000201",
+            "text": "How many packaging variants and units will be printed for the exhibition?"
+          }
+        ],
+        "changeGroups": [
+          {
+            "changeGroupId": "70000000-0000-4000-8000-000000000201",
+            "dependsOn": [],
+            "terms": {
+              "usageRights": {
+                "kind": "Commercial",
+                "terms": "Printed commercial exhibition packaging for chocolate bars."
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

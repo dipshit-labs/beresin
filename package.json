@@ -16,7 +16,8 @@
   "type": "module",
   "scripts": {
     "check": "pnpm fmt:check && pnpm lint && pnpm typecheck",
-    "contracts:check": "pnpm contracts:http && pnpm contracts:messaging",
+    "contracts:check": "pnpm contracts:http && pnpm contracts:messaging && pnpm contracts:handoff",
+    "contracts:handoff": "node --test contracts/handoff/v2/contract.test.mjs",
     "contracts:http": "redocly lint --config contracts/http/redocly.yaml contracts/http/v1/openapi.yaml contracts/http/v2/openapi.yaml contracts/http/internal/v2/openapi.yaml && node contracts/http/check-bundle.mjs && node --test contracts/http/internal/v2/contract.test.mjs",
     "contracts:messaging": "node --test contracts/messaging/v1/contract.test.mjs contracts/messaging/v2/contract.test.mjs",
     "fmt": "oxfmt --no-error-on-unmatched-pattern",
