@@ -21,20 +21,25 @@ type AccountIdentity struct {
 
 // AuthenticateAccount resolves a live Account session using only its opaque token.
 func (s *Service) AuthenticateAccount(ctx context.Context, token string) (AccountIdentity, error) {
+	return authenticateAccount(ctx, s.pool, token)
+}
+
+const liveAccountSessionFrom = `
+	FROM account_sessions s
+	JOIN accounts a ON a.id = s.account_id
+	LEFT JOIN account_workspaces w ON w.account_id = a.id
+	WHERE s.token_hash = $1
+	  AND s.revoked_at IS NULL
+	  AND s.expires_at > clock_timestamp()
+`
+
+func authenticateAccount(ctx context.Context, db accountQueryer, token string) (AccountIdentity, error) {
 	if token == "" {
 		return AccountIdentity{}, ErrInvalidAccountSession
 	}
 
 	var identity AccountIdentity
-	err := s.pool.QueryRow(ctx, `
-		SELECT a.id, a.email_verified, w.id
-		FROM account_sessions s
-		JOIN accounts a ON a.id = s.account_id
-		LEFT JOIN account_workspaces w ON w.account_id = a.id
-		WHERE s.token_hash = $1
-		  AND s.revoked_at IS NULL
-		  AND s.expires_at > clock_timestamp()
-	`, HashToken(token)).Scan(&identity.AccountID, &identity.EmailVerified, &identity.WorkspaceID)
+	err := db.QueryRow(ctx, `SELECT a.id, a.email_verified, w.id`+liveAccountSessionFrom, HashToken(token)).Scan(&identity.AccountID, &identity.EmailVerified, &identity.WorkspaceID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AccountIdentity{}, ErrInvalidAccountSession
 	}

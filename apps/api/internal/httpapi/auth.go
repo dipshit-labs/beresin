@@ -6,7 +6,6 @@ import (
 	"math"
 	"net"
 	"net/http"
-	"net/mail"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -115,7 +114,7 @@ func (h *authHandlers) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Email == nil || !isValidEmail(*req.Email) || req.Password == nil || *req.Password == "" {
+	if req.Email == nil || !auth.IsValidEmail(*req.Email) || req.Password == nil || *req.Password == "" {
 		writeProblem(w, h.logger, http.StatusBadRequest, "bad_request", "Bad Request", "Valid email and non-empty password are required.")
 		return
 	}
@@ -175,18 +174,6 @@ func (h *authHandlers) handleSignOut(w http.ResponseWriter, r *http.Request) {
 	})
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func isValidEmail(raw string) bool {
-	if raw == "" || strings.TrimSpace(raw) != raw {
-		return false
-	}
-	parsed, err := mail.ParseAddress(raw)
-	if err != nil || parsed.Address != raw {
-		return false
-	}
-	local, domain, ok := strings.Cut(parsed.Address, "@")
-	return ok && local != "" && strings.Contains(domain, ".") && !strings.HasPrefix(domain, ".") && !strings.HasSuffix(domain, ".")
 }
 
 func clientIPKey(r *http.Request, trustedProxies []netip.Prefix) string {

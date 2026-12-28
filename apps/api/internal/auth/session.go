@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// DefaultSessionTTL is the lifetime of an authenticated Designer session.
+// DefaultSessionTTL is the lifetime of an authenticated session.
 const DefaultSessionTTL = 7 * 24 * time.Hour
 
 const sessionTokenBytes = 32
@@ -65,7 +65,7 @@ func HashToken(rawToken string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Service manages Designer credential verification and database-backed authentication.
+// Service manages credential verification and database-backed sessions.
 type Service struct {
 	pool       *pgxpool.Pool
 	sessionTTL time.Duration

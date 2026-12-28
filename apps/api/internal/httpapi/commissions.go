@@ -80,7 +80,7 @@ func (req briefSubmissionRequest) input() (commission.BriefSubmission, error) {
 	switch {
 	case strings.TrimSpace(req.ClientName) == "" || strings.ContainsRune(req.ClientName, 0):
 		return commission.BriefSubmission{}, &commission.InvalidField{Pointer: "/clientName", Message: "must be a non-empty name"}
-	case len(req.ClientEmail) > 254 || !isValidEmail(req.ClientEmail):
+	case len(req.ClientEmail) > 254 || !auth.IsValidEmail(req.ClientEmail):
 		return commission.BriefSubmission{}, &commission.InvalidField{Pointer: "/clientEmail", Message: "must be a valid email address"}
 	case strings.TrimSpace(req.Description) == "" || strings.ContainsRune(req.Description, 0):
 		return commission.BriefSubmission{}, &commission.InvalidField{Pointer: "/description", Message: "must be a non-empty description"}

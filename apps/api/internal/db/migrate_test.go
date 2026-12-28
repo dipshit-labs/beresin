@@ -433,6 +433,103 @@ func TestMigration00007DownGuardProtectsCleanupLedger(t *testing.T) {
 	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
 }
 
+func TestAccountEntryMigrationRejectsRollbackWithStoredData(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		insert string
+		check  string
+	}{
+		{
+			name:   "Account email",
+			insert: `UPDATE accounts SET email = 'rollback@example.com' WHERE id = $1`,
+			check:  `SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND email = 'rollback@example.com')`,
+		},
+		{
+			name:   "password method",
+			insert: `INSERT INTO account_password_methods (account_id, password_hash) VALUES ($1, 'fixture-hash')`,
+			check:  `SELECT EXISTS (SELECT 1 FROM account_password_methods WHERE account_id = $1 AND password_hash = 'fixture-hash')`,
+		},
+		{
+			name: "verification token",
+			insert: `INSERT INTO account_email_tokens (account_id, token_hash, purpose, expires_at)
+			         VALUES ($1, 'fixture-hash', 'email_verification', now() + interval '24 hours')`,
+			check: `SELECT EXISTS (SELECT 1 FROM account_email_tokens WHERE account_id = $1 AND token_hash = 'fixture-hash')`,
+		},
+		{
+			name:   "Commission ownership",
+			insert: `UPDATE commissions SET client_account_id = $1 WHERE service_title_snapshot = 'Avatar'`,
+			check:  `SELECT EXISTS (SELECT 1 FROM commissions WHERE client_account_id = $1 AND service_title_snapshot = 'Avatar')`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := t.Context()
+			iso := testutil.NewMigratedDB(t)
+			seedMinimalCommission(t, ctx, iso.Pool, "account-rollback")
+			accountID := uuid.New()
+			_, err := iso.Pool.Exec(ctx, `INSERT INTO accounts (id) VALUES ($1)`, accountID)
+			require.NoError(t, err)
+			tag, err := iso.Pool.Exec(ctx, tc.insert, accountID)
+			require.NoError(t, err)
+			require.EqualValues(t, 1, tag.RowsAffected())
+
+			err = migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 10)
+			requirePgErrorCode(t, err, "23514")
+
+			var preserved bool
+			require.NoError(t, iso.Pool.QueryRow(ctx, tc.check, accountID).Scan(&preserved))
+			require.True(t, preserved, "failed rollback must leave the stored data intact")
+		})
+	}
+}
+
+func TestAccountEntryRollbackDoesNotWaitForVerification(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewMigratedDB(t)
+	accountID := uuid.New()
+	_, err := iso.Pool.Exec(ctx, `INSERT INTO accounts (id) VALUES ($1)`, accountID)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO account_email_tokens (account_id, token_hash, purpose, expires_at)
+		VALUES ($1, 'verification-fixture', 'email_verification', now() + interval '24 hours')
+	`, accountID)
+	require.NoError(t, err)
+
+	verification, err := iso.Pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = verification.Rollback(ctx) }()
+	// Pause verification after it writes the token and before it updates the Account.
+	_, err = verification.Exec(ctx, `UPDATE account_email_tokens SET consumed_at = now() WHERE account_id = $1`, accountID)
+	require.NoError(t, err)
+
+	rollbackCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	err = db.MigrateDown(rollbackCtx, iso.DatabaseURL, iso.MigrationsDir)
+	requirePgErrorCode(t, err, "55P03")
+
+	// Verification can finish after rollback releases any locks it already acquired.
+	_, err = verification.Exec(rollbackCtx, `UPDATE accounts SET email_verified = TRUE WHERE id = $1`, accountID)
+	require.NoError(t, err)
+	require.NoError(t, verification.Commit(rollbackCtx))
+
+	err = db.MigrateDown(rollbackCtx, iso.DatabaseURL, iso.MigrationsDir)
+	requirePgErrorCode(t, err, "23514")
+	var verified, consumed bool
+	require.NoError(t, iso.Pool.QueryRow(rollbackCtx, `
+		SELECT a.email_verified, tok.consumed_at IS NOT NULL
+		FROM accounts a JOIN account_email_tokens tok ON tok.account_id = a.id
+		WHERE a.id = $1
+	`, accountID).Scan(&verified, &consumed))
+	require.True(t, verified)
+	require.True(t, consumed)
+}
+
 func migrateDownTo(ctx context.Context, databaseURL, migrationsDir string, version int64) error {
 	sqlDB, err := sql.Open("pgx", databaseURL)
 	if err != nil {
