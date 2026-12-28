@@ -120,7 +120,8 @@ export async function claimNextCommand(
     WITH candidate AS (
       SELECT id
       FROM public.agent_commands
-      WHERE command_type = ANY($1::text[])
+      WHERE schema_version = 1
+        AND command_type = ANY($1::text[])
         AND attempts < max_attempts
         AND (
           (status = 'Pending' AND available_at <= now())
@@ -228,7 +229,7 @@ async function finalizeCommandStatus(
         last_error = CASE WHEN $2 = 'DeadLettered' AND $3::text IS NULL THEN last_error ELSE $3 END,
         updated_at = now(),
         completed_at = now()
-    WHERE id = $1
+    WHERE id = $1 AND schema_version = 1
     `,
     [commandId, status === 'Failed' ? 'DeadLettered' : 'Completed', errorSummary],
   )
@@ -246,6 +247,7 @@ const LOCK_CLAIM = `
     SELECT id, lease_expires_at
     FROM public.agent_commands
     WHERE id = $1
+      AND schema_version = 1
       AND status = 'Claimed'
       AND claimed_by = $2
       AND attempts = $3
@@ -348,7 +350,8 @@ function recoverExpiredCommand(
       SELECT id, command_type, schema_version, run_id, commission_id, workspace_id, payload,
              attempts, max_attempts
       FROM public.agent_commands
-      WHERE command_type = ANY($1::text[])
+      WHERE schema_version = 1
+        AND command_type = ANY($1::text[])
         AND status = 'Claimed'
         AND attempts >= max_attempts
         AND lease_expires_at <= clock_timestamp()

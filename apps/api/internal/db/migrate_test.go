@@ -492,6 +492,7 @@ func TestAccountEntryRollbackDoesNotWaitForVerification(t *testing.T) {
 
 	ctx := t.Context()
 	iso := testutil.NewMigratedDB(t)
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 11))
 	accountID := uuid.New()
 	_, err := iso.Pool.Exec(ctx, `INSERT INTO accounts (id) VALUES ($1)`, accountID)
 	require.NoError(t, err)
@@ -528,6 +529,66 @@ func TestAccountEntryRollbackDoesNotWaitForVerification(t *testing.T) {
 	`, accountID).Scan(&verified, &consumed))
 	require.True(t, verified)
 	require.True(t, consumed)
+}
+
+func TestAnalysisQueueV2MigrationPreservesLegacyRowsAndRejectsDataLoss(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewMigratedDB(t)
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 11))
+	g := seedMinimalCommission(t, ctx, iso.Pool, "queue-v2-migration")
+	commandID, eventID := uuid.New(), uuid.New()
+	_, err := iso.Pool.Exec(ctx, `
+		INSERT INTO agent_commands (id, command_type, run_id, commission_id, workspace_id, payload)
+		VALUES ($1, 'ResumeCommissionAnalysis', $2, $3, $4, '{"schemaVersion":1}'::jsonb)
+	`, commandID, g.runID, g.commissionID, g.workspaceID)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO agent_events (id, event_type, command_id, run_id, commission_id, workspace_id, payload, occurred_at)
+		VALUES ($1, 'CommissionAnalysisStarted', $2, $3, $4, $5, '{"schemaVersion":1}'::jsonb, now())
+	`, eventID, commandID, g.runID, g.commissionID, g.workspaceID)
+	require.NoError(t, err)
+
+	assertLegacyRows := func() {
+		t.Helper()
+		var preserved bool
+		require.NoError(t, iso.Pool.QueryRow(ctx, `
+			SELECT c.schema_version = 1 AND e.schema_version = 1
+			   AND c.command_type = 'ResumeCommissionAnalysis'
+			   AND c.payload = '{"schemaVersion":1}'::jsonb AND e.payload = c.payload
+			FROM agent_commands c JOIN agent_events e ON e.command_id = c.id
+			WHERE c.id = $1 AND e.id = $2
+		`, commandID, eventID).Scan(&preserved))
+		require.True(t, preserved)
+	}
+
+	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	assertLegacyRows()
+	var unbound bool
+	require.NoError(t, iso.Pool.QueryRow(ctx, `
+		SELECT c.persisted_mode IS NULL AND c.deployment IS NULL AND c.fixture_generation IS NULL
+		   AND e.deployment IS NULL AND e.fixture_generation IS NULL
+		FROM agent_commands c JOIN agent_events e ON e.command_id = c.id
+		WHERE c.id = $1 AND e.id = $2
+	`, commandID, eventID).Scan(&unbound))
+	require.True(t, unbound)
+
+	require.NoError(t, db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	assertLegacyRows()
+	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO analysis_queue_generations (deployment, fixture_generation) VALUES ('competition-test', 3)
+	`)
+	require.NoError(t, err)
+	requirePgErrorCode(t, db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir), "23514")
+	var generation int64
+	require.NoError(t, iso.Pool.QueryRow(ctx, `
+		SELECT fixture_generation FROM analysis_queue_generations WHERE deployment = 'competition-test'
+	`).Scan(&generation))
+	require.EqualValues(t, 3, generation)
+	assertLegacyRows()
 }
 
 func migrateDownTo(ctx context.Context, databaseURL, migrationsDir string, version int64) error {

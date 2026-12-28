@@ -245,7 +245,8 @@ func (c *EventConsumer) ConsumeNext(ctx context.Context) (bool, error) {
 		err := tx.QueryRow(ctx, `
 			SELECT id, event_type, schema_version, command_id, run_id, commission_id, workspace_id, payload, occurred_at
 			FROM public.agent_events
-			WHERE (status = 'Pending' OR (status = 'Claimed' AND lease_expires_at <= statement_timestamp()))
+			WHERE schema_version = 1
+			  AND (status = 'Pending' OR (status = 'Claimed' AND lease_expires_at <= statement_timestamp()))
 			  AND available_at <= statement_timestamp()
 			ORDER BY occurred_at, created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
 		`).Scan(&row.ID, &row.Type, &row.Version, &row.CommandID, &row.RunID, &row.CommissionID, &row.WorkspaceID,
@@ -389,6 +390,7 @@ func currentCommandInput(ctx context.Context, tx pgx.Tx, row queuedEvent) (strin
 		FROM agent_runs run
 		JOIN agent_commands cmd ON cmd.id = $4 AND cmd.run_id = run.id
 		 AND cmd.commission_id = run.commission_id AND cmd.workspace_id = run.workspace_id
+		 AND cmd.schema_version = 1
 		JOIN briefs b ON b.commission_id = run.commission_id AND b.version = run.brief_version
 		WHERE run.id = $1 AND run.commission_id = $2 AND run.workspace_id = $3 AND NOT run.invalidated
 		  AND run.id = (SELECT id FROM agent_runs WHERE commission_id = $2 `+latestRunOrder+`)
@@ -418,6 +420,7 @@ func currentEventInput(ctx context.Context, tx pgx.Tx, event analysisEvent) (str
 		SELECT run.status, run.clarification_id, run.reply_revision, cmd.payload
 		FROM agent_runs run
 		JOIN agent_commands cmd ON cmd.run_id = run.id AND cmd.commission_id = run.commission_id AND cmd.workspace_id = run.workspace_id
+		 AND cmd.schema_version = 1
 		JOIN briefs b ON b.commission_id = run.commission_id
 		WHERE run.id = $1 AND run.commission_id = $2 AND run.workspace_id = $3
 		  AND run.brief_version = $4 AND b.version = $4 AND NOT run.invalidated
