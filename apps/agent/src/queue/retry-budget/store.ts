@@ -3,6 +3,7 @@ import type pg from 'pg'
 import type { RetryBudgetLedger } from '../../contracts/messages.ts'
 import type { CommissionScope } from '../../db/scoped-repository.ts'
 import type { QueueCommand } from '../command-queue.ts'
+import type { V2QueueCommand } from '../v2-command-queue.ts'
 import type {
   RetryBudgetRow,
   RetryBudgetSnapshot,
@@ -13,6 +14,7 @@ import type {
 import { validateRetryBudgetLedger } from '../../contracts/messages.ts'
 import { InputUnavailableError } from '../../errors/stage-errors.ts'
 import { inTransaction, lockLiveClaim } from '../command-queue.ts'
+import { assertActiveV2Generation, lockLiveV2Claim } from '../v2-command-queue.ts'
 import {
   buildOutcomeUpdate,
   buildStaleInputBlockedUpdate,
@@ -39,6 +41,16 @@ function assertScopeMatch(row: RetryBudgetRow, command: QueueCommand): void {
   }
   if (command.commandType === 'AnalyzeCommission' && row.command_id !== command.commandId) {
     throw new InputUnavailableError('Analysis Run is already bound to a different command')
+  }
+}
+
+function assertV2LedgerBinding(ledger: RetryBudgetLedger, command: V2QueueCommand): void {
+  if (
+    ledger.schemaVersion !== 2 ||
+    ledger.runId !== command.runId ||
+    ledger.commandId !== command.commandId
+  ) {
+    throw new InputUnavailableError('Retry budget ledger binding does not match v2 command')
   }
 }
 
@@ -237,6 +249,67 @@ export function createPgRetryBudgetStore(pool: pg.Pool) {
                 buildStaleInputBlockedUpdate(row, ledger, operations),
               )
               return { ledger, reason: 'Superseded', recorded: false, status: 'Blocked' }
+            }
+
+            const update = buildOutcomeUpdate(
+              row,
+              command.commandId,
+              ledger,
+              operations,
+              dispatch,
+              outcome,
+            )
+            await persistRowUpdate(client, command.runId, update)
+            return { ledger, recorded: true, status: update.status }
+          }),
+      }
+    },
+
+    createV2RunBudget(command: V2QueueCommand): RunRetryBudget {
+      return {
+        authorizeDispatch: request =>
+          inTransaction(pool, async client => {
+            await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
+            await lockLiveV2Claim(client, command)
+            const row = await ensureAndLockRow(client, command)
+            const { ledger, operations } = toSnapshot(row, command.commandId)
+            assertV2LedgerBinding(ledger, command)
+
+            const nonActive = resolveNonActiveAuthorization(row, ledger)
+            if (nonActive !== null) return nonActive
+
+            const plan = planActiveDispatch(row, command, ledger, operations, request)
+            await persistRowUpdate(client, command.runId, plan.update)
+            return plan.authorization
+          }),
+
+        inspect: () =>
+          inTransaction(pool, async client => {
+            await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
+            await lockLiveV2Claim(client, command)
+            const row = await ensureAndLockRow(client, command)
+            const snapshot = toSnapshot(row, command.commandId)
+            assertV2LedgerBinding(snapshot.ledger, command)
+            return snapshot
+          }),
+
+        recordOutcome: (dispatch, outcome) =>
+          inTransaction(pool, async client => {
+            await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
+            await lockLiveV2Claim(client, command)
+            const row = await ensureAndLockRow(client, command)
+            const { ledger, operations } = toSnapshot(row, command.commandId)
+            assertV2LedgerBinding(ledger, command)
+
+            if (row.status !== 'Active') {
+              return { ledger, reason: 'NotActive', recorded: false, status: row.status }
+            }
+            const expectedAttemptId = dispatch.attemptId ?? null
+            if (
+              row.active_operation_id !== dispatch.operationId ||
+              row.active_attempt_id !== expectedAttemptId
+            ) {
+              return { ledger, reason: 'Superseded', recorded: false, status: row.status }
             }
 
             const update = buildOutcomeUpdate(
