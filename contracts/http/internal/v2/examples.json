@@ -1,0 +1,1411 @@
+[
+  {
+    "name": "Read Brief preferredDeadline field for an initial CommissionAgent Analysis Run",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": true,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/preferredDeadline"
+      }
+    }
+  },
+  {
+    "name": "Read Brief budget field for a reply-linked CommissionAgent Analysis Run",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": true,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000102",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000102",
+        "briefVersion": 2,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "draftRevision": 1,
+        "replies": [
+          {
+            "clarificationId": "20000000-0000-4000-8000-000000000105",
+            "replyRevision": 1
+          }
+        ],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000106",
+            "revision": 1
+          }
+        ],
+        "selectedSources": [
+          {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000103",
+            "revision": 4
+          }
+        ],
+        "autonomousRoundAvailable": false
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 2
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/budget"
+      }
+    }
+  },
+  {
+    "name": "Read Brief passage block by blockId for an active CommissionAgent Analysis Run",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": true,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "60000000-0000-4000-8000-000000000101"
+      }
+    }
+  },
+  {
+    "name": "Read Brief Request Form answer field for an active CommissionAgent Analysis Run",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": true,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/answers/0/value"
+      }
+    }
+  },
+  {
+    "name": "Reject SchedulingAssistant mode on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "SchedulingAssistant",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject ServiceSetupAssistant mode on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "ServiceSetupAssistant",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject InternalNote source kind on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "InternalNote",
+        "id": "20000000-0000-4000-8000-000000000109",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/text"
+      }
+    }
+  },
+  {
+    "name": "Reject File source kind on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "File",
+        "id": "20000000-0000-4000-8000-000000000110",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/fileName"
+      }
+    }
+  },
+  {
+    "name": "Reject ClarificationReply source kind on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "ClarificationReply",
+        "id": "20000000-0000-4000-8000-000000000105",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/answers/0/text"
+      }
+    }
+  },
+  {
+    "name": "Reject ServicePolicy source kind on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "ServicePolicy",
+        "id": "20000000-0000-4000-8000-000000000103",
+        "revision": 4
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/terms"
+      }
+    }
+  },
+  {
+    "name": "Reject Brief source missing explicit revision",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104"
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject Brief source requesting symbolic latest revision",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": "latest"
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject Brief source with zero revision",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 0
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject FileRegion locator on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "FileRegion",
+        "left": 0.1,
+        "top": 0.1,
+        "right": 0.5,
+        "bottom": 0.5
+      }
+    }
+  },
+  {
+    "name": "Reject CalculationLine locator on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "CalculationLine",
+        "pointer": "/totalAmount"
+      }
+    }
+  },
+  {
+    "name": "Reject empty Field JSON pointer trying to dump entire Brief",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": ""
+      }
+    }
+  },
+  {
+    "name": "Reject malformed Field JSON pointer missing leading slash",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "preferredDeadline"
+      }
+    }
+  },
+  {
+    "name": "Reject caller-supplied quote on Block read request locator",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "60000000-0000-4000-8000-000000000101",
+        "quote": "Model fabricated passage."
+      }
+    }
+  },
+  {
+    "name": "Reject Brief evidence read missing commandId binding",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject Brief evidence read with unsupported schemaVersion 1",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject model-supplied threadId or tenantId selector on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "threadId": "thread-selected-by-model",
+      "tenantId": "20000000-0000-4000-8000-000000000999",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject credential placed inside Brief evidence read request body",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "bearerToken": "not-a-real-secret-placeholder",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject session cookie embedded inside RunInput",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true,
+        "sessionCookie": "account_session=placeholder"
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject fallbackToLatest flag on Brief evidence read",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000101",
+      "mode": "CommissionAgent",
+      "fallbackToLatest": true,
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000101",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Reject reply-linked RunInput with autonomousRoundAvailable set to true",
+    "schema": "BriefEvidenceReadRequest",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000102",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000101",
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "runId": "30000000-0000-4000-8000-000000000102",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000103",
+        "serviceRevision": 4,
+        "replies": [
+          {
+            "clarificationId": "20000000-0000-4000-8000-000000000105",
+            "replyRevision": 1
+          }
+        ],
+        "instructionRefs": [],
+        "selectedSources": [],
+        "autonomousRoundAvailable": true
+      },
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      }
+    }
+  },
+  {
+    "name": "Return selected Brief description string with exact Field Citation locator",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": true,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      },
+      "value": "Ilustrasi kemasan kopi robusta 250g dengan gaya cetak risograph dua warna untuk kedai di Bandung."
+    }
+  },
+  {
+    "name": "Return selected Brief preferredDeadline date with exact Field Citation locator",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": true,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/preferredDeadline"
+      },
+      "value": "2027-01-18"
+    }
+  },
+  {
+    "name": "Return selected Brief budget Money value with exact Field Citation locator",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": true,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 2
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/budget"
+      },
+      "value": {
+        "currency": "IDR",
+        "amount": 1250000
+      }
+    }
+  },
+  {
+    "name": "Return selected Brief Add-on selection with exact Field Citation locator",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": true,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/selections/0"
+      },
+      "value": {
+        "addOnId": "20000000-0000-4000-8000-000000000120",
+        "quantity": 2
+      }
+    }
+  },
+  {
+    "name": "Return selected Brief choice option IDs with exact Field Citation locator",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": true,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/answers/0/value"
+      },
+      "value": ["20000000-0000-4000-8000-000000000131", "20000000-0000-4000-8000-000000000132"]
+    }
+  },
+  {
+    "name": "Return selected Brief passage with exact Block Citation locator",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": true,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "60000000-0000-4000-8000-000000000101",
+        "quote": "Desain akan dicetak untuk kemasan ritel nasional dan materi promo berbayar."
+      },
+      "passage": "Desain akan dicetak untuk kemasan ritel nasional dan materi promo berbayar."
+    }
+  },
+  {
+    "name": "Reject Brief evidence response leaking a top-level signedUrl",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      },
+      "value": "Ilustrasi kemasan kopi robusta 250g.",
+      "signedUrl": "https://storage.beresin.example/private/file.png?sig=placeholder"
+    }
+  },
+  {
+    "name": "Reject Brief evidence response leaking credentials",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      },
+      "value": "Ilustrasi kemasan kopi robusta 250g.",
+      "bearerToken": "not-a-real-secret-placeholder"
+    }
+  },
+  {
+    "name": "Reject Brief evidence response leaking hidden model reasoning",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      },
+      "value": "Ilustrasi kemasan kopi robusta 250g.",
+      "reasoning": "Hidden chain of thought."
+    }
+  },
+  {
+    "name": "Reject Brief evidence response returning unrelated inputs",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/preferredDeadline"
+      },
+      "value": "2027-01-18",
+      "otherInputs": {
+        "servicePolicy": "Revisi maksimal dua kali."
+      }
+    }
+  },
+  {
+    "name": "Reject Brief field evidence returning an arbitrary signedUrl object in value",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/attachments/0"
+      },
+      "value": {
+        "fileId": "20000000-0000-4000-8000-000000000140",
+        "signedUrl": "https://storage.beresin.example/private/file.png?sig=placeholder"
+      }
+    }
+  },
+  {
+    "name": "Reject Brief field evidence returning an upload claimToken object in value",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/attachments/0"
+      },
+      "value": {
+        "fileId": "20000000-0000-4000-8000-000000000140",
+        "claimToken": "placeholder-claim-token"
+      }
+    }
+  },
+  {
+    "name": "Reject Field locator paired with passage instead of value",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/description"
+      },
+      "passage": "Ilustrasi kemasan kopi robusta 250g."
+    }
+  },
+  {
+    "name": "Reject Block locator paired with value instead of passage",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "60000000-0000-4000-8000-000000000101",
+        "quote": "Desain akan dicetak untuk kemasan ritel nasional."
+      },
+      "value": "Desain akan dicetak untuk kemasan ritel nasional."
+    }
+  },
+  {
+    "name": "Reject Block evidence response missing quote in locator",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "60000000-0000-4000-8000-000000000101"
+      },
+      "passage": "Desain akan dicetak untuk kemasan ritel nasional."
+    }
+  },
+  {
+    "name": "Reject Brief evidence response with non-Brief source kind",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "InternalNote",
+        "id": "20000000-0000-4000-8000-000000000109",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/text"
+      },
+      "value": "Catatan privat desainer."
+    }
+  },
+  {
+    "name": "Reject Brief evidence response with FileRegion locator",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "FileRegion",
+        "left": 0.1,
+        "top": 0.1,
+        "right": 0.5,
+        "bottom": 0.5
+      },
+      "value": "Region text"
+    }
+  },
+  {
+    "name": "Missing or invalid worker Bearer credential returns non-disclosing 401",
+    "schema": "WorkerUnauthorizedProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unauthorized",
+      "status": 401,
+      "code": "worker_authentication_required"
+    }
+  },
+  {
+    "name": "Foreign Workspace or Commission, mismatched command and run, wrong mode or wrong Brief revision returns uniform non-disclosing 403",
+    "schema": "EvidenceAccessDeniedProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "evidence_access_denied"
+    }
+  },
+  {
+    "name": "Stale or superseded RunInput or inactive Analysis Run returns non-disclosing 409",
+    "schema": "StaleRunInputProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "stale_run_input"
+    }
+  },
+  {
+    "name": "Invalid or disallowed Brief locator returns non-disclosing 422",
+    "schema": "InvalidEvidenceLocatorProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_evidence_locator"
+    }
+  },
+  {
+    "name": "Invalid Brief locator may point only inside /locator without revealing valid paths",
+    "schema": "InvalidEvidenceLocatorProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_evidence_locator",
+      "errors": [
+        {
+          "pointer": "/locator/pointer",
+          "message": "Locator is not available for the bound Brief revision."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject 401 denial leaking presented bearer credential",
+    "schema": "WorkerUnauthorizedProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unauthorized",
+      "status": 401,
+      "code": "worker_authentication_required",
+      "bearerToken": "not-a-real-secret-placeholder"
+    }
+  },
+  {
+    "name": "Reject 403 denial disclosing latest Brief revision",
+    "schema": "EvidenceAccessDeniedProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "evidence_access_denied",
+      "latestBriefVersion": 3
+    }
+  },
+  {
+    "name": "Reject 403 denial disclosing foreign Workspace or Commission ID",
+    "schema": "EvidenceAccessDeniedProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "evidence_access_denied",
+      "workspaceId": "20000000-0000-4000-8000-000000000999"
+    }
+  },
+  {
+    "name": "Reject 403 denial exposing field-level error oracle",
+    "schema": "EvidenceAccessDeniedProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "evidence_access_denied",
+      "errors": [
+        {
+          "pointer": "/source/revision",
+          "message": "Expected revision 2."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject 409 stale denial disclosing superseding run ID",
+    "schema": "StaleRunInputProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "stale_run_input",
+      "latestRunId": "30000000-0000-4000-8000-000000000199"
+    }
+  },
+  {
+    "name": "Reject 409 stale denial exposing field-level error details",
+    "schema": "StaleRunInputProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "stale_run_input",
+      "errors": [
+        {
+          "pointer": "/input/briefVersion",
+          "message": "Superseded by revision 2."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject 422 locator denial disclosing available pointers",
+    "schema": "InvalidEvidenceLocatorProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_evidence_locator",
+      "availablePointers": ["/description", "/preferredDeadline"]
+    }
+  },
+  {
+    "name": "Reject 422 locator denial pointing errors outside /locator",
+    "schema": "InvalidEvidenceLocatorProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_evidence_locator",
+      "errors": [
+        {
+          "pointer": "/input/workspaceId",
+          "message": "Workspace mismatch."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject mismatched status 403 paired with stale_run_input code",
+    "schema": "EvidenceAccessDeniedProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "stale_run_input"
+    }
+  },
+  {
+    "name": "Reject mismatched status 409 paired with evidence_access_denied code",
+    "schema": "StaleRunInputProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "evidence_access_denied"
+    }
+  },
+  {
+    "name": "Reject denial attempting to authorize an inference retry",
+    "schema": "EvidenceAccessDeniedProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "evidence_access_denied",
+      "retryable": true
+    }
+  },
+  {
+    "name": "Malformed wire request returns 400 invalid_request",
+    "schema": "InvalidRequestProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "code": "invalid_request",
+      "errors": [
+        {
+          "pointer": "/mode",
+          "message": "Only CommissionAgent is permitted for Brief evidence reads."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Internal service outage returns 503 service_unavailable without spending inference retries",
+    "schema": "ServiceUnavailableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "service_unavailable"
+    }
+  },
+  {
+    "name": "Reject 400 invalid_request leaking signedUrl",
+    "schema": "InvalidRequestProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "code": "invalid_request",
+      "signedUrl": "https://storage.beresin.example/private/file.png?sig=placeholder"
+    }
+  },
+  {
+    "name": "Reject 503 service_unavailable exposing errors array",
+    "schema": "ServiceUnavailableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "service_unavailable",
+      "errors": [
+        {
+          "pointer": "/input/workspaceId",
+          "message": "Database host unreachable."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject empty scalar array in BriefFieldValue",
+    "schema": "BriefEvidenceReadResponse",
+    "valid": false,
+    "value": {
+      "source": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000104",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/answers/0/value"
+      },
+      "value": []
+    }
+  },
+  {
+    "name": "Reject empty detail string on non-disclosing 403 denial",
+    "schema": "EvidenceAccessDeniedProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "evidence_access_denied",
+      "detail": ""
+    }
+  }
+]
