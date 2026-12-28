@@ -22,6 +22,7 @@ type accountEntryHandlers struct {
 	email             boundaries.AccountEmailSender
 	emailPending      *sync.WaitGroup
 	emailSlots        chan struct{}
+	resetEmailSlots   chan struct{}
 	logger            *slog.Logger
 	webBaseURL        string
 	trustedProxies    []netip.Prefix
@@ -146,15 +147,10 @@ func validReturnDestinationInput(field OptionalField[string]) bool {
 	return !field.Null && field.Value != "" && utf8.RuneCountInString(field.Value) <= 512
 }
 
-func (h *accountEntryHandlers) reserveEmailSlot(w http.ResponseWriter, unavailableDetail string) (func(func(context.Context)), bool) {
-	if h.email == nil || h.webBaseURL == "" {
-		h.emailUnavailable(w, unavailableDetail)
-		return nil, false
-	}
+func (h *accountEntryHandlers) tryReserveEmailSlot(slots chan struct{}) (func(func(context.Context)), bool) {
 	select {
-	case h.emailSlots <- struct{}{}:
+	case slots <- struct{}{}:
 	default:
-		h.emailUnavailable(w, unavailableDetail)
 		return nil, false
 	}
 
@@ -165,11 +161,11 @@ func (h *accountEntryHandlers) reserveEmailSlot(w http.ResponseWriter, unavailab
 		}
 		reserved = false
 		if send == nil {
-			<-h.emailSlots
+			<-slots
 			return
 		}
 		h.emailPending.Go(func() {
-			defer func() { <-h.emailSlots }()
+			defer func() { <-slots }()
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()
 			send(ctx)
@@ -178,8 +174,13 @@ func (h *accountEntryHandlers) reserveEmailSlot(w http.ResponseWriter, unavailab
 }
 
 func (h *accountEntryHandlers) reserveVerification(w http.ResponseWriter) (func(*auth.AccountVerification), bool) {
-	dispatch, ok := h.reserveEmailSlot(w, "Verification email delivery is unavailable.")
+	if h.email == nil || h.webBaseURL == "" {
+		h.emailUnavailable(w, "Verification email delivery is unavailable.")
+		return nil, false
+	}
+	dispatch, ok := h.tryReserveEmailSlot(h.emailSlots)
 	if !ok {
+		h.emailUnavailable(w, "Verification email delivery is unavailable.")
 		return nil, false
 	}
 	return func(verification *auth.AccountVerification) {

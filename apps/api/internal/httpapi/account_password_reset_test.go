@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -74,8 +75,8 @@ func TestPasswordResetRequestReceiptsAndDispatch(t *testing.T) {
 	assert.Equal(t, verifiedReceipt, googleReceipt)
 	assert.Equal(t, verifiedReceipt, unknownReceipt)
 
-	verifiedToken := accountPasswordResetToken(t, env, 0, "verified@example.org", briefPath)
-	unverifiedToken := accountPasswordResetToken(t, env, 1, "unverified@example.org", "/dashboard")
+	verifiedToken := accountPasswordResetToken(t, env, "verified@example.org", 0, briefPath)
+	unverifiedToken := accountPasswordResetToken(t, env, "unverified@example.org", 0, "/dashboard")
 	assert.NotEqual(t, verifiedToken, unverifiedToken)
 	assert.NotContains(t, verifiedReceipt, verifiedToken)
 	assert.NotContains(t, unverifiedReceipt, unverifiedToken)
@@ -250,12 +251,23 @@ func postPasswordResetRequest(t *testing.T, env *testutil.TestEnv, body any, coo
 	return string(canonical)
 }
 
-func accountPasswordResetToken(t *testing.T, env *testutil.TestEnv, index int, to, returnTo string) string {
+func accountPasswordResetToken(t *testing.T, env *testutil.TestEnv, to string, occurrence int, returnTo string) string {
 	t.Helper()
+	var message boundaries.AccountPasswordResetEmail
 	require.Eventually(t, func() bool {
-		return len(env.Email.AccountPasswordResets()) > index
-	}, time.Second, 5*time.Millisecond, "waiting for controlled password reset mail delivery")
-	message := env.Email.AccountPasswordResets()[index]
+		seen := 0
+		for _, candidate := range env.Email.AccountPasswordResets() {
+			if candidate.To != to {
+				continue
+			}
+			if seen == occurrence {
+				message = candidate
+				return true
+			}
+			seen++
+		}
+		return false
+	}, time.Second, 5*time.Millisecond, "waiting for controlled password reset mail delivery to %s", to)
 	assert.Equal(t, to, message.To)
 	assert.WithinDuration(t, time.Now().Add(30*time.Minute), message.ExpiresAt, time.Minute)
 	link, err := url.Parse(message.ResetURL)
@@ -313,8 +325,8 @@ func TestPasswordResetConfirmAndFreshSignIn(t *testing.T) {
 	// Issue two pending password reset tokens for the unverified Account.
 	postPasswordResetRequest(t, env, map[string]string{"email": "reserved@example.org", "returnTo": briefPath}, nil)
 	postPasswordResetRequest(t, env, map[string]string{"email": "reserved@example.org", "returnTo": briefPath}, nil)
-	firstResetToken := accountPasswordResetToken(t, env, 0, "reserved@example.org", briefPath)
-	secondResetToken := accountPasswordResetToken(t, env, 1, "reserved@example.org", briefPath)
+	firstResetToken := accountPasswordResetToken(t, env, "reserved@example.org", 0, briefPath)
+	secondResetToken := accountPasswordResetToken(t, env, "reserved@example.org", 1, briefPath)
 	assert.NotEqual(t, firstResetToken, secondResetToken)
 
 	// Confirm the second token while presenting sessionA; confirm must clear the cookie and revoke ALL sessions.
@@ -378,7 +390,7 @@ func TestPasswordResetConfirmAndFreshSignIn(t *testing.T) {
 	verifiedSession2 := seedAccountSession(t, env, verifiedAccountID, time.Now().Add(time.Hour), nil)
 
 	postPasswordResetRequest(t, env, map[string]string{"email": "designer-recovery@example.org"}, nil)
-	verifiedResetToken := accountPasswordResetToken(t, env, 2, "designer-recovery@example.org", "/dashboard")
+	verifiedResetToken := accountPasswordResetToken(t, env, "designer-recovery@example.org", 0, "/dashboard")
 	assertPasswordResetConfirm(t, env, map[string]string{
 		"token":       verifiedResetToken,
 		"newPassword": verifiedNewPass,
@@ -801,7 +813,7 @@ func TestPasswordResetAllowsOnlyContractedNonPrivateReturnDestinations(t *testin
 				"email":    "return-check@example.org",
 				"returnTo": tc.path,
 			}, nil)
-			_ = accountPasswordResetToken(t, env, emailIdx, "return-check@example.org", tc.wantLink)
+			_ = accountPasswordResetToken(t, env, "return-check@example.org", emailIdx, tc.wantLink)
 			emailIdx++
 		})
 	}
@@ -855,4 +867,292 @@ func TestPasswordResetConfirmRateLimit(t *testing.T) {
 	retryAfter, err := strconv.Atoi(limited.Header.Get("Retry-After"))
 	require.NoError(t, err)
 	assert.Positive(t, retryAfter)
+}
+
+func TestPasswordResetEligibleFailureReturnsGenericReceipt(t *testing.T) {
+	t.Parallel()
+	iso := testutil.NewMigratedDB(t)
+	var logBuf syncBuffer
+	var emailPending sync.WaitGroup
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	sender := boundaries.NewStubEmailSender()
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		DB:           iso.Pool,
+		Email:        sender,
+		AccountEmail: sender,
+		EmailPending: &emailPending,
+		WebBaseURL:   "https://web.test.local",
+		Logger:       logger,
+	})
+	server := httptest.NewServer(router)
+	t.Cleanup(func() {
+		emailPending.Wait()
+		server.Close()
+	})
+
+	regResp := doJSONRequest(t, server.Client(), http.MethodPost, server.URL+accountRegisterPath, map[string]string{
+		"email":    "eligible-failure@example.org",
+		"password": "fixture password 123",
+	})
+	_ = regResp.Body.Close()
+	require.Equal(t, http.StatusCreated, regResp.StatusCode)
+	emailPending.Wait()
+
+	// Force an eligible-only database write failure when inserting a password_reset token.
+	_, err := iso.Pool.Exec(t.Context(), `
+		CREATE FUNCTION fail_password_reset_insert() RETURNS trigger AS $$
+		BEGIN
+			IF NEW.purpose = 'password_reset' THEN
+				RAISE EXCEPTION 'simulated token insert failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$ LANGUAGE plpgsql;
+		CREATE TRIGGER fail_password_reset_insert_trg
+		BEFORE INSERT ON account_email_tokens
+		FOR EACH ROW EXECUTE FUNCTION fail_password_reset_insert();
+	`)
+	require.NoError(t, err)
+
+	postReset := func(email string) (int, string, string, []string) {
+		resp := doJSONRequest(t, server.Client(), http.MethodPost, server.URL+passwordResetRequestPath, map[string]string{"email": email})
+		defer func() { _ = resp.Body.Close() }()
+		raw, readErr := io.ReadAll(resp.Body)
+		require.NoError(t, readErr)
+		return resp.StatusCode, strings.TrimSpace(string(raw)), resp.Header.Get("Cache-Control"), resp.Header.Values("Set-Cookie")
+	}
+
+	eligibleStatus, eligibleBody, eligibleCC, eligibleCookies := postReset("eligible-failure@example.org")
+	unknownStatus, unknownBody, unknownCC, unknownCookies := postReset("unknown-failure@example.org")
+
+	assert.Equal(t, http.StatusAccepted, eligibleStatus)
+	assert.Equal(t, `{"accepted":true}`, eligibleBody)
+	assert.Equal(t, "no-store", eligibleCC)
+	assert.Empty(t, eligibleCookies)
+	assert.Equal(t, unknownStatus, eligibleStatus)
+	assert.Equal(t, unknownBody, eligibleBody)
+	assert.Equal(t, unknownCC, eligibleCC)
+	assert.Equal(t, unknownCookies, eligibleCookies)
+	assert.Empty(t, sender.AccountPasswordResets())
+	assert.Contains(t, logBuf.String(), "requesting Account password reset")
+
+	// Malformed email still returns 400 bad_request.
+	badResp := doJSONRequest(t, server.Client(), http.MethodPost, server.URL+passwordResetRequestPath, map[string]string{"email": "not-an-email"})
+	defer func() { _ = badResp.Body.Close() }()
+	require.Equal(t, http.StatusBadRequest, badResp.StatusCode)
+	assert.Equal(t, "bad_request", decodeProblem(t, badResp).Code)
+}
+
+type blockingAccountEmailSender struct {
+	*boundaries.StubEmailSender
+
+	mu                  sync.Mutex
+	blockVerification   bool
+	blockPasswordReset  bool
+	verificationStarted chan struct{}
+	verificationRelease chan struct{}
+	resetStarted        chan struct{}
+	resetRelease        chan struct{}
+}
+
+func (s *blockingAccountEmailSender) SendAccountVerification(ctx context.Context, msg boundaries.AccountVerificationEmail) error {
+	s.mu.Lock()
+	block := s.blockVerification
+	started := s.verificationStarted
+	release := s.verificationRelease
+	s.mu.Unlock()
+	if block {
+		started <- struct{}{}
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return s.StubEmailSender.SendAccountVerification(ctx, msg)
+}
+
+func (s *blockingAccountEmailSender) SendAccountPasswordReset(ctx context.Context, msg boundaries.AccountPasswordResetEmail) error {
+	s.mu.Lock()
+	block := s.blockPasswordReset
+	started := s.resetStarted
+	release := s.resetRelease
+	s.mu.Unlock()
+	if block {
+		started <- struct{}{}
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return s.StubEmailSender.SendAccountPasswordReset(ctx, msg)
+}
+
+func TestPasswordResetIsolatesVerificationResendCapacity(t *testing.T) {
+	t.Parallel()
+	iso := testutil.NewMigratedDB(t)
+	var emailPending sync.WaitGroup
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sender := &blockingAccountEmailSender{
+		StubEmailSender:     boundaries.NewStubEmailSender(),
+		verificationStarted: make(chan struct{}, 32),
+		verificationRelease: make(chan struct{}),
+		resetStarted:        make(chan struct{}, 32),
+		resetRelease:        make(chan struct{}),
+	}
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		DB:           iso.Pool,
+		Email:        sender,
+		AccountEmail: sender,
+		EmailPending: &emailPending,
+		WebBaseURL:   "https://web.test.local",
+		Logger:       logger,
+		TrustedProxies: []netip.Prefix{
+			netip.MustParsePrefix("127.0.0.1/32"),
+			netip.MustParsePrefix("::1/128"),
+		},
+	})
+	server := httptest.NewServer(router)
+	var releaseOnce sync.Once
+	releaseAll := func() {
+		releaseOnce.Do(func() {
+			close(sender.verificationRelease)
+			close(sender.resetRelease)
+		})
+	}
+	t.Cleanup(func() {
+		releaseAll()
+		emailPending.Wait()
+		server.Close()
+	})
+
+	doForwardedJSON := func(path string, body any, cookie *http.Cookie, clientIP string) *http.Response {
+		raw, err := json.Marshal(body)
+		require.NoError(t, err)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+path, bytes.NewReader(raw))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", clientIP)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		resp, err := server.Client().Do(req)
+		require.NoError(t, err)
+		return resp
+	}
+
+	// Register an unverified Account (probe caller) and an eligible target password Account.
+	probeReg := doForwardedJSON(accountRegisterPath, map[string]string{
+		"email":    "probe-caller@example.org",
+		"password": "fixture password 123",
+	}, nil, "198.51.100.1")
+	probeCookie := findCookie(probeReg.Cookies(), "account_session")
+	_ = probeReg.Body.Close()
+	require.Equal(t, http.StatusCreated, probeReg.StatusCode)
+	require.NotNil(t, probeCookie)
+
+	targetReg := doForwardedJSON(accountRegisterPath, map[string]string{
+		"email":    "eligible-target@example.org",
+		"password": "fixture password 123",
+	}, nil, "198.51.100.2")
+	_ = targetReg.Body.Close()
+	require.Equal(t, http.StatusCreated, targetReg.StatusCode)
+	emailPending.Wait()
+
+	// Enable blocking on both verification and password reset sends.
+	sender.mu.Lock()
+	sender.blockVerification = true
+	sender.blockPasswordReset = true
+	sender.mu.Unlock()
+
+	// 1) Hold 15 of 16 verification email slots, leaving exactly 1 verification slot free.
+	for i := range 15 {
+		ip := "198.51.100.10"
+		if i >= 8 {
+			ip = "198.51.100.11"
+		}
+		resp := doForwardedJSON(accountResendPath, map[string]string{}, probeCookie, ip)
+		_ = resp.Body.Close()
+		require.Equal(t, http.StatusAccepted, resp.StatusCode)
+		<-sender.verificationStarted
+	}
+
+	// 2) Saturate all 16 password reset slots with pending eligible sends so reset capacity is full.
+	for i := range 16 {
+		ip := "198.51.100.20"
+		if i >= 8 {
+			ip = "198.51.100.21"
+		}
+		resp := doForwardedJSON(passwordResetRequestPath, map[string]string{"email": "eligible-target@example.org"}, nil, ip)
+		_ = resp.Body.Close()
+		require.Equal(t, http.StatusAccepted, resp.StatusCode)
+		<-sender.resetStarted
+	}
+
+	// While all 16 reset sends are pending, a 17th reset for eligible and unknown addresses both return 202
+	// without inserting another token or exposing slot occupancy, and invalid email still returns 400.
+	saturatedEligible := doForwardedJSON(passwordResetRequestPath, map[string]string{"email": "eligible-target@example.org"}, nil, "198.51.100.22")
+	saturatedEligibleBody, err := io.ReadAll(saturatedEligible.Body)
+	require.NoError(t, err)
+	_ = saturatedEligible.Body.Close()
+	require.Equal(t, http.StatusAccepted, saturatedEligible.StatusCode)
+	assert.JSONEq(t, `{"accepted":true}`, string(saturatedEligibleBody))
+
+	saturatedUnknown := doForwardedJSON(passwordResetRequestPath, map[string]string{"email": "unknown-probe@example.org"}, nil, "198.51.100.22")
+	saturatedUnknownBody, err := io.ReadAll(saturatedUnknown.Body)
+	require.NoError(t, err)
+	_ = saturatedUnknown.Body.Close()
+	require.Equal(t, http.StatusAccepted, saturatedUnknown.StatusCode)
+	assert.Equal(t, string(saturatedEligibleBody), string(saturatedUnknownBody))
+
+	saturatedBad := doForwardedJSON(passwordResetRequestPath, map[string]string{"email": "not-an-email"}, nil, "198.51.100.22")
+	_ = saturatedBad.Body.Close()
+	require.Equal(t, http.StatusBadRequest, saturatedBad.StatusCode)
+
+	var resetTokens int
+	require.NoError(t, iso.Pool.QueryRow(t.Context(), `
+		SELECT count(*) FROM account_email_tokens WHERE purpose = 'password_reset'
+	`).Scan(&resetTokens))
+	assert.Equal(t, 16, resetTokens)
+
+	// 3) Verification resend still takes the 16th verification slot and returns 202 (identical to unknown-address case),
+	// proving pending password reset sends neither starve nor leak into verification capacity.
+	eligibleProbe := doForwardedJSON(accountResendPath, map[string]string{}, probeCookie, "198.51.100.12")
+	_ = eligibleProbe.Body.Close()
+	require.Equal(t, http.StatusAccepted, eligibleProbe.StatusCode)
+	<-sender.verificationStarted
+
+	// Release all pending sends and compare against the unknown-address reset case under identical conditions.
+	releaseAll()
+	emailPending.Wait()
+
+	sender.mu.Lock()
+	sender.verificationRelease = make(chan struct{})
+	sender.resetRelease = make(chan struct{})
+	sender.mu.Unlock()
+	t.Cleanup(func() {
+		close(sender.verificationRelease)
+		close(sender.resetRelease)
+		emailPending.Wait()
+	})
+
+	for i := range 15 {
+		ip := "198.51.100.30"
+		if i >= 8 {
+			ip = "198.51.100.31"
+		}
+		resp := doForwardedJSON(accountResendPath, map[string]string{}, probeCookie, ip)
+		_ = resp.Body.Close()
+		require.Equal(t, http.StatusAccepted, resp.StatusCode)
+		<-sender.verificationStarted
+	}
+	unknownReset := doForwardedJSON(passwordResetRequestPath, map[string]string{"email": "unknown-probe@example.org"}, nil, "198.51.100.32")
+	_ = unknownReset.Body.Close()
+	require.Equal(t, http.StatusAccepted, unknownReset.StatusCode)
+
+	unknownProbe := doForwardedJSON(accountResendPath, map[string]string{}, probeCookie, "198.51.100.33")
+	_ = unknownProbe.Body.Close()
+	require.Equal(t, http.StatusAccepted, unknownProbe.StatusCode)
+	<-sender.verificationStarted
 }

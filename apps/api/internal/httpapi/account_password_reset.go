@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
@@ -31,12 +32,18 @@ func (h *accountEntryHandlers) requestPasswordReset(w http.ResponseWriter, r *ht
 		return
 	}
 	var req passwordResetRequest
-	if err := decodeStrictJSON(w, r, &req); err != nil || !validReturnDestinationInput(req.ReturnTo) {
+	if err := decodeStrictJSON(w, r, &req); err != nil || !validAccountEmailInput(req.Email) || !validReturnDestinationInput(req.ReturnTo) {
 		h.badRequest(w)
 		return
 	}
-	dispatch, ok := h.reservePasswordReset(w)
+	if h.email == nil || h.webBaseURL == "" {
+		h.emailUnavailable(w, "Password reset email delivery is unavailable.")
+		return
+	}
+	dispatch, ok := h.reservePasswordReset()
 	if !ok {
+		h.logger.WarnContext(r.Context(), "Account password reset email delivery saturated")
+		writeJSONResponse(w, h.logger, http.StatusAccepted, passwordResetRequestReceipt{Accepted: true})
 		return
 	}
 	defer dispatch(nil)
@@ -46,7 +53,8 @@ func (h *accountEntryHandlers) requestPasswordReset(w http.ResponseWriter, r *ht
 	case errors.Is(err, auth.ErrInvalidAccountEmail):
 		h.badRequest(w)
 	case err != nil:
-		h.internalError(w, r, "requesting Account password reset", err)
+		h.logger.ErrorContext(r.Context(), "requesting Account password reset", "error", err)
+		writeJSONResponse(w, h.logger, http.StatusAccepted, passwordResetRequestReceipt{Accepted: true})
 	default:
 		if eligible {
 			dispatch(&reset)
@@ -55,8 +63,15 @@ func (h *accountEntryHandlers) requestPasswordReset(w http.ResponseWriter, r *ht
 	}
 }
 
-func (h *accountEntryHandlers) reservePasswordReset(w http.ResponseWriter) (func(*auth.AccountPasswordReset), bool) {
-	dispatch, ok := h.reserveEmailSlot(w, "Password reset email delivery is unavailable.")
+func validAccountEmailInput(email string) bool {
+	if utf8.RuneCountInString(email) > 254 {
+		return false
+	}
+	return auth.IsValidEmail(strings.ToLower(strings.TrimSpace(email)))
+}
+
+func (h *accountEntryHandlers) reservePasswordReset() (func(*auth.AccountPasswordReset), bool) {
+	dispatch, ok := h.tryReserveEmailSlot(h.resetEmailSlots)
 	if !ok {
 		return nil, false
 	}

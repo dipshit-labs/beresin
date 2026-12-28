@@ -117,7 +117,9 @@ func NewRouter(deps Dependencies) http.Handler {
 	accountEntryH := accountEntryHandlers{
 		auth: authSvc, email: deps.AccountEmail, emailPending: emailPending,
 		logger: logger, webBaseURL: strings.TrimRight(deps.WebBaseURL, "/"),
-		emailSlots: make(chan struct{}, 16), trustedProxies: deps.TrustedProxies,
+		emailSlots:        make(chan struct{}, 16),
+		resetEmailSlots:   make(chan struct{}, 16),
+		trustedProxies:    deps.TrustedProxies,
 		registerLimit:     newRateLimiter(12, time.Minute),
 		passwordLimit:     newRateLimiter(signInLimit, defaultSignInRateWindow),
 		resendLimit:       newRateLimiter(10, time.Minute),
