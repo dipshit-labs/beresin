@@ -1,3 +1,5 @@
+import type { WorkerStageError } from '../errors/stage-errors.ts'
+
 import {
   AuthorizationDeniedError,
   InputUnavailableError,
@@ -65,8 +67,6 @@ export interface RunInput {
   readonly selectedSources: readonly SourceRef[]
   readonly autonomousRoundAvailable: boolean
 }
-
-export type V2RunInput = RunInput
 
 export interface AnalyzeCommissionV2Command {
   readonly schemaVersion: V2SchemaVersion
@@ -137,13 +137,6 @@ export interface V2CommissionRequestContextValues {
   readonly input: RunInput
 }
 
-export type V2RetryableFailureCode =
-  | 'Timeout'
-  | 'ProviderUnavailable'
-  | 'RateLimited'
-  | 'InvalidStructuredOutput'
-  | 'CorrectableGuardrailRejection'
-
 export type V2NonRetryableFailureCode =
   | 'AuthorizationDenied'
   | 'StaleInput'
@@ -152,8 +145,6 @@ export type V2NonRetryableFailureCode =
   | 'InputUnavailable'
   | 'ToolFailed'
   | 'WorkflowFailed'
-
-export type V2FailureCode = V2RetryableFailureCode | V2NonRetryableFailureCode
 
 /**
  * Exact non-disclosing safe messages mandated by
@@ -233,85 +224,73 @@ export function toV2FailureOutcome(failure: V2FailureOutcome): V2FailureOutcome 
   })
 }
 
-export class V2AuthorizationDeniedError extends AuthorizationDeniedError {
-  readonly failureCode = 'AuthorizationDenied' as const
-  readonly safeMessage: string
+type WorkerStageErrorConstructor = new (...args: any[]) => WorkerStageError
+
+interface V2NonRetryableErrorFields<TCode extends V2NonRetryableFailureCode> {
   readonly failure: V2NonRetryableFailure
-  readonly retryDelta = 0 as const
+  readonly failureCode: TCode
   readonly httpStatus: number | undefined
   readonly problemCode: string | undefined
   readonly reason: V2InvocationRejectionReason | undefined
-
-  constructor(options: V2NonRetryableErrorOptions = {}) {
-    const failure = createV2NonRetryableFailure('AuthorizationDenied')
-    super(failure.safeMessage, 'Input')
-    this.safeMessage = failure.safeMessage
-    this.failure = failure
-    this.httpStatus = options.httpStatus
-    this.problemCode = options.problemCode
-    this.reason = options.reason
-  }
-}
-
-export class V2StaleInputError extends StaleInputError {
-  readonly failureCode = 'StaleInput' as const
+  readonly retryDelta: 0
   readonly safeMessage: string
-  readonly failure: V2NonRetryableFailure
-  readonly retryDelta = 0 as const
-  readonly httpStatus: number | undefined
-  readonly problemCode: string | undefined
-  readonly reason: V2InvocationRejectionReason | undefined
-
-  constructor(options: V2NonRetryableErrorOptions = {}) {
-    const failure = createV2NonRetryableFailure('StaleInput')
-    super(failure.safeMessage)
-    this.safeMessage = failure.safeMessage
-    this.failure = failure
-    this.httpStatus = options.httpStatus
-    this.problemCode = options.problemCode
-    this.reason = options.reason
-  }
 }
 
-export class V2InputUnavailableError extends InputUnavailableError {
-  readonly failureCode = 'InputUnavailable' as const
-  readonly safeMessage: string
-  readonly failure: V2NonRetryableFailure
-  readonly retryDelta = 0 as const
-  readonly httpStatus: number | undefined
-  readonly problemCode: string | undefined
-  readonly reason: V2InvocationRejectionReason | undefined
+type V2ErrorClass<
+  TCode extends V2NonRetryableFailureCode,
+  TBase extends WorkerStageErrorConstructor,
+> = new (
+  options?: V2NonRetryableErrorOptions,
+) => InstanceType<TBase> & V2NonRetryableErrorFields<TCode>
 
-  constructor(options: V2NonRetryableErrorOptions = {}) {
-    const failure = createV2NonRetryableFailure('InputUnavailable')
-    super(failure.safeMessage, { retryable: false })
-    this.safeMessage = failure.safeMessage
-    this.failure = failure
-    this.httpStatus = options.httpStatus
-    this.problemCode = options.problemCode
-    this.reason = options.reason
-  }
+function createV2ErrorBase<
+  TCode extends V2NonRetryableFailureCode,
+  TBase extends WorkerStageErrorConstructor,
+>(
+  Base: TBase,
+  failureCode: TCode,
+  buildArgs: (safeMessage: string) => unknown[],
+): V2ErrorClass<TCode, TBase> {
+  const failure = createV2NonRetryableFailure(failureCode)
+  return class extends Base {
+    readonly failureCode: TCode = failureCode
+    readonly safeMessage: string = failure.safeMessage
+    readonly failure: V2NonRetryableFailure = failure
+    readonly retryDelta = 0 as const
+    readonly httpStatus: number | undefined
+    readonly problemCode: string | undefined
+    readonly reason: V2InvocationRejectionReason | undefined
+
+    constructor(...args: any[]) {
+      const options = (args[0] ?? {}) as V2NonRetryableErrorOptions
+      super(...buildArgs(failure.safeMessage))
+      this.httpStatus = options.httpStatus
+      this.problemCode = options.problemCode
+      this.reason = options.reason
+    }
+  } as unknown as V2ErrorClass<TCode, TBase>
 }
 
-export class V2ToolFailedError extends ToolExecutionError {
-  readonly failureCode = 'ToolFailed' as const
-  readonly safeMessage: string
-  readonly failure: V2NonRetryableFailure
-  readonly retryDelta = 0 as const
-  readonly httpStatus: number | undefined
-  readonly problemCode: string | undefined
-  readonly reason: V2InvocationRejectionReason | undefined
+export class V2AuthorizationDeniedError extends createV2ErrorBase(
+  AuthorizationDeniedError,
+  'AuthorizationDenied',
+  msg => [msg, 'Input'],
+) {}
 
-  constructor(options: V2NonRetryableErrorOptions = {}) {
-    const failure = createV2NonRetryableFailure('ToolFailed')
-    super(failure.safeMessage, { retryable: false })
-    this.safeMessage = failure.safeMessage
-    this.failure = failure
-    this.httpStatus = options.httpStatus
-    this.problemCode = options.problemCode
-    this.reason = options.reason
-  }
-}
+export class V2StaleInputError extends createV2ErrorBase(StaleInputError, 'StaleInput', msg => [
+  msg,
+]) {}
+
+export class V2InputUnavailableError extends createV2ErrorBase(
+  InputUnavailableError,
+  'InputUnavailable',
+  msg => [msg, { retryable: false }],
+) {}
+
+export class V2ToolFailedError extends createV2ErrorBase(ToolExecutionError, 'ToolFailed', msg => [
+  msg,
+  { retryable: false },
+]) {}
 
 export type V2NonRetryableError =
   | V2AuthorizationDeniedError

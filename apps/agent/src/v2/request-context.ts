@@ -1,8 +1,6 @@
 import type {
   BriefSourceRef,
-  ClarificationReplyRef,
   RunInput,
-  SourceRef,
   TrustedV2Invocation,
   V2CommissionRequestContextValues,
 } from './types.ts'
@@ -11,13 +9,7 @@ import { RequestContext } from '@mastra/core/request-context'
 import { z } from 'zod'
 
 import { cloneAndFreezeRunInput, extractBoundBrief, isValidV2RunInput } from './invocation.ts'
-import {
-  CALCULATION_SOURCE_KINDS,
-  V2_COMMISSION_AGENT_MODE,
-  V2_SCHEMA_VERSION,
-  V2AuthorizationDeniedError,
-  VERSIONED_SOURCE_KINDS,
-} from './types.ts'
+import { V2_COMMISSION_AGENT_MODE, V2_SCHEMA_VERSION, V2AuthorizationDeniedError } from './types.ts'
 
 export const V2_TRUSTED_CONTEXT_KEYS = [
   'schemaVersion',
@@ -39,70 +31,10 @@ const ALLOWED_INVOCATION_KEYS: ReadonlySet<string> = new Set([
   'queueMetadata',
 ])
 
-const positiveSafeIntSchema = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
-
-const versionedSourceRefSchema = z
-  .object({
-    id: z.uuid(),
-    kind: z.enum(VERSIONED_SOURCE_KINDS),
-    revision: positiveSafeIntSchema,
-  })
-  .strict()
-
-const calculationRefSchema = z
-  .object({
-    id: z.uuid(),
-    kind: z.enum(CALCULATION_SOURCE_KINDS),
-  })
-  .strict()
-
-const sourceRefSchema = z.union([versionedSourceRefSchema, calculationRefSchema])
-
-const clarificationReplyRefSchema = z
-  .object({
-    clarificationId: z.uuid(),
-    replyRevision: positiveSafeIntSchema,
-  })
-  .strict()
-
-function hasUniqueReplies(replies: readonly ClarificationReplyRef[]): boolean {
-  const seen = new Set<string>()
-  for (const reply of replies) {
-    const key = `${reply.clarificationId}:${reply.replyRevision}`
-    if (seen.has(key)) return false
-    seen.add(key)
-  }
-  return true
-}
-
-function hasUniqueSources(sources: readonly SourceRef[]): boolean {
-  const seen = new Set<string>()
-  for (const source of sources) {
-    const key =
-      'revision' in source
-        ? `v:${source.kind}:${source.id}:${source.revision}`
-        : `c:${source.kind}:${source.id}`
-    if (seen.has(key)) return false
-    seen.add(key)
-  }
-  return true
-}
-
-const v2RunInputSchema = z
-  .object({
-    autonomousRoundAvailable: z.boolean(),
-    briefVersion: positiveSafeIntSchema,
-    commissionId: z.uuid(),
-    draftRevision: positiveSafeIntSchema.optional(),
-    instructionRefs: z.array(sourceRefSchema).readonly(),
-    replies: z.array(clarificationReplyRefSchema).readonly(),
-    runId: z.uuid(),
-    selectedSources: z.array(sourceRefSchema).readonly(),
-    serviceId: z.uuid(),
-    serviceRevision: positiveSafeIntSchema,
-    workspaceId: z.uuid(),
-  })
-  .strict()
+const v2RunInputSchema = z.custom<RunInput>(
+  value => isValidV2RunInput(value),
+  'input failed canonical v2 RunInput schema validation',
+)
 
 export const v2CommissionRequestContextSchema = z
   .object({
@@ -114,47 +46,12 @@ export const v2CommissionRequestContextSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (!hasUniqueReplies(value.input.replies)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'replies must contain unique items',
-        path: ['input', 'replies'],
-      })
-    }
-    if (!hasUniqueSources(value.input.instructionRefs)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'instructionRefs must contain unique items',
-        path: ['input', 'instructionRefs'],
-      })
-    }
-    if (!hasUniqueSources(value.input.selectedSources)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'selectedSources must contain unique items',
-        path: ['input', 'selectedSources'],
-      })
-    }
-    if (value.input.replies.length > 0 && value.input.autonomousRoundAvailable !== false) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'autonomousRoundAvailable must be false when replies are present',
-        path: ['input', 'autonomousRoundAvailable'],
-      })
-    }
     const boundBrief = extractBoundBrief(value.input)
     if (!boundBrief || boundBrief.id !== value.boundBriefId) {
       ctx.addIssue({
         code: 'custom',
         message: 'boundBriefId must match the single bound Brief in selectedSources',
         path: ['boundBriefId'],
-      })
-    }
-    if (!isValidV2RunInput(value.input)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'input failed canonical v2 RunInput schema validation',
-        path: ['input'],
       })
     }
   })
@@ -216,19 +113,14 @@ function collectExtraContextKeys(requestContext: V2CommissionRequestContextReade
   return Array.from(extra)
 }
 
-function validateTrustedContextCandidate(candidate: unknown): V2CommissionRequestContextValues {
-  const parsed = v2CommissionRequestContextSchema.safeParse(candidate)
+export function validateV2CommissionRequestContextValues(
+  values: unknown,
+): V2CommissionRequestContextValues {
+  const parsed = v2CommissionRequestContextSchema.safeParse(values)
   if (!parsed.success) {
     throw new V2AuthorizationDeniedError()
   }
-  if (!isValidV2RunInput(parsed.data.input)) {
-    throw new V2AuthorizationDeniedError()
-  }
-  const boundBrief = extractBoundBrief(parsed.data.input)
-  if (!boundBrief || boundBrief.id !== parsed.data.boundBriefId) {
-    throw new V2AuthorizationDeniedError()
-  }
-  return freezeContextValues(parsed.data as V2CommissionRequestContextValues)
+  return freezeContextValues(parsed.data)
 }
 
 export function createV2CommissionRequestContext(
@@ -243,7 +135,7 @@ export function createV2CommissionRequestContext(
     }
   }
 
-  const validated = validateTrustedContextCandidate({
+  const validated = validateV2CommissionRequestContextValues({
     boundBriefId: invocation.boundBriefId,
     commandId: invocation.commandId,
     input: invocation.input,
@@ -279,14 +171,13 @@ export function readV2CommissionRequestContext(
     throw new V2AuthorizationDeniedError()
   }
 
-  const candidate = {
+  return validateV2CommissionRequestContextValues({
     boundBriefId: requestContext.get('boundBriefId'),
     commandId: requestContext.get('commandId'),
     input: requestContext.get('input'),
     mode: requestContext.get('mode'),
     schemaVersion: requestContext.get('schemaVersion'),
-  }
-  return validateTrustedContextCandidate(candidate)
+  })
 }
 
 export function getBoundBriefSourceRef(context: V2CommissionRequestContextValues): BriefSourceRef {

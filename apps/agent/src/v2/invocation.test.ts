@@ -10,13 +10,14 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
 import { classifyInferenceFailure, classifyWorkerError } from '../errors/classification.ts'
-import { assertValidV2Invocation, extractBoundBrief, validateV2Invocation } from './invocation.ts'
+import { assertValidV2Invocation, validateV2Invocation } from './invocation.ts'
 import {
   createV2CommissionRequestContext,
   getBoundBriefSourceRef,
   readV2CommissionRequestContext,
   V2_TRUSTED_CONTEXT_KEYS,
   v2CommissionRequestContextSchema,
+  validateV2CommissionRequestContextValues,
 } from './request-context.ts'
 import {
   isV2InvocationRejectedError,
@@ -437,8 +438,6 @@ describe('v2 invocation validation', () => {
       reason: 'RejectedInvalidBriefBinding',
       retryDelta: 0,
     })
-
-    expect(extractBoundBrief(wrongRevisionPayload.input as never)).toBeNull()
   })
 
   it('rejects missing, expired, boundary-expired, revoked, or malformed claim leases and invalid active environments', () => {
@@ -581,6 +580,12 @@ describe('v2 trusted Mastra RequestContext', () => {
 
     const values = readV2CommissionRequestContext(requestContext)
     expect(values).toEqual(example.trustedRequestContext)
+    expect(validateV2CommissionRequestContextValues(example.trustedRequestContext)).toEqual(
+      example.trustedRequestContext,
+    )
+    expect(
+      Object.isFrozen(validateV2CommissionRequestContextValues(example.trustedRequestContext)),
+    ).toBe(true)
     expect(Object.isFrozen(values)).toBe(true)
     expect(Object.isFrozen(values.input)).toBe(true)
     expect(Object.isFrozen(values.input.instructionRefs)).toBe(true)

@@ -27,7 +27,6 @@ import {
   createV2NonRetryableFailure,
   V2_COMMISSION_AGENT_MODE,
   V2_SCHEMA_VERSION,
-  V2InputUnavailableError,
 } from './types.ts'
 
 const v2SchemaDir = fileURLToPath(
@@ -170,18 +169,6 @@ function rejectInvocation(reason: V2InvocationRejectionReason): V2InvocationVali
     ok: false,
     reason,
     retryDelta: 0,
-  })
-}
-
-export function validateAnalyzeCommissionV2Payload(payload: unknown): AnalyzeCommissionV2Command {
-  if (!analyzeCommissionValidator(payload)) {
-    throw new V2InputUnavailableError({ reason: 'RejectedInvalidV2Payload' })
-  }
-  const command = payload as AnalyzeCommissionV2Command
-  return Object.freeze({
-    commandId: command.commandId,
-    input: cloneAndFreezeRunInput(command.input),
-    schemaVersion: V2_SCHEMA_VERSION,
   })
 }
 
