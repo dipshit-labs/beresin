@@ -41,7 +41,12 @@ import {
 import { createV2ToolCallCollector, runWithV2ToolCallObserver } from '../v2/brief-evidence-tool.ts'
 import { validateV2Invocation } from '../v2/invocation.ts'
 import { createV2CommissionRequestContext } from '../v2/request-context.ts'
-import { isV2NonRetryableError, V2StaleInputError } from '../v2/types.ts'
+import {
+  isV2NonRetryableError,
+  V2AuthorizationDeniedError,
+  V2InputUnavailableError,
+  V2StaleInputError,
+} from '../v2/types.ts'
 import { maintainLease } from './lease.ts'
 import {
   buildV2AnalysisOutcomeResult,
@@ -93,15 +98,56 @@ export function admitV2Command(
   })
 }
 
-function isStaleGenerationFailure(err: unknown): boolean {
+function hasErrorInCauseChain<T extends Error>(
+  err: unknown,
+  ctor: new (...args: never[]) => T,
+): boolean {
   const seen = new Set<object>()
   let current: unknown = err
   while (typeof current === 'object' && current !== null && !seen.has(current)) {
-    if (current instanceof StaleGenerationError) return true
+    if (current instanceof ctor) return true
     seen.add(current)
     current = 'cause' in current ? (current as { cause?: unknown }).cause : undefined
   }
   return false
+}
+
+function isStaleGenerationFailure(err: unknown): boolean {
+  return hasErrorInCauseChain(err, StaleGenerationError)
+}
+
+function isLeaseLostFailure(err: unknown): boolean {
+  return hasErrorInCauseChain(err, LeaseLostError)
+}
+
+function isDeterministicPreStartError(err: unknown): boolean {
+  return (
+    err instanceof V2AuthorizationDeniedError ||
+    err instanceof V2StaleInputError ||
+    err instanceof V2InputUnavailableError ||
+    err instanceof ContractValidationError
+  )
+}
+
+function toTerminalClaimResult(
+  err: unknown,
+  commandId: string,
+  onError: (err: unknown) => void,
+): V2ProcessResult | null {
+  if (isStaleGenerationFailure(err)) {
+    onError(err)
+    return {
+      claimed: true,
+      commandId,
+      rejectionReason: 'BlockedRetiredGeneration',
+      status: 'StaleGeneration',
+    }
+  }
+  if (isLeaseLostFailure(err)) {
+    onError(err)
+    return { claimed: true, commandId, status: 'LeaseLost' }
+  }
+  return null
 }
 
 function toV2QueueCommand(invocation: TrustedV2Invocation): V2QueueCommand {
@@ -211,19 +257,8 @@ export class V2CommissionWorker {
         status,
       }
     } catch (err) {
-      if (isStaleGenerationFailure(err)) {
-        this.#onError(err)
-        return {
-          claimed: true,
-          commandId: command.commandId,
-          rejectionReason: 'BlockedRetiredGeneration',
-          status: 'StaleGeneration',
-        }
-      }
-      if (err instanceof LeaseLostError) {
-        this.#onError(err)
-        return { claimed: true, commandId: command.commandId, status: 'LeaseLost' }
-      }
+      const terminal = toTerminalClaimResult(err, command.commandId, this.#onError)
+      if (terminal) return terminal
       throw err
     }
   }
@@ -290,7 +325,7 @@ export class V2CommissionWorker {
     } catch (analyzeErr) {
       if (
         isStaleGenerationFailure(analyzeErr) ||
-        analyzeErr instanceof LeaseLostError ||
+        isLeaseLostFailure(analyzeErr) ||
         signal.aborted
       ) {
         throw analyzeErr
@@ -344,7 +379,7 @@ export class V2CommissionWorker {
     finishWork: () => Promise<void>
   }): Promise<V2ProcessResult> {
     const { collector, command, err, finishWork, row } = params
-    if (isStaleGenerationFailure(err) || err instanceof LeaseLostError) throw err
+    if (isStaleGenerationFailure(err) || isLeaseLostFailure(err)) throw err
     await finishWork()
 
     const budgetSnapshot = await this.#retryBudgets.getSnapshot(command.runId, command.commandId)
@@ -371,14 +406,7 @@ export class V2CommissionWorker {
         classified,
         command,
       })
-      const toolEvents = buildV2ToolEvents(collector, command)
-      await this.#queue.retryCommand(
-        command,
-        retryDelayMs,
-        errorSummary,
-        checkpointState,
-        toolEvents.length > 0 ? toolEvents : undefined,
-      )
+      await this.#queue.retryCommand(command, retryDelayMs, errorSummary, checkpointState)
       return {
         claimed: true,
         commandId: command.commandId,
@@ -476,9 +504,12 @@ export class V2CommissionWorker {
     if (isStaleGenerationFailure(err)) {
       return this.#rejectPreInference(row, 'BlockedRetiredGeneration')
     }
-    if (err instanceof LeaseLostError) {
+    if (isLeaseLostFailure(err)) {
       this.#onError(err)
       return { claimed: true, commandId: row.id, status: 'LeaseLost' }
+    }
+    if (!isDeterministicPreStartError(err)) {
+      throw err
     }
     const { classified } = classifyV2Failure(err, null)
     const terminalOutcome = buildV2FailureOutcome({
@@ -497,19 +528,8 @@ export class V2CommissionWorker {
       )
       return { claimed: true, commandId: command.commandId, status: 'Failed' }
     } catch (finishErr) {
-      if (isStaleGenerationFailure(finishErr)) {
-        this.#onError(finishErr)
-        return {
-          claimed: true,
-          commandId: command.commandId,
-          rejectionReason: 'BlockedRetiredGeneration',
-          status: 'StaleGeneration',
-        }
-      }
-      if (finishErr instanceof LeaseLostError) {
-        this.#onError(finishErr)
-        return { claimed: true, commandId: command.commandId, status: 'LeaseLost' }
-      }
+      const terminal = toTerminalClaimResult(finishErr, command.commandId, this.#onError)
+      if (terminal) return terminal
       throw finishErr
     }
   }
@@ -527,11 +547,9 @@ export class V2CommissionWorker {
     )
     if (!recovered) return { claimed: false }
     return {
+      alreadyProcessed: recovered.alreadyProcessed,
       claimed: true,
       commandId: recovered.commandId,
-      ...(recovered.status === 'StaleGeneration'
-        ? { rejectionReason: 'BlockedRetiredGeneration' as const }
-        : {}),
       status: recovered.status,
     }
   }
@@ -555,19 +573,8 @@ export class V2CommissionWorker {
       }
     } catch (err) {
       const failure: unknown = lease.signal.aborted ? lease.signal.reason : err
-      if (isStaleGenerationFailure(failure)) {
-        this.#onError(failure)
-        return {
-          claimed: true,
-          commandId: row.id,
-          rejectionReason: 'BlockedRetiredGeneration',
-          status: 'StaleGeneration',
-        }
-      }
-      if (failure instanceof LeaseLostError) {
-        this.#onError(failure)
-        return { claimed: true, commandId: row.id, status: 'LeaseLost' }
-      }
+      const terminal = toTerminalClaimResult(failure, row.id, this.#onError)
+      if (terminal) return terminal
       throw failure
     }
   }

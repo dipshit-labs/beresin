@@ -3,7 +3,7 @@ import type { CommissionWorkerOptions } from '../../src/worker/types.ts'
 import type { V2CommissionWorkerOptions } from '../../src/worker/v2-commission-worker.ts'
 
 import { Agent } from '@mastra/core/agent'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createAgentDb } from '../../src/db/client.ts'
 import { ScopedCommissionRepository } from '../../src/db/scoped-repository.ts'
@@ -794,6 +794,209 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
         eventsBeforeReplay.map(row => row.id),
       )
       expect(await readRetryBudget(freshRunId)).toEqual(freshBudget)
+    })
+
+    it('spends QueueRedelivery slot across fresh v2 workers on mid-flight lease loss and exhausts on worker 3 with 3 total calls', async () => {
+      await setV2Generation(1)
+      const orderedInput = buildV2RunInput({
+        autonomousRoundAvailable: false,
+        draftRevision: 3,
+        instructionRefs: [
+          {
+            id: '20000000-0000-4000-8000-000000000206',
+            kind: 'DesignerInstruction',
+            revision: 3,
+          },
+          {
+            id: '20000000-0000-4000-8000-000000000205',
+            kind: 'DesignerInstruction',
+            revision: 1,
+          },
+        ],
+        replies: [
+          {
+            clarificationId: '80000000-0000-4000-8000-000000000002',
+            replyRevision: 2,
+          },
+          {
+            clarificationId: '80000000-0000-4000-8000-000000000001',
+            replyRevision: 1,
+          },
+        ],
+        selectedSources: [
+          {
+            id: '20000000-0000-4000-8000-000000000207',
+            kind: 'RequestFormField',
+            revision: 1,
+          },
+          {
+            id: '21000000-0000-4000-8000-000000000001',
+            kind: 'Brief',
+            revision: 1,
+          },
+          {
+            id: '11000000-0000-4000-8000-000000000001',
+            kind: 'ServicePolicy',
+            revision: 2,
+          },
+        ],
+      })
+      const { commandId } = await enqueueV2Command({
+        commandId: '40000000-0000-4000-8000-000000000303',
+        fixtureGeneration: 1,
+        input: orderedInput,
+        maxAttempts: 5,
+      })
+
+      // Worker 1 dispatches call 1 and loses its lease while in flight (0 extra attempts, operation 'Dispatched').
+      const worker1 = createLiveV2Worker(
+        async () => {
+          await expireCommandClaim(commandId)
+          throw Object.assign(new Error('SECRET_WORKER1_IN_FLIGHT_TIMEOUT'), {
+            code: 'ETIMEDOUT',
+          })
+        },
+        { workerOptions: { workerId: 'v2-redelivery-worker-1' } },
+      )
+      expect(await worker1.worker.processNextCommand()).toEqual({
+        claimed: true,
+        commandId,
+        status: 'LeaseLost',
+      })
+      expect(worker1.getCalls()).toBe(1)
+
+      const budgetAfterWorker1 = await readRetryBudget(orderedInput.runId)
+      expect(budgetAfterWorker1?.status).toBe('Active')
+      expect(budgetAfterWorker1?.ledger.extraAttempts).toHaveLength(0)
+      expect(budgetAfterWorker1?.operations).toHaveLength(1)
+      expect(budgetAfterWorker1?.operations[0]?.status).toBe('Dispatched')
+
+      // Worker 2 (fresh instance) redelivers -> spends slot 1 (QueueRedelivery / Timeout),
+      // gets invalid structured output -> spends slot 2 (Mastra / InvalidStructuredOutput),
+      // then loses its lease during the repair attempt.
+      const worker2 = createLiveV2Worker(
+        async callIndex => {
+          if (callIndex === 1) {
+            return [{ type: 'text', text: '{"decision":"Completed","result":{"bad":"SECRET"}}' }]
+          }
+          await expireCommandClaim(commandId)
+          return [{ type: 'text', text: 'INVALID_REPAIR_OUTPUT' }]
+        },
+        { workerOptions: { workerId: 'v2-redelivery-worker-2' } },
+      )
+      expect(await worker2.worker.processNextCommand()).toEqual({
+        claimed: true,
+        commandId,
+        status: 'LeaseLost',
+      })
+      expect(worker2.getCalls()).toBe(2)
+
+      // Worker 3 (fresh instance) redelivers -> dispatches 0 further calls (3 total across all workers)
+      // and settles Exhausted / RetryExhausted with exact ordered RunInput and 2 distinct attemptIds.
+      const worker3 = createLiveV2Worker(
+        () => [{ type: 'text', text: validV2CompletedDecisionJson }],
+        { workerOptions: { workerId: 'v2-redelivery-worker-3' } },
+      )
+      expect(await worker3.worker.processNextCommand()).toEqual({
+        claimed: true,
+        commandId,
+        status: 'Failed',
+      })
+      expect(worker3.getCalls()).toBe(0)
+      expect(worker1.getCalls() + worker2.getCalls() + worker3.getCalls()).toBe(3)
+
+      const finalBudget = await readRetryBudget(orderedInput.runId)
+      expect(finalBudget?.status).toBe('Exhausted')
+      expect(finalBudget?.terminal_failure_code).toBe('RetryExhausted')
+      expect(
+        finalBudget?.ledger.extraAttempts.map(a => ({ origin: a.origin, reason: a.reason })),
+      ).toEqual([
+        { origin: 'QueueRedelivery', reason: 'Timeout' },
+        { origin: 'Mastra', reason: 'InvalidStructuredOutput' },
+      ])
+      expect(new Set(finalBudget?.ledger.extraAttempts.map(a => a.attemptId)).size).toBe(2)
+
+      const eventRows = await readV2EventRows(commandId)
+      expect(eventRows.map(row => row.event_type)).toEqual([
+        'CommissionAnalysisStarted',
+        'CommissionAnalysisFailed',
+      ])
+      expect(eventRows[1]!.event.input).toEqual(orderedInput)
+      expect(eventRows[1]!.event.payload).toMatchObject({
+        code: 'RetryExhausted',
+        retryable: false,
+      })
+    })
+
+    it('retries a v2 command with remaining budget via Retried status and completes cleanly on the next claim', async () => {
+      await setV2Generation(1)
+      const input = buildV2RunInput()
+      const { commandId } = await enqueueV2Command({
+        commandId: '40000000-0000-4000-8000-000000000304',
+        fixtureGeneration: 1,
+        input,
+        maxAttempts: 3,
+      })
+
+      let calls = 0
+      const analyze = vi.fn(async () => {
+        calls += 1
+        if (calls === 1) {
+          throw Object.assign(new Error('transient timeout'), { code: 'ETIMEDOUT' })
+        }
+        return { kind: 'Completed' as const, result: buildV2AnalysisResult() }
+      })
+      const worker = createV2Worker({
+        modelAdapter: { analyze, managesRetryBudget: false },
+        retryBaseDelayMs: 0,
+        workerId: 'v2-retry-worker',
+      })
+
+      // Attempt 1 fails with retryable error -> schedules queue retry (Retried).
+      expect(await worker.processNextCommand()).toEqual({
+        claimed: true,
+        commandId,
+        retryDelayMs: 0,
+        status: 'Retried',
+      })
+      expect(analyze).toHaveBeenCalledTimes(1)
+      expect(await readV2CommandRow(commandId)).toMatchObject({
+        attempts: 1,
+        claimed_by: null,
+        last_error: 'Model: Timeout',
+        lease_expires_at: null,
+        status: 'Pending',
+      })
+      expect(await readCheckpoint(input.runId)).toMatchObject({
+        status: 'Running',
+        state: {
+          attempt: 1,
+          failureCode: 'Timeout',
+          retryable: true,
+        },
+      })
+
+      // Attempt 2 claims and succeeds cleanly without duplicating CommissionAnalysisStarted.
+      await harness.makeCommandAvailable(commandId)
+      expect(await worker.processNextCommand()).toEqual({
+        alreadyProcessed: false,
+        claimed: true,
+        commandId,
+        status: 'Completed',
+      })
+      expect(analyze).toHaveBeenCalledTimes(2)
+      expect(await readV2CommandRow(commandId)).toMatchObject({
+        attempts: 2,
+        status: 'Completed',
+      })
+      expect((await readV2EventRows(commandId)).map(row => row.event_type)).toEqual([
+        'CommissionAnalysisStarted',
+        'CommissionAnalysisCompleted',
+      ])
+      const budget = await readRetryBudget(input.runId)
+      expect(budget?.status).toBe('Terminal')
+      expect(budget?.terminal_failure_code).toBe('Completed')
+      expect(budget?.ledger.extraAttempts).toHaveLength(1)
     })
   })
 })

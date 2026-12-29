@@ -1,3 +1,5 @@
+import type pg from 'pg'
+
 import type { V2AgentEvent, V2AnalysisResult } from '../../src/v2/events.ts'
 import type { AnalyzeCommissionV2Command, RunInput } from '../../src/v2/types.ts'
 import type { CommissionWorkerOptions } from '../../src/worker/types.ts'
@@ -266,6 +268,28 @@ export function setupWorkerHarness() {
     }
   }
 
+  async function withV2ResetLock<T>(
+    run: (client: pg.PoolClient) => Promise<T>,
+    options: { commit?: boolean; deployment?: string } = {},
+  ): Promise<T> {
+    const client = await getEnv().adminPool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query(
+        'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
+        [options.deployment ?? V2_TEST_DEPLOYMENT],
+      )
+      const result = await run(client)
+      await client.query(options.commit ? 'COMMIT' : 'ROLLBACK')
+      return result
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw err
+    } finally {
+      client.release()
+    }
+  }
+
   const replayWithoutPayload = () =>
     getEnv().adminPool.query(
       `UPDATE agent_commands SET status = 'Pending', attempts = 0, payload = 'null'::jsonb WHERE id = $1`,
@@ -493,6 +517,12 @@ export function setupWorkerHarness() {
       [commandId],
     )
 
+  const makeCommandAvailable = (commandId: string) =>
+    getEnv().adminPool.query(
+      'UPDATE public.agent_commands SET available_at = now() WHERE id = $1',
+      [commandId],
+    )
+
   const replayV2Command = (commandId: string) =>
     getEnv().adminPool.query(
       `UPDATE public.agent_commands
@@ -531,6 +561,7 @@ export function setupWorkerHarness() {
     expireClaim,
     expireCommandClaim,
     makeAvailable,
+    makeCommandAvailable,
     readCheckpoint,
     readCommand,
     readCommandById,
@@ -547,6 +578,7 @@ export function setupWorkerHarness() {
     setV2Generation,
     suspendAmbiguousWithDeadlineGap,
     whileLocked,
+    withV2ResetLock,
     get env() {
       return getEnv()
     },

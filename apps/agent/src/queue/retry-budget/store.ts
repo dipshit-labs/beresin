@@ -189,6 +189,138 @@ async function markTerminalIfExists(
   return result.rows[0]
 }
 
+export async function markV2RetryBudgetTerminalIfExists(
+  client: pg.PoolClient,
+  runId: string,
+  commandId: string,
+  code?: string,
+): Promise<RetryBudgetRow | undefined> {
+  const result = await client.query<RetryBudgetRow>(
+    `
+    UPDATE agent_workflow.inference_retry_budgets
+    SET status = CASE
+          WHEN $3 = 'RetryExhausted' THEN 'Exhausted'
+          ELSE 'Terminal'
+        END,
+        terminal_failure_code = COALESCE($3, terminal_failure_code),
+        active_operation_id = NULL,
+        active_attempt_id = NULL,
+        recorded_outcome_command_id = NULL,
+        recorded_outcome = NULL,
+        updated_at = clock_timestamp()
+    WHERE run_id = $1
+      AND command_id = $2
+      AND status = 'Active'
+    RETURNING ${RETRY_BUDGET_COLUMNS}
+    `,
+    [runId, commandId, code ?? null],
+  )
+  return result.rows[0]
+}
+
+export async function recoverAndMarkV2BudgetTerminalIfExists(
+  client: pg.PoolClient,
+  runId: string,
+  commandId: string,
+  fallbackCode: string,
+): Promise<RetryBudgetSnapshot | null> {
+  const locked = await client.query<RetryBudgetRow>(
+    `
+    SELECT ${RETRY_BUDGET_COLUMNS}
+    FROM agent_workflow.inference_retry_budgets
+    WHERE run_id = $1
+      AND command_id = $2
+    FOR UPDATE
+    `,
+    [runId, commandId],
+  )
+  const row = locked.rows[0]
+  if (!row) return null
+  if (row.status === 'Active') {
+    const updated = await markV2RetryBudgetTerminalIfExists(client, runId, commandId, fallbackCode)
+    return toSnapshot(updated ?? row, commandId)
+  }
+  return toSnapshot(row, commandId)
+}
+
+interface LockedRunBudgetHooks {
+  checkScope?: (client: pg.PoolClient) => Promise<boolean>
+  lockAndLoad: (
+    client: pg.PoolClient,
+  ) => Promise<{ row: RetryBudgetRow; snapshot: RetryBudgetSnapshot }>
+}
+
+function buildRunBudget(
+  pool: pg.Pool,
+  command: QueueCommand,
+  hooks: LockedRunBudgetHooks,
+): RunRetryBudget {
+  return {
+    authorizeDispatch: request =>
+      inTransaction(pool, async client => {
+        const { row, snapshot } = await hooks.lockAndLoad(client)
+        const { ledger, operations } = snapshot
+
+        const nonActive = resolveNonActiveAuthorization(row, ledger)
+        if (nonActive !== null) return nonActive
+        if (hooks.checkScope && !(await hooks.checkScope(client))) {
+          await persistRowUpdate(
+            client,
+            command.runId,
+            buildStaleInputBlockedUpdate(row, ledger, operations),
+          )
+          return { kind: 'Blocked', ledger, reason: 'StaleInput' }
+        }
+
+        const plan = planActiveDispatch(row, command, ledger, operations, request)
+        await persistRowUpdate(client, command.runId, plan.update)
+        return plan.authorization
+      }),
+
+    inspect: () =>
+      inTransaction(pool, async client => {
+        const { snapshot } = await hooks.lockAndLoad(client)
+        return snapshot
+      }),
+
+    recordOutcome: (dispatch, outcome) =>
+      inTransaction(pool, async client => {
+        const { row, snapshot } = await hooks.lockAndLoad(client)
+        const { ledger, operations } = snapshot
+
+        if (row.status !== 'Active') {
+          return { ledger, reason: 'NotActive', recorded: false, status: row.status }
+        }
+        const expectedAttemptId = dispatch.attemptId ?? null
+        if (
+          row.active_operation_id !== dispatch.operationId ||
+          row.active_attempt_id !== expectedAttemptId
+        ) {
+          return { ledger, reason: 'Superseded', recorded: false, status: row.status }
+        }
+        if (hooks.checkScope && !(await hooks.checkScope(client))) {
+          await persistRowUpdate(
+            client,
+            command.runId,
+            buildStaleInputBlockedUpdate(row, ledger, operations),
+          )
+          return { ledger, reason: 'Superseded', recorded: false, status: 'Blocked' }
+        }
+
+        const update = buildOutcomeUpdate(
+          row,
+          command.commandId,
+          ledger,
+          operations,
+          dispatch,
+          outcome,
+        )
+        await persistRowUpdate(client, command.runId, update)
+        return { ledger, recorded: true, status: update.status }
+      }),
+  }
+}
+
 export function createPgRetryBudgetStore(pool: pg.Pool) {
   return {
     async markTerminalIfExists(client: pg.PoolClient, runId: string, code?: string): Promise<void> {
@@ -196,134 +328,27 @@ export function createPgRetryBudgetStore(pool: pg.Pool) {
     },
 
     createRunBudget(command: QueueCommand, scope?: CommissionScope): RunRetryBudget {
-      return {
-        authorizeDispatch: request =>
-          inTransaction(pool, async client => {
-            await lockLiveClaim(client, command)
-            const row = await ensureAndLockRow(client, command)
-            const { ledger, operations } = toSnapshot(row, command.commandId)
-
-            const nonActive = resolveNonActiveAuthorization(row, ledger)
-            if (nonActive !== null) return nonActive
-            if (scope && !(await isLiveRunScopeValid(client, scope))) {
-              await persistRowUpdate(
-                client,
-                command.runId,
-                buildStaleInputBlockedUpdate(row, ledger, operations),
-              )
-              return { kind: 'Blocked', ledger, reason: 'StaleInput' }
-            }
-
-            const plan = planActiveDispatch(row, command, ledger, operations, request)
-            await persistRowUpdate(client, command.runId, plan.update)
-            return plan.authorization
-          }),
-
-        inspect: () =>
-          inTransaction(pool, async client => {
-            await lockLiveClaim(client, command)
-            const row = await ensureAndLockRow(client, command)
-            return toSnapshot(row, command.commandId)
-          }),
-
-        recordOutcome: (dispatch, outcome) =>
-          inTransaction(pool, async client => {
-            await lockLiveClaim(client, command)
-            const row = await ensureAndLockRow(client, command)
-            const { ledger, operations } = toSnapshot(row, command.commandId)
-
-            if (row.status !== 'Active') {
-              return { ledger, reason: 'NotActive', recorded: false, status: row.status }
-            }
-            const expectedAttemptId = dispatch.attemptId ?? null
-            if (
-              row.active_operation_id !== dispatch.operationId ||
-              row.active_attempt_id !== expectedAttemptId
-            ) {
-              return { ledger, reason: 'Superseded', recorded: false, status: row.status }
-            }
-            if (scope && !(await isLiveRunScopeValid(client, scope))) {
-              await persistRowUpdate(
-                client,
-                command.runId,
-                buildStaleInputBlockedUpdate(row, ledger, operations),
-              )
-              return { ledger, reason: 'Superseded', recorded: false, status: 'Blocked' }
-            }
-
-            const update = buildOutcomeUpdate(
-              row,
-              command.commandId,
-              ledger,
-              operations,
-              dispatch,
-              outcome,
-            )
-            await persistRowUpdate(client, command.runId, update)
-            return { ledger, recorded: true, status: update.status }
-          }),
-      }
+      return buildRunBudget(pool, command, {
+        ...(scope ? { checkScope: client => isLiveRunScopeValid(client, scope) } : {}),
+        async lockAndLoad(client) {
+          await lockLiveClaim(client, command)
+          const row = await ensureAndLockRow(client, command)
+          return { row, snapshot: toSnapshot(row, command.commandId) }
+        },
+      })
     },
 
     createV2RunBudget(command: V2QueueCommand): RunRetryBudget {
-      return {
-        authorizeDispatch: request =>
-          inTransaction(pool, async client => {
-            await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
-            await lockLiveV2Claim(client, command)
-            const row = await ensureAndLockRow(client, command)
-            const { ledger, operations } = toSnapshot(row, command.commandId)
-            assertV2LedgerBinding(ledger, command)
-
-            const nonActive = resolveNonActiveAuthorization(row, ledger)
-            if (nonActive !== null) return nonActive
-
-            const plan = planActiveDispatch(row, command, ledger, operations, request)
-            await persistRowUpdate(client, command.runId, plan.update)
-            return plan.authorization
-          }),
-
-        inspect: () =>
-          inTransaction(pool, async client => {
-            await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
-            await lockLiveV2Claim(client, command)
-            const row = await ensureAndLockRow(client, command)
-            const snapshot = toSnapshot(row, command.commandId)
-            assertV2LedgerBinding(snapshot.ledger, command)
-            return snapshot
-          }),
-
-        recordOutcome: (dispatch, outcome) =>
-          inTransaction(pool, async client => {
-            await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
-            await lockLiveV2Claim(client, command)
-            const row = await ensureAndLockRow(client, command)
-            const { ledger, operations } = toSnapshot(row, command.commandId)
-            assertV2LedgerBinding(ledger, command)
-
-            if (row.status !== 'Active') {
-              return { ledger, reason: 'NotActive', recorded: false, status: row.status }
-            }
-            const expectedAttemptId = dispatch.attemptId ?? null
-            if (
-              row.active_operation_id !== dispatch.operationId ||
-              row.active_attempt_id !== expectedAttemptId
-            ) {
-              return { ledger, reason: 'Superseded', recorded: false, status: row.status }
-            }
-
-            const update = buildOutcomeUpdate(
-              row,
-              command.commandId,
-              ledger,
-              operations,
-              dispatch,
-              outcome,
-            )
-            await persistRowUpdate(client, command.runId, update)
-            return { ledger, recorded: true, status: update.status }
-          }),
-      }
+      return buildRunBudget(pool, command, {
+        async lockAndLoad(client) {
+          await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
+          await lockLiveV2Claim(client, command)
+          const row = await ensureAndLockRow(client, command)
+          const snapshot = toSnapshot(row, command.commandId)
+          assertV2LedgerBinding(snapshot.ledger, command)
+          return { row, snapshot }
+        },
+      })
     },
 
     async getSnapshot(

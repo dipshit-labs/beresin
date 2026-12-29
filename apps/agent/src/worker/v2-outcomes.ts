@@ -35,12 +35,15 @@ import {
   validateV2Event,
 } from '../v2/events.ts'
 import { cloneAndFreezeRunInput } from '../v2/invocation.ts'
+import { validateV2ClarificationQuestions } from '../v2/model-adapter.ts'
 import {
   createV2NonRetryableFailure,
   isV2NonRetryableError,
   toV2FailureOutcome,
   V2_SCHEMA_VERSION,
 } from '../v2/types.ts'
+
+export { validateV2ClarificationQuestions } from '../v2/model-adapter.ts'
 
 export interface ClassifiedV2Failure {
   failure: V2FailurePayload
@@ -74,30 +77,6 @@ function mapWorkerCodeToV2NonRetryable(
     return 'ToolFailed'
   }
   return 'WorkflowFailed'
-}
-
-export function validateV2ClarificationQuestions(
-  questions: readonly V2ClarificationQuestion[],
-): V2ClarificationQuestion[] {
-  if (questions.length === 0) {
-    throw new InvalidRecommendationError('Clarification requires at least one question')
-  }
-  const seenIds = new Set<string>()
-  return questions.map(item => {
-    const questionId = item.questionId.trim()
-    const text = item.text.trim()
-    if (!UUID_PATTERN.test(questionId)) {
-      throw new InvalidRecommendationError('Clarification questionId must be a valid UUID')
-    }
-    if (seenIds.has(questionId)) {
-      throw new InvalidRecommendationError('Clarification questionId values must be unique')
-    }
-    if (text.length === 0) {
-      throw new InvalidRecommendationError('Clarification question text must not be blank')
-    }
-    seenIds.add(questionId)
-    return { questionId, text }
-  })
 }
 
 export function parseStoredV2AnalysisOutcome(value: unknown): V2CommissionAnalysisOutcome | null {

@@ -11,6 +11,7 @@ import { z } from 'zod'
 
 import { BRIEF_GAP_TOPICS } from '../contracts/messages.ts'
 import { InvalidRecommendationError } from '../errors/stage-errors.ts'
+import { UUID_PATTERN } from '../lib/clarification.ts'
 import { generateStructuredObject } from '../mastra/agents/model-adapter/budgeted-generation.ts'
 import { NON_EMPTY_JSON_POINTER_PATTERN } from './brief-evidence-client.ts'
 import { validateV2AnalysisResult } from './events.ts'
@@ -267,6 +268,30 @@ function buildV2AnalysisPrompt(invocation: TrustedV2Invocation, referenceTime: D
   ].join('\n')
 }
 
+export function validateV2ClarificationQuestions(
+  questions: readonly V2ClarificationQuestion[],
+): V2ClarificationQuestion[] {
+  if (questions.length === 0) {
+    throw new InvalidRecommendationError('Clarification requires at least one question')
+  }
+  const seenIds = new Set<string>()
+  return questions.map(item => {
+    const questionId = item.questionId.trim()
+    const text = item.text.trim()
+    if (!UUID_PATTERN.test(questionId)) {
+      throw new InvalidRecommendationError('Clarification questionId must be a valid UUID')
+    }
+    if (seenIds.has(questionId)) {
+      throw new InvalidRecommendationError('Clarification questionId values must be unique')
+    }
+    if (text.length === 0) {
+      throw new InvalidRecommendationError('Clarification question text must not be blank')
+    }
+    seenIds.add(questionId)
+    return { questionId, text }
+  })
+}
+
 function parseV2Decision(
   decision: V2ModelDecision,
   invocation: TrustedV2Invocation,
@@ -280,21 +305,7 @@ function parseV2Decision(
         'Model did not return a valid ClarificationNeeded decision',
       )
     }
-    const seenIds = new Set<string>()
-    const questions: V2ClarificationQuestion[] = decision.questions.map(item => {
-      const text = item.text.trim()
-      if (text.length === 0) {
-        throw new InvalidRecommendationError('Clarification question text must not be blank')
-      }
-      if (seenIds.has(item.questionId)) {
-        throw new InvalidRecommendationError('Clarification questionId values must be unique')
-      }
-      seenIds.add(item.questionId)
-      return {
-        questionId: item.questionId,
-        text,
-      }
-    })
+    const questions = validateV2ClarificationQuestions(decision.questions)
     return {
       clarificationId: decision.clarificationId ?? randomUUID(),
       kind: 'ClarificationNeeded',

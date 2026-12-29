@@ -11,6 +11,7 @@ import {
   areV2RunInputsEqual,
   hasPrivateQueueMetadata,
   parseExactPositiveSafeBigInt,
+  PRIVATE_QUEUE_METADATA_KEYS,
   V2_RETRYABLE_SAFE_MESSAGES,
   validateV2AnalysisResult,
   validateV2Event,
@@ -45,15 +46,6 @@ const HANDOFF = JSON.parse(
     'utf8',
   ),
 ) as ExampleHandoffFixture
-
-const PRIVATE_METADATA_KEYS = [
-  'deployment',
-  'fixtureGeneration',
-  'fixture_generation',
-  'mode',
-  'persistedMode',
-  'persisted_mode',
-] as const
 
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
@@ -267,7 +259,7 @@ describe('validateV2Event and validateV2AnalysisResult', () => {
     expect(() => validateV2Event(badRetryableCombo)).toThrow(ContractValidationError)
   })
 
-  it.each(PRIVATE_METADATA_KEYS)(
+  it.each(PRIVATE_QUEUE_METADATA_KEYS)(
     'rejects private metadata key %s at top-level and nested depths in events and analysis results',
     privateKey => {
       const topLevel = { ...cloneJson(completedFixture), [privateKey]: 'leaked' }

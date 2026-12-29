@@ -24,22 +24,16 @@ export type { V2CommissionToolCallRecordedEvent } from './brief-evidence-tool.ts
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
 const CANONICAL_POSITIVE_INT_RE = /^[1-9]\d*$/
 
-const PRIVATE_METADATA_KEYS = new Set<string>([
+export const PRIVATE_QUEUE_METADATA_KEYS = [
   'deployment',
   'fixtureGeneration',
   'fixture_generation',
   'mode',
   'persistedMode',
   'persisted_mode',
-])
+] as const
 
-const V2_EVENT_TYPES = new Set<string>([
-  'CommissionAnalysisStarted',
-  'CommissionToolCallRecorded',
-  'CommissionClarificationNeeded',
-  'CommissionAnalysisCompleted',
-  'CommissionAnalysisFailed',
-])
+const PRIVATE_METADATA_KEYS = new Set<string>(PRIVATE_QUEUE_METADATA_KEYS)
 
 /**
  * Exact non-disclosing safe messages for retryable failure codes mandated by
@@ -189,13 +183,17 @@ const v2SchemaDir = fileURLToPath(
 const v2EventsAjv = new Ajv2020({ allErrors: true, strict: true })
 addFormats(v2EventsAjv)
 
+const V2_EVENT_TYPES = new Set<string>()
 const schemaFiles = globSync('*.json', { cwd: v2SchemaDir }).toSorted()
 for (const file of schemaFiles) {
-  const schema = JSON.parse(readFileSync(join(v2SchemaDir, file), 'utf8')) as Record<
-    string,
-    unknown
-  >
+  const schema = JSON.parse(readFileSync(join(v2SchemaDir, file), 'utf8')) as {
+    properties?: { type?: { const?: unknown } }
+  }
   v2EventsAjv.addSchema(schema, file)
+  const eventType = schema.properties?.type?.const
+  if (typeof eventType === 'string' && file === `${eventType}.schema.json`) {
+    V2_EVENT_TYPES.add(eventType)
+  }
 }
 
 function getV2Validator(schemaName: string): ValidateFunction {

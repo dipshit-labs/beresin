@@ -3,7 +3,7 @@ import type pg from 'pg'
 import type { V2AgentEvent, V2CommissionAnalysisStartedEvent } from '../v2/events.ts'
 import type { LeasedV2CommandRow, RunInput } from '../v2/types.ts'
 import type { CommandClaim, CommandDisposition } from './command-queue.ts'
-import type { RetryBudgetRow, RetryBudgetSnapshot } from './retry-budget/types.ts'
+import type { RetryBudgetSnapshot } from './retry-budget/types.ts'
 
 import { ContractValidationError } from '../contracts/messages.ts'
 import {
@@ -15,7 +15,10 @@ import {
 import { cloneAndFreezeRunInput, validateV2Invocation } from '../v2/invocation.ts'
 import { V2AuthorizationDeniedError, V2StaleInputError } from '../v2/types.ts'
 import { inTransaction, LeaseLostError } from './command-queue.ts'
-import { toSnapshot } from './retry-budget/transitions.ts'
+import {
+  markV2RetryBudgetTerminalIfExists,
+  recoverAndMarkV2BudgetTerminalIfExists,
+} from './retry-budget/store.ts'
 
 export class StaleGenerationError extends V2StaleInputError {
   readonly deployment: string
@@ -46,10 +49,12 @@ export interface ClaimedV2CommandRow {
   workspace_id: string
 }
 
-export type V2CommandClaim = CommandClaim & {
+export interface V2QueueMetadata {
   deployment: string
   fixtureGeneration: number
 }
+
+export type V2CommandClaim = CommandClaim & V2QueueMetadata
 
 export type V2QueueCommand = V2CommandClaim & {
   commandType: 'AnalyzeCommission'
@@ -58,6 +63,14 @@ export type V2QueueCommand = V2CommandClaim & {
   runId: string
   schemaVersion: 2
   workspaceId: string
+}
+
+export interface V2RejectedClaimRow {
+  attempts: number
+  claimedBy: string
+  commandId: string
+  deployment: string | null
+  fixtureGeneration: string | null
 }
 
 export interface V2TerminalOutcome {
@@ -71,13 +84,18 @@ export type V2StartCommandResult =
   | { kind: 'AlreadyProcessed'; status: CommandDisposition }
   | { kind: 'Started' }
 
-type CheckpointStatus = 'Running' | 'WaitingClarification' | 'Completed' | 'Failed'
+export interface V2RecoveredExpiredResult {
+  alreadyProcessed: boolean
+  commandId: string
+  status: CommandDisposition | 'DeadLettered'
+}
 
-const RETRY_BUDGET_COLUMNS = `
-  run_id, command_id, commission_id, workspace_id, ledger, operations, status,
-  terminal_failure_code, last_failure_reason, recorded_outcome_command_id,
-  recorded_outcome, active_operation_id, active_attempt_id
-`
+export type V2RecoveryOutcomeBuilder = (
+  command: V2QueueCommand,
+  budgetSnapshot: RetryBudgetSnapshot | null,
+) => Promise<V2TerminalOutcome> | V2TerminalOutcome
+
+type CheckpointStatus = 'Running' | 'WaitingClarification' | 'Completed' | 'Failed'
 
 // Test expiry after acquiring the row lock, since the lock wait can outlast the lease.
 const LOCK_V2_CLAIM = `
@@ -188,10 +206,33 @@ export async function lockLiveV2Claim(client: pg.PoolClient, claim: V2CommandCla
  * inside the JSON payload) and writes private `deployment` and `fixture_generation` columns copied
  * from `queueMetadata`.
  */
+function formatInputError(reason: string): string {
+  return reason.startsWith('Input: ') ? reason : `Input: ${reason}`
+}
+
+function toQueueMetadata(source: V2QueueMetadata): V2QueueMetadata {
+  return {
+    deployment: source.deployment,
+    fixtureGeneration: source.fixtureGeneration,
+  }
+}
+
+function buildV2CheckpointPayload(
+  command: V2QueueCommand,
+  fields: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    ...fields,
+    commandId: command.commandId,
+    input: cloneAndFreezeRunInput(command.input),
+    schemaVersion: 2,
+  }
+}
+
 export async function insertV2AgentEvent(
   client: pg.PoolClient,
   event: V2AgentEvent,
-  queueMetadata: { deployment: string; fixtureGeneration: number },
+  queueMetadata: V2QueueMetadata,
 ): Promise<void> {
   if (
     queueMetadata.deployment.trim().length === 0 ||
@@ -374,54 +415,39 @@ async function finalizeV2CommandStatus(
   )
 }
 
-async function markV2RetryBudgetTerminalIfExists(
+async function lockV2Checkpoint(
   client: pg.PoolClient,
   runId: string,
-  code?: string,
-): Promise<RetryBudgetRow | undefined> {
-  const result = await client.query<RetryBudgetRow>(
+): Promise<{ state: Record<string, unknown> | null; status: string } | undefined> {
+  const checkpoint = await client.query<{
+    state: Record<string, unknown> | null
+    status: string
+  }>(
     `
-    UPDATE agent_workflow.inference_retry_budgets
-    SET status = CASE
-          WHEN $2 = 'RetryExhausted' THEN 'Exhausted'
-          ELSE 'Terminal'
-        END,
-        terminal_failure_code = COALESCE($2, terminal_failure_code),
-        active_operation_id = NULL,
-        active_attempt_id = NULL,
-        recorded_outcome_command_id = NULL,
-        recorded_outcome = NULL,
-        updated_at = clock_timestamp()
-    WHERE run_id = $1
-      AND status = 'Active'
-    RETURNING ${RETRY_BUDGET_COLUMNS}
-    `,
-    [runId, code ?? null],
-  )
-  return result.rows[0]
-}
-
-async function recoverAndMarkV2BudgetTerminalIfExists(
-  client: pg.PoolClient,
-  command: V2QueueCommand,
-  fallbackCode: string,
-): Promise<RetryBudgetSnapshot | null> {
-  const locked = await client.query<RetryBudgetRow>(
-    `
-    SELECT ${RETRY_BUDGET_COLUMNS}
-    FROM agent_workflow.inference_retry_budgets
+    SELECT status, state
+    FROM agent_workflow.workflow_checkpoints
     WHERE run_id = $1
     FOR UPDATE
     `,
-    [command.runId],
+    [runId],
   )
-  const row = locked.rows[0]
-  if (!row) return null
-  if (row.status === 'Active') {
-    const updated = await markV2RetryBudgetTerminalIfExists(client, command.runId, fallbackCode)
-    return toSnapshot(updated ?? row, command.commandId)
-  }
-  return toSnapshot(row, command.commandId)
+  return checkpoint.rows[0]
+}
+
+async function insertV2ProcessedCommand(
+  client: pg.PoolClient,
+  command: Pick<V2QueueCommand, 'commandId' | 'commandType' | 'runId'>,
+  disposition: CommandDisposition,
+): Promise<boolean> {
+  const processed = await client.query(
+    `
+    INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id, disposition)
+    VALUES ($1, $2, $3, $4)
+    ON CONFLICT (command_id) DO NOTHING
+    `,
+    [command.commandId, command.commandType, command.runId, disposition],
+  )
+  return (processed.rowCount ?? 0) > 0
 }
 
 function startV2Command(
@@ -436,33 +462,22 @@ function startV2Command(
     const existing = await getProcessedV2CommandStatus(client, command.commandId)
     if (existing) return { kind: 'AlreadyProcessed', status: existing }
 
-    const checkpoint = await client.query<{
-      state: Record<string, unknown> | null
-      status: string
-    }>(
-      `
-      SELECT status, state
-      FROM agent_workflow.workflow_checkpoints
-      WHERE run_id = $1
-      FOR UPDATE
-      `,
-      [command.runId],
-    )
-    const row = checkpoint.rows[0]
+    const row = await lockV2Checkpoint(client, command.runId)
     const previousState = row?.state ?? null
     if (row) {
       assertExistingCheckpointBinding(previousState, command)
     }
 
-    const frozenInput = cloneAndFreezeRunInput(command.input)
-    await saveV2Checkpoint(client, command, 'Running', {
-      ...(previousState ?? {}),
-      attempt: command.attempt,
-      commandId: command.commandId,
-      input: frozenInput,
-      schemaVersion: 2,
-      startedCommandId: command.commandId,
-    })
+    await saveV2Checkpoint(
+      client,
+      command,
+      'Running',
+      buildV2CheckpointPayload(command, {
+        ...(previousState ?? {}),
+        attempt: command.attempt,
+        startedCommandId: command.commandId,
+      }),
+    )
 
     if (previousState?.startedCommandId !== command.commandId) {
       if (
@@ -471,10 +486,7 @@ function startV2Command(
       ) {
         throw new V2AuthorizationDeniedError()
       }
-      await insertV2AgentEvent(client, startedEvent, {
-        deployment: command.deployment,
-        fixtureGeneration: command.fixtureGeneration,
-      })
+      await insertV2AgentEvent(client, startedEvent, toQueueMetadata(command))
     }
 
     return { kind: 'Started' }
@@ -516,7 +528,6 @@ function retryV2Command(
   delayMs: number,
   errorSummary: string,
   checkpointState: Record<string, unknown>,
-  events?: V2AgentEvent[],
 ): Promise<void> {
   return inTransaction(pool, async client => {
     await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
@@ -545,45 +556,25 @@ function retryV2Command(
       ],
     )
 
-    const checkpoint = await client.query<{
-      state: Record<string, unknown> | null
-      status: string
-    }>(
-      `
-      SELECT status, state
-      FROM agent_workflow.workflow_checkpoints
-      WHERE run_id = $1
-      FOR UPDATE
-      `,
-      [command.runId],
-    )
-    const row = checkpoint.rows[0]
+    const row = await lockV2Checkpoint(client, command.runId)
     const previousState = row?.state ?? null
     if (row) {
       assertExistingCheckpointBinding(previousState, command)
     }
 
-    await saveV2Checkpoint(client, command, 'Running', {
-      ...(previousState ?? {}),
-      ...checkpointState,
-      attempt: command.attempt,
-      commandId: command.commandId,
-      input: cloneAndFreezeRunInput(command.input),
-      schemaVersion: 2,
-      ...(previousState?.startedCommandId !== undefined
-        ? { startedCommandId: previousState.startedCommandId }
-        : {}),
-    })
-
-    if (events) {
-      const queueMetadata = {
-        deployment: command.deployment,
-        fixtureGeneration: command.fixtureGeneration,
-      }
-      for (const event of events) {
-        await insertV2AgentEvent(client, event, queueMetadata)
-      }
-    }
+    await saveV2Checkpoint(
+      client,
+      command,
+      'Running',
+      buildV2CheckpointPayload(command, {
+        ...(previousState ?? {}),
+        ...checkpointState,
+        attempt: command.attempt,
+        ...(previousState?.startedCommandId !== undefined
+          ? { startedCommandId: previousState.startedCommandId }
+          : {}),
+      }),
+    )
   })
 }
 
@@ -600,36 +591,31 @@ function finishV2Command(
     await finalizeV2CommandStatus(client, command, status, outcome?.errorSummary ?? null)
     if (!outcome) return
 
-    const processed = await client.query(
-      `
-      INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id, disposition)
-      VALUES ($1, $2, $3, $4)
-      ON CONFLICT (command_id) DO NOTHING
-      `,
-      [command.commandId, command.commandType, command.runId, status],
-    )
-    if (processed.rowCount === 0) return
+    const inserted = await insertV2ProcessedCommand(client, command, status)
+    if (!inserted) return
 
     if (outcome.preserveCheckpoint !== true) {
-      await saveV2Checkpoint(client, command, checkpointStatusFor(status), {
-        ...outcome.checkpointState,
-        commandId: command.commandId,
-        input: cloneAndFreezeRunInput(command.input),
-        schemaVersion: 2,
-      })
+      await saveV2Checkpoint(
+        client,
+        command,
+        checkpointStatusFor(status),
+        buildV2CheckpointPayload(command, outcome.checkpointState),
+      )
     }
 
     const defaultTerminalCode =
       status === 'Completed' || status === 'ClarificationNeeded' ? status : undefined
     const budgetTerminalCode = retryBudgetCode ?? defaultTerminalCode
     if (budgetTerminalCode !== undefined) {
-      await markV2RetryBudgetTerminalIfExists(client, command.runId, budgetTerminalCode)
+      await markV2RetryBudgetTerminalIfExists(
+        client,
+        command.runId,
+        command.commandId,
+        budgetTerminalCode,
+      )
     }
 
-    const queueMetadata = {
-      deployment: command.deployment,
-      fixtureGeneration: command.fixtureGeneration,
-    }
+    const queueMetadata = toQueueMetadata(command)
     for (const event of outcome.events) {
       await insertV2AgentEvent(client, event, queueMetadata)
     }
@@ -638,16 +624,9 @@ function finishV2Command(
 
 async function rejectClaimedV2Command(
   pool: pg.Pool,
-  row: {
-    attempts: number
-    claimedBy: string
-    commandId: string
-    deployment: string | null
-    fixtureGeneration: string | null
-  },
+  row: V2RejectedClaimRow,
   reason: string,
 ): Promise<boolean> {
-  const lastError = reason.startsWith('Input: ') ? reason : `Input: ${reason}`
   const result = await pool.query(
     `
     UPDATE public.agent_commands
@@ -665,7 +644,14 @@ async function rejectClaimedV2Command(
       AND deployment IS NOT DISTINCT FROM $4
       AND fixture_generation IS NOT DISTINCT FROM $5::bigint
     `,
-    [row.commandId, row.claimedBy, row.attempts, row.deployment, row.fixtureGeneration, lastError],
+    [
+      row.commandId,
+      row.claimedBy,
+      row.attempts,
+      row.deployment,
+      row.fixtureGeneration,
+      formatInputError(reason),
+    ],
   )
   return (result.rowCount ?? 0) === 1
 }
@@ -707,12 +693,11 @@ async function peekExpiredV2Candidate(
   return result.rows[0] ?? null
 }
 
-async function deadLetterInvalidExpiredV2Candidate(
+async function deadLetterExpiredV2Candidate(
   pool: pg.Pool,
   candidate: ClaimedV2CommandRow,
   reason: string,
-): Promise<{ commandId: string; status: 'DeadLettered' } | null> {
-  const lastError = reason.startsWith('Input: ') ? reason : `Input: ${reason}`
+): Promise<V2RecoveredExpiredResult | null> {
   const result = await pool.query(
     `
     UPDATE public.agent_commands
@@ -729,9 +714,11 @@ async function deadLetterInvalidExpiredV2Candidate(
       AND deployment IS NOT DISTINCT FROM $2
       AND fixture_generation IS NOT DISTINCT FROM $3::bigint
     `,
-    [candidate.id, candidate.deployment, candidate.fixture_generation, lastError],
+    [candidate.id, candidate.deployment, candidate.fixture_generation, formatInputError(reason)],
   )
-  return (result.rowCount ?? 0) === 1 ? { commandId: candidate.id, status: 'DeadLettered' } : null
+  return (result.rowCount ?? 0) === 1
+    ? { alreadyProcessed: false, commandId: candidate.id, status: 'DeadLettered' }
+    : null
 }
 
 function validateExpiredCandidate(
@@ -765,11 +752,8 @@ async function recoverLockedExpiredV2Command(
   candidateId: string,
   workerId: string,
   invocation: Extract<ReturnType<typeof validateExpiredCandidate>, { ok: true }>['invocation'],
-  buildRecoveryOutcome: (
-    command: V2QueueCommand,
-    budgetSnapshot: RetryBudgetSnapshot | null,
-  ) => Promise<V2TerminalOutcome> | V2TerminalOutcome,
-): Promise<{ commandId: string; status: 'DeadLettered' | 'Failed' } | null> {
+  buildRecoveryOutcome: V2RecoveryOutcomeBuilder,
+): Promise<V2RecoveredExpiredResult | null> {
   const { deployment, fixtureGeneration } = invocation.queueMetadata
   await assertActiveV2Generation(client, deployment, fixtureGeneration)
 
@@ -811,25 +795,19 @@ async function recoverLockedExpiredV2Command(
   if (existing) {
     await finalizeV2CommandStatus(client, command, existing, null)
     return {
+      alreadyProcessed: true,
       commandId: command.commandId,
-      status: existing === 'Failed' ? 'Failed' : 'DeadLettered',
+      status: existing,
     }
   }
 
   // Lock workflow_checkpoints before inference_retry_budgets to preserve global lock order.
-  await client.query(
-    `
-    SELECT status, state
-    FROM agent_workflow.workflow_checkpoints
-    WHERE run_id = $1
-    FOR UPDATE
-    `,
-    [command.runId],
-  )
+  await lockV2Checkpoint(client, command.runId)
 
   const budgetSnapshot = await recoverAndMarkV2BudgetTerminalIfExists(
     client,
-    command,
+    command.runId,
+    command.commandId,
     'WorkflowFailed',
   )
   const outcome = await buildRecoveryOutcome(command, budgetSnapshot)
@@ -841,50 +819,45 @@ async function recoverLockedExpiredV2Command(
     outcome.errorSummary ?? 'Workflow: WorkflowFailed',
   )
 
-  const processed = await client.query(
-    `
-    INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id, disposition)
-    VALUES ($1, $2, $3, 'Failed')
-    ON CONFLICT (command_id) DO NOTHING
-    `,
-    [command.commandId, command.commandType, command.runId],
-  )
-  if (processed.rowCount === 0) {
-    return { commandId: command.commandId, status: 'Failed' }
+  const inserted = await insertV2ProcessedCommand(client, command, 'Failed')
+  if (!inserted) {
+    const racedStatus = await getProcessedV2CommandStatus(client, command.commandId)
+    return {
+      alreadyProcessed: true,
+      commandId: command.commandId,
+      status: racedStatus ?? 'Failed',
+    }
   }
 
   if (outcome.preserveCheckpoint !== true) {
-    await saveV2Checkpoint(client, command, 'Failed', {
-      ...outcome.checkpointState,
-      commandId: command.commandId,
-      input: cloneAndFreezeRunInput(command.input),
-      schemaVersion: 2,
-    })
+    await saveV2Checkpoint(
+      client,
+      command,
+      'Failed',
+      buildV2CheckpointPayload(command, outcome.checkpointState),
+    )
   }
 
-  const queueMetadata = { deployment, fixtureGeneration }
+  const queueMetadata = toQueueMetadata(command)
   for (const event of outcome.events) {
     await insertV2AgentEvent(client, event, queueMetadata)
   }
 
-  return { commandId: command.commandId, status: 'Failed' }
+  return { alreadyProcessed: false, commandId: command.commandId, status: 'Failed' }
 }
 
 async function recoverExpiredV2Command(
   pool: pg.Pool,
   workerId: string,
   activeDeployment: string,
-  buildRecoveryOutcome: (
-    command: V2QueueCommand,
-    budgetSnapshot: RetryBudgetSnapshot | null,
-  ) => Promise<V2TerminalOutcome> | V2TerminalOutcome,
-): Promise<{ commandId: string; status: 'DeadLettered' | 'Failed' | 'StaleGeneration' } | null> {
+  buildRecoveryOutcome: V2RecoveryOutcomeBuilder,
+): Promise<V2RecoveredExpiredResult | null> {
   const candidate = await peekExpiredV2Candidate(pool, activeDeployment)
   if (!candidate) return null
 
   const validation = validateExpiredCandidate(candidate, workerId, activeDeployment)
   if (!validation.ok) {
-    return deadLetterInvalidExpiredV2Candidate(pool, candidate, validation.reason)
+    return deadLetterExpiredV2Candidate(pool, candidate, validation.reason)
   }
 
   try {
@@ -899,7 +872,7 @@ async function recoverExpiredV2Command(
     )
   } catch (err) {
     if (err instanceof StaleGenerationError) {
-      return { commandId: candidate.id, status: 'StaleGeneration' }
+      return deadLetterExpiredV2Candidate(pool, candidate, 'BlockedRetiredGeneration')
     }
     throw err
   }
@@ -915,25 +888,13 @@ export function createPgV2CommandQueue(pool: pg.Pool) {
       outcome?: V2TerminalOutcome,
       retryBudgetCode?: string,
     ) => finishV2Command(pool, command, status, outcome, retryBudgetCode),
-    getProcessedCommandStatus: (commandId: string) => getProcessedV2CommandStatus(pool, commandId),
     recoverExpiredCommand: (
       workerId: string,
       activeDeployment: string,
-      buildRecoveryOutcome: (
-        command: V2QueueCommand,
-        budgetSnapshot: RetryBudgetSnapshot | null,
-      ) => Promise<V2TerminalOutcome> | V2TerminalOutcome,
+      buildRecoveryOutcome: V2RecoveryOutcomeBuilder,
     ) => recoverExpiredV2Command(pool, workerId, activeDeployment, buildRecoveryOutcome),
-    rejectClaimedCommand: (
-      row: {
-        attempts: number
-        claimedBy: string
-        commandId: string
-        deployment: string | null
-        fixtureGeneration: string | null
-      },
-      reason: string,
-    ) => rejectClaimedV2Command(pool, row, reason),
+    rejectClaimedCommand: (row: V2RejectedClaimRow, reason: string) =>
+      rejectClaimedV2Command(pool, row, reason),
     renewLease: (claim: V2CommandClaim, leaseDurationMs: number) =>
       renewV2Lease(pool, claim, leaseDurationMs),
     retryCommand: (
@@ -941,8 +902,7 @@ export function createPgV2CommandQueue(pool: pg.Pool) {
       delayMs: number,
       errorSummary: string,
       checkpointState: Record<string, unknown>,
-      events?: V2AgentEvent[],
-    ) => retryV2Command(pool, command, delayMs, errorSummary, checkpointState, events),
+    ) => retryV2Command(pool, command, delayMs, errorSummary, checkpointState),
     startCommand: (command: V2QueueCommand, startedEvent: V2CommissionAnalysisStartedEvent) =>
       startV2Command(pool, command, startedEvent),
   }

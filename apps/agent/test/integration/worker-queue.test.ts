@@ -679,6 +679,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
         replayV2Command,
         resumeCmd1,
         setV2Generation,
+        withV2ResetLock,
       } = harness
 
       async function waitForBlockedLockInCurrentDb(): Promise<void> {
@@ -914,26 +915,22 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
 
         let resultPromise: ReturnType<typeof worker.processNextCommand> | undefined
         try {
-          await whileLocked(
-            'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
-            async () => {
-              resultPromise = worker.processNextCommand()
-              await vi.waitFor(async () => {
-                expect(await readV2CommandRow(commandId)).toMatchObject({
-                  attempts: 1,
-                  status: 'Claimed',
-                })
+          await withV2ResetLock(async () => {
+            resultPromise = worker.processNextCommand()
+            await vi.waitFor(async () => {
+              expect(await readV2CommandRow(commandId)).toMatchObject({
+                attempts: 1,
+                status: 'Claimed',
               })
-              await waitForBlockedLockInCurrentDb()
-              const claimed = await readV2CommandRow(commandId)
-              expect(claimed?.lease_expires_at).not.toBeNull()
-              await harness.env.adminPool.query(
-                `SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - clock_timestamp())) + 0.05))`,
-                [claimed!.lease_expires_at],
-              )
-            },
-            [V2_TEST_DEPLOYMENT],
-          )
+            })
+            await waitForBlockedLockInCurrentDb()
+            const claimed = await readV2CommandRow(commandId)
+            expect(claimed?.lease_expires_at).not.toBeNull()
+            await harness.env.adminPool.query(
+              `SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM ($1::timestamptz - clock_timestamp())) + 0.05))`,
+              [claimed!.lease_expires_at],
+            )
+          })
         } finally {
           await resultPromise
         }
@@ -959,26 +956,15 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
 
         async function expectBlockedByResetLock<T>(operation: () => Promise<T>): Promise<T> {
           let settled = false
-          const adminClient = await harness.env.adminPool.connect()
-          try {
-            await adminClient.query('BEGIN')
-            await adminClient.query(
-              'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
-              [V2_TEST_DEPLOYMENT],
-            )
-            const opPromise = operation().finally(() => {
+          let opPromise!: Promise<T>
+          await withV2ResetLock(async () => {
+            opPromise = operation().finally(() => {
               settled = true
             })
             await waitForBlockedLockInCurrentDb()
             expect(settled).toBe(false)
-            await adminClient.query('COMMIT')
-            return await opPromise
-          } catch (err) {
-            await adminClient.query('ROLLBACK').catch(() => undefined)
-            throw err
-          } finally {
-            adminClient.release()
-          }
+          })
+          return await opPromise
         }
 
         const claimed = await queue.claimNextCommand('v2-lock-worker', 60_000)
@@ -1266,24 +1252,15 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
           expect(signal).toBeDefined()
 
           // Advance generation 1 -> 2 while provider is mid-flight; renewal must fail and abort.
-          const adminClient = await harness.env.adminPool.connect()
-          try {
-            await adminClient.query('BEGIN')
-            await adminClient.query(
-              'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
-              [V2_TEST_DEPLOYMENT],
-            )
-            await adminClient.query(
-              'UPDATE public.analysis_queue_generations SET fixture_generation = 2 WHERE deployment = $1',
-              [V2_TEST_DEPLOYMENT],
-            )
-            await adminClient.query('COMMIT')
-          } catch (err) {
-            await adminClient.query('ROLLBACK').catch(() => undefined)
-            throw err
-          } finally {
-            adminClient.release()
-          }
+          await withV2ResetLock(
+            async adminClient => {
+              await adminClient.query(
+                'UPDATE public.analysis_queue_generations SET fixture_generation = 2 WHERE deployment = $1',
+                [V2_TEST_DEPLOYMENT],
+              )
+            },
+            { commit: true },
+          )
 
           await vi.waitFor(() => expect(signal?.aborted).toBe(true), { timeout: 2_500 })
         } finally {
@@ -1359,6 +1336,257 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
         expect(eventsAfter.map(row => row.id)).toEqual(eventsBefore.map(row => row.id))
         expect(await readRetryBudget(input.runId)).toEqual(budgetBefore)
         expect(await readCheckpoint(input.runId)).toEqual(checkpointBefore)
+      })
+
+      it('dead-letters retired expired exhausted v2 rows with 0 side effects and recovers active-generation expired rows without hot-looping or head-of-line blocking', async () => {
+        await setV2Generation(2)
+
+        const retiredRunId = '30000000-0000-4000-8000-000000000401'
+        const activeRunId = '30000000-0000-4000-8000-000000000402'
+        const retiredInput = buildV2RunInput({ runId: retiredRunId })
+        const activeInput = buildV2RunInput({ runId: activeRunId })
+        for (const runId of [retiredRunId, activeRunId]) {
+          await harness.env.adminPool.query(
+            `INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+             VALUES ($1, $2, $3, 1, 'Queued')`,
+            [runId, retiredInput.commissionId, retiredInput.workspaceId],
+          )
+        }
+
+        // Retired gen-1 row is older so peekExpiredV2Candidate encounters it ahead of active gen-2 row.
+        const retired = await enqueueV2Command({
+          availableAtSql: "now() - interval '2 minutes'",
+          commandId: '40000000-0000-4000-8000-000000000401',
+          fixtureGeneration: 1,
+          input: retiredInput,
+          maxAttempts: 1,
+        })
+        const active = await enqueueV2Command({
+          availableAtSql: "now() - interval '1 minute'",
+          commandId: '40000000-0000-4000-8000-000000000402',
+          fixtureGeneration: 2,
+          input: activeInput,
+          maxAttempts: 1,
+        })
+        await harness.env.adminPool.query(
+          `UPDATE public.agent_commands
+           SET status = 'Claimed',
+               attempts = max_attempts,
+               claimed_by = 'crashed-worker',
+               lease_expires_at = clock_timestamp() - interval '10 seconds'
+           WHERE id = ANY($1::uuid[])`,
+          [[retired.commandId, active.commandId]],
+        )
+
+        const analyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const worker = createV2Worker({ modelAdapter: { analyze } })
+
+        // 1. Retired expired exhausted row is dead-lettered with 0 events/checkpoints/budgets/processed_commands.
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId: retired.commandId,
+          status: 'DeadLettered',
+        })
+        expect(await readV2CommandRow(retired.commandId)).toMatchObject({
+          fixture_generation: '1',
+          last_error: 'Input: BlockedRetiredGeneration',
+          lease_expires_at: null,
+          status: 'DeadLettered',
+        })
+        await assertZeroSideEffects(retired.commandId, retiredRunId)
+
+        // 2. Active gen-2 expired exhausted row is NOT head-of-line blocked and recovers cleanly.
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId: active.commandId,
+          status: 'Failed',
+        })
+        expect(await readV2CommandRow(active.commandId)).toMatchObject({
+          fixture_generation: '2',
+          last_error: 'Workflow: WorkflowFailed',
+          lease_expires_at: null,
+          status: 'DeadLettered',
+        })
+        const activeEvents = await readV2EventRows(active.commandId)
+        expect(activeEvents.map(row => row.event_type)).toEqual(['CommissionAnalysisFailed'])
+        expect(activeEvents[0]!.deployment).toBe(V2_TEST_DEPLOYMENT)
+        expect(activeEvents[0]!.fixture_generation).toBe('2')
+        expect(activeEvents[0]!.event.payload).toMatchObject({
+          code: 'WorkflowFailed',
+          retryable: false,
+        })
+        expect(await readCheckpoint(activeRunId)).toMatchObject({ status: 'Failed' })
+        expect(await readProcessedCommands(active.commandId)).toMatchObject([
+          { command_id: active.commandId, disposition: 'Failed' },
+        ])
+
+        // 3. No hot loop: subsequent poll returns claimed: false and analyze was never invoked.
+        expect(await worker.processNextCommand()).toEqual({ claimed: false })
+        expect(analyze).not.toHaveBeenCalled()
+      })
+
+      it('restores already-processed Completed status on expired exhausted v2 recovery without returning DeadLettered', async () => {
+        await setV2Generation(1)
+        const { commandId, input } = await enqueueV2Command({
+          commandId: '40000000-0000-4000-8000-000000000403',
+          fixtureGeneration: 1,
+          maxAttempts: 1,
+        })
+        const analyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const worker = createV2Worker({ modelAdapter: { analyze } })
+
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId,
+          status: 'Completed',
+        })
+        const eventsBefore = await readV2EventRows(commandId)
+        const budgetBefore = await readRetryBudget(input.runId)
+        const checkpointBefore = await readCheckpoint(input.runId)
+
+        await harness.env.adminPool.query(
+          `UPDATE public.agent_commands
+           SET status = 'Claimed',
+               attempts = max_attempts,
+               claimed_by = 'crashed-replay-worker',
+               lease_expires_at = clock_timestamp() - interval '10 seconds'
+           WHERE id = $1`,
+          [commandId],
+        )
+
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: true,
+          claimed: true,
+          commandId,
+          status: 'Completed',
+        })
+        expect(analyze).toHaveBeenCalledTimes(1)
+        expect(await readV2CommandRow(commandId)).toMatchObject({
+          lease_expires_at: null,
+          status: 'Completed',
+        })
+        expect((await readV2EventRows(commandId)).map(row => row.id)).toEqual(
+          eventsBefore.map(row => row.id),
+        )
+        expect(await readRetryBudget(input.runId)).toEqual(budgetBefore)
+        expect(await readCheckpoint(input.runId)).toEqual(checkpointBefore)
+      })
+
+      it('prevents a mismatched second command sharing run_id from sealing or mutating the owning command retry budget', async () => {
+        await setV2Generation(1)
+        const sharedInput = buildV2RunInput()
+        const ownerCommandId = '40000000-0000-4000-8000-000000000404'
+        const intruderCommandId = '40000000-0000-4000-8000-000000000405'
+        const expiredIntruderCommandId = '40000000-0000-4000-8000-000000000406'
+
+        await enqueueV2Command({
+          commandId: ownerCommandId,
+          fixtureGeneration: 1,
+          input: sharedInput,
+          maxAttempts: 3,
+        })
+
+        // Claim and start owner command A, and authorize an active dispatch on its retry budget.
+        const queue = createPgV2CommandQueue(harness.env.agentPool)
+        const retryBudgetStore = createPgRetryBudgetStore(harness.env.agentPool)
+        const ownerRow = await queue.claimNextCommand('v2-owner-worker', 60_000)
+        expect(ownerRow?.id).toBe(ownerCommandId)
+        const ownerCommand: V2QueueCommand = {
+          attempt: ownerRow!.attempts,
+          claimedBy: 'v2-owner-worker',
+          commandId: ownerCommandId,
+          commandType: 'AnalyzeCommission',
+          commissionId: sharedInput.commissionId,
+          deployment: V2_TEST_DEPLOYMENT,
+          fixtureGeneration: 1,
+          input: sharedInput,
+          runId: sharedInput.runId,
+          schemaVersion: 2,
+          workspaceId: sharedInput.workspaceId,
+        }
+        expect(
+          await queue.startCommand(ownerCommand, {
+            type: 'CommissionAnalysisStarted',
+            commandId: ownerCommandId,
+            eventId: randomUUID(),
+            input: sharedInput,
+            occurredAt: '2027-01-05T03:00:00.000Z',
+            payload: {},
+            schemaVersion: 2,
+          }),
+        ).toEqual({ kind: 'Started' })
+
+        const ownerBudget = retryBudgetStore.createV2RunBudget(ownerCommand)
+        const auth = await ownerBudget.authorizeDispatch({ kind: 'Step', stepKey: 'step:0' })
+        expect(auth.kind).toBe('Authorized')
+        const budgetBefore = await readRetryBudget(sharedInput.runId)
+        expect(budgetBefore?.status).toBe('Active')
+        expect(budgetBefore?.ledger.commandId).toBe(ownerCommandId)
+        expect(budgetBefore?.active_operation_id).not.toBeNull()
+
+        // 1. Enqueue mismatched command B reusing the same run_id -> startCommand rejects checkpoint binding -> finishCommand must NOT seal command A's active budget.
+        await enqueueV2Command({
+          commandId: intruderCommandId,
+          fixtureGeneration: 1,
+          input: sharedInput,
+          maxAttempts: 3,
+        })
+        const analyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const worker = createV2Worker({
+          modelAdapter: { analyze },
+          workerId: 'v2-intruder-worker',
+        })
+        expect(await worker.processNextCommand()).toEqual({
+          claimed: true,
+          commandId: intruderCommandId,
+          status: 'Failed',
+        })
+        expect(analyze).not.toHaveBeenCalled()
+        expect(await readV2CommandRow(intruderCommandId)).toMatchObject({
+          last_error: 'Input: AuthorizationDenied',
+          status: 'DeadLettered',
+        })
+        expect(await readRetryBudget(sharedInput.runId)).toEqual(budgetBefore)
+        expect(await readCheckpoint(sharedInput.runId)).toMatchObject({
+          state: { commandId: ownerCommandId },
+          status: 'Running',
+        })
+
+        // 2. Expired exhausted mismatched command C sharing run_id -> recoverExpiredCommand must ALSO leave command A's active budget untouched.
+        await enqueueV2Command({
+          commandId: expiredIntruderCommandId,
+          fixtureGeneration: 1,
+          input: sharedInput,
+          maxAttempts: 1,
+        })
+        await harness.env.adminPool.query(
+          `UPDATE public.agent_commands
+           SET status = 'Claimed',
+               attempts = max_attempts,
+               claimed_by = 'crashed-intruder',
+               lease_expires_at = clock_timestamp() - interval '10 seconds'
+           WHERE id = $1`,
+          [expiredIntruderCommandId],
+        )
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId: expiredIntruderCommandId,
+          status: 'Failed',
+        })
+        expect(await readRetryBudget(sharedInput.runId)).toEqual(budgetBefore)
       })
     })
   },
