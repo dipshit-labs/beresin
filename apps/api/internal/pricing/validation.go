@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+var jsonNumberPattern = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$`)
 
 type parsedAnswer struct {
 	fieldID   uuid.UUID
@@ -18,6 +23,9 @@ type parsedAnswer struct {
 }
 
 func validateStandaloneSelectionsWire(selections []BriefAddOnSelection) error {
+	if selections == nil {
+		return invalidRequestErr("/selections", "selections array is required.")
+	}
 	type exactSel struct {
 		addOnID  uuid.UUID
 		quantity int64
@@ -40,6 +48,9 @@ func validateStandaloneSelectionsWire(selections []BriefAddOnSelection) error {
 }
 
 func validateAndParseAnswers(answers []BriefAnswerInput) ([]parsedAnswer, error) {
+	if answers == nil {
+		return nil, invalidRequestErr("/answers", "answers array is required.")
+	}
 	parsed := make([]parsedAnswer, 0, len(answers))
 	seenExact := make(map[string]struct{}, len(answers))
 
@@ -93,12 +104,11 @@ func validateAnswerValue(kind string, raw json.RawMessage, answerPtr string) (st
 		b, _ := json.Marshal(ids)
 		return string(b), ids, nil
 	case "number":
-		var n float64
-		if err := json.Unmarshal(trimmed, &n); err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+		canonical, ok := canonicalizeJSONNumber(trimmed)
+		if !ok {
 			return "", nil, invalidRequestErr(valuePtr, "Number answer value must be a valid JSON number.")
 		}
-		b, _ := json.Marshal(n)
-		return string(b), nil, nil
+		return canonical, nil, nil
 	case "date":
 		var s string
 		if err := json.Unmarshal(trimmed, &s); err != nil {
@@ -146,6 +156,9 @@ func decodeUniqueUUIDSlice(raw []byte, minItems, maxItems int, ptr string) ([]uu
 }
 
 func validateCustomItemsWire(items []ConfirmedCustomQuoteItemInput) error {
+	if items == nil {
+		return invalidRequestErr("/customItems", "customItems array is required.")
+	}
 	seenExact := make(map[string]struct{}, len(items))
 	for i, item := range items {
 		ptr := "/customItems/" + strconv.Itoa(i)
@@ -361,4 +374,57 @@ func isValidJSONPointer(pointer string) bool {
 		i++
 	}
 	return true
+}
+
+// canonicalizeJSONNumber validates RFC 8259 JSON number grammar and normalizes
+// mathematically equal numbers (e.g. 1, 1.0, 1e0, 10e-1; -0 and 0.0) into an
+// exact lossless decimal key without float64 rounding or huge-exponent expansion.
+func canonicalizeJSONNumber(raw []byte) (string, bool) {
+	if !jsonNumberPattern.Match(raw) {
+		return "", false
+	}
+	s := string(raw)
+	neg := false
+	if strings.HasPrefix(s, "-") {
+		neg = true
+		s = s[1:]
+	}
+
+	mantissa := s
+	exp := big.NewInt(0)
+	if idx := strings.IndexAny(s, "eE"); idx >= 0 {
+		mantissa = s[:idx]
+		expPart := s[idx+1:]
+		if _, ok := exp.SetString(expPart, 10); !ok {
+			return "", false
+		}
+	}
+
+	intPart := mantissa
+	fracPart := ""
+	if dot := strings.IndexByte(mantissa, '.'); dot >= 0 {
+		intPart = mantissa[:dot]
+		fracPart = mantissa[dot+1:]
+		exp.Sub(exp, big.NewInt(int64(len(fracPart))))
+	}
+
+	digits := strings.TrimLeft(intPart+fracPart, "0")
+	if digits == "" {
+		return "0", true
+	}
+
+	trimmedRight := strings.TrimRight(digits, "0")
+	if trailingZeros := len(digits) - len(trimmedRight); trailingZeros > 0 {
+		exp.Add(exp, big.NewInt(int64(trailingZeros)))
+		digits = trimmedRight
+	}
+
+	var b strings.Builder
+	if neg {
+		b.WriteByte('-')
+	}
+	b.WriteString(digits)
+	b.WriteByte('e')
+	b.WriteString(exp.String())
+	return b.String(), true
 }

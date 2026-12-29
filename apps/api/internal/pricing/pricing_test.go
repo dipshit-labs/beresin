@@ -204,9 +204,20 @@ func TestProjectPublicBasis_ConformanceAndInvariants(t *testing.T) {
 		}
 	}
 
-	// Mutating the projected copy must not mutate the immutable source basis.
+	// Mutating the projected copy (including nested pointer-backed fields) must not mutate the immutable source basis.
+	origAmount := source.AddOnGroups[0].Options[0].UnitRule.UnitAmount.Amount
+	origLinkedOptionID := source.AddOnGroups[0].Options[0].LinkedFormChoice.OptionID
+	origTurnaroundDays := *source.AddOnGroups[0].Options[1].AdditionalTurnaround.WorkingDaysPerUnit
+
 	projected.AddOnGroups[0].Label = "mutated"
+	projected.AddOnGroups[0].Options[0].UnitRule.UnitAmount.Amount = origAmount + 999
+	projected.AddOnGroups[0].Options[0].LinkedFormChoice.OptionID = uuid.MustParse("99000000-0000-4000-8000-000000000399")
+	*projected.AddOnGroups[0].Options[1].AdditionalTurnaround.WorkingDaysPerUnit = origTurnaroundDays + 9
+
 	assert.NotEqual(t, "mutated", source.AddOnGroups[0].Label)
+	assert.Equal(t, origAmount, source.AddOnGroups[0].Options[0].UnitRule.UnitAmount.Amount)
+	assert.Equal(t, origLinkedOptionID, source.AddOnGroups[0].Options[0].LinkedFormChoice.OptionID)
+	assert.Equal(t, origTurnaroundDays, *source.AddOnGroups[0].Options[1].AdditionalTurnaround.WorkingDaysPerUnit)
 
 	// Verify JSON serialization omits private fields and uses exact contract keys.
 	encoded, err := json.Marshal(projected)
@@ -1371,5 +1382,119 @@ func TestValidationOrderingAndEdgeCaseRejections(t *testing.T) {
 			PolicySuggestions: life.AfterConfirmation.PolicySuggestions,
 		})
 		assertProblemError(t, err, http.StatusUnprocessableEntity, pricing.CodeInvalidAddOnSelection)
+	})
+
+	t.Run("nil required arrays return 400 invalid_request with field pointers while explicitly empty arrays succeed", func(t *testing.T) {
+		roundingBasis := fx.Catalog["roundingServiceRev1"]
+
+		// PublicEstimateRequest: nil answers -> /answers; nil selections -> /selections; explicit [] -> 200.
+		_, err := pricing.CalculatePublicEstimate(roundingBasis, 1, pricing.PublicEstimateRequest{
+			ServiceRevision: 1,
+			Answers:         nil,
+			Selections:      []pricing.BriefAddOnSelection{},
+		})
+		prob := extractProblemError(t, err, http.StatusBadRequest, pricing.CodeInvalidRequest)
+		require.Len(t, prob.Errors, 1)
+		assert.Equal(t, "/answers", prob.Errors[0].Pointer)
+
+		_, err = pricing.CalculatePublicEstimate(roundingBasis, 1, pricing.PublicEstimateRequest{
+			ServiceRevision: 1,
+			Answers:         []pricing.BriefAnswerInput{},
+			Selections:      nil,
+		})
+		prob = extractProblemError(t, err, http.StatusBadRequest, pricing.CodeInvalidRequest)
+		require.Len(t, prob.Errors, 1)
+		assert.Equal(t, "/selections", prob.Errors[0].Pointer)
+
+		pubOK, err := pricing.CalculatePublicEstimate(roundingBasis, 1, pricing.PublicEstimateRequest{
+			ServiceRevision: 1,
+			Answers:         []pricing.BriefAnswerInput{},
+			Selections:      []pricing.BriefAddOnSelection{},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, int64(50005), pubOK.TotalAmount.Amount)
+
+		// AuthorizedQuoteRequest: nil customItems -> /customItems; explicit [] -> 200.
+		_, err = pricing.CalculateAuthorizedQuote(roundingBasis, pricing.AuthorizedQuoteInput{
+			CalculationID:          life.BeforeConfirmation.CalculationID,
+			CommissionID:           fx.IDs.CommissionID,
+			BoundServiceRevision:   1,
+			CurrentCatalogRevision: 1,
+			Request: pricing.AuthorizedQuoteRequest{
+				ServiceID:       roundingBasis.ServiceID,
+				ServiceRevision: 1,
+				Answers:         []pricing.BriefAnswerInput{},
+				Selections:      []pricing.BriefAddOnSelection{},
+				CustomItems:     nil,
+			},
+		})
+		prob = extractProblemError(t, err, http.StatusBadRequest, pricing.CodeInvalidRequest)
+		require.Len(t, prob.Errors, 1)
+		assert.Equal(t, "/customItems", prob.Errors[0].Pointer)
+
+		// WorkerQuoteRequest: nil selections -> /selections; explicit [] -> 200.
+		_, err = pricing.CalculateWorkerQuote(roundingBasis, pricing.WorkerQuoteInput{
+			CalculationID:          life.BeforeConfirmation.CalculationID,
+			CommissionID:           fx.IDs.CommissionID,
+			BoundServiceRevision:   1,
+			CurrentCatalogRevision: 1,
+			Request: pricing.WorkerQuoteRequest{
+				ServiceID:       roundingBasis.ServiceID,
+				ServiceRevision: 1,
+				Answers:         []pricing.BriefAnswerInput{},
+				Selections:      nil,
+			},
+		})
+		prob = extractProblemError(t, err, http.StatusBadRequest, pricing.CodeInvalidRequest)
+		require.Len(t, prob.Errors, 1)
+		assert.Equal(t, "/selections", prob.Errors[0].Pointer)
+	})
+
+	t.Run("lossless numeric duplicate detection preserves high-precision integers and merges equivalent representations", func(t *testing.T) {
+		roundingBasis := fx.Catalog["roundingServiceRev1"]
+		numFieldID := uuid.MustParse("72000000-0000-4000-8000-000000000399")
+
+		// Distinct integers beyond float64 precision (2^53 and 2^53 + 1) must NOT collide.
+		res, err := pricing.CalculatePublicEstimate(roundingBasis, 1, pricing.PublicEstimateRequest{
+			ServiceRevision: 1,
+			Answers: []pricing.BriefAnswerInput{
+				{FieldID: numFieldID, Type: "number", Value: json.RawMessage(`9007199254740992`)},
+				{FieldID: numFieldID, Type: "number", Value: json.RawMessage(`9007199254740993`)},
+			},
+			Selections: []pricing.BriefAddOnSelection{},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, int64(50005), res.TotalAmount.Amount)
+
+		// Mathematically equivalent JSON number representations must still collide as duplicates.
+		equivalentPairs := [][2]string{
+			{`1.0`, `1e0`},
+			{`10e-1`, `1`},
+			{`-0`, `0.00`},
+			{`-1.50`, `-15e-1`},
+		}
+		for _, pair := range equivalentPairs {
+			_, err := pricing.CalculatePublicEstimate(roundingBasis, 1, pricing.PublicEstimateRequest{
+				ServiceRevision: 1,
+				Answers: []pricing.BriefAnswerInput{
+					{FieldID: numFieldID, Type: "number", Value: json.RawMessage(pair[0])},
+					{FieldID: numFieldID, Type: "number", Value: json.RawMessage(pair[1])},
+				},
+				Selections: []pricing.BriefAddOnSelection{},
+			})
+			assertProblemError(t, err, http.StatusBadRequest, pricing.CodeInvalidRequest)
+		}
+
+		// Invalid JSON number syntax must fail with 400 invalid_request.
+		for _, invalid := range []string{`01`, `+1`, `1.`, `"1"`, `NaN`} {
+			_, err := pricing.CalculatePublicEstimate(roundingBasis, 1, pricing.PublicEstimateRequest{
+				ServiceRevision: 1,
+				Answers: []pricing.BriefAnswerInput{
+					{FieldID: numFieldID, Type: "number", Value: json.RawMessage(invalid)},
+				},
+				Selections: []pricing.BriefAddOnSelection{},
+			})
+			assertProblemError(t, err, http.StatusBadRequest, pricing.CodeInvalidRequest)
+		}
 	})
 }

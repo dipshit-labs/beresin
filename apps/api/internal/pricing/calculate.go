@@ -100,7 +100,7 @@ func CalculateWorkerQuote(basis ServiceBasis, input WorkerQuoteInput) (Authorize
 			IntendedUse:     input.Request.IntendedUse,
 			Answers:         input.Request.Answers,
 			Selections:      input.Request.Selections,
-			CustomItems:     nil,
+			CustomItems:     []ConfirmedCustomQuoteItemInput{},
 		},
 		PolicySuggestions:      input.PolicySuggestions,
 		UndocumentedConditions: input.UndocumentedConditions,
