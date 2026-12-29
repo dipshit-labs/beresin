@@ -149,6 +149,10 @@ Persist PostgreSQL data outside container lifetimes. A single VPS remains a shar
 
 The portable Compose stack uses one database selected by `POSTGRES_DB`. The migration and role reconciliation jobs use the database owner. The API and seed command use `beresin_api` with `API_DB_PASSWORD`, and the Agent uses `beresin_agent` with `AGENT_DB_PASSWORD`. Re-run `docker compose -f infra/compose/compose.production.yaml up -d --wait` after changing a runtime password to reconcile the role on the existing volume. Production Compose requires `ANTHROPIC_API_KEY` before the Agent can start. The local demo override allows the stub when the key is absent.
 
+The private Brief evidence endpoint is opt-in. Apply migration `00013` before enabling it. Go binds a separate HTTPS listener with `INTERNAL_API_ADDR` (a private or loopback IP and port), `INTERNAL_API_TLS_CERT_FILE`, and `INTERNAL_API_TLS_KEY_FILE`. Set `INTERNAL_API_DEPLOYMENT` to the deployment in the queue generation table and provision a dedicated `INTERNAL_API_WORKER_TOKEN` per environment. Keep the listener on the service network and out of the public proxy. With all five settings unset, Go starts only its public API.
+
+The first Go evidence reader allows the Brief's preferred deadline, budget, and description. It can also return the description as one persisted text block. It resolves these values from an immutable Brief revision snapshot and denies description text containing URLs or values shaped like upload claims. Migration `00013` refuses rollback while committed v2 invocations still reference Brief evidence.
+
 ### Technology stack
 
 | Layer                 | Choice                                                                                                                                                                              | Notes                                                                                                       |

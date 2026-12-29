@@ -564,6 +564,7 @@ func TestAnalysisQueueV2MigrationPreservesLegacyRowsAndRejectsDataLoss(t *testin
 	}
 
 	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 12))
 	assertLegacyRows()
 	var unbound bool
 	require.NoError(t, iso.Pool.QueryRow(ctx, `
@@ -577,6 +578,7 @@ func TestAnalysisQueueV2MigrationPreservesLegacyRowsAndRejectsDataLoss(t *testin
 	require.NoError(t, db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir))
 	assertLegacyRows()
 	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 12))
 
 	_, err = iso.Pool.Exec(ctx, `
 		INSERT INTO analysis_queue_generations (deployment, fixture_generation) VALUES ('competition-test', 3)

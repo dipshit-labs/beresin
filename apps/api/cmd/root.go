@@ -151,36 +151,51 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
-	errCh := make(chan error, 1)
+	privateServer, err := newInternalWorkerServer(cfg, pool, logger)
+	if err != nil {
+		return err
+	}
+
+	errCh := make(chan error, 2)
+	if privateServer != nil {
+		go func() {
+			logger.Info("starting private worker API server", "addr", privateServer.Addr)
+			listenErr := privateServer.ListenAndServeTLS(cfg.InternalWorker.CertFile, cfg.InternalWorker.KeyFile)
+			if listenErr != nil && !errors.Is(listenErr, http.ErrServerClosed) {
+				errCh <- fmt.Errorf("serving private worker API: %w", listenErr)
+			}
+		}()
+	}
 	go func() {
 		logger.Info("starting Beresin API server", "addr", cfg.Addr)
 		if listenErr := srv.ListenAndServe(); listenErr != nil && !errors.Is(listenErr, http.ErrServerClosed) {
 			errCh <- listenErr
 		}
-		close(errCh)
 	}()
 
+	var serveErr error
 	select {
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		logger.Info("shutting down Beresin API server")
-		if err := srv.Shutdown(shutdownCtx); err != nil {
-			return err
-		}
-		emailDone := make(chan struct{})
-		go func() {
-			emailPending.Wait()
-			close(emailDone)
-		}()
-		select {
-		case <-emailDone:
-			return nil
-		case <-shutdownCtx.Done():
-			return shutdownCtx.Err()
-		}
-	case listenErr := <-errCh:
-		return listenErr
+	case serveErr = <-errCh:
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if privateServer != nil {
+		serveErr = errors.Join(serveErr, privateServer.Shutdown(shutdownCtx))
+	}
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return errors.Join(serveErr, fmt.Errorf("shutting down Beresin API server: %w", err))
+	}
+	emailDone := make(chan struct{})
+	go func() {
+		emailPending.Wait()
+		close(emailDone)
+	}()
+	select {
+	case <-emailDone:
+		return serveErr
+	case <-shutdownCtx.Done():
+		return errors.Join(serveErr, shutdownCtx.Err())
 	}
 }
 
