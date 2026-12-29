@@ -43,8 +43,12 @@ FOR EACH ROW WHEN (
 EXECUTE FUNCTION public.advance_inherited_service_revisions();
 
 -- +goose Down
-DROP TRIGGER advance_inherited_service_revisions ON public.workspaces;
-DROP FUNCTION public.advance_inherited_service_revisions();
-DROP TRIGGER assign_service_revision ON public.services;
-DROP FUNCTION public.assign_service_revision();
-ALTER TABLE public.services DROP COLUMN revision;
+-- Even an empty rollback window would allow unversioned writes before reapplying Up.
+-- +goose StatementBegin
+DO $$
+BEGIN
+    RAISE EXCEPTION 'Cannot roll back migration 00014: Service revisions would reset'
+        USING ERRCODE = '23514';
+END;
+$$;
+-- +goose StatementEnd

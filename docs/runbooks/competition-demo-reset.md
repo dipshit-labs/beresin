@@ -39,7 +39,9 @@ The Worker verifies the active deployment, generation and lease when admitting a
 
 On v2 admission or write, check that the deployment matches the configured environment. Call `public.lock_analysis_queue_generation(deployment, fixture_generation)` with the validated queue binding in the same transaction as the admission or write. A false result denies the operation. Take this lock before queue or fixture row locks. Reset takes `FOR UPDATE` on the same deployment row before fixture changes and advances its positive integer generation in the restore transaction. Restore using a higher generation even when reusing fixture identifiers. The database owner registers deployments. The runtime API role can advance a generation but cannot replace its row. The guard checks generation only. Callers still validate the wire payload, invocation, and live lease or run as applicable.
 
-Stop v2 producers and preserve and reconcile v2 queue rows before rolling back to API or Worker versions that lack a version filter. Rollback to migration 00011 also requires reconciling and removing deployment generation records. The migration refuses to downgrade while either set of records is stored.
+Migration 00014 permanently tracks Service revisions. Once applied, it blocks all schema downgrades past that point because reapplying it would reuse revision numbers. Keep the revision column and triggers in place during application rollbacks.
+
+For databases still on migration 00012 or 00013, stop v2 producers and preserve and reconcile v2 queue rows before rolling back to API or Worker versions that lack a version filter. Rollback to migration 00011 also requires reconciling and removing deployment generation records. The migration refuses to downgrade while either set of records is stored.
 
 ### Provider accounting across resets
 
