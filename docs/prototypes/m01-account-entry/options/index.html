@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>M01.1 — Perbandingan Opsi A vs Opsi B | Beresin</title>
+    <link rel="stylesheet" href="./options.css" />
+  </head>
+  <body>
+    <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Stage 1 Rough Comparison Switcher -->
+    <div class="option-bar" aria-label="Pilih opsi struktur halaman service">
+      <div class="option-bar-inner">
+        <span class="option-bar-label">M01.1 Rough Options (Tahap 1)</span>
+        <div class="option-tabs" role="group" aria-label="Opsi layout">
+          <button
+            type="button"
+            class="option-tab"
+            id="switch-opt-a"
+            data-option="a"
+            aria-pressed="true"
+          >
+            Opsi A · Carousel + Panel Samping
+          </button>
+          <button
+            type="button"
+            class="option-tab"
+            id="switch-opt-b"
+            data-option="b"
+            aria-pressed="false"
+          >
+            Opsi B · Artwork Besar → Request
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Single-row Product Header with Contextual Artist Services Route -->
+    <header class="site-header" id="site-header"></header>
+
+    <!-- Primary Landmark -->
+    <main id="main-content" class="main-stage" tabindex="-1"></main>
+
+    <script src="./options.js"></script>
+  </body>
+</html>

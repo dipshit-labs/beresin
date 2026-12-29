@@ -1,9 +1,12 @@
 'use strict'
 
 /**
- * M01.1 Design Reference Interactive Prototype Standalone zero-build reference aligned with:
+ * M01.1 Design Reference Interactive Prototype (Option A: Gallery Carousel + Compact Price/Terms &
+ * CTA) Standalone zero-build reference aligned with:
  *
  * - HTTP v2 contract (PR #104, commit f73447b)
+ * - M04 #74 & M04.2 #123 Designer-configured priced choices & add-ons (no fixed commercial fee)
+ * - PR #124 in-context casual Indonesian copy review
  * - Beresin visual system (DESIGN.md & ../beresin-design)
  * - @base-ui/react headless primitives (Dialog, AlertDialog, Tabs, Select, Checkbox, Menu, Toast)
  *
@@ -11,6 +14,7 @@
  * Prototype Inspector Drawer (bottom-right "Prototipe ▾" / Alt+P).
  */
 
+const ARTIST_SERVICES_PATH = '/designers/nadia-pratama'
 const SERVICE_PATH = '/designers/nadia-pratama/services/poster-konser-a3'
 const BRIEF_PATH = `${SERVICE_PATH}/brief`
 const UNAUTHORIZED_COMMISSION_PATH = '/commissions/9f8e7d6c-5b4a-4321-8765-abcdef123456'
@@ -24,6 +28,93 @@ const UNAUTH_RETURN_RE =
 const ALLOWED_MIME = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
 const MAX_FILE_BYTES = 10_000_000
 const MAX_ATTACHMENTS = 5
+
+const BASE_PRICE = 550_000
+const BASE_DAYS = 5
+
+const SLIDES = [
+  {
+    alt: 'Poster konser akustik Panggung Sela ukuran A3 300 DPI bergaya cetak risograf',
+    caption: 'Poster Konser A3 · Kolektif Panggung Sela, Bandung',
+    src: './assets/service-poster-konser.svg',
+  },
+  {
+    alt: 'Detail cetak CMYK 300 DPI dengan panduan bleed 3mm dan palet warna',
+    caption: 'Detail pisah warna CMYK · bleed 3mm & swatch cetak',
+    src: './assets/artwork-detail-cmyk.svg',
+  },
+  {
+    alt: 'Contoh karya editorial sampul zine musik indie Pita Suara edisi 4',
+    caption: 'Referensi gaya tipografi & warna · Zine Pita Suara',
+    src: './assets/service-zine-musik.svg',
+  },
+]
+
+// Designer-configured required single-choice group (M04 #74: percentage on Base Price only, rounded half-up per unit)
+const FORMAT_CHOICES = [
+  {
+    id: 'a3',
+    bps: 0,
+    extraDays: 0,
+    label: 'Ukuran A3 (297 × 420 mm)',
+    sub: 'Masuk harga dasar · 5 hari kerja',
+  },
+  {
+    id: 'a2',
+    bps: 2000,
+    extraDays: 1,
+    label: 'Ukuran A2 pameran',
+    sub: '+20% dari harga dasar (+Rp110.000) · +1 hari kerja',
+  },
+]
+
+// Designer-configured optional multi-choice add-ons (M04 #74: fixed unit amounts, quantity bounds, extra days only when enabled)
+const OPTIONAL_ADDONS = [
+  {
+    id: 'cmyk',
+    extraDays: 1,
+    label: 'File siap cetak CMYK + bleed 3mm',
+    maxQty: 1,
+    unitPrice: 100_000,
+  },
+  {
+    id: 'story',
+    extraDays: 0,
+    label: 'Adaptasi rasio cerita 9:16',
+    maxQty: 3,
+    unitPrice: 75_000,
+  },
+]
+
+const ARTIST_SERVICES = [
+  {
+    id: 'poster-konser-a3',
+    basePrice: 550_000,
+    current: true,
+    days: 5,
+    status: 'Buka slot',
+    thumb: './assets/service-poster-konser.svg',
+    title: 'Poster Konser A3 · 300 DPI',
+  },
+  {
+    id: 'sampul-zine-indie',
+    basePrice: 420_000,
+    current: false,
+    days: 4,
+    status: 'Buka slot',
+    thumb: './assets/service-zine-musik.svg',
+    title: 'Sampul Zine Musik Indie · PDF cetak',
+  },
+  {
+    id: 'paket-stiker-12',
+    basePrice: 340_000,
+    current: false,
+    days: 3,
+    status: 'Slot penuh sementara',
+    thumb: './assets/artwork-detail-cmyk.svg',
+    title: 'Paket Stiker Ekspresi 12 Pose',
+  },
+]
 
 const rupiahFmt = new Intl.NumberFormat('id-ID')
 function formatRp(amount) {
@@ -44,6 +135,11 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
+}
+
+function computeBpsAmount(basePrice, bps) {
+  if (!bps) return 0
+  return Math.floor((basePrice * bps + 5000) / 10_000)
 }
 
 const ICONS = {
@@ -82,6 +178,7 @@ function createInitialState() {
     returnTo: BRIEF_PATH,
     route: SERVICE_PATH,
     session: null,
+    slideIndex: 0,
     surface: 'public',
     toasts: [],
     view: 'public-service',
@@ -121,10 +218,10 @@ function createInitialState() {
       },
     },
     brief: {
-      addOns: ['cmyk'],
-      budget: '900000',
+      addOnQty: { cmyk: 0, story: 0 },
+      budget: '750000',
       errors: {},
-      intendedUse: 'commercial',
+      formatChoice: 'a3',
       preferredDeadline: '2027-02-14',
       returnedFromAuth: false,
       submittedReceipt: null,
@@ -148,7 +245,7 @@ function createInitialState() {
         },
       ],
       description:
-        'Poster konser akustik halaman belakang ukuran A3 300 DPI untuk acara Kolektif Panggung Sela di Bandung. Nuansa hangat dengan daftar empat penampil.',
+        'Poster konser akustik halaman belakang ukuran A3 300 DPI untuk acara Kolektif Panggung Sela di Bandung. Warna hangat dengan daftar empat penampil.',
     },
     commissions: {
       'acc-tania-02': [],
@@ -159,7 +256,7 @@ function createInitialState() {
           designer: 'Dira Wijaya',
           status: 'Dalam tinjauan',
           title: 'Kemasan Keramik Lokal · Dieline AI',
-          updated: 'Versi kerja 2 siap diperiksa',
+          updated: 'Versi kerja 2 siap dicek',
         },
       ],
       'acc-raka-01': [
@@ -169,7 +266,7 @@ function createInitialState() {
           designer: 'Nadia Pratama',
           status: 'Menunggu Proposal',
           title: 'Sampul Zine Musik Indie · PDF cetak',
-          updated: 'Diperbarui hari ini, 09.15 WIB',
+          updated: 'Hari ini, 09.15 WIB',
         },
         {
           id: '2d9e1b44-8a7c-4e11-b305-9f1c6d3a8e21',
@@ -212,7 +309,7 @@ function createInitialState() {
         amount: 420_000,
         chipClass: 'chip-success',
         client: 'Raka Mahendra',
-        status: 'Draf siap ditinjau',
+        status: 'Draft siap ditinjau',
         title: 'Sampul Zine Musik Indie · PDF cetak',
       },
       {
@@ -220,7 +317,7 @@ function createInitialState() {
         amount: 360_000,
         chipClass: 'chip-warning',
         client: 'Bima Setiawan',
-        status: 'Menunggu Klarifikasi',
+        status: 'Perlu klarifikasi',
         title: 'Ilustrasi Chibi 3 Pose · PNG 2048px',
       },
     ],
@@ -233,8 +330,12 @@ let linkingTimer = null
 let lastFocusedEl = null
 let toastCounter = 0
 
+if (new URLSearchParams(window.location.search).get('capture') === 'clean') {
+  document.body.dataset.capture = 'clean'
+}
+
 // ============================================================================
-// SafeReturnPath & Pricing Helpers (Strict PR #104 f73447b)
+// SafeReturnPath & M04 #74 Pricing Helpers
 // ============================================================================
 
 function resolveSafeReturnPath(candidate, sessionObj) {
@@ -264,19 +365,27 @@ function isServiceOwner(sessionObj) {
 }
 
 function calculateEstimate() {
-  let total = 550_000
-  let days = 5
-  const commercialFee = state.brief.intendedUse === 'commercial' ? 250_000 : 0
+  const formatObj = FORMAT_CHOICES.find(c => c.id === state.brief.formatChoice) || FORMAT_CHOICES[0]
+  const formatFee = computeBpsAmount(BASE_PRICE, formatObj.bps)
   let addOnFee = 0
-  if (state.brief.addOns.includes('cmyk')) {
-    addOnFee += 100_000
-    days += 1
+  let extraDays = formatObj.extraDays
+
+  for (const item of OPTIONAL_ADDONS) {
+    const qty = state.brief.addOnQty[item.id] || 0
+    if (qty > 0) {
+      addOnFee += item.unitPrice * qty
+      extraDays += item.extraDays * qty
+    }
   }
-  if (state.brief.addOns.includes('story')) {
-    addOnFee += 125_000
+
+  return {
+    addOnFee,
+    baseFee: BASE_PRICE,
+    days: BASE_DAYS + extraDays,
+    formatFee,
+    formatLabel: formatObj.label,
+    total: BASE_PRICE + formatFee + addOnFee,
   }
-  total += commercialFee + addOnFee
-  return { addOnFee, baseFee: 550_000, commercialFee, days, total }
 }
 
 // ============================================================================
@@ -343,22 +452,27 @@ const VIEW_META = {
   'access-denied': {
     route: UNAUTHORIZED_COMMISSION_PATH,
     surface: 'work',
-    title: 'Halaman tidak dapat dibuka | Beresin',
+    title: 'Halaman tidak bisa dibuka | Beresin',
   },
   'account-security': {
     route: '/account/security',
     surface: 'work',
-    title: 'Keamanan Akun | Beresin',
+    title: 'Keamanan akun | Beresin',
+  },
+  'artist-services': {
+    route: ARTIST_SERVICES_PATH,
+    surface: 'public',
+    title: 'Services Nadia Pratama | Beresin',
   },
   auth: {
     route: '/masuk',
     surface: 'work',
-    title: 'Masuk ke Akun | Beresin',
+    title: 'Login ke Beresin | Beresin',
   },
   'brief-form': {
     route: BRIEF_PATH,
     surface: 'public',
-    title: 'Tulis Brief · Poster Konser A3 | Beresin',
+    title: 'Tulis brief · Poster Konser A3 | Beresin',
   },
   'brief-receipt': {
     route: '/commissions/4b2e8a10-6c1d-4a92-8f3e-1a2b3c4d5e6f',
@@ -373,7 +487,7 @@ const VIEW_META = {
   'designer-workspace': {
     route: '/workspace',
     surface: 'work',
-    title: 'Ruang Kerja · Studio Garis Teduh | Beresin',
+    title: 'Workspace · Studio Garis Teduh | Beresin',
   },
   'password-reset': {
     route: '/lupa-kata-sandi',
@@ -388,12 +502,12 @@ const VIEW_META = {
   'session-expired': {
     route: '/sesi-berakhir',
     surface: 'work',
-    title: 'Sesi Akun berakhir | Beresin',
+    title: 'Sesi habis | Beresin',
   },
   'verify-pending': {
     route: '/verifikasi-email',
     surface: 'work',
-    title: 'Verifikasi email Akun | Beresin',
+    title: 'Verifikasi email | Beresin',
   },
 }
 
@@ -454,6 +568,10 @@ function navigateToResolvedPath(resolvedPath) {
     navigate('public-service')
     return
   }
+  if (resolvedPath === ARTIST_SERVICES_PATH) {
+    navigate('artist-services')
+    return
+  }
   if (resolvedPath.startsWith('/workspace')) {
     navigate(state.session?.workspaceId ? 'designer-workspace' : 'client-dashboard', {
       route: resolvedPath,
@@ -511,20 +629,20 @@ function renderMobileMenuBody() {
   if (!nav) return
   if (!s) {
     nav.innerHTML = `
-      <button type="button" class="btn btn-outline btn-block" data-nav="public-service">Layanan publik</button>
-      <button type="button" class="btn btn-primary btn-block" data-action="open-login-header">Masuk ke Akun</button>`
+      <button type="button" class="btn btn-outline btn-block" data-nav="artist-services">Services Nadia Pratama</button>
+      <button type="button" class="btn btn-primary btn-block" data-action="open-login-header">Login</button>`
     return
   }
   const wsBtn = s.workspaceId
-    ? `<button type="button" class="btn btn-outline btn-block" data-switch-context="workspace">Ruang Kerja · ${escapeHtml(s.workspaceName)}</button>`
+    ? `<button type="button" class="btn btn-outline btn-block" data-switch-context="workspace">Workspace · ${escapeHtml(s.workspaceName)}</button>`
     : ''
   nav.innerHTML = `
-    <p class="text-xs muted">Masuk sebagai <strong>${escapeHtml(s.name)}</strong> (${escapeHtml(s.email)})</p>
+    <p class="text-xs muted">Login sebagai <strong>${escapeHtml(s.name)}</strong> (${escapeHtml(s.email)})</p>
     ${wsBtn}
     <button type="button" class="btn btn-outline btn-block" data-switch-context="client">Dashboard Klien</button>
-    <button type="button" class="btn btn-outline btn-block" data-nav="public-service">Halaman Layanan</button>
-    <button type="button" class="btn btn-outline btn-block" data-nav="account-security">Keamanan &amp; cara masuk</button>
-    <button type="button" class="btn btn-danger btn-block" data-action="open-signout">Keluar dari Akun</button>`
+    <button type="button" class="btn btn-outline btn-block" data-nav="artist-services">Services Nadia Pratama</button>
+    <button type="button" class="btn btn-outline btn-block" data-nav="account-security">Keamanan &amp; cara login</button>
+    <button type="button" class="btn btn-danger btn-block" data-action="open-signout">Keluar</button>`
 }
 
 function openModal(type, triggerEl) {
@@ -542,14 +660,14 @@ function openModal(type, triggerEl) {
       <div class="notice notice-info">
         ${ICONS.info}
         <div class="notice-body">
-          <div class="notice-title">Draf Briefmu tetap aman</div>
+          <div class="notice-title">Draft briefmu tetap aman</div>
           <p class="text-sm">
-            Seluruh jawaban Brief dan <span class="tabular-nums">${validCount}</span> lampiran valid tetap tersimpan sementara${expiredCount > 0 ? ` (${expiredCount} lampiran kedaluwarsa bisa diunggah ulang setelah masuk)` : ''}.
+            Jawaban dan <span class="tabular-nums">${validCount}</span> file valid tetap tersimpan${expiredCount > 0 ? ` (${expiredCount} file kedaluwarsa bisa diunggah ulang nanti)` : ''}.
           </p>
         </div>
       </div>
       <p class="text-sm muted">
-        Setelah masuk atau memverifikasi Akun, kamu akan kembali ke halaman Brief ini untuk memeriksa ulang sebelum mengirim. Brief tidak pernah dikirim otomatis.
+        Setelah login, kamu kembali ke halaman brief ini. Brief baru terkirim setelah kamu klik kirim.
       </p>`
   } else if (type === 'mobile-menu') {
     renderMobileMenuBody()
@@ -636,7 +754,7 @@ function startVerifyCooldown(seconds = 60) {
       btn.textContent =
         state.verify.cooldown > 0
           ? `Kirim ulang dalam ${state.verify.cooldown} dtk`
-          : 'Kirim ulang tautan verifikasi'
+          : 'Kirim ulang link verifikasi'
     }
   }, 1000)
 }
@@ -657,7 +775,7 @@ function startLinkingCountdown() {
       state.linking.targetChallengeSent = false
       state.linking.targetProofIssued = false
       state.linking.errorMessage =
-        'Sesi penautan 5 menit sudah habis. Mulai ulang penautan untuk memverifikasi kembali.'
+        'Waktu penautan 5 menit sudah habis. Mulai ulang penautan untuk verifikasi lagi.'
       window.clearInterval(linkingTimer)
       linkingTimer = null
       if (state.view === 'account-security') render()
@@ -696,8 +814,8 @@ function renderContextSwitcher(s) {
         <span class="context-trigger-label">${isWs ? escapeHtml(s.workspaceName) : 'Dashboard Klien'}</span>
         ${ICONS.chevronDown}
       </button>
-      <div id="context-menu-popup" class="menu-popup" role="menu" aria-label="Pindah konteks Akun" ${state.contextMenuOpen ? '' : 'hidden'}>
-        <div class="menu-section-label">Pindah konteks tanpa masuk ulang</div>
+      <div id="context-menu-popup" class="menu-popup" role="menu" aria-label="Pindah konteks akun" ${state.contextMenuOpen ? '' : 'hidden'}>
+        <div class="menu-section-label">Pindah konteks tanpa login ulang</div>
         <button
           type="button"
           class="menu-item"
@@ -707,7 +825,7 @@ function renderContextSwitcher(s) {
         >
           <span class="menu-item-text">
             <span class="menu-item-title">${escapeHtml(s.workspaceName)}</span>
-            <span class="menu-item-desc">Ruang Kerja Desainer · Inbox &amp; layanan</span>
+            <span class="menu-item-desc">Workspace desainer · Inbox &amp; service</span>
           </span>
           ${isWs ? ICONS.check : ''}
         </button>
@@ -720,40 +838,66 @@ function renderContextSwitcher(s) {
         >
           <span class="menu-item-text">
             <span class="menu-item-title">Dashboard Klien</span>
-            <span class="menu-item-desc">Komisi yang kamu ajukan ke Desainer lain</span>
+            <span class="menu-item-desc">Komisi yang kamu kirim ke desainer lain</span>
           </span>
           ${isClient ? ICONS.check : ''}
         </button>
         <div class="menu-divider" role="separator"></div>
         <button type="button" class="menu-item" role="menuitem" data-nav="account-security">
           <span class="menu-item-text">
-            <span class="menu-item-title">Keamanan &amp; cara masuk</span>
+            <span class="menu-item-title">Keamanan &amp; cara login</span>
           </span>
         </button>
         <button type="button" class="menu-item" role="menuitem" data-action="open-signout">
           <span class="menu-item-text">
-            <span class="menu-item-title">Keluar dari Akun</span>
+            <span class="menu-item-title">Keluar</span>
           </span>
         </button>
       </div>
     </div>`
 }
 
+function renderPublicRouteControl() {
+  if (state.view === 'artist-services') {
+    return `
+      <span class="topbar-divider" aria-hidden="true"></span>
+      <button type="button" class="topbar-route-btn" data-nav="public-service">
+        <span class="route-label-full">← Kembali ke Poster Konser A3</span>
+        <span class="route-label-short">← Kembali ke service</span>
+      </button>`
+  }
+  if (state.view === 'public-service' || state.view === 'brief-form') {
+    return `
+      <span class="topbar-divider" aria-hidden="true"></span>
+      <button type="button" class="topbar-route-btn" data-nav="artist-services">
+        <span class="route-label-full">← Semua service Nadia Pratama</span>
+        <span class="route-label-short">← Semua service</span>
+      </button>`
+  }
+  return ''
+}
+
 function renderHeaderRight(s) {
   if (!s) {
+    if (state.view === 'auth') return ''
     return `
       <nav class="row-wrap" aria-label="Navigasi utama">
-        <button type="button" class="nav-item-btn topbar-nav-desktop" data-nav="public-service" ${state.view === 'public-service' ? 'aria-current="page"' : ''}>Layanan</button>
-        <button type="button" class="btn btn-outline btn-sm" data-action="open-login-header">Masuk</button>
+        <button type="button" class="btn btn-outline btn-sm" data-action="open-login-header">Login</button>
       </nav>`
   }
   const dashNav = s.workspaceId
     ? ''
     : `<button type="button" class="nav-item-btn" data-nav="client-dashboard" ${state.view === 'client-dashboard' ? 'aria-current="page"' : ''}>Dashboard</button>`
+  const hasLeftRoute = !s.workspaceId && state.surface === 'public'
+  const servicesTarget = state.view === 'artist-services' ? 'public-service' : 'artist-services'
+  const servicesLabel = state.view === 'artist-services' ? 'Poster Konser A3' : 'Services Nadia'
+  const servicesNav = hasLeftRoute
+    ? ''
+    : `<button type="button" class="nav-item-btn" data-nav="${servicesTarget}">${servicesLabel}</button>`
   return `
     <nav class="topbar-nav-desktop" aria-label="Navigasi utama">
       ${dashNav}
-      <button type="button" class="nav-item-btn" data-nav="public-service" ${state.view === 'public-service' || state.view === 'brief-form' ? 'aria-current="page"' : ''}>Layanan</button>
+      ${servicesNav}
       <button type="button" class="nav-item-btn" data-nav="account-security" ${state.view === 'account-security' ? 'aria-current="page"' : ''}>Keamanan</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="open-signout">Keluar</button>
     </nav>
@@ -766,19 +910,74 @@ function renderHeaderRight(s) {
 function renderHeader() {
   const header = document.getElementById('site-header')
   const s = state.session
-  const switcher = s?.workspaceId ? renderContextSwitcher(s) : ''
+  const leftContext = s?.workspaceId ? renderContextSwitcher(s) : renderPublicRouteControl()
 
   header.innerHTML = `
     <div class="topbar-inner">
       <div class="topbar-left">
-        <a href="#public-service" class="brand-link" data-nav="public-service" aria-label="Beresin, kembali ke layanan">
+        <a href="#public-service" class="brand-link" data-nav="public-service" aria-label="Beresin, ke Poster Konser A3">
           <img class="brand-mark" src="./assets/beresin-mark.svg" alt="" width="24" height="22" />
           <span>beresin</span>
         </a>
-        ${switcher}
+        ${leftContext}
       </div>
       ${renderHeaderRight(s)}
     </div>`
+}
+
+// ============================================================================
+// Shared M04 #74 Choices Block (Synced between Service Page & Brief Form)
+// ============================================================================
+
+function renderChoicesBlock(disabledAttr = '') {
+  const formatRows = FORMAT_CHOICES.map(
+    choice => `
+      <div class="choice-row">
+        <label>
+          <input type="radio" name="formatChoice" value="${choice.id}" ${state.brief.formatChoice === choice.id ? 'checked' : ''} ${disabledAttr} />
+          <span>
+            <span class="choice-title">${escapeHtml(choice.label)}</span>
+            <span class="choice-sub">${escapeHtml(choice.sub)}</span>
+          </span>
+        </label>
+      </div>`,
+  ).join('')
+
+  const addOnRows = OPTIONAL_ADDONS.map(item => {
+    const qty = state.brief.addOnQty[item.id] || 0
+    const daysText = item.extraDays > 0 ? ` · +${item.extraDays} hari kerja` : ''
+    const qtyControl =
+      item.maxQty > 1 && qty > 0
+        ? `
+          <div class="qty-stepper" aria-label="Jumlah ${escapeHtml(item.label)}">
+            <button type="button" class="qty-btn" data-qty-dec="${item.id}" ${disabledAttr} aria-label="Kurangi jumlah">−</button>
+            <span class="qty-val tabular-nums">${qty}</span>
+            <button type="button" class="qty-btn" data-qty-inc="${item.id}" ${disabledAttr || qty >= item.maxQty ? 'disabled' : ''} aria-label="Tambah jumlah">+</button>
+          </div>`
+        : ''
+
+    return `
+      <div class="choice-row">
+        <label>
+          <input type="checkbox" data-addon-toggle="${item.id}" ${qty > 0 ? 'checked' : ''} ${disabledAttr} />
+          <span>
+            <span class="choice-title">${escapeHtml(item.label)}</span>
+            <span class="choice-sub tabular-nums">+${formatRp(item.unitPrice)}${item.maxQty > 1 ? ` / versi (maks. ${item.maxQty})` : ''}${daysText}</span>
+          </span>
+        </label>
+        ${qtyControl}
+      </div>`
+  }).join('')
+
+  return `
+    <fieldset class="choice-group">
+      <legend class="choice-legend">Ukuran &amp; format cetak (wajib pilih 1)</legend>
+      <div class="choice-list">${formatRows}</div>
+    </fieldset>
+    <fieldset class="choice-group">
+      <legend class="choice-legend">Add-on opsional</legend>
+      <div class="choice-list">${addOnRows}</div>
+    </fieldset>`
 }
 
 // ============================================================================
@@ -787,16 +986,25 @@ function renderHeader() {
 
 function renderPublicService() {
   const owner = isServiceOwner(state.session)
+  const estimate = calculateEstimate()
+  const slide = SLIDES[state.slideIndex]
+  const thumbs = SLIDES.map(
+    (s, idx) => `
+      <button type="button" class="thumb-btn" data-slide="${idx}" aria-current="${String(idx === state.slideIndex)}" aria-label="Lihat karya ${idx + 1}: ${escapeHtml(s.caption)}">
+        <img src="${s.src}" alt="" width="640" height="480" />
+      </button>`,
+  ).join('')
+
   const ownerNotice = owner
     ? `
-      <div class="notice notice-warning" role="status" style="margin-bottom: 24px;">
+      <div class="notice notice-warning" role="status" style="margin-bottom: 20px;">
         ${ICONS.info}
         <div class="notice-body">
-          <div class="notice-title">Pratinjau pemilik layanan</div>
-          <p class="text-sm">Kamu sedang melihat halaman layananmu sendiri. Pemilik layanan tidak dapat mengirim Brief ke ruang kerjanya sendiri.</p>
+          <div class="notice-title">Pratinjau service milikmu</div>
+          <p class="text-sm">Ini halaman service milikmu sendiri. Kamu tidak bisa mengirim brief ke workspace sendiri.</p>
           <div class="notice-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-nav="designer-workspace">Kelola layanan</button>
-            <button type="button" class="btn btn-outline btn-sm" data-nav="brief-form">Lihat pratinjau formulir</button>
+            <button type="button" class="btn btn-primary btn-sm" data-nav="designer-workspace">Buka workspace</button>
+            <button type="button" class="btn btn-outline btn-sm" data-nav="brief-form">Lihat pratinjau form</button>
           </div>
         </div>
       </div>`
@@ -805,96 +1013,117 @@ function renderPublicService() {
   const ctaBlock = owner
     ? `
       <div class="stack-xs">
-        <button type="button" class="btn btn-primary btn-lg btn-block" disabled aria-disabled="true">Pengiriman nonaktif untuk pemilik</button>
-        <button type="button" class="btn btn-outline btn-block" data-nav="designer-workspace">Kembali ke Ruang Kerja</button>
+        <button type="button" class="btn btn-primary btn-lg btn-block" disabled aria-disabled="true">Kirim nonaktif untuk pemilik</button>
+        <button type="button" class="btn btn-outline btn-block" data-nav="designer-workspace">Kembali ke workspace</button>
       </div>`
     : `
       <div class="stack-xs">
-        <button type="button" class="btn btn-primary btn-lg btn-block" data-nav="brief-form">
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="service-write-brief-btn" data-nav="brief-form">
           <span>Tulis brief</span>
           ${ICONS.arrowRight}
         </button>
         <p class="text-xs muted" style="text-align: center;">
-          Isi Brief dan lampirkan referensi dulu. Masuk Akun hanya diminta saat mengirim.
+          Login dulu untuk kirim brief.
         </p>
       </div>`
 
   return `
-    <div class="wrap">
+    <div class="wrap stack-lg">
       ${ownerNotice}
-      <div class="service-layout">
-        <section aria-labelledby="view-heading">
+      <div class="opt-a-top">
+        <section aria-label="Galeri karya service">
+          <div class="carousel-stage">
+            <img src="${slide.src}" alt="${escapeHtml(slide.alt)}" width="640" height="480" />
+          </div>
+          <div class="carousel-controls">
+            <span class="carousel-caption">${escapeHtml(slide.caption)}</span>
+            <div class="carousel-nav-btns">
+              <span class="text-xs muted tabular-nums">${state.slideIndex + 1} / ${SLIDES.length}</span>
+              <button type="button" class="icon-btn" id="carousel-prev" aria-label="Karya sebelumnya">←</button>
+              <button type="button" class="icon-btn" id="carousel-next" aria-label="Karya berikutnya">→</button>
+            </div>
+          </div>
+          <div class="carousel-thumbs" role="group" aria-label="Pilih frame karya">
+            ${thumbs}
+          </div>
+        </section>
+
+        <aside class="opt-a-panel" aria-labelledby="view-heading">
           <div class="designer-byline">
             <div class="designer-identity">
               <span class="designer-avatar" aria-hidden="true">NP</span>
               <span class="designer-line"><strong>Nadia Pratama</strong> · Studio Garis Teduh</span>
             </div>
-            <span class="chip chip-success"><span class="status-dot" aria-hidden="true"></span>Menerima Brief</span>
+            <span class="chip chip-success"><span class="status-dot" aria-hidden="true"></span>Buka slot</span>
           </div>
 
-          <h1 id="view-heading" tabindex="-1" class="service-heading">Poster Konser A3 · 300 DPI</h1>
-          <p class="service-lead">
-            Ilustrasi poster konser, pertunjukan musik, atau acara komunitas siap cetak ukuran A3 dengan komposisi warna hangat dan tipografi judul khusus.
-          </p>
-
-          <div class="gallery-grid">
-            <figure class="artwork-figure">
-              <div class="artwork-frame">
-                <img
-                  src="./assets/service-poster-konser.svg"
-                  alt="Poster konser akustik Panggung Sela ukuran A3 bergaya tipografi editorial dengan aksen lingkaran terakota dan kuning mentega"
-                  width="640"
-                  height="480"
-                />
-              </div>
-              <figcaption class="artwork-caption">Poster Konser A3 · Kolektif Panggung Sela, Bandung</figcaption>
-            </figure>
-            <figure class="artwork-figure">
-              <div class="artwork-frame">
-                <img
-                  src="./assets/service-zine-musik.svg"
-                  alt="Sampul editorial zine musik independen Pita Suara edisi 4 format PDF cetak dengan tata letak dua halaman"
-                  width="640"
-                  height="480"
-                />
-              </div>
-              <figcaption class="artwork-caption">Sampul Zine Musik Indie · Pita Suara Edisi 04</figcaption>
-            </figure>
+          <div class="stack-xs">
+            <h1 id="view-heading" tabindex="-1" style="font-size: 1.7rem; line-height: 1.12;">Poster Konser A3 · 300 DPI</h1>
+            <p class="text-sm muted">Poster konser, gigs, atau acara komunitas siap cetak A3 dengan tipografi judul kustom.</p>
           </div>
 
-          <div class="editorial-terms" aria-label="Ketentuan layanan">
-            <div class="editorial-term">
-              <h2>Revisi</h2>
-              <p>Termasuk 2 kali revisi minor setelah sketsa awal disetujui. Perubahan konsep besar dibahas lewat penawaran tambahan.</p>
-            </div>
-            <div class="editorial-term">
-              <h2>Hak guna</h2>
-              <p>Penggunaan pribadi masuk harga dasar. Hak guna komersial untuk promosi acara dan tiket terhitung terpisah di Proposal.</p>
-            </div>
-            <div class="editorial-term">
-              <h2>Alur Proposal</h2>
-              <p>Mengirim Brief belum mengunci jadwal. Harga dan tanggal selesai baru berlaku setelah kamu menyetujui Proposal dari Nadia.</p>
-            </div>
-          </div>
-        </section>
-
-        <aside class="price-rail" aria-label="Ringkasan harga dan aksi">
-          <div>
-            <div class="price-kicker">Harga dasar</div>
-            <div class="price-amount tabular-nums">${formatRp(550_000)}</div>
-            <p class="price-sub">Estimasi <strong class="tabular-nums">5 hari kerja</strong> sejak Proposal disetujui.</p>
+          <div class="price-block">
+            <div class="price-kicker">Estimasi sementara</div>
+            <div class="price-amount tabular-nums" id="live-estimate-total">${formatRp(estimate.total)}</div>
+            <p class="price-sub tabular-nums">Estimasi ${estimate.days} hari kerja · bukan Quote final</p>
           </div>
 
-          <ul class="spec-rows">
-            <li><span class="spec-label">Format hasil akhir</span><span class="spec-value">PDF cetak &amp; PNG 300 DPI</span></li>
-            <li><span class="spec-label">Revisi termasuk</span><span class="spec-value tabular-nums">2 kali revisi minor</span></li>
-            <li><span class="spec-label">Hak guna komersial</span><span class="spec-value tabular-nums">+${formatRp(250_000)}</span></li>
-            <li><span class="spec-label">Lampiran</span><span class="spec-value">Maks. 5 file (PNG/JPG/WebP/PDF)</span></li>
-          </ul>
+          ${renderChoicesBlock(owner ? 'disabled' : '')}
 
           ${ctaBlock}
         </aside>
       </div>
+
+      <section class="editorial-terms" style="margin-top: 0;" aria-label="Ketentuan service">
+        <div class="editorial-term">
+          <h2>Revisi</h2>
+          <p>Termasuk 2 kali revisi minor setelah sketsa awal disetujui.</p>
+        </div>
+        <div class="editorial-term">
+          <h2>File &amp; hak pakai</h2>
+          <p>Hasil akhir PDF cetak dan PNG 300 DPI. Hak pakai serta kebutuhan khusus disepakati saat Nadia kirim Quote final.</p>
+        </div>
+        <div class="editorial-term">
+          <h2>Bukan booking langsung</h2>
+          <p>Kirim brief belum mengunci jadwal. Proyek berjalan setelah kamu menyetujui Proposal dari Nadia.</p>
+        </div>
+      </section>
+    </div>`
+}
+
+function renderArtistServices() {
+  const rows = ARTIST_SERVICES.map(
+    svc => `
+      <div class="service-item-row">
+        <div class="service-item-left">
+          <img class="service-item-thumb" src="${svc.thumb}" alt="" width="72" height="54" />
+          <div class="stack-xs" style="gap: 2px;">
+            <strong class="text-sm">${escapeHtml(svc.title)}</strong>
+            <span class="text-xs muted tabular-nums">Mulai ${formatRp(svc.basePrice)} · ${svc.days} hari kerja</span>
+          </div>
+        </div>
+        <div class="service-item-right">
+          <span class="chip ${svc.status === 'Buka slot' ? 'chip-success' : 'chip-neutral'}">${escapeHtml(svc.status)}</span>
+          ${
+            svc.current
+              ? '<button type="button" class="btn btn-primary btn-sm" data-nav="public-service">Buka detail</button>'
+              : '<button type="button" class="btn btn-outline btn-sm" disabled aria-disabled="true">Belum dibuka</button>'
+          }
+        </div>
+      </div>`,
+  ).join('')
+
+  return `
+    <div class="wrap-editorial stack-md">
+      <div class="stack-xs">
+        <div class="designer-identity">
+          <span class="designer-avatar" aria-hidden="true">NP</span>
+          <span class="designer-line">Studio Garis Teduh</span>
+        </div>
+        <h1 id="view-heading" tabindex="-1" style="font-size: 1.85rem;">Services Nadia Pratama</h1>
+        <p class="text-sm muted">Pilih service untuk lihat karya, estimasi sementara, dan mulai tulis brief.</p>
+      </div>
+      <section class="services-list" aria-label="Daftar service Nadia Pratama">${rows}</section>
     </div>`
 }
 
@@ -904,8 +1133,8 @@ function renderBriefTopNotice(owner, unverified, expiredCount, validCount) {
       <div class="notice notice-warning" role="status">
         ${ICONS.info}
         <div class="notice-body">
-          <div class="notice-title">Pratinjau formulir (baca saja)</div>
-          <p class="text-sm">Kamu melihat formulir layananmu sendiri. Pengiriman dinonaktifkan untuk pemilik layanan.</p>
+          <div class="notice-title">Pratinjau form (baca saja)</div>
+          <p class="text-sm">Kamu melihat form service milikmu sendiri. Pengiriman dinonaktifkan untuk pemilik.</p>
         </div>
       </div>`
   }
@@ -914,10 +1143,10 @@ function renderBriefTopNotice(owner, unverified, expiredCount, validCount) {
       <div class="notice notice-warning" role="status">
         ${ICONS.mail}
         <div class="notice-body">
-          <div class="notice-title">Verifikasi email diperlukan sebelum mengirim</div>
-          <p class="text-sm">Kamu tetap bisa menyunting draf Brief ini. Selesaikan verifikasi email untuk <strong>${escapeHtml(state.session.email)}</strong> sebelum mengirim.</p>
+          <div class="notice-title">Verifikasi email dulu sebelum kirim</div>
+          <p class="text-sm">Draft tetap bisa kamu edit. Verifikasi email <strong>${escapeHtml(state.session.email)}</strong> dulu supaya brief bisa dikirim.</p>
           <div class="notice-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-nav="verify-pending">Buka halaman verifikasi</button>
+            <button type="button" class="btn btn-primary btn-sm" data-nav="verify-pending">Buka verifikasi</button>
           </div>
         </div>
       </div>`
@@ -927,13 +1156,13 @@ function renderBriefTopNotice(owner, unverified, expiredCount, validCount) {
   const icon = expiredCount > 0 ? ICONS.alert : ICONS.check
   const desc =
     expiredCount > 0
-      ? `Jawabanmu dan ${validCount} lampiran valid tetap utuh. Unggah ulang ${expiredCount} lampiran yang kedaluwarsa, lalu tekan Kirim brief.`
-      : `Jawabanmu dan ${validCount} lampiran tetap utuh. Periksa kembali lalu tekan Kirim brief secara manual.`
+      ? `Draft dan ${validCount} file valid tetap aman. Unggah ulang ${expiredCount} file yang kedaluwarsa, lalu klik Kirim brief.`
+      : `Draft dan ${validCount} filemu tetap aman. Cek lagi lalu klik Kirim brief.`
   return `
     <div class="notice ${tone}" role="status">
       ${icon}
       <div class="notice-body">
-        <div class="notice-title">Masuk sebagai ${escapeHtml(state.session.name)}</div>
+        <div class="notice-title">Login sebagai ${escapeHtml(state.session.name)}</div>
         <p class="text-sm">${desc}</p>
       </div>
     </div>`
@@ -945,7 +1174,7 @@ function renderBriefAttachmentRow(file, idx, owner) {
     ? `<span class="chip chip-danger">Kedaluwarsa</span>`
     : `<span class="chip chip-success">Siap · ${file.minutesLeft} mnt</span>`
   const errLine = isExpired
-    ? `<p class="field-error" id="att-err-${idx}" role="alert">${ICONS.alert}<span>Lampiran ini sudah kedaluwarsa. Unggah ulang file ini saja agar Brief bisa dikirim.</span></p>`
+    ? `<p class="field-error" id="att-err-${idx}" role="alert">${ICONS.alert}<span>File ini kedaluwarsa. Unggah ulang file ini saja supaya brief bisa dikirim.</span></p>`
     : ''
   const reuploadBtn =
     isExpired && !owner
@@ -973,37 +1202,37 @@ function renderBriefAttachmentRow(file, idx, owner) {
 }
 
 function renderBriefSummaryRail(estimate, validCount, expiredCount) {
+  const formatLine =
+    estimate.formatFee > 0
+      ? `<div class="summary-row"><span class="muted">${escapeHtml(estimate.formatLabel)}</span><span class="tabular-nums">+${formatRp(estimate.formatFee)}</span></div>`
+      : ''
   const addOnLine =
     estimate.addOnFee > 0
-      ? `<div class="summary-row"><span class="muted">Tambahan layanan</span><span class="tabular-nums">${formatRp(estimate.addOnFee)}</span></div>`
-      : ''
-  const useLine =
-    estimate.commercialFee > 0
-      ? `<div class="summary-row"><span class="muted">Hak guna komersial</span><span class="tabular-nums">${formatRp(estimate.commercialFee)}</span></div>`
+      ? `<div class="summary-row"><span class="muted">Add-on pilihan</span><span class="tabular-nums">+${formatRp(estimate.addOnFee)}</span></div>`
       : ''
   const fileNote =
     expiredCount > 0
-      ? `${validCount} lampiran siap, ${expiredCount} perlu unggah ulang.`
-      : `${validCount} lampiran siap dikirim bersama Brief.`
+      ? `${validCount} file siap, ${expiredCount} perlu unggah ulang.`
+      : `${validCount} file siap ikut dikirim.`
 
   return `
-    <aside class="brief-summary-rail" aria-label="Ringkasan estimasi Brief">
+    <aside class="brief-summary-rail" aria-label="Ringkasan estimasi sementara">
       <div class="stack-xs">
-        <div class="text-xs muted">Ringkasan layanan</div>
+        <div class="text-xs muted">Ringkasan service</div>
         <strong style="font-size: 0.95rem;">Poster Konser A3 · 300 DPI</strong>
         <span class="text-xs muted">Nadia Pratama · Studio Garis Teduh</span>
       </div>
       <div class="stack-xs" style="padding-top: 10px; border-top: 1px solid var(--border-hairline);">
         <div class="summary-row"><span class="muted">Harga dasar</span><span class="tabular-nums">${formatRp(estimate.baseFee)}</span></div>
-        ${useLine}
+        ${formatLine}
         ${addOnLine}
       </div>
       <div class="summary-total">
-        <span class="text-sm muted">Estimasi</span>
-        <strong class="tabular-nums">${formatRp(estimate.total)}</strong>
+        <span class="text-sm muted">Estimasi sementara</span>
+        <strong class="tabular-nums" id="brief-estimate-total">${formatRp(estimate.total)}</strong>
       </div>
       <div class="text-xs muted tabular-nums">
-        Estimasi pengerjaan ${estimate.days} hari kerja. ${fileNote}
+        Estimasi ${estimate.days} hari kerja · bukan Quote final. ${fileNote}
       </div>
     </aside>`
 }
@@ -1030,7 +1259,7 @@ function renderBriefBudgetAndDeadline(disabledAttr, err) {
             class="input tabular-nums"
             value="${escapeHtml(state.brief.budget)}"
             ${disabledAttr}
-            placeholder="900000"
+            placeholder="750000"
             aria-invalid="${err.budget ? 'true' : 'false'}"
             aria-describedby="${err.budget ? 'brief-budget-err' : 'brief-budget-hint'}"
           />
@@ -1044,15 +1273,15 @@ function renderBriefBudgetAndDeadline(disabledAttr, err) {
 function getBriefSubmitUi(owner) {
   if (owner) {
     return {
-      footerNote: 'Mode pratinjau tidak membuat permintaan baru.',
+      footerNote: 'Mode pratinjau tidak membuat brief baru.',
       submitLabel: 'Pratinjau nonaktif',
     }
   }
   return {
-    submitLabel: state.brief.submitting ? 'Mengirim Brief…' : 'Kirim brief',
+    submitLabel: state.brief.submitting ? 'Mengirim brief…' : 'Kirim brief',
     footerNote: state.session
-      ? 'Brief hanya dikirim saat kamu menekan tombol kirim.'
-      : 'Draf tetap tersimpan saat kamu masuk Akun.',
+      ? 'Brief baru terkirim setelah kamu klik kirim.'
+      : 'Login dulu untuk kirim brief. Draft tetap tersimpan.',
   }
 }
 
@@ -1084,7 +1313,7 @@ function renderBriefForm() {
       <div>
         <button type="button" class="return-link" data-nav="public-service">
           ${ICONS.arrowLeft}
-          <span>Kembali ke halaman layanan</span>
+          <span>Kembali ke detail service</span>
         </button>
       </div>
 
@@ -1093,14 +1322,14 @@ function renderBriefForm() {
       <div class="brief-layout">
         <section class="surface-panel stack-md" aria-labelledby="view-heading">
           <div class="stack-xs">
-            <h1 id="view-heading" tabindex="-1" style="font-size: clamp(1.45rem, 2.4vw, 1.85rem);">Tulis Brief</h1>
-            <p class="text-sm muted">Lengkapi detail karya yang kamu butuhkan agar Nadia dapat menyiapkan Proposal yang akurat.</p>
+            <h1 id="view-heading" tabindex="-1" style="font-size: clamp(1.45rem, 2.4vw, 1.85rem);">Tulis brief</h1>
+            <p class="text-sm muted">Ceritakan kebutuhan karyamu supaya Nadia bisa menyiapkan Proposal dan Quote final.</p>
           </div>
 
           <form id="brief-form" class="form-stack" novalidate>
             <div class="field">
-              <label class="field-label" for="brief-description">Deskripsi proyek <span class="field-required" aria-hidden="true">*</span></label>
-              <p class="field-hint" id="brief-description-hint">Jelaskan acara, ukuran akhir, nuansa visual, dan teks utama di poster.</p>
+              <label class="field-label" for="brief-description">Ceritakan kebutuhan karyamu <span class="field-required" aria-hidden="true">*</span></label>
+              <p class="field-hint" id="brief-description-hint">Tulis acara, ukuran, nuansa visual, dan teks utama di poster.</p>
               <textarea
                 id="brief-description"
                 name="description"
@@ -1114,33 +1343,7 @@ function renderBriefForm() {
               ${err.description ? `<p class="field-error" id="brief-description-err" role="alert">${ICONS.alert}<span>${escapeHtml(err.description)}</span></p>` : ''}
             </div>
 
-            <div class="field">
-              <label class="field-label" for="brief-intended-use">Rencana penggunaan karya <span class="field-required" aria-hidden="true">*</span></label>
-              <select id="brief-intended-use" name="intendedUse" class="select-native" ${disabledAttr}>
-                <option value="personal" ${state.brief.intendedUse === 'personal' ? 'selected' : ''}>Pribadi (non-komersial · +Rp0)</option>
-                <option value="commercial" ${state.brief.intendedUse === 'commercial' ? 'selected' : ''}>Komersial (promosi acara &amp; tiket · +Rp250.000)</option>
-              </select>
-            </div>
-
-            <fieldset class="field" style="border: 0; padding: 0; margin: 0;">
-              <legend class="field-label" style="margin-bottom: 4px;">Tambahan layanan (opsional)</legend>
-              <div class="addon-list">
-                <label class="addon-row">
-                  <input type="checkbox" name="addon" value="cmyk" ${state.brief.addOns.includes('cmyk') ? 'checked' : ''} ${disabledAttr} />
-                  <span class="addon-body">
-                    <span class="addon-title">File siap cetak pisah warna CMYK + bleed 3mm</span>
-                    <span class="addon-meta tabular-nums">+Rp100.000 · +1 hari kerja</span>
-                  </span>
-                </label>
-                <label class="addon-row">
-                  <input type="checkbox" name="addon" value="story" ${state.brief.addOns.includes('story') ? 'checked' : ''} ${disabledAttr} />
-                  <span class="addon-body">
-                    <span class="addon-title">Adaptasi rasio vertikal 9:16 untuk cerita media sosial</span>
-                    <span class="addon-meta tabular-nums">+Rp125.000 · tanpa tambahan hari</span>
-                  </span>
-                </label>
-              </div>
-            </fieldset>
+            ${renderChoicesBlock(disabledAttr)}
 
             ${renderBriefBudgetAndDeadline(disabledAttr, err)}
 
@@ -1149,9 +1352,9 @@ function renderBriefForm() {
                 <label class="field-label" for="brief-file-input">Lampiran referensi</label>
                 <span class="text-xs muted tabular-nums">${state.brief.attachments.length} / ${MAX_ATTACHMENTS} file</span>
               </div>
-              <p class="field-hint">Format PNG, JPG, WebP, atau PDF maksimal 10 MB per file. Lampiran aktif selama 30 menit.</p>
+              <p class="field-hint">PNG, JPG, WebP, atau PDF maks. 10 MB per file. Tautan file aktif 30 menit.</p>
               ${err.attachments ? `<p class="field-error" id="brief-attachments-err" role="alert">${ICONS.alert}<span>${escapeHtml(err.attachments)}</span></p>` : ''}
-              <ul class="attachment-list" aria-label="Daftar lampiran Brief">
+              <ul class="attachment-list" aria-label="Daftar lampiran referensi">
                 ${rowsHtml || '<li class="attachment-row text-sm muted">Belum ada lampiran.</li>'}
               </ul>
               ${filePickerBlock}
@@ -1162,7 +1365,7 @@ function renderBriefForm() {
               <button
                 type="submit"
                 id="brief-submit-btn"
-                class="btn btn-primary btn-lg"
+                class="btn btn-primary btn-lg brief-submit-btn"
                 ${owner ? 'disabled' : ''}
                 aria-busy="${state.brief.submitting ? 'true' : 'false'}"
                 aria-disabled="${owner || state.brief.submitting ? 'true' : 'false'}"
@@ -1186,11 +1389,11 @@ function renderBriefReceipt() {
           <span class="chip chip-success" style="align-self: flex-start;"><span class="status-dot" aria-hidden="true"></span>Brief terkirim</span>
           <h1 id="view-heading" tabindex="-1" style="font-size: 1.5rem;">Briefmu sudah diterima Nadia Pratama</h1>
           <p class="text-sm muted">
-            Permintaan ini belum mengunci jadwal kerja. Kamu akan menerima Proposal harga dan estimasi tanggal selesai di Dashboard Klien.
+            Jadwal kerja belum terkunci. Nadia akan mengirim Proposal beserta Quote final dan tanggal selesai di Dashboard Klien.
           </p>
           <div class="stack-xs" style="padding-top: 6px;">
             <button type="button" class="btn btn-primary btn-block" data-nav="client-dashboard">Buka Dashboard Klien</button>
-            <button type="button" class="btn btn-outline btn-block" data-nav="public-service">Kembali ke halaman layanan</button>
+            <button type="button" class="btn btn-outline btn-block" data-nav="public-service">Kembali ke detail service</button>
           </div>
         </div>
       </section>
@@ -1203,11 +1406,11 @@ function getAuthCopy(isRegister) {
       defaultEmail: 'tania.kusuma@ruangbaca.id',
       forgotBtn: '',
       googleLabel: 'Daftar dengan Google',
-      heading: 'Buat Akun Beresin',
+      heading: 'Daftar akun Beresin',
       pwAutocomplete: 'new-password',
       pwDescribedBy: 'aria-describedby="auth-password-hint"',
       submitLabel: 'Daftar dengan email',
-      subtitle: 'Satu Akun langsung siap dipakai memantau pesanan sebagai Klien.',
+      subtitle: 'Satu akun langsung siap dipakai memantau pesanan.',
       tabId: 'tab-register',
       pwHint:
         '<p class="field-hint" id="auth-password-hint">Minimal 12 karakter, bukan spasi saja.</p>',
@@ -1215,13 +1418,13 @@ function getAuthCopy(isRegister) {
   }
   return {
     defaultEmail: 'raka.mahendra@studio.id',
-    googleLabel: 'Masuk dengan Google',
-    heading: 'Masuk ke Beresin',
+    googleLabel: 'Login dengan Google',
+    heading: 'Login ke Beresin',
     pwAutocomplete: 'current-password',
     pwDescribedBy: '',
     pwHint: '',
-    submitLabel: 'Masuk ke Akun',
-    subtitle: 'Masuk dengan Google atau email dan kata sandimu.',
+    submitLabel: 'Login',
+    subtitle: 'Login dengan Google atau email dan kata sandi.',
     tabId: 'tab-login',
     forgotBtn:
       '<button type="button" class="btn btn-ghost btn-sm" style="min-height: 28px; padding: 2px 6px;" data-action="open-forgot">Lupa kata sandi?</button>',
@@ -1238,9 +1441,9 @@ function renderAuth() {
       <div class="auth-draft-strip">
         <div class="auth-draft-strip-title">
           <span>Poster Konser A3 · 300 DPI</span>
-          <span class="tabular-nums">${validCount} lampiran aman</span>
+          <span class="tabular-nums">${validCount} file aman</span>
         </div>
-        <div class="auth-draft-strip-sub">Drafmu tersimpan sementara dan tidak dikirim otomatis.</div>
+        <div class="auth-draft-strip-sub">Draft tersimpan. Brief baru terkirim setelah kamu klik kirim.</div>
       </div>`
     : ''
   const fallbackNotice = state.returnFallbackNotice
@@ -1255,7 +1458,7 @@ function renderAuth() {
       <div>
         <button type="button" class="return-link" data-nav="${hasBriefReturn ? 'brief-form' : 'public-service'}">
           ${ICONS.arrowLeft}
-          <span>${hasBriefReturn ? 'Kembali ke Brief' : 'Kembali ke halaman layanan'}</span>
+          <span>${hasBriefReturn ? 'Kembali ke brief' : 'Kembali ke detail service'}</span>
         </button>
       </div>
 
@@ -1269,8 +1472,8 @@ function renderAuth() {
             <p class="text-sm muted">${copy.subtitle}</p>
           </div>
 
-          <div class="segmented-tabs" role="tablist" aria-label="Pilih masuk atau daftar">
-            <button type="button" id="tab-login" class="tab-trigger" role="tab" aria-selected="${String(!isRegister)}" aria-controls="panel-auth-form" tabindex="${!isRegister ? '0' : '-1'}" data-auth-tab="login">Masuk</button>
+          <div class="segmented-tabs" role="tablist" aria-label="Pilih login atau daftar">
+            <button type="button" id="tab-login" class="tab-trigger" role="tab" aria-selected="${String(!isRegister)}" aria-controls="panel-auth-form" tabindex="${!isRegister ? '0' : '-1'}" data-auth-tab="login">Login</button>
             <button type="button" id="tab-register" class="tab-trigger" role="tab" aria-selected="${String(isRegister)}" aria-controls="panel-auth-form" tabindex="${isRegister ? '0' : '-1'}" data-auth-tab="register">Daftar</button>
           </div>
 
@@ -1335,11 +1538,11 @@ function renderVerifyPending() {
 
   if (v.verifiedDone) {
     const bodyCopy = v.sessionActiveOnConfirm
-      ? 'Email Akunmu sudah terverifikasi. Kamu bisa langsung melanjutkan ke tujuanmu tanpa ada pengiriman Brief otomatis.'
-      : 'Email Akunmu sudah terverifikasi. Membuka tautan verifikasi 24 jam tidak otomatis meloginkanmu, sehingga kamu perlu masuk ulang secara segar.'
+      ? 'Emailmu sudah terverifikasi. Lanjut ke briefmu—brief baru terkirim setelah kamu klik kirim.'
+      : 'Emailmu sudah terverifikasi. Karena link verifikasi 24 jam tidak meloginkanmu secara otomatis, login dulu untuk melanjutkan.'
     const cta = v.sessionActiveOnConfirm
-      ? `<button type="button" class="btn btn-primary btn-block" data-action="continue-after-verify">${hasBriefReturn ? 'Kembali ke Brief' : 'Buka Dashboard Klien'}</button>`
-      : '<button type="button" class="btn btn-primary btn-block" data-action="fresh-signin-after-verify">Masuk ke Akun</button>'
+      ? `<button type="button" class="btn btn-primary btn-block" data-action="continue-after-verify">${hasBriefReturn ? 'Kembali ke brief' : 'Buka Dashboard Klien'}</button>`
+      : '<button type="button" class="btn btn-primary btn-block" data-action="fresh-signin-after-verify">Login ke akun</button>'
 
     return `
       <div class="wrap-auth">
@@ -1359,28 +1562,28 @@ function renderVerifyPending() {
       <div>
         <button type="button" class="return-link" data-nav="${hasBriefReturn ? 'brief-form' : 'public-service'}">
           ${ICONS.arrowLeft}
-          <span>${hasBriefReturn ? 'Kembali edit draf Brief' : 'Kembali ke layanan'}</span>
+          <span>${hasBriefReturn ? 'Kembali edit draft brief' : 'Kembali ke detail service'}</span>
         </button>
       </div>
 
       <section class="auth-card" aria-labelledby="view-heading">
         <div class="auth-card-body">
           <span class="chip chip-warning" style="align-self: flex-start;">Menunggu verifikasi</span>
-          <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Cek emailmu untuk verifikasi Akun</h1>
+          <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Cek email untuk verifikasi akun</h1>
           <p class="text-sm muted">
-            Kami mengirim tautan verifikasi sekali pakai ke <strong>${escapeHtml(v.email)}</strong> yang berlaku selama 24 jam.
+            Kami mengirim link verifikasi sekali pakai ke <strong>${escapeHtml(v.email)}</strong> yang berlaku 24 jam.
           </p>
           <p class="text-xs muted">
-            Membuka tautan verifikasi hanya memastikan email Akunmu dan tidak otomatis meloginkanmu. Draf Brief serta lampiran valid tetap tersimpan.
+            Membuka link verifikasi tidak otomatis meloginkanmu. Draft brief dan file valid tetap tersimpan.
           </p>
           ${v.statusMessage ? `<div class="notice notice-success" role="status">${ICONS.check}<div class="notice-body"><p class="text-sm">${escapeHtml(v.statusMessage)}</p></div></div>` : ''}
           ${v.errorMessage ? `<div class="notice notice-danger" role="alert">${ICONS.alert}<div class="notice-body"><p class="text-sm">${escapeHtml(v.errorMessage)}</p></div></div>` : ''}
 
           <div class="stack-xs">
             <button type="button" id="resend-verify-btn" class="btn btn-primary btn-block tabular-nums" ${v.cooldown > 0 ? 'disabled' : ''}>
-              ${v.cooldown > 0 ? `Kirim ulang dalam ${v.cooldown} dtk` : 'Kirim ulang tautan verifikasi'}
+              ${v.cooldown > 0 ? `Kirim ulang dalam ${v.cooldown} dtk` : 'Kirim ulang link verifikasi'}
             </button>
-            <button type="button" class="btn btn-outline btn-block" data-nav="auth">Ganti Akun atau masuk ulang</button>
+            <button type="button" class="btn btn-outline btn-block" data-nav="auth">Ganti akun atau login ulang</button>
           </div>
         </div>
       </section>
@@ -1393,19 +1596,19 @@ function renderPasswordReset() {
     return `
       <div class="wrap-auth stack-sm">
         <div>
-          <button type="button" class="return-link" data-nav="auth">${ICONS.arrowLeft}<span>Kembali ke masuk</span></button>
+          <button type="button" class="return-link" data-nav="auth">${ICONS.arrowLeft}<span>Kembali ke login</span></button>
         </div>
         <section class="auth-card" aria-labelledby="view-heading">
           <div class="auth-card-body">
             <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Atur ulang kata sandi</h1>
-            <p class="text-sm muted">Masukkan email Akunmu untuk menerima tautan atur ulang sekali pakai yang berlaku 30 menit.</p>
+            <p class="text-sm muted">Masukkan email akunmu untuk menerima link reset sekali pakai yang berlaku 30 menit.</p>
             <form id="reset-request-form" class="form-stack" style="gap: 14px;" novalidate>
               <div class="field">
                 <label class="field-label" for="reset-email">Email</label>
                 <input id="reset-email" name="email" type="email" autocomplete="email" class="input" required value="${escapeHtml(r.email)}" placeholder="nama@domain.id" />
                 <p class="field-error" id="reset-email-err" hidden></p>
               </div>
-              <button type="submit" class="btn btn-primary btn-block">Kirim tautan atur ulang</button>
+              <button type="submit" class="btn btn-primary btn-block">Kirim link reset</button>
             </form>
           </div>
         </section>
@@ -1416,19 +1619,19 @@ function renderPasswordReset() {
     return `
       <div class="wrap-auth stack-sm">
         <div>
-          <button type="button" class="return-link" data-nav="auth">${ICONS.arrowLeft}<span>Kembali ke masuk</span></button>
+          <button type="button" class="return-link" data-nav="auth">${ICONS.arrowLeft}<span>Kembali ke login</span></button>
         </div>
         <section class="auth-card" aria-labelledby="view-heading">
           <div class="auth-card-body">
             <span class="chip chip-success" style="align-self: flex-start;">Permintaan diterima</span>
             <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Cek kotak masukmu</h1>
             <p class="text-sm muted">
-              Jika <strong>${escapeHtml(r.email)}</strong> terdaftar dengan kata sandi di Beresin, tautan atur ulang 30 menit sudah kami kirim.
+              Jika <strong>${escapeHtml(r.email)}</strong> terdaftar dengan kata sandi di Beresin, link reset 30 menit sudah kami kirim.
             </p>
             <p class="text-xs muted">
-              Tautan reset tidak meloginkanmu secara otomatis dan akan mencabut seluruh sesi aktif setelah kata sandi diperbarui. Draf Briefmu tetap aman.
+              Link reset tidak meloginkanmu otomatis dan akan mencabut semua sesi aktif setelah kata sandi diganti. Draft briefmu tetap aman.
             </p>
-            <button type="button" class="btn btn-outline btn-block" data-nav="auth">Kembali ke halaman masuk</button>
+            <button type="button" class="btn btn-outline btn-block" data-nav="auth">Kembali ke halaman login</button>
           </div>
         </section>
       </div>`
@@ -1440,7 +1643,7 @@ function renderPasswordReset() {
         <section class="auth-card" aria-labelledby="view-heading">
           <div class="auth-card-body">
             <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Buat kata sandi baru</h1>
-            <p class="text-sm muted">Menyimpan kata sandi baru akan mencabut semua sesi aktif di seluruh perangkat dan memintamu masuk ulang.</p>
+            <p class="text-sm muted">Menyimpan kata sandi baru akan mencabut semua sesi aktif. Kamu perlu login ulang setelahnya.</p>
             ${r.errorMessage ? `<div class="notice notice-danger" role="alert">${ICONS.alert}<div class="notice-body"><p class="text-sm">${escapeHtml(r.errorMessage)}</p></div></div>` : ''}
             <form id="reset-confirm-form" class="form-stack" style="gap: 14px;" novalidate>
               <div class="field">
@@ -1455,7 +1658,7 @@ function renderPasswordReset() {
                 <p class="field-error" id="reset-confirm-err" hidden></p>
               </div>
               <button type="submit" class="btn btn-primary btn-block">Simpan kata sandi baru</button>
-              <button type="button" class="btn btn-ghost btn-block" data-action="restart-reset">Minta tautan baru</button>
+              <button type="button" class="btn btn-ghost btn-block" data-action="restart-reset">Minta link baru</button>
             </form>
           </div>
         </section>
@@ -1469,9 +1672,9 @@ function renderPasswordReset() {
           <span class="chip chip-success" style="align-self: flex-start;"><span class="status-dot" aria-hidden="true"></span>Kata sandi diperbarui</span>
           <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Semua sesi aktif sudah dicabut</h1>
           <p class="text-sm muted">
-            Tautan reset tidak meloginkanmu secara otomatis. Masuk ulang ke Akun yang sama dengan kata sandi barumu. Draf Brief dan lampiran yang masih valid tetap tersimpan tanpa dikirim otomatis.
+            Link reset tidak meloginkanmu otomatis. Login ulang ke akun yang sama dengan kata sandi barumu. Draft brief dan file valid tetap aman.
           </p>
-          <button type="button" class="btn btn-primary btn-block" data-action="signin-after-reset">Masuk ulang dengan kata sandi baru</button>
+          <button type="button" class="btn btn-primary btn-block" data-action="signin-after-reset">Login ulang dengan kata sandi baru</button>
         </div>
       </section>
     </div>`
@@ -1482,14 +1685,14 @@ function renderSessionExpired() {
     <div class="wrap-auth">
       <section class="auth-card" aria-labelledby="view-heading">
         <div class="auth-card-body">
-          <span class="chip chip-danger" style="align-self: flex-start;">Sesi berakhir</span>
-          <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Sesi Akunmu sudah habis</h1>
+          <span class="chip chip-danger" style="align-self: flex-start;">Sesi habis</span>
+          <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Sesi akunmu sudah habis</h1>
           <p class="text-sm muted">
-            Masuk ulang untuk melanjutkan. Draf Brief dan lampiran yang masih valid di peramban ini tetap tersimpan.
+            Login ulang untuk melanjutkan. Draft brief dan file valid di browser ini tetap tersimpan.
           </p>
           <div class="stack-xs">
-            <button type="button" class="btn btn-primary btn-block" data-action="reauth-from-expired">Masuk ulang ke Akun</button>
-            <button type="button" class="btn btn-outline btn-block" data-nav="public-service">Lihat halaman layanan</button>
+            <button type="button" class="btn btn-primary btn-block" data-action="reauth-from-expired">Login ulang</button>
+            <button type="button" class="btn btn-outline btn-block" data-nav="public-service">Lihat detail service</button>
           </div>
         </div>
       </section>
@@ -1524,21 +1727,21 @@ function renderClientDashboard() {
     : `
       <div class="list-row">
         <div class="list-row-main">
-          <div class="list-row-title">Belum ada Komisi</div>
-          <div class="list-row-meta">Brief yang kamu kirim ke Desainer akan tampil di sini bersama status Proposalnya.</div>
+          <div class="list-row-title">Belum ada komisi</div>
+          <div class="list-row-meta">Brief yang kamu kirim akan tampil di sini bersama status Proposalnya.</div>
         </div>
       </div>`
 
   const sideBlock = hasWs
     ? `
       <aside class="quiet-side-note">
-        <h2 style="font-size: 0.95rem;">Ruang Kerja Desainer tersedia</h2>
-        <p class="text-sm muted">Gunakan pemilih konteks di bilah atas untuk beralih ke <strong>${escapeHtml(s.workspaceName)}</strong> kapan saja tanpa masuk ulang.</p>
+        <h2 style="font-size: 0.95rem;">Workspace tersedia</h2>
+        <p class="text-sm muted">Pindah ke <strong>${escapeHtml(s.workspaceName)}</strong> kapan saja lewat menu di bilah atas tanpa login ulang.</p>
       </aside>`
     : `
       <aside class="quiet-side-note">
         <h2 style="font-size: 0.95rem;">Akun Klien</h2>
-        <p class="text-sm muted">Kamu dapat memantau semua pesanan lintas Desainer di sini. Jika ingin menawarkan layanan sendiri nanti, kamu bisa membuka Ruang Kerja Desainer kapan saja.</p>
+        <p class="text-sm muted">Pantau semua pesanan lintas desainer di sini. Kalau nanti ingin buka service sendiri, kamu bisa membuat workspace kapan saja.</p>
       </aside>`
 
   return `
@@ -1548,7 +1751,7 @@ function renderClientDashboard() {
           <h1 id="view-heading" tabindex="-1" class="page-title">Dashboard Klien</h1>
           <p class="page-subtitle">${escapeHtml(s.name)} · ${escapeHtml(s.email)}</p>
         </div>
-        <button type="button" class="btn btn-primary" data-nav="public-service">Jelajahi layanan Poster Konser A3</button>
+        <button type="button" class="btn btn-primary" data-nav="public-service">Lihat Poster Konser A3</button>
       </div>
 
       ${
@@ -1558,7 +1761,7 @@ function renderClientDashboard() {
           ${ICONS.mail}
           <div class="notice-body">
             <div class="notice-title">Verifikasi email belum selesai</div>
-            <p class="text-sm">Selesaikan verifikasi email agar kamu dapat mengirim Brief baru.</p>
+            <p class="text-sm">Verifikasi emailmu dulu supaya kamu bisa kirim brief baru.</p>
             <div class="notice-actions">
               <button type="button" class="btn btn-primary btn-sm" data-nav="verify-pending">Verifikasi email</button>
             </div>
@@ -1568,7 +1771,7 @@ function renderClientDashboard() {
       }
 
       <div class="work-columns">
-        <section aria-label="Daftar Komisi">
+        <section aria-label="Daftar komisi">
           <div class="section-head">
             <h2 class="section-title">Komisi milikmu</h2>
             <span class="text-xs muted tabular-nums">${items.length} aktif</span>
@@ -1589,16 +1792,16 @@ function renderDesignerWorkspace() {
     <div class="wrap">
       <div class="page-header">
         <div>
-          <h1 id="view-heading" tabindex="-1" class="page-title">Ruang Kerja · ${escapeHtml(s.workspaceName)}</h1>
-          <p class="page-subtitle tabular-nums">${state.workspaceInbox.length} permintaan menunggu tindakan · 1 layanan aktif</p>
+          <h1 id="view-heading" tabindex="-1" class="page-title">Workspace · ${escapeHtml(s.workspaceName)}</h1>
+          <p class="page-subtitle tabular-nums">${state.workspaceInbox.length} brief menunggu tindakan · 1 service aktif</p>
         </div>
-        <button type="button" class="btn btn-primary" data-nav="public-service">Pratinjau halaman layanan</button>
+        <button type="button" class="btn btn-primary" data-nav="public-service">Pratinjau service</button>
       </div>
 
       <div class="work-columns">
-        <section aria-label="Inbox permintaan masuk">
+        <section aria-label="Inbox brief masuk">
           <div class="section-head">
-            <h2 class="section-title">Inbox permintaan</h2>
+            <h2 class="section-title">Inbox brief</h2>
             <span class="text-xs muted tabular-nums">${state.workspaceInbox.length} terbuka</span>
           </div>
           <div class="hairline-panel">
@@ -1620,16 +1823,16 @@ function renderDesignerWorkspace() {
           </div>
         </section>
 
-        <aside aria-label="Layanan aktif">
+        <aside aria-label="Service aktif">
           <div class="section-head">
-            <h2 class="section-title">Layanan aktif</h2>
+            <h2 class="section-title">Service aktif</h2>
           </div>
           <div class="quiet-side-note">
             <div class="row-between">
               <strong style="font-size: 0.9375rem;">Poster Konser A3 · 300 DPI</strong>
-              <span class="chip chip-success"><span class="status-dot" aria-hidden="true"></span>Aktif</span>
+              <span class="chip chip-success"><span class="status-dot" aria-hidden="true"></span>Buka slot</span>
             </div>
-            <p class="text-xs muted tabular-nums">${formatRp(550_000)} · 5 hari kerja</p>
+            <p class="text-xs muted tabular-nums">Mulai ${formatRp(BASE_PRICE)} · ${BASE_DAYS} hari kerja</p>
             <div style="margin-top: 4px;">
               <button type="button" class="btn btn-outline btn-sm" data-nav="public-service">Buka pratinjau</button>
             </div>
@@ -1641,7 +1844,7 @@ function renderDesignerWorkspace() {
 
 function renderCurrentProofStep(l) {
   if (l.currentProofIssued) {
-    return '<p class="text-xs muted">Metode saat ini sudah terverifikasi untuk sesi penautan ini.</p>'
+    return '<p class="text-xs muted">Cara login saat ini sudah terverifikasi.</p>'
   }
   if (l.currentMethod === 'password') {
     return `
@@ -1662,7 +1865,7 @@ function renderCurrentProofStep(l) {
 
 function renderTargetProofStep(l, email) {
   if (l.targetProofIssued) {
-    return '<p class="text-xs muted">Metode tujuan sudah terverifikasi untuk sesi penautan ini.</p>'
+    return '<p class="text-xs muted">Cara login tujuan sudah terverifikasi.</p>'
   }
   if (l.targetMethod === 'google') {
     return `
@@ -1678,7 +1881,7 @@ function renderTargetProofStep(l, email) {
       <form id="proof-target-pw-start-form" class="row-wrap" novalidate>
         <label class="sr-only" for="link-target-email">Email tujuan</label>
         <input id="link-target-email" type="email" autocomplete="email" class="input" style="max-width: 260px;" value="${escapeHtml(email)}" required />
-        <button type="submit" class="btn btn-outline btn-sm">Kirim kode verifikasi email</button>
+        <button type="submit" class="btn btn-outline btn-sm">Kirim kode verifikasi</button>
       </form>`
   }
   return `
@@ -1710,25 +1913,25 @@ function renderLinkingStepper(s, l) {
   return `
     <section class="settings-section" aria-label="Alur verifikasi penautan">
       <div class="section-head">
-        <h2 class="section-title">Tautkan ${escapeHtml(targetLabel)} ke Akun ini</h2>
+        <h2 class="section-title">Tautkan ${escapeHtml(targetLabel)} ke akun ini</h2>
         <span class="text-xs muted tabular-nums">Sisa waktu <strong id="link-intent-countdown">${minutes}:${seconds}</strong></span>
       </div>
       <div class="stepper-list">
         <div class="stepper-row" data-complete="${String(l.currentProofIssued)}">
           <div class="stepper-head">
-            <span class="stepper-label"><span class="step-index">${l.currentProofIssued ? ICONS.check : '1'}</span>Konfirmasi metode saat ini (${escapeHtml(currentLabel)})</span>
+            <span class="stepper-label"><span class="step-index">${l.currentProofIssued ? ICONS.check : '1'}</span>Konfirmasi cara login saat ini (${escapeHtml(currentLabel)})</span>
             <span class="chip ${l.currentProofIssued ? 'chip-success' : 'chip-neutral'}">${l.currentProofIssued ? 'Terverifikasi' : 'Menunggu'}</span>
           </div>
-          <p class="text-xs muted">Sesi masuk yang sedang aktif saja belum cukup. Konfirmasi ulang metode yang sudah terhubung.</p>
+          <p class="text-xs muted">Sesi aktif saja belum cukup. Konfirmasi ulang cara login yang sudah terhubung.</p>
           ${renderCurrentProofStep(l)}
         </div>
 
         <div class="stepper-row" data-complete="${String(l.targetProofIssued)}">
           <div class="stepper-head">
-            <span class="stepper-label"><span class="step-index">${l.targetProofIssued ? ICONS.check : '2'}</span>Verifikasi metode tujuan (${escapeHtml(targetLabel)})</span>
+            <span class="stepper-label"><span class="step-index">${l.targetProofIssued ? ICONS.check : '2'}</span>Verifikasi cara login tujuan (${escapeHtml(targetLabel)})</span>
             <span class="chip ${l.targetProofIssued ? 'chip-success' : 'chip-neutral'}">${l.targetProofIssued ? 'Terverifikasi' : 'Menunggu'}</span>
           </div>
-          <p class="text-xs muted">Buktikan kendali atas metode tujuan secara terpisah. Alamat email yang sama tidak menautkan metode secara otomatis.</p>
+          <p class="text-xs muted">Buktikan kendali atas cara login tujuan. Email yang sama tidak menautkan akun secara otomatis.</p>
           ${renderTargetProofStep(l, s.email)}
         </div>
 
@@ -1736,7 +1939,7 @@ function renderLinkingStepper(s, l) {
           <div class="stepper-head">
             <span class="stepper-label"><span class="step-index">3</span>Kunci penautan</span>
           </div>
-          <p class="text-xs muted">Setelah kedua bukti lengkap, metode baru dikunci ke Akun ini dan sesi masukmu diperbarui.</p>
+          <p class="text-xs muted">Setelah kedua bukti lengkap, cara login baru dikunci ke akun ini dan sesimu diperbarui.</p>
           <div>
             <button type="button" id="confirm-link-btn" class="btn btn-primary" ${l.currentProofIssued && l.targetProofIssued ? '' : 'disabled'}>
               Kunci penautan ${escapeHtml(targetLabel)}
@@ -1764,7 +1967,7 @@ function renderAccountSecurity() {
     <div class="wrap-settings stack-lg">
       <div class="page-header" style="margin-bottom: 0;">
         <div>
-          <h1 id="view-heading" tabindex="-1" class="page-title">Keamanan &amp; cara masuk</h1>
+          <h1 id="view-heading" tabindex="-1" class="page-title">Keamanan &amp; cara login</h1>
           <p class="page-subtitle">${escapeHtml(s.name)} · ${escapeHtml(s.email)}</p>
         </div>
       </div>
@@ -1772,22 +1975,22 @@ function renderAccountSecurity() {
       ${l.successMessage ? `<div class="notice notice-success" role="status">${ICONS.check}<div class="notice-body"><p class="text-sm">${escapeHtml(l.successMessage)}</p></div></div>` : ''}
       ${l.errorMessage ? `<div class="notice notice-danger" role="alert">${ICONS.alert}<div class="notice-body"><p class="text-sm">${escapeHtml(l.errorMessage)}</p></div></div>` : ''}
 
-      <section class="settings-section" aria-label="Metode masuk terhubung">
+      <section class="settings-section" aria-label="Cara login terhubung">
         <div class="section-head">
-          <h2 class="section-title">Metode masuk terhubung</h2>
+          <h2 class="section-title">Cara login terhubung</h2>
         </div>
         <div class="hairline-panel">
           <div class="list-row">
             <div class="list-row-main">
               <div class="list-row-title">Email &amp; Kata sandi</div>
-              <div class="list-row-meta">Masuk memakai alamat email terverifikasi dan kata sandi Akun.</div>
+              <div class="list-row-meta">Login memakai alamat email terverifikasi dan kata sandi akun.</div>
             </div>
             <div class="list-row-right">${pwAction}</div>
           </div>
           <div class="list-row">
             <div class="list-row-main">
               <div class="list-row-title">Google</div>
-              <div class="list-row-meta">Masuk cepat memakai akun Google yang tertaut ke Akun ini.</div>
+              <div class="list-row-meta">Login cepat memakai akun Google yang tertaut.</div>
             </div>
             <div class="list-row-right">${googleAction}</div>
           </div>
@@ -1804,12 +2007,12 @@ function renderAccessDenied() {
     ? `
       <div class="stack-xs">
         <button type="button" class="btn btn-primary btn-block" data-nav="client-dashboard">Kembali ke Dashboard Klien</button>
-        ${s.workspaceId ? '<button type="button" class="btn btn-outline btn-block" data-nav="designer-workspace">Buka Ruang Kerja</button>' : ''}
+        ${s.workspaceId ? '<button type="button" class="btn btn-outline btn-block" data-nav="designer-workspace">Buka workspace</button>' : ''}
       </div>`
     : `
       <div class="stack-xs">
-        <button type="button" class="btn btn-primary btn-block" data-action="signin-from-denied">Masuk ke Akun</button>
-        <button type="button" class="btn btn-outline btn-block" data-nav="public-service">Kembali ke layanan</button>
+        <button type="button" class="btn btn-primary btn-block" data-action="signin-from-denied">Login ke akun</button>
+        <button type="button" class="btn btn-outline btn-block" data-nav="public-service">Kembali ke detail service</button>
       </div>`
 
   return `
@@ -1817,9 +2020,9 @@ function renderAccessDenied() {
       <section class="auth-card" aria-labelledby="view-heading">
         <div class="auth-card-body">
           <span class="chip chip-neutral" style="align-self: flex-start;">${ICONS.lock} Akses dibatasi</span>
-          <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Halaman ini tidak dapat dibuka</h1>
+          <h1 id="view-heading" tabindex="-1" style="font-size: 1.45rem;">Halaman ini tidak bisa dibuka</h1>
           <p class="text-sm muted">
-            Tautan ini tidak tersedia untuk Akun yang sedang masuk, atau halaman yang kamu cari sudah tidak ada.
+            Link ini tidak tersedia untuk akun yang sedang login, atau halaman yang kamu cari sudah tidak ada.
           </p>
           ${actions}
         </div>
@@ -1846,13 +2049,17 @@ function renderInspectorDrawer() {
     </div>
 
     <div class="inspector-group">
-      <div class="inspector-group-title">A. Layanan Publik, Brief &amp; Entry Akun</div>
+      <div class="inspector-group-title">A. Service Publik, Brief &amp; Entry Akun</div>
       <button type="button" class="inspector-btn" data-scenario="a1-public">
-        <strong>A1. Layanan Publik (Unauthenticated)</strong>
-        <span>Mulai dari awal, tulis Brief, lalu uji dialog interupsi masuk.</span>
+        <strong>A1. Detail Service Publik (Opsi A · Unauthenticated)</strong>
+        <span>Galeri carousel + estimasi sementara M04 #74 + tulis brief.</span>
+      </button>
+      <button type="button" class="inspector-btn" data-scenario="a1-services">
+        <strong>A1. Daftar Services Nadia Pratama</strong>
+        <span>Rute kontekstual ringan ke/dari detail service (katalog penuh di M03).</span>
       </button>
       <button type="button" class="inspector-btn" data-scenario="a2-auth">
-        <strong>A2. Masuk / Daftar Akun</strong>
+        <strong>A2. Login / Daftar Akun</strong>
         <span>Google &amp; Email/Sandi tanpa role picker, magic-link, atau auto-Workspace.</span>
       </button>
       <button type="button" class="inspector-btn" data-scenario="a3-verify">
@@ -1861,11 +2068,11 @@ function renderInspectorDrawer() {
       </button>
       <button type="button" class="inspector-btn" data-scenario="a3-reset">
         <strong>A3. Reset Kata Sandi (30 menit)</strong>
-        <span>Non-login reset, cabut semua sesi aktif, wajib masuk ulang.</span>
+        <span>Non-login reset, cabut semua sesi aktif, wajib login ulang.</span>
       </button>
       <button type="button" class="inspector-btn" data-scenario="a3-expired">
-        <strong>A3. Sesi Kedaluwarsa (401)</strong>
-        <span>Pemulihan sesi tanpa kehilangan draf Brief yang dapat dipulihkan.</span>
+        <strong>A3. Sesi Habis (401)</strong>
+        <span>Pemulihan sesi tanpa kehilangan draft brief yang masih valid.</span>
       </button>
       <button type="button" class="inspector-btn" data-scenario="a3-unsafe-return">
         <strong>A3. SafeReturnPath Fallback (eksternal / non-allowlist)</strong>
@@ -1876,12 +2083,12 @@ function renderInspectorDrawer() {
     <div class="inspector-group">
       <div class="inspector-group-title">B. Return ke Brief &amp; Owner Preview</div>
       <button type="button" class="inspector-btn" data-scenario="b4-partial-expired">
-        <strong>B4. Kembali ke Brief (1 lampiran kedaluwarsa)</strong>
+        <strong>B4. Kembali ke Brief (1 file kedaluwarsa)</strong>
         <span>1 file valid utuh, hanya 1 file kedaluwarsa diminta unggah ulang, kirim eksplisit.</span>
       </button>
       <button type="button" class="inspector-btn" data-scenario="b5-owner-preview">
-        <strong>B5. Pratinjau Pemilik Layanan (Nadia)</strong>
-        <span>Mode baca saja non-submitting untuk pemilik layanan sendiri.</span>
+        <strong>B5. Pratinjau Pemilik Service (Nadia)</strong>
+        <span>Mode baca saja non-submitting untuk pemilik service sendiri.</span>
       </button>
     </div>
 
@@ -1905,7 +2112,7 @@ function renderInspectorDrawer() {
       </button>
       <button type="button" class="inspector-btn" data-scenario="c9-private-denied">
         <strong>C9. URL Privat Tidak Dapat Diakses (404)</strong>
-        <span>Penolakan privasi tanpa membocorkan detail Akun lain.</span>
+        <span>Penolakan privasi tanpa membocorkan detail akun lain.</span>
       </button>
     </div>
 
@@ -1913,31 +2120,31 @@ function renderInspectorDrawer() {
       <div class="inspector-group-title">Simulasi Email &amp; Edge-Case Kontrak PR #104</div>
       <button type="button" class="inspector-btn" data-sim="verify-same-session">
         <strong>Email Verifikasi 24 jam (sessionActive: true)</strong>
-        <span>Konfirmasi email saat sesi tab masih aktif, lalu kembali ke Brief.</span>
+        <span>Konfirmasi email saat sesi tab masih aktif, lalu kembali ke brief.</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="verify-no-session">
         <strong>Email Verifikasi 24 jam (sessionActive: false)</strong>
-        <span>Verifikasi tanpa login otomatis; wajib masuk ulang segar.</span>
+        <span>Verifikasi tanpa login otomatis; wajib login ulang segar.</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="verify-expired">
         <strong>Email Verifikasi &gt;24 jam (422 verification_token_expired)</strong>
         <span>Tampilkan error token verifikasi kedaluwarsa.</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="reset-open-valid">
-        <strong>Email Reset 30 menit (tautan valid)</strong>
-        <span>Buka formulir kata sandi baru (mencabut semua sesi saat disimpan).</span>
+        <strong>Email Reset 30 menit (link valid)</strong>
+        <span>Buka form kata sandi baru (mencabut semua sesi saat disimpan).</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="reset-open-expired">
         <strong>Email Reset &gt;30 menit (422 password_reset_token_expired)</strong>
-        <span>Tampilkan error tautan reset kedaluwarsa.</span>
+        <span>Tampilkan error link reset kedaluwarsa.</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="auth-google-conflict">
         <strong>Google OAuth 409 account_link_required</strong>
-        <span>Email Google cocok Akun sandi; tolak auto-link tanpa bocorkan data.</span>
+        <span>Email Google cocok akun sandi; tolak auto-link tanpa bocorkan data.</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="auth-designer-google">
-        <strong>Masuk Google sebagai Desainer (Nadia)</strong>
-        <span>Autentikasi Google ke Akun pemilik Studio Garis Teduh.</span>
+        <strong>Login Google sebagai Desainer (Nadia)</strong>
+        <span>Autentikasi Google ke akun pemilik Studio Garis Teduh.</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="brief-add-sample">
         <strong>Brief: Tambah file contoh (referensi-warna.webp)</strong>
@@ -1945,11 +2152,11 @@ function renderInspectorDrawer() {
       </button>
       <button type="button" class="inspector-btn" data-sim="brief-expire-one">
         <strong>Brief: Kedaluwarsakan 1 lampiran</strong>
-        <span>Simulasi klaim 30 menit habis pada satu lampiran saja.</span>
+        <span>Simulasi klaim 30 menit habis pada satu file saja.</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="link-conflict">
         <strong>Penautan: 409 method_link_conflict</strong>
-        <span>Metode tujuan sudah tertaut ke Akun lain (tanpa kebocoran).</span>
+        <span>Metode tujuan sudah tertaut ke akun lain (tanpa kebocoran).</span>
       </button>
       <button type="button" class="inspector-btn" data-sim="link-invalid-proof">
         <strong>Penautan: 403 invalid_link_proof</strong>
@@ -1969,6 +2176,7 @@ function renderInspectorDrawer() {
 const VIEW_RENDERERS = {
   'access-denied': renderAccessDenied,
   'account-security': renderAccountSecurity,
+  'artist-services': renderArtistServices,
   auth: renderAuth,
   'brief-form': renderBriefForm,
   'brief-receipt': renderBriefReceipt,
@@ -1995,18 +2203,11 @@ function render() {
 
 function syncBriefInputsFromDom() {
   const desc = document.getElementById('brief-description')
-  const use = document.getElementById('brief-intended-use')
   const deadline = document.getElementById('brief-deadline')
   const budget = document.getElementById('brief-budget')
   if (desc) state.brief.description = desc.value
-  if (use) state.brief.intendedUse = use.value
   if (deadline) state.brief.preferredDeadline = deadline.value
   if (budget) state.brief.budget = budget.value
-  if (document.querySelectorAll('input[name="addon"]').length > 0) {
-    state.brief.addOns = Array.from(document.querySelectorAll('input[name="addon"]:checked')).map(
-      el => el.value,
-    )
-  }
 }
 
 function handleBriefSubmit(event) {
@@ -2017,20 +2218,20 @@ function handleBriefSubmit(event) {
   const errors = {}
   if (!state.brief.description.trim() || state.brief.description.trim().length < 20) {
     errors.description =
-      'Tulis deskripsi proyek minimal 20 karakter agar Desainer memahami kebutuhanmu.'
+      'Tulis deskripsi proyek minimal 20 karakter supaya desainer paham kebutuhanmu.'
   }
   if (state.brief.budget.trim() && !/^\d+$/.test(state.brief.budget.trim())) {
-    errors.budget = 'Masukkan angka rupiah utuh tanpa huruf atau tanda baca, misalnya 900000.'
+    errors.budget = 'Masukkan angka rupiah utuh tanpa huruf atau tanda baca, misalnya 750000.'
   }
   const firstExpiredIndex = state.brief.attachments.findIndex(a => a.status === 'expired')
   if (state.session?.emailVerified && firstExpiredIndex !== -1) {
-    errors.attachments = 'Masih ada lampiran yang kedaluwarsa. Unggah ulang file yang ditandai.'
+    errors.attachments = 'Masih ada file yang kedaluwarsa. Unggah ulang file yang ditandai.'
   }
 
   state.brief.errors = errors
   if (Object.keys(errors).length > 0) {
     render()
-    announceAlert('Periksa bagian Brief yang ditandai sebelum mengirim.')
+    announceAlert('Periksa bagian brief yang ditandai sebelum mengirim.')
     if (errors.description) document.getElementById('brief-description')?.focus()
     else if (errors.budget) document.getElementById('brief-budget')?.focus()
     else if (firstExpiredIndex !== -1) {
@@ -2055,7 +2256,7 @@ function handleBriefSubmit(event) {
 
   state.brief.submitting = true
   render()
-  announceStatus('Sedang mengirim Briefmu ke Nadia Pratama.')
+  announceStatus('Sedang mengirim briefmu ke Nadia Pratama.')
 
   window.setTimeout(() => {
     state.brief.submitting = false
@@ -2078,7 +2279,7 @@ function handleBriefSubmit(event) {
       state.commissions[state.session.accountId] = list
     }
     pushToast({
-      description: 'Permintaanmu sudah tercatat untuk Nadia Pratama.',
+      description: 'Briefmu sudah tercatat untuk Nadia Pratama.',
       title: 'Brief terkirim',
       variant: 'success',
     })
@@ -2123,7 +2324,7 @@ function handleAuthFormSubmit(event) {
     state.verify.email = email
     state.verify.verifiedDone = false
     state.verify.errorMessage = ''
-    state.verify.statusMessage = 'Tautan verifikasi 24 jam sudah dikirim ke emailmu.'
+    state.verify.statusMessage = 'Link verifikasi 24 jam sudah dikirim ke emailmu.'
     state.authError = ''
     startVerifyCooldown(60)
     navigate('verify-pending')
@@ -2131,7 +2332,7 @@ function handleAuthFormSubmit(event) {
   }
 
   if (!pw) {
-    pwErr.textContent = 'Masukkan kata sandimu untuk masuk.'
+    pwErr.textContent = 'Masukkan kata sandimu untuk login.'
     pwErr.hidden = false
     pwInput.setAttribute('aria-invalid', 'true')
     pwInput.focus()
@@ -2143,7 +2344,7 @@ function handleAuthFormSubmit(event) {
     !state.accounts.designerOwner.methods.includes('password')
   ) {
     state.authError =
-      'Email atau kata sandi tidak cocok. Jika Akunmu memakai Google, masuk lewat Google.'
+      'Email atau kata sandi tidak cocok. Kalau akunmu memakai Google, login lewat Google.'
     render()
     announceAlert(state.authError)
     return
@@ -2171,7 +2372,7 @@ function handleAuthFormSubmit(event) {
 function handleGoogleAuth(mode = 'default') {
   if (mode === 'conflict') {
     state.authError =
-      'Email Google ini sudah terdaftar pada Akun yang ada. Masuk dengan metode awalmu dulu, lalu tautkan Google dari halaman Keamanan.'
+      'Email Google ini sudah terdaftar pada akun yang ada. Login dengan cara awalmu dulu, lalu tautkan Google dari halaman Keamanan.'
     navigate('auth')
     announceAlert(state.authError)
     return
@@ -2199,11 +2400,19 @@ const SCENARIO_HANDLERS = {
   'a1-public': () => {
     state.session = null
     state.returnTo = BRIEF_PATH
+    state.slideIndex = 0
+    state.brief.formatChoice = 'a3'
+    state.brief.addOnQty = { cmyk: 0, story: 0 }
     state.brief.attachments.forEach(a => {
       a.status = 'valid'
       a.minutesLeft = 28
     })
     navigate('public-service')
+  },
+  'a1-services': () => {
+    state.session = null
+    state.returnTo = SERVICE_PATH
+    navigate('artist-services')
   },
   'a2-auth': () => {
     state.session = null
@@ -2227,7 +2436,7 @@ const SCENARIO_HANDLERS = {
     state.session = null
     state.returnTo = 'https://eksternal.contoh/palsu'
     state.returnFallbackNotice =
-      'Tujuan kembali sebelumnya tidak dapat digunakan sehingga setelah masuk kamu diarahkan ke Dashboard Klien.'
+      'Tujuan kembali sebelumnya tidak bisa digunakan sehingga setelah login kamu diarahkan ke Dashboard Klien.'
     state.authTab = 'login'
     navigate('auth')
   },
@@ -2245,6 +2454,8 @@ const SCENARIO_HANDLERS = {
     state.session = state.accounts.clientVerified
     state.returnTo = BRIEF_PATH
     state.brief.returnedFromAuth = true
+    state.brief.formatChoice = 'a3'
+    state.brief.addOnQty = { cmyk: 1, story: 0 }
     state.brief.attachments = [
       {
         id: 'att-1',
@@ -2335,7 +2546,7 @@ const SIM_HANDLERS = {
   'auth-google-conflict': () => handleGoogleAuth('conflict'),
   'brief-add-sample': () => {
     if (state.brief.attachments.length >= MAX_ATTACHMENTS) {
-      state.brief.errors.attachments = 'Maksimal 5 lampiran per Brief sudah tercapai.'
+      state.brief.errors.attachments = 'Maksimal 5 file per brief sudah tercapai.'
     } else {
       state.brief.attachments.push({
         id: `att-${Date.now()}`,
@@ -2366,7 +2577,7 @@ const SIM_HANDLERS = {
   'link-conflict': () => {
     if (!state.session) state.session = state.accounts.clientVerified
     state.linking.errorMessage =
-      'Metode tujuan tidak dapat ditautkan ke Akun ini. Tidak ada data Akun lain yang dibuka atau dipindahkan.'
+      'Cara login tujuan tidak bisa ditautkan ke akun ini. Tidak ada data akun lain yang dibuka atau dipindahkan.'
     navigate('account-security')
     announceAlert(state.linking.errorMessage)
   },
@@ -2377,14 +2588,13 @@ const SIM_HANDLERS = {
     state.linking.targetChallengeSent = false
     state.linking.targetProofIssued = false
     state.linking.errorMessage =
-      'Bukti penautan tidak valid atau sudah habis waktunya. Mulai ulang penautan untuk memverifikasi kembali.'
+      'Bukti penautan tidak valid atau sudah habis waktunya. Mulai ulang penautan untuk verifikasi lagi.'
     navigate('account-security')
     announceAlert(state.linking.errorMessage)
   },
   'reset-open-expired': () => {
     state.reset.step = 'confirm'
-    state.reset.errorMessage =
-      'Tautan atur ulang sudah melewati batas 30 menit. Minta tautan baru untuk melanjutkan.'
+    state.reset.errorMessage = 'Link reset sudah melewati batas 30 menit. Minta link baru.'
     navigate('password-reset')
     announceAlert(state.reset.errorMessage)
   },
@@ -2398,7 +2608,7 @@ const SIM_HANDLERS = {
     state.verify.verifiedDone = false
     state.verify.statusMessage = ''
     state.verify.errorMessage =
-      'Tautan verifikasi sudah melewati batas 24 jam. Kirim ulang tautan baru untuk melanjutkan.'
+      'Link verifikasi sudah melewati batas 24 jam. Kirim ulang link baru.'
     navigate('verify-pending')
     announceAlert(state.verify.errorMessage)
   },
@@ -2425,8 +2635,16 @@ const SIM_HANDLERS = {
 // Event Delegation (Click, Submit, Change, Keyboard)
 // ============================================================================
 
+function updateSlide(delta) {
+  state.slideIndex = (state.slideIndex + delta + SLIDES.length) % SLIDES.length
+  render()
+  announceStatus(`Menampilkan karya ${state.slideIndex + 1} dari ${SLIDES.length}.`)
+}
+
 const CLICK_BY_ID = {
   'add-file-trigger': () => document.getElementById('brief-file-input')?.click(),
+  'carousel-next': () => updateSlide(1),
+  'carousel-prev': () => updateSlide(-1),
   'confirm-link-btn': () => {
     if (!state.linking.currentProofIssued || !state.linking.targetProofIssued) return
     if (!state.session.methods.includes(state.linking.targetMethod)) {
@@ -2437,12 +2655,11 @@ const CLICK_BY_ID = {
     state.linking.targetChallengeSent = false
     state.linking.targetProofIssued = false
     state.linking.errorMessage = ''
-    state.linking.successMessage =
-      'Metode masuk berhasil ditautkan dan sesi Akunmu sudah diperbarui.'
+    state.linking.successMessage = 'Cara login berhasil ditautkan dan sesimu sudah diperbarui.'
     render()
     pushToast({
-      description: 'Kedua metode sekarang membuka Akun yang sama.',
-      title: 'Metode masuk ditautkan',
+      description: 'Kedua cara login sekarang membuka akun yang sama.',
+      title: 'Cara login ditautkan',
       variant: 'success',
     })
   },
@@ -2466,7 +2683,7 @@ const CLICK_BY_ID = {
     state.linking.currentProofIssued = true
     state.linking.errorMessage = ''
     render()
-    announceStatus('Metode Google saat ini terverifikasi.')
+    announceStatus('Google saat ini terverifikasi.')
   },
   'proof-target-google-btn': () => {
     state.linking.targetProofIssued = true
@@ -2476,7 +2693,7 @@ const CLICK_BY_ID = {
   },
   'resend-verify-btn': () => {
     state.verify.errorMessage = ''
-    state.verify.statusMessage = 'Tautan verifikasi 24 jam baru sudah dikirim.'
+    state.verify.statusMessage = 'Link verifikasi 24 jam baru sudah dikirim.'
     startVerifyCooldown(60)
     render()
     announceStatus(state.verify.statusMessage)
@@ -2486,7 +2703,7 @@ const CLICK_BY_ID = {
     state.session = null
     state.linking.intentId = null
     pushToast({
-      description: 'Sesi Akun di peramban ini telah dicabut.',
+      description: 'Sesi akun di browser ini sudah dicabut.',
       title: 'Kamu sudah keluar',
       variant: 'info',
     })
@@ -2559,7 +2776,7 @@ function switchAccountContext(nextCtx) {
   state.session.activeContext = nextCtx
   const goWs = nextCtx === 'workspace' && state.session.workspaceId
   navigate(goWs ? 'designer-workspace' : 'client-dashboard')
-  announceStatus(goWs ? 'Berpindah ke Ruang Kerja Desainer.' : 'Berpindah ke Dashboard Klien.')
+  announceStatus(goWs ? 'Berpindah ke Workspace Desainer.' : 'Berpindah ke Dashboard Klien.')
 }
 
 function handleDataAttrClick(event, target) {
@@ -2585,6 +2802,12 @@ function handleDataAttrClick(event, target) {
     document.getElementById(state.authTab === 'login' ? 'tab-login' : 'tab-register')?.focus()
     return true
   }
+  if (target.hasAttribute('data-slide')) {
+    state.slideIndex = Number(target.getAttribute('data-slide'))
+    render()
+    announceStatus(`Menampilkan karya ${state.slideIndex + 1} dari ${SLIDES.length}.`)
+    return true
+  }
   if (target.hasAttribute('data-scenario')) {
     runScenario(target.getAttribute('data-scenario'))
     return true
@@ -2597,7 +2820,29 @@ function handleDataAttrClick(event, target) {
   return false
 }
 
+function handleQtyClick(target) {
+  if (target.hasAttribute('data-qty-inc')) {
+    if (state.view === 'brief-form') syncBriefInputsFromDom()
+    const id = target.getAttribute('data-qty-inc')
+    const spec = OPTIONAL_ADDONS.find(a => a.id === id)
+    if (spec && (state.brief.addOnQty[id] || 0) < spec.maxQty) {
+      state.brief.addOnQty[id] = (state.brief.addOnQty[id] || 0) + 1
+      render()
+    }
+    return true
+  }
+  if (target.hasAttribute('data-qty-dec')) {
+    if (state.view === 'brief-form') syncBriefInputsFromDom()
+    const id = target.getAttribute('data-qty-dec')
+    state.brief.addOnQty[id] = Math.max(0, (state.brief.addOnQty[id] || 0) - 1)
+    render()
+    return true
+  }
+  return false
+}
+
 function handleBriefAndListClick(target) {
+  if (handleQtyClick(target)) return true
   if (target.hasAttribute('data-dismiss-toast')) {
     dismissToast(target.getAttribute('data-dismiss-toast'))
     return true
@@ -2605,7 +2850,7 @@ function handleBriefAndListClick(target) {
   if (target.hasAttribute('data-open-commission')) {
     const title = target.getAttribute('data-open-commission')
     pushToast({
-      description: 'Halaman detail Komisi privat dibuka pada modul M10.',
+      description: 'Halaman detail komisi privat dibuka di tahap berikutnya.',
       title: `Komisi: ${title}`,
       variant: 'info',
     })
@@ -2620,7 +2865,7 @@ function handleBriefAndListClick(target) {
       delete state.brief.errors.attachments
       render()
       pushToast({
-        description: `${item.name} diperbarui. Lampiran lain tetap utuh.`,
+        description: `${item.name} diperbarui. File lain tetap utuh.`,
         title: 'Lampiran diperbarui',
         variant: 'success',
       })
@@ -2689,7 +2934,7 @@ const FORM_SUBMIT_HANDLERS = {
     state.linking.targetProofIssued = true
     state.linking.errorMessage = ''
     render()
-    announceStatus('Metode kata sandi tujuan terverifikasi.')
+    announceStatus('Cara login kata sandi tujuan terverifikasi.')
   },
   'proof-target-pw-start-form': event => {
     event.preventDefault()
@@ -2754,8 +2999,16 @@ document.addEventListener('submit', event => {
 
 document.addEventListener('change', event => {
   const el = event.target
-  if (el.id === 'brief-intended-use' || el.name === 'addon') {
-    syncBriefInputsFromDom()
+  if (el.name === 'formatChoice') {
+    if (state.view === 'brief-form') syncBriefInputsFromDom()
+    state.brief.formatChoice = el.value
+    render()
+    return
+  }
+  if (el.hasAttribute('data-addon-toggle')) {
+    if (state.view === 'brief-form') syncBriefInputsFromDom()
+    const id = el.getAttribute('data-addon-toggle')
+    state.brief.addOnQty[id] = el.checked ? 1 : 0
     render()
     return
   }
@@ -2763,7 +3016,7 @@ document.addEventListener('change', event => {
     syncBriefInputsFromDom()
     const file = el.files[0]
     if (state.brief.attachments.length >= MAX_ATTACHMENTS) {
-      state.brief.errors.attachments = 'Maksimal 5 lampiran per Brief.'
+      state.brief.errors.attachments = 'Maksimal 5 file per brief.'
     } else if (!ALLOWED_MIME.has(file.type)) {
       state.brief.errors.attachments = 'Format file harus PNG, JPG, WebP, atau PDF.'
     } else if (file.size < 1 || file.size > MAX_FILE_BYTES) {
@@ -2844,6 +3097,18 @@ function handleAuthTabKeydown(event) {
   document.getElementById(nextTab === 'login' ? 'tab-login' : 'tab-register')?.focus()
 }
 
+function handleCarouselKeydown(event) {
+  if (state.view !== 'public-service' || state.activeModal) return
+  if (event.target.closest('input, textarea, select, [role="tab"], #context-menu-popup')) return
+  if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    updateSlide(1)
+  } else if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    updateSlide(-1)
+  }
+}
+
 document.addEventListener('keydown', event => {
   if (event.altKey && event.key.toLowerCase() === 'p') {
     event.preventDefault()
@@ -2865,7 +3130,9 @@ document.addEventListener('keydown', event => {
   }
   if (state.contextMenuOpen && event.target.closest('#context-menu-popup')) {
     handleContextMenuKeydown(event)
+    return
   }
+  handleCarouselKeydown(event)
 })
 
 render()
