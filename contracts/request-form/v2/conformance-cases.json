@@ -1,0 +1,933 @@
+{
+  "description": "Declarative conformance fixtures for issue #127 Request Form configuration and Service revision compatibility, covering Module #76 integrated cases 1, 2, and 3.",
+  "ids": {
+    "workspaceId": "10000000-0000-4000-8000-000000000001",
+    "otherWorkspaceId": "10000000-0000-4000-8000-000000000002",
+    "clientAccountId": "20000000-0000-4000-8000-000000000001",
+    "designerAccountId": "20000000-0000-4000-8000-000000000003",
+    "serviceId": "21000000-0000-4000-8000-000000000001",
+    "commissionId": "22000000-0000-4000-8000-000000000001",
+    "fieldTextShort": "30000000-0000-4000-8000-000000000001",
+    "fieldSingleChoice": "30000000-0000-4000-8000-000000000003",
+    "fieldMultiChoice": "30000000-0000-4000-8000-000000000004",
+    "fieldNumber": "30000000-0000-4000-8000-000000000005",
+    "fieldFilesPrimary": "30000000-0000-4000-8000-000000000007",
+    "fieldFilesSecondary": "30000000-0000-4000-8000-000000000008",
+    "fieldReplacementSameLabel": "30000000-0000-4000-8000-000000000009",
+    "fieldAddedRequired": "30000000-0000-4000-8000-000000000010",
+    "optSingleStandard": "40000000-0000-4000-8000-000000000001",
+    "optSingleReplacement": "40000000-0000-4000-8000-000000000003",
+    "optMultiPrint": "40000000-0000-4000-8000-000000000011",
+    "optMultiSource": "40000000-0000-4000-8000-000000000013",
+    "optMultiAddedLinked": "40000000-0000-4000-8000-000000000015",
+    "filePrimaryPdf": "50000000-0000-4000-8000-000000000001",
+    "filePrimaryPng": "50000000-0000-4000-8000-000000000002",
+    "fileSecondaryWebp": "50000000-0000-4000-8000-000000000003",
+    "fileGeneralJpeg": "50000000-0000-4000-8000-000000000004",
+    "fileGeneralPng": "50000000-0000-4000-8000-000000000005",
+    "fileSixthWebp": "50000000-0000-4000-8000-000000000006",
+    "addOnStandard": "61000000-0000-4000-8000-000000000001",
+    "addOnCommercial": "61000000-0000-4000-8000-000000000002",
+    "addOnSource": "61000000-0000-4000-8000-000000000003",
+    "addOnRush": "61000000-0000-4000-8000-000000000004",
+    "addOnQuoteOnly": "61000000-0000-4000-8000-000000000005",
+    "unknownAddOnId": "61000000-0000-4000-8000-000000000099",
+    "keyInitial": "80000000-0000-4000-8000-000000000001",
+    "keyFresh": "80000000-0000-4000-8000-000000000003"
+  },
+  "clock": {
+    "nowAfterPutBeforeClaim": "2027-01-02T09:15:00Z",
+    "nowClaimExpired": "2027-01-02T09:30:00Z"
+  },
+  "forms": {
+    "emptyRev1": {
+      "schemaVersion": 2,
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "serviceRevision": 1,
+      "fields": []
+    },
+    "rev2": {
+      "schemaVersion": 2,
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "serviceRevision": 2,
+      "fields": [
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000001",
+          "answerType": "text",
+          "label": "Project title",
+          "description": "Short label for the poster request.",
+          "required": true,
+          "presentation": { "textStyle": "short_text", "placeholder": "Neighborhood film night" },
+          "constraints": { "minLength": 3, "maxLength": 120 }
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000002",
+          "answerType": "text",
+          "label": "Mood notes",
+          "required": false,
+          "presentation": { "textStyle": "long_text", "placeholder": "Share color or tone notes" },
+          "constraints": { "minLength": 1, "maxLength": 500 }
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000003",
+          "answerType": "choice",
+          "selectionMode": "single",
+          "label": "Usage license",
+          "required": true,
+          "options": [
+            {
+              "optionId": "40000000-0000-4000-8000-000000000001",
+              "label": "Personal use",
+              "linkedAddOnId": "61000000-0000-4000-8000-000000000001"
+            },
+            {
+              "optionId": "40000000-0000-4000-8000-000000000002",
+              "label": "Commercial use",
+              "description": "Includes print and paid campaign usage.",
+              "linkedAddOnId": "61000000-0000-4000-8000-000000000002"
+            }
+          ],
+          "presentation": { "placeholder": "Select one license", "helpText": "Matches pricing." }
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000004",
+          "answerType": "choice",
+          "selectionMode": "multiple",
+          "label": "Channels",
+          "required": true,
+          "options": [
+            {
+              "optionId": "40000000-0000-4000-8000-000000000011",
+              "label": "Print poster"
+            },
+            {
+              "optionId": "40000000-0000-4000-8000-000000000012",
+              "label": "Social media"
+            },
+            {
+              "optionId": "40000000-0000-4000-8000-000000000013",
+              "label": "Editable source",
+              "linkedAddOnId": "61000000-0000-4000-8000-000000000003"
+            },
+            {
+              "optionId": "40000000-0000-4000-8000-000000000014",
+              "label": "Billboard"
+            }
+          ],
+          "presentation": { "helpText": "Pick every delivery channel." },
+          "constraints": { "minSelections": 1, "maxSelections": 3 }
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000005",
+          "answerType": "number",
+          "label": "Poster count",
+          "required": true,
+          "presentation": { "placeholder": "2", "unitLabel": "posters" },
+          "constraints": { "min": 1, "max": 10, "integerOnly": false }
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000006",
+          "answerType": "date",
+          "label": "Event date",
+          "required": false,
+          "presentation": { "placeholder": "YYYY-MM-DD" },
+          "constraints": { "minDate": "2027-01-10", "maxDate": "2027-06-30" }
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000007",
+          "answerType": "files",
+          "label": "Style references",
+          "required": true,
+          "presentation": { "helpText": "Upload up to two reference files." },
+          "constraints": {
+            "maxFiles": 2,
+            "allowedContentTypes": ["image/png", "image/jpeg", "image/webp", "application/pdf"],
+            "maxSizeBytes": 10000000
+          }
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000008",
+          "answerType": "files",
+          "label": "Venue layout",
+          "required": false,
+          "constraints": {
+            "maxFiles": 1,
+            "allowedContentTypes": ["image/webp", "application/pdf"],
+            "maxSizeBytes": 5000000
+          }
+        }
+      ]
+    }
+  },
+  "pricingBases": {
+    "emptyPublicRev1": {
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "serviceRevision": 1,
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": []
+    },
+    "publicRev2": {
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "serviceRevision": 2,
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "60000000-0000-4000-8000-000000000001",
+          "label": "Usage license",
+          "required": true,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000001",
+              "label": "Personal use",
+              "visibility": "client_selectable",
+              "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 0 } },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false },
+              "linkedFormChoice": {
+                "fieldId": "30000000-0000-4000-8000-000000000003",
+                "optionId": "40000000-0000-4000-8000-000000000001"
+              }
+            },
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000002",
+              "label": "Commercial use",
+              "visibility": "client_selectable",
+              "unitRule": { "kind": "percentage", "basisPoints": 2000 },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 },
+              "linkedFormChoice": {
+                "fieldId": "30000000-0000-4000-8000-000000000003",
+                "optionId": "40000000-0000-4000-8000-000000000002"
+              }
+            }
+          ]
+        },
+        {
+          "groupId": "60000000-0000-4000-8000-000000000002",
+          "label": "Optional extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000003",
+              "label": "Editable source",
+              "visibility": "client_selectable",
+              "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 75000 } },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false },
+              "linkedFormChoice": {
+                "fieldId": "30000000-0000-4000-8000-000000000004",
+                "optionId": "40000000-0000-4000-8000-000000000013"
+              }
+            },
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000004",
+              "label": "Rush handling",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 100000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 3,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
+    },
+    "authorizedRev2": {
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "serviceRevision": 2,
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "60000000-0000-4000-8000-000000000001",
+          "label": "Usage license",
+          "required": true,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000001",
+              "label": "Personal use",
+              "visibility": "client_selectable",
+              "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 0 } },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false },
+              "linkedFormChoice": {
+                "fieldId": "30000000-0000-4000-8000-000000000003",
+                "optionId": "40000000-0000-4000-8000-000000000001"
+              }
+            },
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000002",
+              "label": "Commercial use",
+              "visibility": "client_selectable",
+              "unitRule": { "kind": "percentage", "basisPoints": 2000 },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 },
+              "linkedFormChoice": {
+                "fieldId": "30000000-0000-4000-8000-000000000003",
+                "optionId": "40000000-0000-4000-8000-000000000002"
+              }
+            }
+          ]
+        },
+        {
+          "groupId": "60000000-0000-4000-8000-000000000002",
+          "label": "Optional extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000003",
+              "label": "Editable source",
+              "visibility": "client_selectable",
+              "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 75000 } },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false },
+              "linkedFormChoice": {
+                "fieldId": "30000000-0000-4000-8000-000000000004",
+                "optionId": "40000000-0000-4000-8000-000000000013"
+              }
+            },
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000004",
+              "label": "Rush handling",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 100000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 3,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        },
+        {
+          "groupId": "60000000-0000-4000-8000-000000000003",
+          "label": "Internal options",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "61000000-0000-4000-8000-000000000005",
+              "label": "Prepress calibration",
+              "visibility": "quote_only",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 200000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "reservations": [
+    {
+      "fileId": "50000000-0000-4000-8000-000000000001",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "fieldId": "30000000-0000-4000-8000-000000000007",
+      "declaredContentType": "application/pdf",
+      "declaredSizeBytes": 10000000,
+      "actualContentType": "application/pdf",
+      "actualSizeBytes": 10000000,
+      "claimToken": "claim-primary-pdf-secret",
+      "reservedAt": "2027-01-02T09:00:00Z",
+      "putUrlExpiresAt": "2027-01-02T09:05:00Z",
+      "claimExpiresAt": "2027-01-02T09:30:00Z",
+      "uploadCompleted": true,
+      "consumed": false
+    },
+    {
+      "fileId": "50000000-0000-4000-8000-000000000002",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "fieldId": "30000000-0000-4000-8000-000000000007",
+      "declaredContentType": "image/png",
+      "declaredSizeBytes": 24500,
+      "actualContentType": "image/png",
+      "actualSizeBytes": 24500,
+      "claimToken": "claim-primary-png-secret",
+      "reservedAt": "2027-01-02T09:00:00Z",
+      "putUrlExpiresAt": "2027-01-02T09:05:00Z",
+      "claimExpiresAt": "2027-01-02T09:30:00Z",
+      "uploadCompleted": true,
+      "consumed": false
+    },
+    {
+      "fileId": "50000000-0000-4000-8000-000000000003",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "fieldId": "30000000-0000-4000-8000-000000000008",
+      "declaredContentType": "image/webp",
+      "declaredSizeBytes": 15482,
+      "actualContentType": "image/webp",
+      "actualSizeBytes": 15482,
+      "claimToken": "claim-secondary-webp-secret",
+      "reservedAt": "2027-01-02T09:00:00Z",
+      "putUrlExpiresAt": "2027-01-02T09:05:00Z",
+      "claimExpiresAt": "2027-01-02T09:30:00Z",
+      "uploadCompleted": true,
+      "consumed": false
+    },
+    {
+      "fileId": "50000000-0000-4000-8000-000000000004",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "declaredContentType": "image/jpeg",
+      "declaredSizeBytes": 8192,
+      "actualContentType": "image/jpeg",
+      "actualSizeBytes": 8192,
+      "claimToken": "claim-general-jpeg-secret",
+      "reservedAt": "2027-01-02T09:00:00Z",
+      "putUrlExpiresAt": "2027-01-02T09:05:00Z",
+      "claimExpiresAt": "2027-01-02T09:30:00Z",
+      "uploadCompleted": true,
+      "consumed": false
+    },
+    {
+      "fileId": "50000000-0000-4000-8000-000000000005",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "declaredContentType": "image/png",
+      "declaredSizeBytes": 4096,
+      "actualContentType": "image/png",
+      "actualSizeBytes": 4096,
+      "claimToken": "claim-general-png-secret",
+      "reservedAt": "2027-01-02T09:00:00Z",
+      "putUrlExpiresAt": "2027-01-02T09:05:00Z",
+      "claimExpiresAt": "2027-01-02T09:30:00Z",
+      "uploadCompleted": true,
+      "consumed": false
+    },
+    {
+      "fileId": "50000000-0000-4000-8000-000000000006",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "21000000-0000-4000-8000-000000000001",
+      "declaredContentType": "image/webp",
+      "declaredSizeBytes": 1024,
+      "actualContentType": "image/webp",
+      "actualSizeBytes": 1024,
+      "claimToken": "claim-sixth-webp-secret",
+      "reservedAt": "2027-01-02T09:00:00Z",
+      "putUrlExpiresAt": "2027-01-02T09:05:00Z",
+      "claimExpiresAt": "2027-01-02T09:30:00Z",
+      "uploadCompleted": true,
+      "consumed": false
+    }
+  ],
+  "validFiveFileSubmission": {
+    "serviceRevision": 2,
+    "description": "Illustrate a poster for the neighborhood film festival.",
+    "preferredDeadline": "2027-02-01",
+    "budget": { "currency": "IDR", "amount": 650000 },
+    "answers": [
+      {
+        "fieldId": "30000000-0000-4000-8000-000000000001",
+        "type": "text",
+        "value": "Film festival poster"
+      },
+      {
+        "fieldId": "30000000-0000-4000-8000-000000000002",
+        "type": "text",
+        "value": "Warm evening tones with hand-inked lettering."
+      },
+      {
+        "fieldId": "30000000-0000-4000-8000-000000000003",
+        "type": "choice",
+        "value": ["40000000-0000-4000-8000-000000000002"]
+      },
+      {
+        "fieldId": "30000000-0000-4000-8000-000000000004",
+        "type": "choice",
+        "value": ["40000000-0000-4000-8000-000000000011", "40000000-0000-4000-8000-000000000013"]
+      },
+      {
+        "fieldId": "30000000-0000-4000-8000-000000000005",
+        "type": "number",
+        "value": 2
+      },
+      {
+        "fieldId": "30000000-0000-4000-8000-000000000006",
+        "type": "date",
+        "value": "2027-02-12"
+      },
+      {
+        "fieldId": "30000000-0000-4000-8000-000000000007",
+        "type": "files",
+        "value": ["50000000-0000-4000-8000-000000000001", "50000000-0000-4000-8000-000000000002"]
+      },
+      {
+        "fieldId": "30000000-0000-4000-8000-000000000008",
+        "type": "files",
+        "value": ["50000000-0000-4000-8000-000000000003"]
+      }
+    ],
+    "selections": [{ "addOnId": "61000000-0000-4000-8000-000000000004", "quantity": 2 }],
+    "attachments": [
+      {
+        "fileId": "50000000-0000-4000-8000-000000000001",
+        "claimToken": "claim-primary-pdf-secret",
+        "fieldId": "30000000-0000-4000-8000-000000000007"
+      },
+      {
+        "fileId": "50000000-0000-4000-8000-000000000002",
+        "claimToken": "claim-primary-png-secret",
+        "fieldId": "30000000-0000-4000-8000-000000000007"
+      },
+      {
+        "fileId": "50000000-0000-4000-8000-000000000003",
+        "claimToken": "claim-secondary-webp-secret",
+        "fieldId": "30000000-0000-4000-8000-000000000008"
+      },
+      {
+        "fileId": "50000000-0000-4000-8000-000000000004",
+        "claimToken": "claim-general-jpeg-secret"
+      },
+      {
+        "fileId": "50000000-0000-4000-8000-000000000005",
+        "claimToken": "claim-general-png-secret"
+      }
+    ]
+  },
+  "invalidRequestFormMutations": [
+    {
+      "id": "field_price",
+      "target": "field",
+      "index": 0,
+      "key": "price",
+      "value": { "amount": 1000, "currency": "IDR" }
+    },
+    { "id": "field_amount", "target": "field", "index": 0, "key": "amount", "value": 1000 },
+    { "id": "field_currency", "target": "field", "index": 0, "key": "currency", "value": "IDR" },
+    {
+      "id": "field_basis_points",
+      "target": "field",
+      "index": 0,
+      "key": "basisPoints",
+      "value": 1000
+    },
+    {
+      "id": "field_unit_rule",
+      "target": "field",
+      "index": 0,
+      "key": "unitRule",
+      "value": { "kind": "fixed", "unitAmount": { "amount": 1000, "currency": "IDR" } }
+    },
+    {
+      "id": "field_turnaround",
+      "target": "field",
+      "index": 0,
+      "key": "additionalTurnaround",
+      "value": { "enabled": false }
+    },
+    {
+      "id": "option_price",
+      "target": "option",
+      "index": 2,
+      "optionIndex": 0,
+      "key": "price",
+      "value": { "amount": 1000, "currency": "IDR" }
+    },
+    {
+      "id": "option_amount",
+      "target": "option",
+      "index": 2,
+      "optionIndex": 0,
+      "key": "amount",
+      "value": 1000
+    },
+    {
+      "id": "option_currency",
+      "target": "option",
+      "index": 2,
+      "optionIndex": 0,
+      "key": "currency",
+      "value": "IDR"
+    },
+    {
+      "id": "option_basis_points",
+      "target": "option",
+      "index": 2,
+      "optionIndex": 0,
+      "key": "basisPoints",
+      "value": 1000
+    },
+    {
+      "id": "option_unit_rule",
+      "target": "option",
+      "index": 2,
+      "optionIndex": 0,
+      "key": "unitRule",
+      "value": { "kind": "fixed", "unitAmount": { "amount": 1000, "currency": "IDR" } }
+    },
+    {
+      "id": "option_turnaround",
+      "target": "option",
+      "index": 2,
+      "optionIndex": 0,
+      "key": "additionalTurnaround",
+      "value": { "enabled": false }
+    },
+    {
+      "id": "root_description",
+      "target": "root",
+      "key": "description",
+      "value": "Injected core Brief description"
+    },
+    {
+      "id": "root_preferred_deadline",
+      "target": "root",
+      "key": "preferredDeadline",
+      "value": "2027-02-01"
+    },
+    {
+      "id": "root_budget",
+      "target": "root",
+      "key": "budget",
+      "value": { "amount": 1000, "currency": "IDR" }
+    },
+    {
+      "id": "root_client_email",
+      "target": "root",
+      "key": "clientEmail",
+      "value": "client@example.org"
+    },
+    { "id": "root_attachments", "target": "root", "key": "attachments", "value": [] },
+    {
+      "id": "field_preferred_deadline",
+      "target": "field",
+      "index": 0,
+      "key": "preferredDeadline",
+      "value": "2027-02-01"
+    },
+    {
+      "id": "field_budget",
+      "target": "field",
+      "index": 0,
+      "key": "budget",
+      "value": { "amount": 1000, "currency": "IDR" }
+    },
+    {
+      "id": "field_client_email",
+      "target": "field",
+      "index": 0,
+      "key": "clientEmail",
+      "value": "client@example.org"
+    },
+    {
+      "id": "field_service_revision",
+      "target": "field",
+      "index": 0,
+      "key": "serviceRevision",
+      "value": 2
+    },
+    { "id": "field_attachments", "target": "field", "index": 0, "key": "attachments", "value": [] },
+    {
+      "id": "label_as_field_id",
+      "target": "field",
+      "index": 0,
+      "key": "fieldId",
+      "value": "Project title"
+    },
+    {
+      "id": "index_as_option_id",
+      "target": "option",
+      "index": 2,
+      "optionIndex": 0,
+      "key": "optionId",
+      "value": "0"
+    },
+    { "id": "blank_field_label", "target": "field", "index": 0, "key": "label", "value": "   " },
+    {
+      "id": "invalid_mime",
+      "target": "fieldConstraints",
+      "index": 6,
+      "key": "allowedContentTypes",
+      "value": ["image/svg+xml"]
+    },
+    {
+      "id": "max_size_over_limit",
+      "target": "fieldConstraints",
+      "index": 6,
+      "key": "maxSizeBytes",
+      "value": 10000001
+    },
+    {
+      "id": "max_files_over_limit",
+      "target": "fieldConstraints",
+      "index": 6,
+      "key": "maxFiles",
+      "value": 6
+    }
+  ],
+  "compatibilityCases": {
+    "unchangedNoMaterialChanges": {
+      "intakeOpen": true,
+      "expectedMaterialChangeCount": 0,
+      "expectedExplicitConfirmationRequired": false,
+      "expectedRequiresFreshIdempotencyKey": false,
+      "expectedBlockedByClosedIntake": false
+    },
+    "constraintRejections": {
+      "nextServiceRevision": 3,
+      "answers": [
+        {
+          "type": "text",
+          "fieldId": "30000000-0000-4000-8000-000000000001",
+          "value": "Film festival poster"
+        },
+        {
+          "type": "choice",
+          "fieldId": "30000000-0000-4000-8000-000000000003",
+          "value": ["40000000-0000-4000-8000-000000000001"]
+        },
+        {
+          "type": "choice",
+          "fieldId": "30000000-0000-4000-8000-000000000004",
+          "value": ["40000000-0000-4000-8000-000000000011", "40000000-0000-4000-8000-000000000012"]
+        },
+        { "type": "number", "fieldId": "30000000-0000-4000-8000-000000000005", "value": 2.5 },
+        { "type": "date", "fieldId": "30000000-0000-4000-8000-000000000006", "value": "2027-02-30" }
+      ],
+      "expectedReasonsByFieldId": {
+        "30000000-0000-4000-8000-000000000001": "constraint_incompatible",
+        "30000000-0000-4000-8000-000000000003": "option_removed",
+        "30000000-0000-4000-8000-000000000004": "constraint_incompatible",
+        "30000000-0000-4000-8000-000000000005": "constraint_incompatible",
+        "30000000-0000-4000-8000-000000000006": "constraint_incompatible"
+      },
+      "expectedRemovedOptionIds": ["40000000-0000-4000-8000-000000000001"]
+    },
+    "selectionModeSwap": {
+      "answers": [
+        {
+          "type": "choice",
+          "fieldId": "30000000-0000-4000-8000-000000000003",
+          "value": ["40000000-0000-4000-8000-000000000001"]
+        },
+        {
+          "type": "choice",
+          "fieldId": "30000000-0000-4000-8000-000000000004",
+          "value": ["40000000-0000-4000-8000-000000000011", "40000000-0000-4000-8000-000000000012"]
+        }
+      ],
+      "expectedReason": "field_type_changed"
+    },
+    "observedSizeMismatches": [
+      {
+        "id": "zero_byte_observed_upload",
+        "reservation": {
+          "fileId": "50000000-0000-4000-8000-000000000004",
+          "workspaceId": "10000000-0000-4000-8000-000000000001",
+          "serviceId": "21000000-0000-4000-8000-000000000001",
+          "declaredContentType": "image/jpeg",
+          "declaredSizeBytes": 8192,
+          "actualContentType": "image/jpeg",
+          "actualSizeBytes": 0,
+          "claimToken": "claim-general-jpeg-secret",
+          "reservedAt": "2027-01-02T09:00:00Z",
+          "putUrlExpiresAt": "2027-01-02T09:05:00Z",
+          "claimExpiresAt": "2027-01-02T09:30:00Z",
+          "uploadCompleted": true,
+          "consumed": false
+        },
+        "expectedReason": "metadata_mismatch",
+        "expectedRequiresReupload": true
+      },
+      {
+        "id": "over_limit_observed_upload",
+        "reservation": {
+          "fileId": "50000000-0000-4000-8000-000000000005",
+          "workspaceId": "10000000-0000-4000-8000-000000000001",
+          "serviceId": "21000000-0000-4000-8000-000000000001",
+          "declaredContentType": "image/png",
+          "declaredSizeBytes": 4096,
+          "actualContentType": "image/png",
+          "actualSizeBytes": 10000001,
+          "claimToken": "claim-general-png-secret",
+          "reservedAt": "2027-01-02T09:00:00Z",
+          "putUrlExpiresAt": "2027-01-02T09:05:00Z",
+          "claimExpiresAt": "2027-01-02T09:30:00Z",
+          "uploadCompleted": true,
+          "consumed": false
+        },
+        "expectedReason": "metadata_mismatch",
+        "expectedRequiresReupload": true
+      }
+    ],
+    "expiredClaimPrecedence": [
+      {
+        "id": "removed_field_beats_claim_expired",
+        "mode": "remove_secondary",
+        "expectedReason": "field_removed",
+        "expectedRequiresReupload": false
+      },
+      {
+        "id": "type_changed_field_beats_claim_expired",
+        "mode": "change_secondary_to_text",
+        "expectedReason": "field_type_changed",
+        "expectedRequiresReupload": false
+      }
+    ],
+    "duplicateFileIdCases": [
+      {
+        "id": "duplicate_of_valid_copy",
+        "firstClaimToken": "claim-general-png-secret",
+        "secondClaimToken": "claim-general-png-secret",
+        "expectedFirstDisposition": "retained",
+        "expectedDuplicateReason": "duplicate_file_id",
+        "expectedDuplicateRequiresReupload": false
+      },
+      {
+        "id": "duplicate_of_failed_copy",
+        "firstClaimToken": "wrong-token",
+        "secondClaimToken": "claim-general-png-secret",
+        "expectedFirstDisposition": "dropped",
+        "expectedDuplicateReason": "duplicate_file_id",
+        "expectedDuplicateRequiresReupload": true
+      }
+    ],
+    "generalFileInContextualAnswer": {
+      "answers": [
+        {
+          "type": "files",
+          "fieldId": "30000000-0000-4000-8000-000000000008",
+          "value": ["50000000-0000-4000-8000-000000000004"]
+        }
+      ],
+      "attachments": [
+        {
+          "fileId": "50000000-0000-4000-8000-000000000004",
+          "claimToken": "claim-general-jpeg-secret"
+        }
+      ],
+      "expectedAnswerReason": "all_field_attachments_invalid",
+      "expectedDroppedFileIds": ["50000000-0000-4000-8000-000000000004"],
+      "expectedAttachmentDisposition": "retained"
+    }
+  },
+  "submissionCases": {
+    "mixedExpiredAndInvalid": {
+      "expiredAttachmentIndex": 3,
+      "invalidAttachmentIndex": 2,
+      "expiredClaimExpiresAt": "2027-01-02T09:10:00Z",
+      "invalidClaimToken": "bad-secondary-token",
+      "expectedStatus": 422,
+      "expectedCode": "invalid_attachment_claim",
+      "expectedErrors": [
+        { "pointer": "/attachments/2", "message": "Attachment claim is invalid." },
+        { "pointer": "/attachments/3/claimToken", "message": "Upload this attachment again." }
+      ]
+    },
+    "replayMatrix": [
+      {
+        "id": "reordered_object_keys_replay",
+        "accountId": "20000000-0000-4000-8000-000000000001",
+        "serviceId": "21000000-0000-4000-8000-000000000001",
+        "serviceIntakeOpen": false,
+        "workspaceIntakeOpen": false,
+        "formServiceRevision": 3,
+        "reverseObjectKeys": true,
+        "reverseChoiceArray": false,
+        "expectedOk": true,
+        "expectedStatus": 201,
+        "expectedReplayed": true
+      },
+      {
+        "id": "reordered_array_conflict",
+        "accountId": "20000000-0000-4000-8000-000000000001",
+        "serviceId": "21000000-0000-4000-8000-000000000001",
+        "serviceIntakeOpen": true,
+        "workspaceIntakeOpen": true,
+        "formServiceRevision": 2,
+        "reverseObjectKeys": false,
+        "reverseChoiceArray": true,
+        "expectedOk": false,
+        "expectedStatus": 409,
+        "expectedCode": "idempotency_key_conflict"
+      },
+      {
+        "id": "cross_account_non_replay",
+        "accountId": "20000000-0000-4000-8000-000000000002",
+        "serviceId": "21000000-0000-4000-8000-000000000001",
+        "serviceIntakeOpen": false,
+        "workspaceIntakeOpen": true,
+        "formServiceRevision": 2,
+        "reverseObjectKeys": false,
+        "reverseChoiceArray": false,
+        "expectedOk": false,
+        "expectedStatus": 409,
+        "expectedCode": "intake_closed"
+      },
+      {
+        "id": "cross_service_non_replay",
+        "accountId": "20000000-0000-4000-8000-000000000001",
+        "serviceId": "21000000-0000-4000-8000-000000000002",
+        "serviceIntakeOpen": false,
+        "workspaceIntakeOpen": true,
+        "formServiceRevision": 2,
+        "reverseObjectKeys": false,
+        "reverseChoiceArray": false,
+        "expectedOk": false,
+        "expectedStatus": 409,
+        "expectedCode": "intake_closed"
+      }
+    ],
+    "duplicateCases": [
+      {
+        "id": "exact_array_duplicate",
+        "kind": "duplicate_selection_exact",
+        "expectedStatus": 400,
+        "expectedCode": "invalid_request"
+      },
+      {
+        "id": "duplicate_linked_standalone_repeat",
+        "kind": "standalone_repeats_linked",
+        "expectedStatus": 422,
+        "expectedCode": "duplicate_linked_addon_selection"
+      },
+      {
+        "id": "duplicate_linked_from_two_choices",
+        "kind": "two_choices_same_linked_addon",
+        "expectedStatus": 422,
+        "expectedCode": "duplicate_linked_addon_selection"
+      },
+      {
+        "id": "duplicate_standalone_different_quantity",
+        "kind": "standalone_repeats_different_quantity",
+        "expectedStatus": 422,
+        "expectedCode": "duplicate_addon_selection"
+      }
+    ]
+  },
+  "materialChangeExpectedKinds": [
+    "field_removed",
+    "field_added_required",
+    "field_required_tightened",
+    "field_type_changed",
+    "field_constraints_changed",
+    "field_label_or_description_changed",
+    "choice_option_removed",
+    "choice_option_label_changed",
+    "linked_addon_changed",
+    "pricing_changed"
+  ]
+}

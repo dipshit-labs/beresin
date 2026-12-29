@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/request-form/v2/request-form.schema.json",
+  "title": "RequestFormConfiguration",
+  "description": "Public Request Form configuration for one immutable Service revision. Excludes core Brief identity and system fields and forbids copied Pricing or Estimated Turnaround data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "serviceId", "serviceRevision", "fields"],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 2
+    },
+    "serviceId": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+    },
+    "serviceRevision": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+    },
+    "fields": {
+      "type": "array",
+      "description": "Ordered list of Request Form fields in explicit presentation order. Field identity is fieldId, never label or array index. Empty when a Service defines no extra fields.",
+      "items": {
+        "$ref": "#/$defs/RequestFormField"
+      }
+    }
+  },
+  "$defs": {
+    "NonBlankLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "\\S"
+    },
+    "NonBlankDescription": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "\\S"
+    },
+    "NonBlankHint": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "\\S"
+    },
+    "CalendarDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "AllowedAttachmentContentType": {
+      "type": "string",
+      "enum": ["image/png", "image/jpeg", "image/webp", "application/pdf"]
+    },
+    "LinkedFormChoiceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "optionId"],
+      "description": "Reference to a Request Form choice field and option that derives a linked Add-on without defining a second price.",
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "RequestFormChoiceOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["optionId", "label"],
+      "description": "Single selectable option for a choice field. May reference a linked Add-on by ID only and never stores copied Pricing or Estimated Turnaround values.",
+      "properties": {
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "#/$defs/NonBlankDescription"
+        },
+        "linkedAddOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "TextRequestFormField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "answerType", "label", "required", "presentation"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "answerType": {
+          "type": "string",
+          "const": "text"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "#/$defs/NonBlankDescription"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "presentation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["textStyle"],
+          "properties": {
+            "textStyle": {
+              "type": "string",
+              "enum": ["short_text", "long_text"]
+            },
+            "placeholder": {
+              "$ref": "#/$defs/NonBlankHint"
+            }
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "minLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            }
+          }
+        }
+      }
+    },
+    "SingleChoiceRequestFormField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "answerType", "selectionMode", "label", "required", "options"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "answerType": {
+          "type": "string",
+          "const": "choice"
+        },
+        "selectionMode": {
+          "type": "string",
+          "const": "single"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "#/$defs/NonBlankDescription"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/RequestFormChoiceOption"
+          }
+        },
+        "presentation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "placeholder": {
+              "$ref": "#/$defs/NonBlankHint"
+            },
+            "helpText": {
+              "$ref": "#/$defs/NonBlankHint"
+            }
+          }
+        }
+      }
+    },
+    "MultipleChoiceRequestFormField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "answerType", "selectionMode", "label", "required", "options"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "answerType": {
+          "type": "string",
+          "const": "choice"
+        },
+        "selectionMode": {
+          "type": "string",
+          "const": "multiple"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "#/$defs/NonBlankDescription"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/RequestFormChoiceOption"
+          }
+        },
+        "presentation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "helpText": {
+              "$ref": "#/$defs/NonBlankHint"
+            }
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "minSelections": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "maxSelections": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        }
+      }
+    },
+    "NumberRequestFormField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "answerType", "label", "required"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "answerType": {
+          "type": "string",
+          "const": "number"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "#/$defs/NonBlankDescription"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "presentation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "placeholder": {
+              "$ref": "#/$defs/NonBlankHint"
+            },
+            "unitLabel": {
+              "$ref": "#/$defs/NonBlankHint"
+            }
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "integerOnly": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "DateRequestFormField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "answerType", "label", "required"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "answerType": {
+          "type": "string",
+          "const": "date"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "#/$defs/NonBlankDescription"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "presentation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "placeholder": {
+              "$ref": "#/$defs/NonBlankHint"
+            }
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "minDate": {
+              "$ref": "#/$defs/CalendarDate"
+            },
+            "maxDate": {
+              "$ref": "#/$defs/CalendarDate"
+            }
+          }
+        }
+      }
+    },
+    "FilesRequestFormField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "answerType", "label", "required", "constraints"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "answerType": {
+          "type": "string",
+          "const": "files"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "#/$defs/NonBlankDescription"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "presentation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "helpText": {
+              "$ref": "#/$defs/NonBlankHint"
+            }
+          }
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxFiles", "allowedContentTypes", "maxSizeBytes"],
+          "properties": {
+            "maxFiles": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "allowedContentTypes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/AllowedAttachmentContentType"
+              }
+            },
+            "maxSizeBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000000
+            }
+          }
+        }
+      }
+    },
+    "RequestFormField": {
+      "oneOf": [
+        { "$ref": "#/$defs/TextRequestFormField" },
+        { "$ref": "#/$defs/SingleChoiceRequestFormField" },
+        { "$ref": "#/$defs/MultipleChoiceRequestFormField" },
+        { "$ref": "#/$defs/NumberRequestFormField" },
+        { "$ref": "#/$defs/DateRequestFormField" },
+        { "$ref": "#/$defs/FilesRequestFormField" }
+      ]
+    }
+  }
+}
