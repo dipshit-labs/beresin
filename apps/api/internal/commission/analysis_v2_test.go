@@ -810,6 +810,42 @@ func waitForBlockedTransaction(t *testing.T, pool *pgxpool.Pool, blockerPID uint
 	}, 4*time.Second, 10*time.Millisecond)
 }
 
+func TestV2AnalysisProducerWaitsForWorkspaceBeforeLockingService(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	h := newV2ProducerHarness(t)
+	g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-workspace-policy", 1)
+
+	editor, err := h.iso.Pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = editor.Rollback(context.Background()) }()
+	_, err = editor.Exec(ctx, "SELECT id FROM workspaces WHERE id = $1 FOR UPDATE", g.workspaceID)
+	require.NoError(t, err)
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := h.producer.CommitInitialRun(ctx, commission.InitialV2AnalysisInput{
+			Deployment: h.deployment, FixtureGeneration: h.generation,
+			WorkspaceID: g.workspaceID, CommissionID: g.commissionID,
+			BriefID: g.briefID, BriefVersion: 1,
+			ServiceID: g.serviceID, ServiceRevision: 1,
+		})
+		result <- err
+	}()
+	waitForBlockedTransaction(t, h.iso.Pool, editor.Conn().PgConn().PID())
+	// The waiting producer must leave the inherited Service available to the trigger.
+	_, err = editor.Exec(ctx, "SELECT id FROM services WHERE id = $1 FOR UPDATE NOWAIT", g.serviceID)
+	require.NoError(t, err)
+	_, err = editor.Exec(ctx, "UPDATE workspaces SET default_policy_terms = 'Revised terms' WHERE id = $1", g.workspaceID)
+	require.NoError(t, err)
+	require.NoError(t, editor.Commit(ctx))
+	require.ErrorIs(t, <-result, commission.ErrAnalysisBindingMismatch)
+	runs, commands := countRunsAndCommands(t, ctx, h.iso.Pool, g.commissionID)
+	require.Zero(t, runs)
+	require.Zero(t, commands)
+}
+
 func TestV2AnalysisProducerSerializesGenerationGuardWithReset(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

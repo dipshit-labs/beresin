@@ -223,6 +223,17 @@ func (p *V2AnalysisProducer) commitInitialRunNormalizedTx(
 		return CommittedV2AnalysisRun{}, fmt.Errorf("locking Commission: %w", err)
 	}
 
+	// Workspace policy edits lock the Workspace before updating inherited Services.
+	// Take the run's foreign-key lock now, before holding any Service share lock.
+	var workspaceID uuid.UUID
+	err = tx.QueryRow(ctx, "SELECT id FROM public.workspaces WHERE id = $1 FOR KEY SHARE", in.WorkspaceID).Scan(&workspaceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CommittedV2AnalysisRun{}, ErrAnalysisBindingMismatch
+	}
+	if err != nil {
+		return CommittedV2AnalysisRun{}, fmt.Errorf("locking Workspace: %w", err)
+	}
+
 	// Verify exact Service, Brief, Brief revision (no fallback to latest), and
 	// persisted Brief evidence snapshot under row share locks held until commit.
 	var boundMatch bool
