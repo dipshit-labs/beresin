@@ -303,6 +303,7 @@ type workspacePolicyDefaults struct {
 type boundV2Run struct {
 	runStatus                string
 	briefID                  uuid.UUID
+	staleInput               bool
 	workspaceCurrency        string
 	policyIncludedRevisions  int64
 	policyExtraRevisionPrice *int64
@@ -732,6 +733,15 @@ func (c *V2EventConsumer) lockAndBindV2Event(
 	}
 
 	bound, current, err := lockCurrentV2Run(ctx, tx, row.RunID, committedInput, ws)
+	if err == nil && current && bound.staleInput {
+		// A terminal event settles an otherwise current run even if its inputs changed.
+		// Started and tool activity still have no effect on stale work.
+		switch row.Type {
+		case clarificationEvent, completedEvent, failedEvent:
+			err = failV2Analysis(ctx, tx, row.RunID, "StaleInput")
+		}
+		return boundV2Run{}, committedInput, false, err
+	}
 	return bound, committedInput, current, err
 }
 
@@ -793,6 +803,7 @@ func lockCurrentV2Run(
 	var (
 		runStatus       string
 		briefID         uuid.UUID
+		staleInput      bool
 		policySource    string
 		svcIncludedRev  *int64
 		svcExtraRev     *int64
@@ -800,7 +811,7 @@ func lockCurrentV2Run(
 		milestoneLabels []string
 	)
 	err := tx.QueryRow(ctx, `
-		SELECT run.status, b.id,
+		SELECT run.status, b.id, b.version <> $4 OR s.revision <> $6,
 		       s.policy_source, s.policy_included_revisions, s.policy_extra_revision_price,
 		       s.policy_terms, s.default_milestone_labels
 		FROM public.agent_runs run
@@ -813,13 +824,11 @@ func lockCurrentV2Run(
 		  AND NOT run.invalidated
 		  AND run.status IN ('Queued', 'Running')
 		  AND run.brief_version = $4
-		  AND b.version = $4
 		  AND s.id = $5
-		  AND s.revision = $6
 		  AND run.id = (SELECT id FROM public.agent_runs WHERE commission_id = $2 `+latestRunOrder+`)
 		FOR SHARE OF run, s, b
 	`, runID, input.CommissionID, input.WorkspaceID, int32(input.BriefVersion), input.ServiceID, int64(input.ServiceRevision)).Scan(
-		&runStatus, &briefID, &policySource, &svcIncludedRev, &svcExtraRev, &svcPolicyTerms, &milestoneLabels,
+		&runStatus, &briefID, &staleInput, &policySource, &svcIncludedRev, &svcExtraRev, &svcPolicyTerms, &milestoneLabels,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return boundV2Run{}, false, nil
@@ -898,6 +907,7 @@ func lockCurrentV2Run(
 	bound := boundV2Run{
 		runStatus:                runStatus,
 		briefID:                  briefID,
+		staleInput:               staleInput,
 		workspaceCurrency:        ws.currency,
 		policyIncludedRevisions:  ws.includedRevisions,
 		policyExtraRevisionPrice: ws.extraRevision,

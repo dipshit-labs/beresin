@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1402,45 +1403,62 @@ func TestV2EventConsumerReplayConcurrencyStaleSupersededAndRetiredGeneration(t *
 		require.Equal(t, "Running", runRep.Status, "stale replyRevision event must be ignored")
 	})
 
-	t.Run("stale Brief revision, stale Service revision, superseded run, and closed Commission ignore late events", func(t *testing.T) {
+	t.Run("stale Brief and Service revisions settle current runs", func(t *testing.T) {
 		t.Parallel()
-		// 1. Stale Brief revision (v1 -> v2) ignores Completed and StaleInput Failed.
 		h := newV2ConsumerHarness(t)
-		gBrief := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-stale-brief", 1)
-		cBrief := h.commitInitial(t, gBrief, true, true)
-		blockBrief := h.briefBlockID(t, gBrief.briefID, 1)
-		_, err := h.iso.Pool.Exec(ctx, `UPDATE briefs SET version = 2, description = 'Updated Brief v2.' WHERE id = $1`, gBrief.briefID)
-		require.NoError(t, err)
-		h.publishV2Event(t, cBrief, "CommissionAnalysisCompleted", "2026-12-30T03:51:00Z", validV2CompletedPayload(gBrief.briefID, blockBrief, gBrief.serviceID))
-		h.publishV2Event(t, cBrief, "CommissionAnalysisFailed", "2026-12-30T03:51:01Z", map[string]any{
-			"code": "StaleInput", "safeMessage": "The Commission changed before analysis finished.", "retryable": false,
-		})
-		require.Equal(t, 2, h.consumeAll(t))
-		runBrief, err := h.store.ReadV2Analysis(ctx, gBrief.workspaceID, gBrief.commissionID)
-		require.NoError(t, err)
-		require.Equal(t, "Queued", runBrief.Status)
-		var briefDrafts int
-		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT count(*) FROM drafts WHERE commission_id = $1`, gBrief.commissionID).Scan(&briefDrafts))
-		require.Zero(t, briefDrafts)
+		for _, input := range []string{"Brief", "Service"} {
+			t.Run(input, func(t *testing.T) {
+				g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-stale-"+strings.ToLower(input), 1)
+				committed := h.commitInitial(t, g, true, true)
+				blockID := h.briefBlockID(t, g.briefID, 1)
+				if input == "Brief" {
+					_, err := h.iso.Pool.Exec(ctx, `UPDATE briefs SET version = 2, description = 'Updated Brief v2.' WHERE id = $1`, g.briefID)
+					require.NoError(t, err)
+				} else {
+					h.publishV2Event(t, committed, "CommissionAnalysisStarted", "2026-12-30T03:50:59Z", map[string]any{})
+					h.consumeExpectClaimed(t)
+					_, err := h.iso.Pool.Exec(ctx, `UPDATE services SET title = 'Updated Service title' WHERE id = $1`, g.serviceID)
+					require.NoError(t, err)
+				}
+				eventID := h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2026-12-30T03:51:00Z",
+					validV2CompletedPayload(g.briefID, blockID, g.serviceID))
+				h.consumeExpectClaimed(t)
 
-		// 2. Stale Service revision (rev 1 -> rev 2) ignores late Completed.
-		gSvc := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-stale-svc", 1)
-		cSvc := h.commitInitial(t, gSvc, true, true)
-		blockSvc := h.briefBlockID(t, gSvc.briefID, 1)
-		_, err = h.iso.Pool.Exec(ctx, `UPDATE services SET title = 'Updated Service Title' WHERE id = $1`, gSvc.serviceID)
-		require.NoError(t, err)
-		h.publishV2Event(t, cSvc, "CommissionAnalysisCompleted", "2026-12-30T03:51:10Z", validV2CompletedPayload(gSvc.briefID, blockSvc, gSvc.serviceID))
-		h.consumeExpectClaimed(t)
-		runSvc, err := h.store.ReadV2Analysis(ctx, gSvc.workspaceID, gSvc.commissionID)
-		require.NoError(t, err)
-		require.Equal(t, "Queued", runSvc.Status)
+				run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+				require.NoError(t, err)
+				require.Equal(t, "Failed", run.Status)
+				require.Equal(t, &commission.V2RunFailure{
+					Code: "StaleInput", SafeMessage: "The Commission changed before analysis finished.",
+				}, run.Failure)
+				require.Empty(t, run.Recommendation)
+				designerView, err := h.store.ReadDesignerCommission(ctx, g.workspaceID, g.commissionID)
+				require.NoError(t, err)
+				require.Empty(t, designerView.Draft)
+				var eventStatus string
+				var processed bool
+				require.NoError(t, h.iso.Pool.QueryRow(ctx, `
+					SELECT status, EXISTS (SELECT 1 FROM processed_events WHERE event_id = $1)
+					FROM agent_events WHERE id = $1
+				`, eventID).Scan(&eventStatus, &processed))
+				require.Equal(t, "Completed", eventStatus)
+				require.True(t, processed)
 
-		// 3. Superseded run ignores late events from older run.
+				rerun, err := h.store.RerunAnalysis(ctx, g.workspaceID, g.commissionID)
+				require.NoError(t, err)
+				require.Equal(t, "Queued", rerun.Status)
+				require.NotEqual(t, committed.RunID, rerun.ID)
+			})
+		}
+	})
+
+	t.Run("superseded runs and closed Commissions ignore late events", func(t *testing.T) {
+		t.Parallel()
+		h := newV2ConsumerHarness(t)
 		gSup := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-superseded", 1)
 		cSup := h.commitInitial(t, gSup, true, true)
 		blockSup := h.briefBlockID(t, gSup.briefID, 1)
 		newerRunID := uuid.New()
-		_, err = h.iso.Pool.Exec(ctx, `
+		_, err := h.iso.Pool.Exec(ctx, `
 			INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status, created_at)
 			VALUES ($1, $2, $3, 1, 'Queued', clock_timestamp() + interval '5 seconds')
 		`, newerRunID, gSup.commissionID, gSup.workspaceID)
@@ -1451,7 +1469,7 @@ func TestV2EventConsumerReplayConcurrencyStaleSupersededAndRetiredGeneration(t *
 		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT status FROM agent_runs WHERE id = $1`, cSup.RunID).Scan(&oldStatus))
 		require.Equal(t, "Queued", oldStatus)
 
-		// 4. Closed Commission ignores late Completed event.
+		// A closed Commission ignores late Completed events.
 		gClosed := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-closed", 1)
 		cClosed := h.commitInitial(t, gClosed, true, true)
 		blockClosed := h.briefBlockID(t, gClosed.briefID, 1)
