@@ -151,7 +151,16 @@ The portable Compose stack uses one database selected by `POSTGRES_DB`. The migr
 
 The private Brief evidence endpoint is opt-in. Apply migration `00013` before enabling it. Go binds a separate HTTPS listener with `INTERNAL_API_ADDR` (a private or loopback IP and port), `INTERNAL_API_TLS_CERT_FILE`, and `INTERNAL_API_TLS_KEY_FILE`. Set `INTERNAL_API_DEPLOYMENT` to the deployment in the queue generation table and provision a dedicated `INTERNAL_API_WORKER_TOKEN` per environment. Keep the listener on the service network and out of the public proxy. With all five settings unset, Go starts only its public API.
 
-The first Go evidence reader allows the Brief's preferred deadline, budget, and description. It can also return the description as one persisted text block. It resolves these values from an immutable Brief revision snapshot and denies description text containing URLs or values shaped like upload claims. Migration `00013` refuses rollback while committed v2 invocations still reference Brief evidence.
+To enable the listener in Compose, provide `INTERNAL_API_DEPLOYMENT` and `INTERNAL_API_WORKER_TOKEN` to Compose, and set `INTERNAL_API_TLS_CERT_SOURCE` and `INTERNAL_API_TLS_KEY_SOURCE` to absolute host paths. The certificate must cover the `brief-evidence` DNS name, and Go's non-root container user must be able to read both mounted files. Clients on the evidence network use `https://brief-evidence:8443` and must trust the certificate's issuing CA. Run from the repository root:
+
+```sh
+docker compose -f infra/compose/compose.production.yaml \
+  -f infra/compose/compose.brief-evidence.yaml up -d --build --wait
+```
+
+The [override](infra/compose/compose.brief-evidence.yaml) attaches only the API and Agent to the internal evidence network. It binds Go to the API's static address on that network and leaves port `8443` unpublished. If the subnet overlaps an existing network, update the subnet, `ipv4_address`, and `INTERNAL_API_ADDR` together. Keep the public proxy on the public API's `8080` listener.
+
+The first Go evidence reader allows the Brief's preferred deadline, budget, and description. It can also return the description as one persisted text block. It resolves these values from an immutable Brief revision snapshot and rejects description text containing `://`, protocol-relative links, `www.` links, `/api/v1/` or `/api/v2/` paths, or text matching upload-claim or credential patterns. Migration `00013` refuses rollback while committed v2 invocations still reference Brief evidence.
 
 ### Technology stack
 
