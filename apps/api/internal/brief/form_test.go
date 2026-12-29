@@ -308,7 +308,11 @@ func TestAnswerBoundaries(t *testing.T) {
 		{0, `"🎨🎨🎨"`, ""},
 		{0, `"🎨🎨"`, "invalid_field_answer"},
 		{4, "10", ""},
+		{4, "10.0", ""},
+		{4, "1e1", ""},
 		{4, "10.01", "invalid_field_answer"},
+		{4, "10.0000000000000001", "invalid_field_answer"},
+		{4, "0.99999999999999999", "invalid_field_answer"},
 		{5, `"2027-02-29"`, "invalid_request"},
 		{5, `"2027-07-01"`, "invalid_field_answer"},
 		{2, `["40000000-0000-4000-8000-000000000001","40000000-0000-4000-8000-000000000002"]`, "invalid_field_answer"},
@@ -343,12 +347,18 @@ func TestStableIdentityAndLinkBijection(t *testing.T) {
 		value  any
 	}{
 		{"duplicate field", fields[0].(map[string]any), "fieldId", fields[1].(map[string]any)["fieldId"]},
+		{"zero field id", fields[0].(map[string]any), "fieldId", uuid.Nil},
 		{"duplicate option", one[1].(map[string]any), "optionId", one[0].(map[string]any)["optionId"]},
+		{"zero option id", one[1].(map[string]any), "optionId", uuid.Nil},
 		{"missing backlink", one[0].(map[string]any), "linkedAddOnId", nil},
 		{"private link", one[0].(map[string]any), "linkedAddOnId", f.IDs.AddOnQuoteOnly},
 		{"duplicate link", one[0].(map[string]any), "linkedAddOnId", f.IDs.AddOnCommercial},
 		{"reversed dates", fields[5].(map[string]any), "constraints", map[string]string{"minDate": "2027-03-01", "maxDate": "2027-02-28"}},
 		{"no integer", fields[4].(map[string]any), "constraints", map[string]any{"integerOnly": true, "min": 1.1, "max": 1.9}},
+		{"no integer high precision", fields[4].(map[string]any), "constraints", map[string]any{"integerOnly": true, "min": json.Number("1.0000000000000001"), "max": json.Number("1.9999999999999999")}},
+		{"no integer negative", fields[4].(map[string]any), "constraints", map[string]any{"integerOnly": true, "min": json.Number("-1.9"), "max": json.Number("-1.1")}},
+		{"no integer negative fraction", fields[4].(map[string]any), "constraints", map[string]any{"integerOnly": true, "min": json.Number("-0.9"), "max": json.Number("-0.1")}},
+		{"no integer carry", fields[4].(map[string]any), "constraints", map[string]any{"integerOnly": true, "min": json.Number("9.5"), "max": json.Number("9.9")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := tc.target[tc.key]
@@ -484,4 +494,122 @@ func TestMaterialChangesByIdentity(t *testing.T) {
 	require.Equal(t, f.ValidFiveFileSubmission.Answers[0].Value, report.Answers[0].RetainedValue)
 	require.Len(t, report.DerivedLinkedAddOns, 2)
 	require.Equal(t, f.IDs.AddOnRush, report.DerivedLinkedAddOns[1].AddOnID)
+}
+
+func TestExactNumericBoundsAndIntegerOnly(t *testing.T) {
+	v, f := setup(t)
+	basis := f.PricingBases.AuthorizedRev2
+	old, err := v.Revision(f.Forms.Rev2, basis)
+	require.NoError(t, err)
+
+	makeRev := func(rev int64, constraints map[string]any) *brief.Revision {
+		t.Helper()
+		var form map[string]any
+		require.NoError(t, json.Unmarshal(f.Forms.Rev2, &form))
+		form["serviceRevision"] = rev
+		fields := form["fields"].([]any)
+		fields[4].(map[string]any)["constraints"] = constraints
+		raw, err := json.Marshal(form)
+		require.NoError(t, err)
+		b := basis
+		b.ServiceRevision = rev
+		r, err := v.Revision(raw, b)
+		require.NoError(t, err)
+		return r
+	}
+
+	// Tightening max from 10 to 9.9999999999999999 must be detected as a material change.
+	tightened := makeRev(3, map[string]any{
+		"min": json.Number("1"),
+		"max": json.Number("9.9999999999999999"),
+	})
+	report, err := tightened.Compare(old, f.input())
+	require.NoError(t, err)
+	require.Len(t, report.MaterialChanges, 1)
+	require.Equal(t, "field_constraints_changed", report.MaterialChanges[0].Kind)
+	require.True(t, report.Reconfirmation.ExplicitConfirmationRequired)
+
+	in := f.input()
+	in.ServiceRevision = 3
+	_, err = tightened.Reconfirm(old, in, false, f.IDs.KeyInitial, f.IDs.KeyFresh)
+	require.EqualError(t, err, "confirmation_required")
+
+	in.Answers[4].Value = json.RawMessage("10")
+	_, err = tightened.Reconfirm(old, in, true, f.IDs.KeyInitial, f.IDs.KeyFresh)
+	require.EqualError(t, err, "invalid_field_answer")
+
+	in.Answers[4].Value = json.RawMessage("9.9999999999999999")
+	_, err = tightened.Reconfirm(old, in, true, f.IDs.KeyInitial, f.IDs.KeyFresh)
+	require.NoError(t, err)
+
+	// Numerically identical bounds (10 vs 10.0) are not a material change.
+	equivalent := makeRev(3, map[string]any{
+		"min": json.Number("1.0"),
+		"max": json.Number("10.0"),
+	})
+	report, err = equivalent.Compare(old, f.input())
+	require.NoError(t, err)
+	require.Empty(t, report.MaterialChanges)
+	require.False(t, report.Reconfirmation.ExplicitConfirmationRequired)
+	in = f.input()
+	in.ServiceRevision = 3
+	_, err = equivalent.Reconfirm(old, in, false, f.IDs.KeyInitial, f.IDs.KeyFresh)
+	require.NoError(t, err)
+
+	// Exact integrality check rejects near-integer floats and accepts exact integer forms.
+	intOnly := makeRev(3, map[string]any{
+		"min":         json.Number("1"),
+		"max":         json.Number("10"),
+		"integerOnly": true,
+	})
+	in = f.input()
+	in.ServiceRevision = 3
+	for _, tc := range []struct {
+		value string
+		valid bool
+	}{
+		{"1.0000000000000001", false},
+		{"10.0000000000000001", false},
+		{"1e1000000", false},
+		{`"1"`, false},
+		{"null", false},
+		{"1.0", true},
+		{"1e1", true},
+		{"100e-1", true},
+	} {
+		in.Answers[4].Value = json.RawMessage(tc.value)
+		_, err = intOnly.Validate(in)
+		if tc.valid {
+			require.NoError(t, err, "expected %s to be accepted", tc.value)
+		} else {
+			require.EqualError(t, err, "invalid_field_answer", "expected %s to be rejected", tc.value)
+		}
+	}
+
+	// Negative and zero bounds with exact comparison and integrality.
+	zeroSpan := makeRev(3, map[string]any{
+		"min":         json.Number("-0.1"),
+		"max":         json.Number("0.1"),
+		"integerOnly": true,
+	})
+	in = f.input()
+	in.ServiceRevision = 3
+	for _, tc := range []struct {
+		value string
+		valid bool
+	}{
+		{"0", true},
+		{"-0.0", true},
+		{"-0.0000000000000001", false},
+		{"0.0000000000000001", false},
+		{"1", false},
+	} {
+		in.Answers[4].Value = json.RawMessage(tc.value)
+		_, err = zeroSpan.Validate(in)
+		if tc.valid {
+			require.NoError(t, err, "expected %s to be accepted", tc.value)
+		} else {
+			require.EqualError(t, err, "invalid_field_answer", "expected %s to be rejected", tc.value)
+		}
+	}
 }

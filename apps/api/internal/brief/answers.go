@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"math"
 	"time"
 	"unicode/utf8"
 
@@ -62,8 +61,8 @@ func (c constraints) accepts(kind string, raw json.RawMessage) bool {
 		var s string
 		return json.Unmarshal(raw, &s) == nil && validDate(s) && s >= c.MinDate && (c.MaxDate == "" || s <= c.MaxDate)
 	case "number":
-		var n *float64
-		return json.Unmarshal(raw, &n) == nil && n != nil && (!c.IntegerOnly || math.Trunc(*n) == *n) && (c.Min == nil || *n >= *c.Min) && (c.Max == nil || *n <= *c.Max)
+		n, ok := parseExactNumber(raw)
+		return ok && (!c.IntegerOnly || n.isInt()) && (c.Min == nil || n.cmp(*c.Min) >= 0) && (c.Max == nil || n.cmp(*c.Max) <= 0)
 	}
 	return false
 }

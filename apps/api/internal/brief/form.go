@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"math"
+	"slices"
 	"time"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
@@ -77,11 +77,26 @@ type option struct {
 
 type constraints struct {
 	MinLength, MaxLength, MinSelections, MaxSelections int
-	Min, Max                                           *float64
+	Min, Max                                           *exactNumber
 	IntegerOnly                                        bool
 	MinDate, MaxDate                                   string
 	MaxFiles, MaxSizeBytes                             int
 	AllowedContentTypes                                []string
+}
+
+func (c constraints) equal(other constraints) bool {
+	return c.MinLength == other.MinLength &&
+		c.MaxLength == other.MaxLength &&
+		c.MinSelections == other.MinSelections &&
+		c.MaxSelections == other.MaxSelections &&
+		equalExactNumberPtr(c.Min, other.Min) &&
+		equalExactNumberPtr(c.Max, other.Max) &&
+		c.IntegerOnly == other.IntegerOnly &&
+		c.MinDate == other.MinDate &&
+		c.MaxDate == other.MaxDate &&
+		c.MaxFiles == other.MaxFiles &&
+		c.MaxSizeBytes == other.MaxSizeBytes &&
+		slices.Equal(c.AllowedContentTypes, other.AllowedContentTypes)
 }
 
 func validDate(s string) bool {
@@ -96,7 +111,7 @@ func (c constraints) valid(count int) bool {
 	if c.MinSelections > count || c.MaxSelections > count || (c.MaxSelections > 0 && c.MinSelections > c.MaxSelections) {
 		return false
 	}
-	if c.Min != nil && c.Max != nil && (*c.Min > *c.Max || c.IntegerOnly && math.Ceil(*c.Min) > math.Floor(*c.Max)) {
+	if c.Min != nil && c.Max != nil && (c.Min.cmp(*c.Max) > 0 || c.IntegerOnly && c.Min.ceil().cmp(c.Max.floor()) > 0) {
 		return false
 	}
 	return (c.MinDate == "" || validDate(c.MinDate)) && (c.MaxDate == "" || validDate(c.MaxDate) && c.MinDate <= c.MaxDate)
@@ -143,7 +158,7 @@ func (v *Validator) Revision(raw []byte, basis pricing.ServiceBasis) (*Revision,
 	fields := make(map[uuid.UUID]field)
 	for i := range form.Fields {
 		f := &form.Fields[i]
-		if _, exists := fields[f.FieldID]; exists || !f.Constraints.valid(len(f.Options)) {
+		if _, exists := fields[f.FieldID]; f.FieldID == uuid.Nil || exists || !f.Constraints.valid(len(f.Options)) {
 			return nil, ErrInvalidForm
 		}
 		if f.Required && f.AnswerType == "files" {
@@ -154,7 +169,7 @@ func (v *Validator) Revision(raw []byte, basis pricing.ServiceBasis) (*Revision,
 		}
 		f.choices = make(map[uuid.UUID]option)
 		for _, o := range f.Options {
-			if _, exists := f.choices[o.OptionID]; exists {
+			if _, exists := f.choices[o.OptionID]; o.OptionID == uuid.Nil || exists {
 				return nil, ErrInvalidForm
 			}
 			f.choices[o.OptionID] = o

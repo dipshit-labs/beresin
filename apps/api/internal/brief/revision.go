@@ -60,7 +60,7 @@ func (r *Revision) changes(old *Revision) []Change {
 		if prev.Label != f.Label || prev.Description != f.Description {
 			add("field_label_or_description_changed")
 		}
-		if !reflect.DeepEqual(prev.Constraints, f.Constraints) {
+		if !prev.Constraints.equal(f.Constraints) {
 			add("field_constraints_changed")
 		}
 		changes = append(changes, choiceChanges(prev, f)...)
