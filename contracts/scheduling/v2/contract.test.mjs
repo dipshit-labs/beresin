@@ -254,7 +254,7 @@ function localWallToUtcMs(isoDate, hour, minute, second, timeZone) {
     exactMatches.sort((left, right) => left - right)
     return exactMatches[0]
   }
-  // Spring-forward gap: advance using pre-transition offset (matches Go time.Date).
+  // Spring-forward gap: advance explicitly using pre-transition offset (Go must disambiguate explicitly, not rely on time.Date).
   const preOffset = offsetMsAt(target - 12 * 3_600_000, timeZone)
   return target - preOffset
 }
@@ -495,21 +495,36 @@ function collectExternalDates(item, timeZone) {
   return dateSet
 }
 
-function indexWorkloadItem(item, ctx, counters) {
+function unionDatesByIdentity(datesById, itemId, dateSet) {
+  let combined = datesById.get(itemId)
+  if (!combined) {
+    combined = new Set()
+    datesById.set(itemId, combined)
+  }
+  for (const date of dateSet) {
+    combined.add(date)
+  }
+}
+
+function indexWorkloadItem(item, ctx, datesByKind) {
   if (item.itemKind === 'reminder') return
   if (ctx.replacingItemId && item.itemId === ctx.replacingItemId) return
   if (item.itemKind === 'project') {
     const dates = collectProjectDates(item, ctx)
-    if (dates) addDatesToCounter(dates, counters.projectsByDate)
+    if (dates) unionDatesByIdentity(datesByKind.projectsById, item.itemId, dates)
     return
   }
   if (item.itemKind === 'hold') {
     const dates = collectHoldDates(item, ctx)
-    if (dates) addDatesToCounter(dates, counters.holdsByDate)
+    if (dates) unionDatesByIdentity(datesByKind.holdsById, item.itemId, dates)
     return
   }
   if (item.itemKind === 'external_work') {
-    addDatesToCounter(collectExternalDates(item, ctx.timeZone), counters.externalByDate)
+    unionDatesByIdentity(
+      datesByKind.externalById,
+      item.itemId,
+      collectExternalDates(item, ctx.timeZone),
+    )
   }
 }
 
@@ -522,10 +537,10 @@ function buildEffectiveWorkloadIndex({ basis, commissionId, projectionOrigin, re
     if (item.status !== 'Completed') activeProjectCommissionIds.add(item.commissionId)
   }
 
-  const counters = {
-    externalByDate: new Map(),
-    holdsByDate: new Map(),
-    projectsByDate: new Map(),
+  const datesByKind = {
+    externalById: new Map(),
+    holdsById: new Map(),
+    projectsById: new Map(),
   }
   const ctx = {
     activeProjectCommissionIds,
@@ -537,7 +552,22 @@ function buildEffectiveWorkloadIndex({ basis, commissionId, projectionOrigin, re
     timeZone: basis.timeZone,
   }
   for (const item of basis.workloadItems) {
-    indexWorkloadItem(item, ctx, counters)
+    indexWorkloadItem(item, ctx, datesByKind)
+  }
+
+  const counters = {
+    externalByDate: new Map(),
+    holdsByDate: new Map(),
+    projectsByDate: new Map(),
+  }
+  for (const dates of datesByKind.projectsById.values()) {
+    addDatesToCounter(dates, counters.projectsByDate)
+  }
+  for (const dates of datesByKind.holdsById.values()) {
+    addDatesToCounter(dates, counters.holdsByDate)
+  }
+  for (const dates of datesByKind.externalById.values()) {
+    addDatesToCounter(dates, counters.externalByDate)
   }
   return counters
 }
@@ -736,12 +766,38 @@ function resolveWorkspaceBasis(rawBasis) {
   return basis
 }
 
+function findAuthorizedQuoteSnapshot(quoteRef, workspaceId, commissionId) {
+  const snapshot = Object.values(conformance.quoteSnapshots).find(
+    entry => entry.calculationId === quoteRef.id,
+  )
+  if (!snapshot || snapshot.workspaceId !== workspaceId || snapshot.commissionId !== commissionId) {
+    return null
+  }
+  return snapshot
+}
+
 function validateSchedulePreconditions({
   basis,
   callerSeam = 'authorized_web',
   commissionContext,
   request,
 }) {
+  let authorizedQuoteSnapshot = null
+  if (request.quoteRef) {
+    authorizedQuoteSnapshot = findAuthorizedQuoteSnapshot(
+      request.quoteRef,
+      basis.workspaceId,
+      commissionContext.commissionId,
+    )
+    if (!authorizedQuoteSnapshot) {
+      return {
+        error:
+          callerSeam === 'internal_worker'
+            ? problemResult(403, 'schedule_access_denied')
+            : problemResult(404, 'not_found'),
+      }
+    }
+  }
   if (!isValidIanaTimeZone(basis.timeZone))
     return { error: problemResult(422, 'invalid_time_zone') }
   if (!validateWorkingHours(basis.workingHours)) {
@@ -753,25 +809,12 @@ function validateSchedulePreconditions({
     if (!parsed) return { error: problemResult(422, 'invalid_calendar_exception') }
     exceptionIntervals.push(parsed)
   }
-  if (request.quoteRef) {
-    const snapshot = Object.values(conformance.quoteSnapshots).find(
-      entry => entry.calculationId === request.quoteRef.id,
-    )
-    if (
-      !snapshot ||
-      snapshot.workspaceId !== basis.workspaceId ||
-      snapshot.commissionId !== commissionContext.commissionId
-    ) {
-      return {
-        error:
-          callerSeam === 'internal_worker'
-            ? problemResult(403, 'schedule_access_denied')
-            : problemResult(404, 'not_found'),
-      }
-    }
-    if (snapshot.estimatedTurnaroundWorkingDays !== request.estimatedTurnaroundWorkingDays) {
-      return { error: problemResult(422, 'quote_calculation_mismatch') }
-    }
+  if (
+    authorizedQuoteSnapshot &&
+    authorizedQuoteSnapshot.estimatedTurnaroundWorkingDays !==
+      request.estimatedTurnaroundWorkingDays
+  ) {
+    return { error: problemResult(422, 'quote_calculation_mismatch') }
   }
   if (
     request.draftRevision !== undefined &&
@@ -854,13 +897,21 @@ function createSnapshotStore() {
       return { ok: true, result: structuredClone(entry.snapshot), status: 200 }
     },
     put({ calculationId, commissionId, snapshot, workspaceId }) {
-      if (!records.has(calculationId)) {
-        records.set(calculationId, {
-          commissionId,
-          snapshot: structuredClone(snapshot),
-          workspaceId,
-        })
+      const existing = records.get(calculationId)
+      if (existing) {
+        assert.ok(
+          existing.workspaceId === workspaceId &&
+            existing.commissionId === commissionId &&
+            isDeepStrictEqual(existing.snapshot, snapshot),
+          `Calculation ${calculationId} already stored with different scope or content`,
+        )
+        return
       }
+      records.set(calculationId, {
+        commissionId,
+        snapshot: structuredClone(snapshot),
+        workspaceId,
+      })
     },
   }
 }
@@ -1045,7 +1096,7 @@ function evaluateProposalSendCheck({ basis, calculationId, commissionContext, re
   const calc = evaluateSchedule({
     basis,
     calculationId,
-    callerSeam: 'internal_worker',
+    callerSeam: 'authorized_web',
     commissionContext,
     request: {
       draftRevision: request.draftRevision,
@@ -1124,11 +1175,24 @@ function evaluateInternalScheduleRequest({
     request.input.workspaceId === basis.workspaceId &&
     request.input.commissionId === commissionContext.commissionId
   if (!bindingMatches) return problemResult(403, 'schedule_access_denied')
+  if (
+    request.quoteRef !== undefined &&
+    !findAuthorizedQuoteSnapshot(
+      request.quoteRef,
+      basis.workspaceId,
+      commissionContext.commissionId,
+    )
+  ) {
+    return problemResult(403, 'schedule_access_denied')
+  }
 
   const envMatches =
     meta.deployment === conformance.activeEnvironment.deployment &&
     meta.fixtureGeneration === conformance.activeEnvironment.fixtureGeneration
-  if (!runActive || !envMatches) return problemResult(409, 'stale_run_input')
+  const draftFresh =
+    commissionContext.liveDraftRevision === undefined ||
+    committed.input.draftRevision === commissionContext.liveDraftRevision
+  if (!runActive || !envMatches || !draftFresh) return problemResult(409, 'stale_run_input')
 
   const calc = evaluateSchedule({
     basis,
@@ -1146,6 +1210,9 @@ function evaluateInternalScheduleRequest({
       ...(request.quoteRef !== undefined ? { quoteRef: request.quoteRef } : {}),
     },
   })
+  if (!calc.ok && calc.status === 409 && calc.problem.code === 'draft_revision_mismatch') {
+    return problemResult(409, 'stale_run_input')
+  }
   return calc
 }
 
@@ -2084,6 +2151,26 @@ test('Integrated Case 3: Hold->Project deduplication, warnings disabled (null), 
   assert.equal('proposedStartDate' in selfPost.result.dates, false)
   assert.equal('proposedDeliveryDate' in selfPost.result.dates, false)
 
+  // Repeated Project entries sharing the same itemId must not inflate daily counts
+  const duplicatedProjectBasis = makeTransitionBasis([
+    structuredClone(transition.convertedProjectItem),
+    structuredClone(transition.convertedProjectItem),
+  ])
+  const deduplicatedResult = evaluateSchedule({
+    basis: duplicatedProjectBasis,
+    calculationId: '61000000-0000-4000-8000-000000000766',
+    commissionContext: { commissionId: conformance.ids.commissionId, status: 'Open' },
+    request: {
+      estimatedTurnaroundWorkingDays: 5,
+      projectionOrigin: 'proposed_start',
+      proposedStartDate: '2027-01-04',
+    },
+  })
+  assert.equal(deduplicatedResult.ok, true)
+  assert.equal(deduplicatedResult.result.capacity.peakCount, 2)
+  assert.equal(deduplicatedResult.result.capacity.exceedsSoftLimit, false)
+  assert.equal(deduplicatedResult.result.capacity.dailyBreakdown[0].activeProjectCount, 1)
+
   // 5B: Warnings disabled (capacitySoftLimit: null) -> visible calculation, no confirmation gate
   const disabledBasis = resolveWorkspaceBasis(conformance.peakVsRangeOverlap.baseWorkspace)
   disabledBasis.capacitySoftLimit = null
@@ -2153,6 +2240,37 @@ test('Integrated Case 3: Hold->Project deduplication, warnings disabled (null), 
   })
   assert.equal(laterCalc.result.capacity.peakCount, 2)
   assert.equal(laterCalc.result.capacity.softLimit, 4)
+
+  // Reusing an existing calculationId with a different Workspace or modified content must fail loudly
+  const snapReadBeforeReuse = snapshotStore.get({
+    calculationId: conformance.ids.scheduleCalculationIdSnapshot,
+    commissionId: conformance.peakVsRangeOverlap.commissionContext.commissionId,
+    workspaceId: conformance.ids.workspaceId,
+  })
+  assert.doesNotThrow(() => {
+    snapshotStore.put({
+      calculationId: conformance.ids.scheduleCalculationIdSnapshot,
+      commissionId: conformance.peakVsRangeOverlap.commissionContext.commissionId,
+      snapshot: snapReadBeforeReuse.result,
+      workspaceId: conformance.ids.workspaceId,
+    })
+  })
+  assert.throws(() => {
+    snapshotStore.put({
+      calculationId: conformance.ids.scheduleCalculationIdSnapshot,
+      commissionId: conformance.peakVsRangeOverlap.commissionContext.commissionId,
+      snapshot: snapReadBeforeReuse.result,
+      workspaceId: conformance.ids.foreignWorkspaceId,
+    })
+  }, /already stored with different scope or content/)
+  assert.throws(() => {
+    snapshotStore.put({
+      calculationId: conformance.ids.scheduleCalculationIdSnapshot,
+      commissionId: conformance.peakVsRangeOverlap.commissionContext.commissionId,
+      snapshot: laterCalc.result,
+      workspaceId: conformance.ids.workspaceId,
+    })
+  }, /already stored with different scope or content/)
 
   // Cross-Workspace snapshot read is denied with non-disclosing 404 not_found
   const foreignSnapRead = snapshotStore.get({
@@ -2292,6 +2410,42 @@ test('Integrated Case 3: Hold->Project deduplication, warnings disabled (null), 
       },
     },
     {
+      label: 'foreign quoteRef on stale inactive run still returns 403',
+      wantCode: 'schedule_access_denied',
+      wantStatus: 403,
+      options: {
+        runActive: false,
+        request: {
+          ...structuredClone(validWorkerReq),
+          quoteRef: { id: conformance.ids.foreignQuoteCalculationId, kind: 'QuoteCalculation' },
+        },
+      },
+    },
+    {
+      label: 'foreign quoteRef with invalid Working Hours still returns 403',
+      wantCode: 'schedule_access_denied',
+      wantStatus: 403,
+      options: {
+        basis: { ...structuredClone(workerBasis), workingHours: [] },
+        request: {
+          ...structuredClone(validWorkerReq),
+          quoteRef: { id: conformance.ids.foreignQuoteCalculationId, kind: 'QuoteCalculation' },
+        },
+      },
+    },
+    {
+      label: 'superseded Draft revision while runActive remains true returns 409 stale_run_input',
+      wantCode: 'stale_run_input',
+      wantStatus: 409,
+      options: {
+        runActive: true,
+        commissionContext: {
+          ...structuredClone(conformance.peakVsRangeOverlap.commissionContext),
+          liveDraftRevision: 3,
+        },
+      },
+    },
+    {
       label: 'stale inactive run',
       options: { runActive: false },
       wantCode: 'stale_run_input',
@@ -2384,6 +2538,23 @@ test('Domain rejections and wire schema rejections fail with expected codes or A
       )
     }
   }
+
+  // Proposal send-check uses the authorized Web seam: foreign quoteRef returns non-disclosing 404 not_found
+  const sendCheckForeignQuote = evaluateProposalSendCheck({
+    basis: baseBasis,
+    calculationId: '61000000-0000-4000-8000-000000000791',
+    commissionContext: conformance.peakVsRangeOverlap.commissionContext,
+    request: {
+      draftRevision: 2,
+      estimatedTurnaroundWorkingDays: 10,
+      proposedDeliveryDate: '2027-01-15',
+      proposedStartDate: '2027-01-04',
+      quoteRef: { id: conformance.ids.foreignQuoteCalculationId, kind: 'QuoteCalculation' },
+    },
+  })
+  assert.equal(sendCheckForeignQuote.ok, false)
+  assert.equal(sendCheckForeignQuote.status, 404)
+  assert.equal(sendCheckForeignQuote.problem.code, 'not_found')
 
   for (const item of conformance.wireSchemaRejections) {
     const validate =
