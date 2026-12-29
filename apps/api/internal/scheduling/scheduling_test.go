@@ -1968,3 +1968,215 @@ func TestMarshaledResultsValidateAgainstOpenAPIv2Schemas(t *testing.T) {
 	staleProb := requireConfirmationProblem(t, err, scheduling.CodeStaleDraft)
 	validateSchema(t, "CapacityConfirmationProblem", staleProb)
 }
+
+func TestCalculateSchedule_ExtremeDatesAndDateLineTransitions(t *testing.T) {
+	t.Parallel()
+	fx := loadConformanceFixtures(t)
+
+	allDaysHours := []scheduling.WorkingPeriod{
+		{DayOfWeek: scheduling.DaySunday, StartTime: "09:00", EndTime: "17:00"},
+		{DayOfWeek: scheduling.DayMonday, StartTime: "09:00", EndTime: "17:00"},
+		{DayOfWeek: scheduling.DayTuesday, StartTime: "09:00", EndTime: "17:00"},
+		{DayOfWeek: scheduling.DayWednesday, StartTime: "09:00", EndTime: "17:00"},
+		{DayOfWeek: scheduling.DayThursday, StartTime: "09:00", EndTime: "17:00"},
+		{DayOfWeek: scheduling.DayFriday, StartTime: "09:00", EndTime: "17:00"},
+		{DayOfWeek: scheduling.DaySaturday, StartTime: "09:00", EndTime: "17:00"},
+	}
+
+	// 1. Completed projection near 9999-12-31 clamps searchWindowEndDate instead of failing
+	t.Run("near_max_date_clamps_search_window_end", func(t *testing.T) {
+		t.Parallel()
+		basis := scheduling.WorkspaceBasis{
+			WorkspaceID:       fx.IDs.WorkspaceID,
+			TimeZone:          "UTC",
+			WorkingHours:      allDaysHours,
+			CapacitySoftLimit: ptr(int64(2)),
+		}
+		now := time.Date(9999, 10, 4, 9, 0, 0, 0, time.UTC)
+		res, err := scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: uuid.New(),
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginProposedStart,
+				ProposedStartDate:              ptr("9999-10-04"),
+				EstimatedTurnaroundWorkingDays: 1,
+			},
+		}, now)
+		require.NoError(t, err)
+		assert.Equal(t, "9999-10-04", res.Dates.ProjectedDeliveryDate)
+		assert.Equal(t, "9999-10-04", res.Alternatives.SearchWindowStartDate)
+		assert.Equal(t, "9999-12-31", res.Alternatives.SearchWindowEndDate)
+		assert.Equal(t, scheduling.AlternativeSearchWindowCalendarDays, res.Alternatives.SearchWindowCalendarDays)
+		assert.Equal(t, scheduling.AlternativeOutcomeNotRequired, res.Alternatives.Outcome)
+	})
+
+	// 2. Disjoint evaluatedRange and searchWindow skip the unreferenced gap
+	t.Run("disjoint_evaluated_and_search_windows_skip_gap", func(t *testing.T) {
+		t.Parallel()
+		basis := scheduling.WorkspaceBasis{
+			WorkspaceID:       fx.IDs.WorkspaceID,
+			TimeZone:          "UTC",
+			WorkingHours:      allDaysHours,
+			CapacitySoftLimit: ptr(int64(1)),
+			WorkloadItems: []scheduling.WorkloadItem{
+				{
+					ItemKind: scheduling.WorkloadKindExternalWork,
+					ItemID:   uuid.New(),
+					Periods: []scheduling.Interval{
+						{Kind: scheduling.IntervalKindAllDay, StartDate: "0001-01-01", EndDate: "2027-01-10"},
+					},
+				},
+			},
+		}
+		now := time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC)
+		res, err := scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: uuid.New(),
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginProposedStart,
+				ProposedStartDate:              ptr("0001-01-01"),
+				ProposedDeliveryDate:           ptr("0001-01-03"),
+				EstimatedTurnaroundWorkingDays: 3,
+			},
+		}, now)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), res.Capacity.PeakCount)
+		assert.Equal(t, scheduling.RiskStateOverCapacity, res.Capacity.RiskState)
+		assert.Equal(t, scheduling.AlternativeOutcomeFound, res.Alternatives.Outcome)
+		require.NotEmpty(t, res.Alternatives.Items)
+		assert.Equal(t, "2027-01-11", res.Alternatives.Items[0].StartDate)
+	})
+
+	// 3. Oversized evaluatedRange span rejected with 422 invalid_date_range
+	t.Run("oversized_evaluated_range_rejected_422", func(t *testing.T) {
+		t.Parallel()
+		basis := scheduling.WorkspaceBasis{
+			WorkspaceID:       fx.IDs.WorkspaceID,
+			TimeZone:          "UTC",
+			WorkingHours:      allDaysHours,
+			CapacitySoftLimit: ptr(int64(2)),
+		}
+		now := time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC)
+
+		// proposed_start spanning 0001-01-01..9999-12-31
+		_, err := scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: uuid.New(),
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginProposedStart,
+				ProposedStartDate:              ptr("0001-01-01"),
+				ProposedDeliveryDate:           ptr("9999-12-31"),
+				EstimatedTurnaroundWorkingDays: 1,
+			},
+		}, now)
+		prob := requireProblemError(t, err, http.StatusUnprocessableEntity, scheduling.CodeInvalidDateRange)
+		assert.Empty(t, prob.Errors)
+
+		// agreed_start spanning > MaxEvaluatedRangeDays
+		_, err = scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: uuid.New(),
+			Commission: scheduling.CommissionContext{
+				CommissionID:   fx.IDs.CommissionID,
+				Status:         scheduling.CommissionStatusAgreed,
+				AgreementDates: &scheduling.AgreementDateRange{StartDate: "2027-01-01", DeliveryDate: "2037-01-01"},
+			},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginAgreedStart,
+				EstimatedTurnaroundWorkingDays: 1,
+			},
+		}, now)
+		prob = requireProblemError(t, err, http.StatusUnprocessableEntity, scheduling.CodeInvalidDateRange)
+		assert.Empty(t, prob.Errors)
+	})
+
+	// 4. Pacific/Kwajalein 1969-09-30 23-hour backward offset drop resolves to earlier occurrence
+	t.Run("kwajalein_1969_date_line_repeat_uses_earlier_occurrence", func(t *testing.T) {
+		t.Parallel()
+		basis := scheduling.WorkspaceBasis{
+			WorkspaceID:  fx.IDs.WorkspaceID,
+			TimeZone:     "Pacific/Kwajalein",
+			WorkingHours: allDaysHours,
+			CalendarExceptions: []scheduling.Interval{
+				// Covers 1969-09-30 08:00..18:00 at the earlier +11 occurrence (21:00Z..07:00Z),
+				// completely blocking Tuesday 09:00..17:00 (22:00Z..06:00Z).
+				{Kind: scheduling.IntervalKindTimed, StartsAt: "1969-09-29T21:00:00Z", EndsAt: "1969-09-30T07:00:00Z"},
+			},
+			CapacitySoftLimit: ptr(int64(2)),
+		}
+		now := time.Date(1969, 9, 29, 0, 0, 0, 0, time.UTC)
+		res, err := scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: uuid.New(),
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginProposedStart,
+				ProposedStartDate:              ptr("1969-09-30"),
+				EstimatedTurnaroundWorkingDays: 1,
+			},
+		}, now)
+		require.NoError(t, err)
+		assert.False(t, res.Turnaround.StartDateCountedAsDayOne)
+		assert.Equal(t, []string{"1969-09-30"}, res.Turnaround.SkippedUnavailableDates)
+		assert.Equal(t, "1969-10-01", res.Dates.ProjectedDeliveryDate)
+	})
+
+	// 5 & 6. Pacific/Apia skipped local date 2011-12-30 has zero working time and zero timed workload
+	t.Run("apia_skipped_date_non_working_and_not_counted_for_timed_workload", func(t *testing.T) {
+		t.Parallel()
+		basis := scheduling.WorkspaceBasis{
+			WorkspaceID:       fx.IDs.WorkspaceID,
+			TimeZone:          "Pacific/Apia",
+			WorkingHours:      allDaysHours,
+			CapacitySoftLimit: ptr(int64(2)),
+			WorkloadItems: []scheduling.WorkloadItem{
+				{
+					// 1-hour interval spanning the skipped date line jump: touches Dec 29 and Dec 31 only.
+					ItemKind: scheduling.WorkloadKindExternalWork,
+					ItemID:   uuid.New(),
+					Periods: []scheduling.Interval{
+						{
+							Kind:     scheduling.IntervalKindTimed,
+							StartsAt: "2011-12-29T23:30:00-10:00",
+							EndsAt:   "2011-12-31T00:30:00+14:00",
+						},
+					},
+				},
+			},
+		}
+		now := time.Date(2011, 12, 29, 12, 0, 0, 0, time.UTC)
+		calcID := uuid.New()
+		webRes, err := scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: calcID,
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginProposedStart,
+				ProposedStartDate:              ptr("2011-12-29"),
+				EstimatedTurnaroundWorkingDays: 2,
+			},
+		}, now)
+		require.NoError(t, err)
+
+		workerRes, err := scheduling.CalculateWorkerSchedule(basis, scheduling.WorkerScheduleInput{
+			CalculationID: calcID,
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.WorkerScheduleRequest{
+				ProposedStartDate:              "2011-12-29",
+				EstimatedTurnaroundWorkingDays: 2,
+			},
+		}, now)
+		require.NoError(t, err)
+		assert.Equal(t, webRes, workerRes)
+
+		assert.Equal(t, "2011-12-31", webRes.Dates.ProjectedDeliveryDate)
+		assert.Equal(t, []string{"2011-12-30"}, webRes.Turnaround.SkippedUnavailableDates)
+
+		dec29 := findDailySummary(t, webRes.Capacity.DailyBreakdown, "2011-12-29")
+		dec30 := findDailySummary(t, webRes.Capacity.DailyBreakdown, "2011-12-30")
+		dec31 := findDailySummary(t, webRes.Capacity.DailyBreakdown, "2011-12-31")
+		assert.Equal(t, scheduling.WorkingDayFull, dec29.WorkingDayState)
+		assert.Equal(t, int64(1), dec29.ExternalWorkCount)
+		assert.Equal(t, scheduling.WorkingDayNone, dec30.WorkingDayState)
+		assert.Equal(t, int64(0), dec30.ExternalWorkCount)
+		assert.Equal(t, scheduling.WorkingDayFull, dec31.WorkingDayState)
+		assert.Equal(t, int64(1), dec31.ExternalWorkCount)
+	})
+}

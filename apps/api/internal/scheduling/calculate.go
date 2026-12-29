@@ -148,18 +148,21 @@ func calculateCore(
 	searchStart := max(evaluatedLocalDate, evaluatedRange.start)
 	searchEnd, ok := searchStart.addDays(AlternativeSearchWindowCalendarDays - 1)
 	if !ok {
-		return AuthorizedScheduleResult{}, newProblemError(http.StatusUnprocessableEntity, CodeTurnaroundProjectionExceeded)
+		searchEnd = maxValidDate
 	}
 	searchWindow := dateRange{start: searchStart, end: searchEnd}
 
-	// Bound workload date materialization to the maximum date any evaluation or
-	// alternative candidate can touch so extreme multi-century intervals stay bounded.
-	minQueryDate := min(evaluatedRange.start, searchWindow.start)
-	maxQueryDate := evaluatedRange.end
-	if searchTail, ok := searchWindow.end.addDays(MaxTurnaroundScanDays); ok {
-		maxQueryDate = max(maxQueryDate, searchTail)
-	} else {
-		maxQueryDate = maxValidDate
+	// Materialize workload dates only for windows the calculation actually reads
+	// (evaluatedRange and, when soft-limit warnings are enabled, the search window + turnaround tail),
+	// skipping any unreferenced gap between evaluatedRange and searchWindow.
+	queryWindows := make([]dateRange, 0, 2)
+	queryWindows = append(queryWindows, evaluatedRange)
+	if basis.CapacitySoftLimit != nil {
+		searchTail, ok := searchWindow.end.addDays(MaxTurnaroundScanDays)
+		if !ok {
+			searchTail = maxValidDate
+		}
+		queryWindows = append(queryWindows, dateRange{start: searchWindow.start, end: searchTail})
 	}
 
 	workload := buildEffectiveWorkloadIndex(
@@ -168,7 +171,8 @@ func calculateCore(
 		input.Request.ProjectionOrigin,
 		input.Request.ReplacingItemID,
 		now,
-		dateRange{start: minQueryDate, end: maxQueryDate},
+		loc,
+		queryWindows,
 	)
 
 	capacity := evaluateRangeCapacity(
@@ -291,6 +295,9 @@ func resolveOrigin(agreementRange *dateRange, req AuthorizedScheduleRequest) (re
 		if agreementRange == nil {
 			return resolvedOrigin{}, newProblemError(http.StatusConflict, CodeCommissionNotSchedulable)
 		}
+		if int64(agreementRange.end-agreementRange.start)+1 > MaxEvaluatedRangeDays {
+			return resolvedOrigin{}, newProblemError(http.StatusUnprocessableEntity, CodeInvalidDateRange)
+		}
 		delivery := agreementRange.end
 		return resolvedOrigin{
 			projectionStart: agreementRange.start,
@@ -311,7 +318,7 @@ func resolveOrigin(agreementRange *dateRange, req AuthorizedScheduleRequest) (re
 	}
 	if req.ProposedDeliveryDate != nil {
 		delivery, ok := parseCalendarDate(*req.ProposedDeliveryDate)
-		if !ok || delivery < start {
+		if !ok || delivery < start || int64(delivery-start)+1 > MaxEvaluatedRangeDays {
 			return resolvedOrigin{}, newProblemError(http.StatusUnprocessableEntity, CodeInvalidDateRange)
 		}
 		deliveryStr := delivery.String()

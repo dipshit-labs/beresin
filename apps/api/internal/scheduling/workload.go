@@ -14,7 +14,7 @@ type parsedWorkloadItem struct {
 	status              string
 	convertedFromHoldID *uuid.UUID
 	expiresAt           time.Time
-	ranges              []dateRange
+	spans               []workloadSpan
 }
 
 type workloadIndex struct {
@@ -50,18 +50,18 @@ func parseWorkloadItems(items []WorkloadItem, loc *time.Location) ([]parsedWorkl
 				}
 				agreedRange = &dr
 			}
-			var ranges []dateRange
+			var spans []workloadSpan
 			if len(item.WorkSchedule) > 0 {
-				ranges = make([]dateRange, 0, len(item.WorkSchedule))
+				spans = make([]workloadSpan, 0, len(item.WorkSchedule))
 				for _, iv := range item.WorkSchedule {
-					dr, ok := projectIntervalToDateRange(iv, loc)
+					span, ok := projectIntervalToWorkloadSpan(iv, loc)
 					if !ok {
 						return nil, fmt.Errorf("%w: project workload item %s has invalid workSchedule interval", ErrInvalidWorkspaceBasis, item.ItemID)
 					}
-					ranges = append(ranges, dr)
+					spans = append(spans, span)
 				}
 			} else if agreedRange != nil {
-				ranges = []dateRange{*agreedRange}
+				spans = []workloadSpan{{bounds: *agreedRange}}
 			}
 			parsed = append(parsed, parsedWorkloadItem{
 				kind:                WorkloadKindProject,
@@ -69,7 +69,7 @@ func parseWorkloadItems(items []WorkloadItem, loc *time.Location) ([]parsedWorkl
 				commissionID:        item.CommissionID,
 				status:              item.Status,
 				convertedFromHoldID: item.ConvertedFromHoldID,
-				ranges:              ranges,
+				spans:               spans,
 			})
 		case WorkloadKindHold:
 			if item.CommissionID == nil || *item.CommissionID == uuid.Nil {
@@ -97,24 +97,24 @@ func parseWorkloadItems(items []WorkloadItem, loc *time.Location) ([]parsedWorkl
 				commissionID: item.CommissionID,
 				status:       item.Status,
 				expiresAt:    expiresAt,
-				ranges:       []dateRange{dr},
+				spans:        []workloadSpan{{bounds: dr}},
 			})
 		case WorkloadKindExternalWork, WorkloadKindReminder:
 			if len(item.Periods) == 0 {
 				return nil, fmt.Errorf("%w: %s workload item %s missing periods", ErrInvalidWorkspaceBasis, item.ItemKind, item.ItemID)
 			}
-			ranges := make([]dateRange, 0, len(item.Periods))
+			spans := make([]workloadSpan, 0, len(item.Periods))
 			for _, iv := range item.Periods {
-				dr, ok := projectIntervalToDateRange(iv, loc)
+				span, ok := projectIntervalToWorkloadSpan(iv, loc)
 				if !ok {
 					return nil, fmt.Errorf("%w: %s workload item %s has invalid period", ErrInvalidWorkspaceBasis, item.ItemKind, item.ItemID)
 				}
-				ranges = append(ranges, dr)
+				spans = append(spans, span)
 			}
 			parsed = append(parsed, parsedWorkloadItem{
 				kind:   item.ItemKind,
 				itemID: item.ItemID,
-				ranges: ranges,
+				spans:  spans,
 			})
 		default:
 			return nil, fmt.Errorf("%w: unknown workload itemKind %q", ErrInvalidWorkspaceBasis, item.ItemKind)
@@ -133,13 +133,19 @@ func countDistinctByDate(datesByID map[uuid.UUID]map[calendarDate]struct{}) map[
 	return counts
 }
 
+type cachedDayInterval struct {
+	interval epochInterval
+	exists   bool
+}
+
 func buildEffectiveWorkloadIndex(
 	items []parsedWorkloadItem,
 	commissionID uuid.UUID,
 	projectionOrigin ProjectionOrigin,
 	replacingItemID *uuid.UUID,
 	evaluatedAt time.Time,
-	bounds dateRange,
+	loc *time.Location,
+	windows []dateRange,
 ) workloadIndex {
 	convertedHoldIDs := make(map[uuid.UUID]struct{})
 	activeProjectCommissionIDs := make(map[uuid.UUID]struct{})
@@ -158,21 +164,39 @@ func buildEffectiveWorkloadIndex(
 	projectsByID := make(map[uuid.UUID]map[calendarDate]struct{})
 	holdsByID := make(map[uuid.UUID]map[calendarDate]struct{})
 	externalByID := make(map[uuid.UUID]map[calendarDate]struct{})
+	dayCache := make(map[calendarDate]cachedDayInterval)
 
-	addRanges := func(byID map[uuid.UUID]map[calendarDate]struct{}, itemID uuid.UUID, ranges []dateRange) {
-		for _, dr := range ranges {
-			start := max(dr.start, bounds.start)
-			end := min(dr.end, bounds.end)
-			if end < start {
-				continue
-			}
-			dateSet, ok := byID[itemID]
-			if !ok {
-				dateSet = make(map[calendarDate]struct{})
-				byID[itemID] = dateSet
-			}
-			for d := start; d <= end; d++ {
-				dateSet[d] = struct{}{}
+	getDayInterval := func(d calendarDate) (epochInterval, bool) {
+		if cached, ok := dayCache[d]; ok {
+			return cached.interval, cached.exists
+		}
+		iv, exists := localDayInterval(d, loc)
+		dayCache[d] = cachedDayInterval{interval: iv, exists: exists}
+		return iv, exists
+	}
+
+	addSpans := func(byID map[uuid.UUID]map[calendarDate]struct{}, itemID uuid.UUID, spans []workloadSpan) {
+		for _, span := range spans {
+			for _, win := range windows {
+				start := max(span.bounds.start, win.start)
+				end := min(span.bounds.end, win.end)
+				if end < start {
+					continue
+				}
+				dateSet, ok := byID[itemID]
+				if !ok {
+					dateSet = make(map[calendarDate]struct{})
+					byID[itemID] = dateSet
+				}
+				for d := start; d <= end; d++ {
+					if span.timed != nil {
+						dayBounds, exists := getDayInterval(d)
+						if !exists || !span.timed.start.Before(dayBounds.end) || !span.timed.end.After(dayBounds.start) {
+							continue
+						}
+					}
+					dateSet[d] = struct{}{}
+				}
 			}
 		}
 	}
@@ -193,7 +217,7 @@ func buildEffectiveWorkloadIndex(
 			if projectionOrigin == ProjectionOriginAgreedStart && *item.commissionID == commissionID {
 				continue
 			}
-			addRanges(projectsByID, item.itemID, item.ranges)
+			addSpans(projectsByID, item.itemID, item.spans)
 		case WorkloadKindHold:
 			if HoldStatus(item.status) != HoldStatusActive {
 				continue
@@ -210,9 +234,9 @@ func buildEffectiveWorkloadIndex(
 			if _, hasActiveProject := activeProjectCommissionIDs[*item.commissionID]; hasActiveProject {
 				continue
 			}
-			addRanges(holdsByID, item.itemID, item.ranges)
+			addSpans(holdsByID, item.itemID, item.spans)
 		case WorkloadKindExternalWork:
-			addRanges(externalByID, item.itemID, item.ranges)
+			addSpans(externalByID, item.itemID, item.spans)
 		}
 	}
 

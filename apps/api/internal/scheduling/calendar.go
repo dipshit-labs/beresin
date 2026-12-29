@@ -145,13 +145,15 @@ func localWallToTime(d calendarDate, hour, minute, second int, loc *time.Locatio
 	_, approxOff := targetUTC.In(loc).Zone()
 	approxUTC := targetUTC.Add(-time.Duration(approxOff) * time.Second)
 
-	probeTimes := [3]time.Time{
+	probeTimes := [5]time.Time{
+		approxUTC.Add(-36 * time.Hour),
 		approxUTC.Add(-12 * time.Hour),
 		approxUTC,
 		approxUTC.Add(12 * time.Hour),
+		approxUTC.Add(36 * time.Hour),
 	}
 
-	var candidateOffsets [3]int
+	var candidateOffsets [5]int
 	offsetCount := 0
 	for _, pt := range probeTimes {
 		_, off := pt.In(loc).Zone()
@@ -199,6 +201,18 @@ func localMinutesToTime(d calendarDate, totalMinutes int, loc *time.Location) ti
 		return localWallToTime(nextDay, 0, 0, 0, loc)
 	}
 	return localWallToTime(d, totalMinutes/60, totalMinutes%60, 0, loc)
+}
+
+// localDayInterval returns the actual UTC interval [start, end) during which local
+// clocks in loc display calendar date d. Returns false for calendar dates skipped
+// completely by an offset jump (for example 2011-12-30 in Pacific/Apia).
+func localDayInterval(d calendarDate, loc *time.Location) (epochInterval, bool) {
+	dayStart := localWallToTime(d, 0, 0, 0, loc)
+	dayEnd := localMinutesToTime(d, 24*60, loc)
+	if !dayEnd.After(dayStart) || localDateOf(dayStart, loc) != d {
+		return epochInterval{}, false
+	}
+	return epochInterval{start: dayStart, end: dayEnd}, true
 }
 
 func parseTimeToMinutes(s string, allow24Hour bool) (int, bool) {
@@ -350,16 +364,23 @@ func parseIntervalToEpoch(iv Interval, loc *time.Location) (epochInterval, bool)
 	}, true
 }
 
-// projectIntervalToDateRange converts an all_day or timed interval into an inclusive
-// local calendarDate range [start, end] in loc. Exact local midnight end on a timed
-// interval excludes that trailing date.
-func projectIntervalToDateRange(iv Interval, loc *time.Location) (dateRange, bool) {
+// workloadSpan represents a validated all-day or timed coverage interval projected
+// onto local calendar dates in loc. Timed spans preserve their exact UTC interval so
+// skipped local dates (such as 2011-12-30 in Pacific/Apia) are never counted.
+type workloadSpan struct {
+	bounds dateRange
+	timed  *epochInterval
+}
+
+// projectIntervalToWorkloadSpan validates an all_day or timed interval and computes
+// its inclusive local bounding dates (plus exact timed bounds for timed intervals).
+func projectIntervalToWorkloadSpan(iv Interval, loc *time.Location) (workloadSpan, bool) {
 	parsed, ok := parseInterval(iv)
 	if !ok {
-		return dateRange{}, false
+		return workloadSpan{}, false
 	}
 	if parsed.kind == IntervalKindAllDay {
-		return parsed.allDay, true
+		return workloadSpan{bounds: parsed.allDay}, true
 	}
 	firstDate := localDateOf(parsed.timed.start, loc)
 	endLocalDate := localDateOf(parsed.timed.end, loc)
@@ -368,14 +389,18 @@ func projectIntervalToDateRange(iv Interval, loc *time.Location) (dateRange, boo
 	if parsed.timed.end.Equal(endMidnight) {
 		prev, ok := endLocalDate.addDays(-1)
 		if !ok {
-			return dateRange{}, false
+			return workloadSpan{}, false
 		}
 		lastDate = prev
 	}
 	if lastDate < firstDate {
-		return dateRange{}, false
+		return workloadSpan{}, false
 	}
-	return dateRange{start: firstDate, end: lastDate}, true
+	timedCopy := parsed.timed
+	return workloadSpan{
+		bounds: dateRange{start: firstDate, end: lastDate},
+		timed:  &timedCopy,
+	}, true
 }
 
 func mergeEpochIntervals(intervals []epochInterval) []epochInterval {
@@ -457,11 +482,22 @@ func (c *dayClassifier) classify(d calendarDate) WorkingDayState {
 		c.cache[d] = WorkingDayNone
 		return WorkingDayNone
 	}
+	dayBounds, ok := localDayInterval(d, c.loc)
+	if !ok {
+		c.cache[d] = WorkingDayNone
+		return WorkingDayNone
+	}
 	var scheduled time.Duration
 	var available time.Duration
 	for _, p := range periods {
 		startTime := localMinutesToTime(d, p.startMin, c.loc)
 		endTime := localMinutesToTime(d, p.endMin, c.loc)
+		if startTime.Before(dayBounds.start) {
+			startTime = dayBounds.start
+		}
+		if endTime.After(dayBounds.end) {
+			endTime = dayBounds.end
+		}
 		if !endTime.After(startTime) {
 			continue
 		}

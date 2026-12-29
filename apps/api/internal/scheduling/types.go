@@ -13,6 +13,10 @@ const MaxSafeInt int64 = 9007199254740991
 // MaxTurnaroundScanDays bounds Working Day turnaround projection scans.
 const MaxTurnaroundScanDays = 3650
 
+// MaxEvaluatedRangeDays bounds the inclusive calendar-day span of EvaluatedRange
+// so daily capacity breakdown construction stays bounded in time and memory.
+const MaxEvaluatedRangeDays = MaxTurnaroundScanDays
+
 // AlternativeSearchWindowCalendarDays is the inclusive calendar-day window for feasible alternatives.
 const AlternativeSearchWindowCalendarDays = 90
 
