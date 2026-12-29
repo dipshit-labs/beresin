@@ -32,6 +32,10 @@ SELECT to_regclass('public.brief_evidence_revisions') IS NOT NULL AS has_brief_e
 \if :has_brief_evidence_revisions
 REVOKE INSERT, UPDATE, DELETE ON public.brief_evidence_revisions FROM beresin_api;
 \endif
+SELECT to_regclass('public.agent_v2_tool_calls') IS NOT NULL AS has_agent_v2_tool_calls \gset
+\if :has_agent_v2_tool_calls
+REVOKE UPDATE, DELETE ON public.agent_v2_tool_calls FROM beresin_api;
+\endif
 GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
 GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
 
