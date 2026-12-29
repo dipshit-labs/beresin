@@ -1,11 +1,18 @@
+import type pg from 'pg'
+
+import type { V2AnalysisResult } from '../../src/v2/events.ts'
+import type { AnalyzeCommissionV2Command, RunInput } from '../../src/v2/types.ts'
 import type { CommissionWorkerOptions } from '../../src/worker/types.ts'
+import type { V2CommissionWorkerOptions } from '../../src/worker/v2-commission-worker.ts'
 import type { IsolatedAgentTestEnv } from '../pg-harness.ts'
 
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest'
 
 import { validateEvent, validateRetryBudgetLedger } from '../../src/contracts/messages.ts'
 import { createStubCommissionModelAdapter } from '../../src/mastra/agents/model-adapter/stub-adapter.ts'
+import { hasPrivateQueueMetadata, validateV2Event } from '../../src/v2/events.ts'
 import { CommissionWorker } from '../../src/worker/commission-worker.ts'
+import { V2CommissionWorker } from '../../src/worker/v2-commission-worker.ts'
 import {
   enqueueAnalyzeCommand,
   FIXTURE_REFERENCE_TIME,
@@ -29,6 +36,89 @@ const ambiguous = {
 }
 const resumeCmd1 = '40000000-0000-4000-8000-000000000011'
 const resumeCmd2 = '40000000-0000-4000-8000-000000000012'
+export const V2_TEST_DEPLOYMENT = 'competition-wib-01'
+
+export function buildV2RunInput(overrides: Partial<RunInput> = {}): RunInput {
+  const briefVersion = overrides.briefVersion ?? 1
+  return {
+    autonomousRoundAvailable: true,
+    briefVersion,
+    commissionId: WORKSPACE_A.clearCommissionId,
+    replies: [],
+    runId: WORKSPACE_A.clearRunId,
+    serviceId: WORKSPACE_A.avatarServiceId,
+    serviceRevision: 2,
+    workspaceId: WORKSPACE_A.workspaceId,
+    instructionRefs: [
+      {
+        id: '20000000-0000-4000-8000-000000000205',
+        kind: 'DesignerInstruction',
+        revision: 1,
+      },
+      {
+        id: '20000000-0000-4000-8000-000000000206',
+        kind: 'DesignerInstruction',
+        revision: 3,
+      },
+    ],
+    selectedSources: [
+      {
+        id: WORKSPACE_A.clearBriefId,
+        kind: 'Brief',
+        revision: briefVersion,
+      },
+      {
+        id: WORKSPACE_A.avatarServiceId,
+        kind: 'ServicePolicy',
+        revision: 2,
+      },
+      {
+        id: '20000000-0000-4000-8000-000000000207',
+        kind: 'RequestFormField',
+        revision: 1,
+      },
+    ],
+    ...overrides,
+  }
+}
+
+export function buildV2AnalysisResult(): V2AnalysisResult {
+  return {
+    suggestedQuestions: [],
+    unknowns: [],
+    changeGroups: [
+      {
+        changeGroupId: '70000000-0000-4000-8000-000000000201',
+        dependsOn: [],
+        terms: {
+          usageRights: {
+            kind: 'Personal',
+            terms: 'Personal streaming avatar usage only.',
+          },
+        },
+      },
+    ],
+    findings: [
+      {
+        kind: 'Fact',
+        text: 'Client requested a half-body character illustration for personal use.',
+        citations: [
+          {
+            locator: {
+              kind: 'Field',
+              pointer: '/preferredDeadline',
+            },
+            source: {
+              id: WORKSPACE_A.clearBriefId,
+              kind: 'Brief',
+              revision: 1,
+            },
+          },
+        ],
+      },
+    ],
+  }
+}
 
 export function setupWorkerHarness() {
   let currentEnv: IsolatedAgentTestEnv | undefined
@@ -49,6 +139,7 @@ export function setupWorkerHarness() {
     await getEnv().adminPool.query(`
       DELETE FROM agent_events;
       DELETE FROM agent_commands;
+      DELETE FROM public.analysis_queue_generations;
       DELETE FROM clarifications;
       DELETE FROM agent_workflow.inference_retry_budgets;
       DELETE FROM agent_workflow.processed_commands;
@@ -145,16 +236,15 @@ export function setupWorkerHarness() {
     return rows[0]
   }
 
-  const makeAvailable = () =>
-    getEnv().adminPool.query(
-      'UPDATE agent_commands SET available_at = now() WHERE id = $1',
-      clearId,
-    )
+  const makeAvailable = (commandId: string = clear.commandId) =>
+    getEnv().adminPool.query('UPDATE agent_commands SET available_at = now() WHERE id = $1', [
+      commandId,
+    ])
 
-  const expireClaim = () =>
+  const expireClaim = (commandId: string = clear.commandId) =>
     getEnv().adminPool.query(
       'UPDATE agent_commands SET lease_expires_at = clock_timestamp() WHERE id = $1',
-      clearId,
+      [commandId],
     )
 
   async function whileLocked<T>(
@@ -173,6 +263,28 @@ export function setupWorkerHarness() {
       } finally {
         client.release()
       }
+    }
+  }
+
+  async function withV2ResetLock<T>(
+    run: (client: pg.PoolClient) => Promise<T>,
+    options: { commit?: boolean } = {},
+  ): Promise<T> {
+    const client = await getEnv().adminPool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query(
+        'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
+        [V2_TEST_DEPLOYMENT],
+      )
+      const result = await run(client)
+      await client.query(options.commit ? 'COMMIT' : 'ROLLBACK')
+      return result
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw err
+    } finally {
+      client.release()
     }
   }
 
@@ -264,24 +376,182 @@ export function setupWorkerHarness() {
     )
   }
 
+  function createV2Worker(options: Partial<V2CommissionWorkerOptions> = {}) {
+    return new V2CommissionWorker({
+      deployment: V2_TEST_DEPLOYMENT,
+      pool: getEnv().agentPool,
+      workerId: 'v2-worker-a',
+      modelAdapter: {
+        async analyze() {
+          return {
+            kind: 'Completed',
+            result: buildV2AnalysisResult(),
+          }
+        },
+      },
+      now: () => FIXTURE_REFERENCE_TIME,
+      ...options,
+    })
+  }
+
+  async function setV2Generation(generation: number, deployment: string = V2_TEST_DEPLOYMENT) {
+    await getEnv().adminPool.query(
+      `INSERT INTO public.analysis_queue_generations (deployment, fixture_generation)
+       VALUES ($1, $2::bigint)
+       ON CONFLICT (deployment) DO UPDATE
+       SET fixture_generation = EXCLUDED.fixture_generation`,
+      [deployment, generation],
+    )
+  }
+
+  async function enqueueV2Command(
+    params: {
+      availableAtSql?: string
+      commandId?: string
+      deployment?: string
+      fixtureGeneration?: number | string
+      input?: RunInput
+      maxAttempts?: number
+      payload?: unknown
+    } = {},
+  ) {
+    const commandId = params.commandId ?? '40000000-0000-4000-8000-000000000201'
+    const input = params.input ?? buildV2RunInput()
+    const payload: unknown =
+      params.payload ??
+      ({
+        commandId,
+        input,
+        schemaVersion: 2,
+      } satisfies AnalyzeCommissionV2Command)
+    const deployment = params.deployment ?? V2_TEST_DEPLOYMENT
+    const fixtureGeneration = String(params.fixtureGeneration ?? 1)
+    const maxAttempts = params.maxAttempts ?? 3
+    const availableAtExpr = params.availableAtSql ?? 'now()'
+    await getEnv().adminPool.query(
+      `INSERT INTO public.agent_commands (
+         id, command_type, schema_version, persisted_mode, run_id, commission_id, workspace_id,
+         deployment, fixture_generation, payload, max_attempts, available_at
+       )
+       VALUES ($1, 'AnalyzeCommission', 2, 'CommissionAgent', $2, $3, $4, $5, $6::bigint, $7::jsonb, $8, ${availableAtExpr})`,
+      [
+        commandId,
+        input.runId,
+        input.commissionId,
+        input.workspaceId,
+        deployment,
+        fixtureGeneration,
+        JSON.stringify(payload),
+        maxAttempts,
+      ],
+    )
+    return { commandId, input }
+  }
+
+  async function readV2EventRows(commandId: string) {
+    const { rows } = await getEnv().adminPool.query<{
+      id: string
+      command_id: string
+      commission_id: string
+      deployment: string | null
+      event_type: string
+      fixture_generation: string | null
+      payload: unknown
+      run_id: string
+      schema_version: number
+      workspace_id: string
+    }>(
+      `SELECT id, event_type, schema_version, command_id, run_id, commission_id, workspace_id,
+              deployment, fixture_generation::text AS fixture_generation, payload
+       FROM public.agent_events
+       WHERE schema_version = 2 AND command_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [commandId],
+    )
+    return rows.map(row => {
+      expect(hasPrivateQueueMetadata(row.payload)).toBe(false)
+      return {
+        ...row,
+        event: validateV2Event(row.payload),
+      }
+    })
+  }
+
+  async function readV2CommandRow(commandId: string) {
+    const { rows } = await getEnv().adminPool.query<{
+      id: string
+      attempts: number
+      claimed_by: string | null
+      deployment: string | null
+      fixture_generation: string | null
+      last_error: string | null
+      lease_expires_at: Date | null
+      max_attempts: number
+      persisted_mode: string | null
+      schema_version: number
+      status: string
+    }>(
+      `SELECT id, status, attempts, max_attempts, last_error, claimed_by, lease_expires_at,
+              deployment, fixture_generation::text AS fixture_generation, persisted_mode, schema_version
+       FROM public.agent_commands
+       WHERE id = $1`,
+      [commandId],
+    )
+    return rows[0]
+  }
+
+  const replayV2Command = (commandId: string) =>
+    getEnv().adminPool.query(
+      `UPDATE public.agent_commands
+       SET status = 'Pending',
+           attempts = 0,
+           available_at = now(),
+           claimed_by = NULL,
+           lease_expires_at = NULL,
+           completed_at = NULL
+       WHERE id = $1`,
+      [commandId],
+    )
+
+  async function readProcessedCommands(commandId: string) {
+    const { rows } = await getEnv().adminPool.query<{
+      command_id: string
+      command_type: string
+      disposition: string
+      run_id: string
+    }>(
+      'SELECT command_id, command_type, run_id, disposition FROM agent_workflow.processed_commands WHERE command_id = $1',
+      [commandId],
+    )
+    return rows
+  }
+
   return {
     ambiguous,
     clear,
     clearId,
+    createV2Worker,
     createWorker,
+    enqueueV2Command,
     expireClaim,
     makeAvailable,
     readCheckpoint,
     readCommand,
     readCommandById,
     readEvents,
+    readProcessedCommands,
     readRetryBudget,
+    readV2CommandRow,
+    readV2EventRows,
+    replayV2Command,
     replayWithoutPayload,
     resumeCmd1,
     resumeCmd2,
     saveAnsweredClarification,
+    setV2Generation,
     suspendAmbiguousWithDeadlineGap,
     whileLocked,
+    withV2ResetLock,
     get env() {
       return getEnv()
     },
