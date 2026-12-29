@@ -39,9 +39,11 @@ The Worker verifies the active deployment, generation and lease when admitting a
 
 On v2 admission or write, check that the deployment matches the configured environment. Call `public.lock_analysis_queue_generation(deployment, fixture_generation)` with the validated queue binding in the same transaction as the admission or write. A false result denies the operation. Take this lock before queue or fixture row locks. Reset takes `FOR UPDATE` on the same deployment row before fixture changes and advances its positive integer generation in the restore transaction. Restore using a higher generation even when reusing fixture identifiers. The database owner registers deployments. The runtime API role can advance a generation but cannot replace its row. The guard checks generation only. Callers still validate the wire payload, invocation, and live lease or run as applicable.
 
-Migration 00014 permanently tracks Service revisions. Once applied, it blocks all schema downgrades past that point because reapplying it would reuse revision numbers. Keep the revision column and triggers in place during application rollbacks.
+Before rolling back to an API or Worker that lacks a schema version filter, stop v2 producers and preserve and reconcile v2 queue rows. Apply this precaution at every schema version, including application-only rollbacks that retain migration 00014.
 
-For databases still on migration 00012 or 00013, stop v2 producers and preserve and reconcile v2 queue rows before rolling back to API or Worker versions that lack a version filter. Rollback to migration 00011 also requires reconciling and removing deployment generation records. The migration refuses to downgrade while either set of records is stored.
+Migration 00014 permanently tracks Service revisions. Keep the revision column and triggers in place during application rollbacks. Downgrading the schema past 00014 is blocked because reapplying it would reuse revision numbers.
+
+For databases on migration 00012 or 00013, downgrading the schema to 00011 also requires reconciling and removing deployment generation records. Migration 00012 refuses to downgrade while v2 queue rows or deployment generation records remain.
 
 ### Provider accounting across resets
 
