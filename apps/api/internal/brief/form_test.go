@@ -603,6 +603,8 @@ func TestExactNumericBoundsAndIntegerOnly(t *testing.T) {
 		{"-0.0000000000000001", false},
 		{"0.0000000000000001", false},
 		{"1", false},
+		{"1e" + strings.Repeat("9", 1000000), false},
+		{"1.5e-" + strings.Repeat("9", 1000000), false},
 	} {
 		in.Answers[4].Value = json.RawMessage(tc.value)
 		_, err = zeroSpan.Validate(in)
@@ -612,4 +614,19 @@ func TestExactNumericBoundsAndIntegerOnly(t *testing.T) {
 			require.EqualError(t, err, "invalid_field_answer", "expected %s to be rejected", tc.value)
 		}
 	}
+
+	// Long positive and negative exponents compare accurately without superlinear parsing.
+	hugeBounds := makeRev(3, map[string]any{
+		"min":         json.Number("1e-" + strings.Repeat("9", 100000)),
+		"max":         json.Number("10"),
+		"integerOnly": true,
+	})
+	in = f.input()
+	in.ServiceRevision = 3
+	in.Answers[4].Value = json.RawMessage("1")
+	_, err = hugeBounds.Validate(in)
+	require.NoError(t, err)
+	in.Answers[4].Value = json.RawMessage("0")
+	_, err = hugeBounds.Validate(in)
+	require.EqualError(t, err, "invalid_field_answer")
 }
