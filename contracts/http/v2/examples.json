@@ -3544,5 +3544,1836 @@
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
     }
+  },
+  {
+    "name": "Valid ScheduleCalculationRef",
+    "schema": "ScheduleCalculationRef",
+    "valid": true,
+    "value": {
+      "kind": "ScheduleCalculation",
+      "id": "94000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "Reject ScheduleCalculationRef with QuoteCalculation kind",
+    "schema": "ScheduleCalculationRef",
+    "valid": false,
+    "value": {
+      "kind": "QuoteCalculation",
+      "id": "94000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "Valid IanaTimeZone with region and city",
+    "schema": "IanaTimeZone",
+    "valid": true,
+    "value": "America/Argentina/Buenos_Aires"
+  },
+  {
+    "name": "Reject IanaTimeZone with fixed UTC offset",
+    "schema": "IanaTimeZone",
+    "valid": false,
+    "value": "+07:00"
+  },
+  {
+    "name": "Valid WorkingPeriod ending at local midnight 24:00",
+    "schema": "WorkingPeriod",
+    "valid": true,
+    "value": {
+      "dayOfWeek": "friday",
+      "startTime": "20:00",
+      "endTime": "24:00"
+    }
+  },
+  {
+    "name": "Reject WorkingPeriod starting at 24:00",
+    "schema": "WorkingPeriod",
+    "valid": false,
+    "value": {
+      "dayOfWeek": "friday",
+      "startTime": "24:00",
+      "endTime": "24:00"
+    }
+  },
+  {
+    "name": "Valid AllDayDateInterval scheduling interval",
+    "schema": "SchedulingInterval",
+    "valid": true,
+    "value": {
+      "kind": "all_day",
+      "startDate": "2027-01-06",
+      "endDate": "2027-01-07"
+    }
+  },
+  {
+    "name": "Valid TimedInterval scheduling interval",
+    "schema": "SchedulingInterval",
+    "valid": true,
+    "value": {
+      "kind": "timed",
+      "startsAt": "2027-03-14T05:00:00Z",
+      "endsAt": "2027-03-14T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject SchedulingInterval mixing all_day kind with timed fields",
+    "schema": "SchedulingInterval",
+    "valid": false,
+    "value": {
+      "kind": "all_day",
+      "startsAt": "2027-01-06T02:00:00Z",
+      "endsAt": "2027-01-06T10:00:00Z"
+    }
+  },
+  {
+    "name": "Valid SchedulingWorkspaceBasis with split Project Work Schedule, Agreement Dates fallback, Hold, external work, and reminder",
+    "schema": "SchedulingWorkspaceBasis",
+    "valid": true,
+    "value": {
+      "workspaceId": "20000000-0000-4000-8000-000000000101",
+      "timeZone": "Asia/Jakarta",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "workingHours": [
+        { "dayOfWeek": "monday", "startTime": "09:00", "endTime": "17:00" },
+        { "dayOfWeek": "tuesday", "startTime": "09:00", "endTime": "17:00" },
+        { "dayOfWeek": "wednesday", "startTime": "09:00", "endTime": "17:00" },
+        { "dayOfWeek": "thursday", "startTime": "09:00", "endTime": "17:00" },
+        { "dayOfWeek": "friday", "startTime": "09:00", "endTime": "17:00" }
+      ],
+      "calendarExceptions": [
+        {
+          "kind": "timed",
+          "startsAt": "2027-01-06T12:00:00+07:00",
+          "endsAt": "2027-01-06T14:00:00+07:00"
+        },
+        {
+          "kind": "all_day",
+          "startDate": "2027-01-15",
+          "endDate": "2027-01-15"
+        }
+      ],
+      "capacitySoftLimit": 2,
+      "workloadItems": [
+        {
+          "itemKind": "project",
+          "itemId": "91000000-0000-4000-8000-000000000001",
+          "commissionId": "92000000-0000-4000-8000-000000000001",
+          "status": "In Progress",
+          "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-08" },
+          "workSchedule": [
+            {
+              "kind": "timed",
+              "startsAt": "2027-01-04T09:00:00+07:00",
+              "endsAt": "2027-01-04T12:00:00+07:00"
+            },
+            {
+              "kind": "timed",
+              "startsAt": "2027-01-04T14:00:00+07:00",
+              "endsAt": "2027-01-04T17:00:00+07:00"
+            },
+            {
+              "kind": "all_day",
+              "startDate": "2027-01-06",
+              "endDate": "2027-01-06"
+            }
+          ]
+        },
+        {
+          "itemKind": "project",
+          "itemId": "91000000-0000-4000-8000-000000000002",
+          "commissionId": "92000000-0000-4000-8000-000000000002",
+          "status": "To Do",
+          "agreementDates": { "startDate": "2027-01-07", "deliveryDate": "2027-01-08" },
+          "convertedFromHoldId": "93000000-0000-4000-8000-000000000002"
+        },
+        {
+          "itemKind": "hold",
+          "itemId": "93000000-0000-4000-8000-000000000003",
+          "commissionId": "92000000-0000-4000-8000-000000000003",
+          "proposalVersionId": "93100000-0000-4000-8000-000000000003",
+          "status": "Active",
+          "startDate": "2027-01-06",
+          "deliveryDate": "2027-01-06",
+          "expiresAt": "2027-01-07T09:00:00+07:00"
+        },
+        {
+          "itemKind": "external_work",
+          "itemId": "91000000-0000-4000-8000-000000000004",
+          "periods": [{ "kind": "all_day", "startDate": "2027-01-12", "endDate": "2027-01-13" }]
+        },
+        {
+          "itemKind": "reminder",
+          "itemId": "91000000-0000-4000-8000-000000000005",
+          "periods": [{ "kind": "all_day", "startDate": "2027-01-04", "endDate": "2027-01-08" }]
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid SchedulingWorkspaceBasis with capacitySoftLimit null disabling warnings",
+    "schema": "SchedulingWorkspaceBasis",
+    "valid": true,
+    "value": {
+      "workspaceId": "20000000-0000-4000-8000-000000000101",
+      "timeZone": "Asia/Jakarta",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "workingHours": [{ "dayOfWeek": "monday", "startTime": "09:00", "endTime": "17:00" }],
+      "calendarExceptions": [],
+      "capacitySoftLimit": null,
+      "workloadItems": []
+    }
+  },
+  {
+    "name": "Reject SchedulingWorkspaceBasis with empty workingHours",
+    "schema": "SchedulingWorkspaceBasis",
+    "valid": false,
+    "value": {
+      "workspaceId": "20000000-0000-4000-8000-000000000101",
+      "timeZone": "Asia/Jakarta",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "workingHours": [],
+      "calendarExceptions": [],
+      "capacitySoftLimit": 2,
+      "workloadItems": []
+    }
+  },
+  {
+    "name": "Reject SchedulingWorkspaceBasis with zero capacitySoftLimit",
+    "schema": "SchedulingWorkspaceBasis",
+    "valid": false,
+    "value": {
+      "workspaceId": "20000000-0000-4000-8000-000000000101",
+      "timeZone": "Asia/Jakarta",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "workingHours": [{ "dayOfWeek": "monday", "startTime": "09:00", "endTime": "17:00" }],
+      "calendarExceptions": [],
+      "capacitySoftLimit": 0,
+      "workloadItems": []
+    }
+  },
+  {
+    "name": "Reject SchedulingWorkspaceBasis with empty Project workSchedule array",
+    "schema": "SchedulingWorkspaceBasis",
+    "valid": false,
+    "value": {
+      "workspaceId": "20000000-0000-4000-8000-000000000101",
+      "timeZone": "Asia/Jakarta",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "workingHours": [{ "dayOfWeek": "monday", "startTime": "09:00", "endTime": "17:00" }],
+      "calendarExceptions": [],
+      "capacitySoftLimit": 2,
+      "workloadItems": [
+        {
+          "itemKind": "project",
+          "itemId": "91000000-0000-4000-8000-000000000001",
+          "commissionId": "92000000-0000-4000-8000-000000000001",
+          "status": "In Progress",
+          "workSchedule": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid ScheduleCalculationPolicy",
+    "schema": "ScheduleCalculationPolicy",
+    "valid": true,
+    "value": {
+      "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+      "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+      "feeShortensTurnaround": false,
+      "hourlyWeightingEnabled": false,
+      "allDayBoundary": "start_inclusive_end_inclusive",
+      "timedBoundary": "start_inclusive_end_exclusive",
+      "overnightSplit": "midnight_workspace_time_zone",
+      "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+      "softLimitEqualityIsOverload": false,
+      "alternativeSearchWindowCalendarDays": 90,
+      "maxAlternatives": 3
+    }
+  },
+  {
+    "name": "Reject ScheduleCalculationPolicy with feeShortensTurnaround true",
+    "schema": "ScheduleCalculationPolicy",
+    "valid": false,
+    "value": {
+      "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+      "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+      "feeShortensTurnaround": true,
+      "hourlyWeightingEnabled": false,
+      "allDayBoundary": "start_inclusive_end_inclusive",
+      "timedBoundary": "start_inclusive_end_exclusive",
+      "overnightSplit": "midnight_workspace_time_zone",
+      "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+      "softLimitEqualityIsOverload": false,
+      "alternativeSearchWindowCalendarDays": 90,
+      "maxAlternatives": 3
+    }
+  },
+  {
+    "name": "Reject ScheduleCalculationPolicy with softLimitEqualityIsOverload true",
+    "schema": "ScheduleCalculationPolicy",
+    "valid": false,
+    "value": {
+      "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+      "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+      "feeShortensTurnaround": false,
+      "hourlyWeightingEnabled": false,
+      "allDayBoundary": "start_inclusive_end_inclusive",
+      "timedBoundary": "start_inclusive_end_exclusive",
+      "overnightSplit": "midnight_workspace_time_zone",
+      "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+      "softLimitEqualityIsOverload": true,
+      "alternativeSearchWindowCalendarDays": 90,
+      "maxAlternatives": 3
+    }
+  },
+  {
+    "name": "Valid AuthorizedScheduleCalculationRequest for proposed_start with explicit delivery and quoteRef",
+    "schema": "AuthorizedScheduleCalculationRequest",
+    "valid": true,
+    "value": {
+      "projectionOrigin": "proposed_start",
+      "proposedStartDate": "2027-01-04",
+      "proposedDeliveryDate": "2027-01-08",
+      "estimatedTurnaroundWorkingDays": 5,
+      "quoteRef": {
+        "kind": "QuoteCalculation",
+        "id": "84000000-0000-4000-8000-000000000001"
+      },
+      "draftRevision": 2,
+      "replacingItemId": "93000000-0000-4000-8000-000000000009"
+    }
+  },
+  {
+    "name": "Valid AuthorizedScheduleCalculationRequest for proposed_start omitting proposedDeliveryDate",
+    "schema": "AuthorizedScheduleCalculationRequest",
+    "valid": true,
+    "value": {
+      "projectionOrigin": "proposed_start",
+      "proposedStartDate": "2027-01-04",
+      "estimatedTurnaroundWorkingDays": 5
+    }
+  },
+  {
+    "name": "Valid AuthorizedScheduleCalculationRequest for agreed_start",
+    "schema": "AuthorizedScheduleCalculationRequest",
+    "valid": true,
+    "value": {
+      "projectionOrigin": "agreed_start",
+      "estimatedTurnaroundWorkingDays": 5
+    }
+  },
+  {
+    "name": "Reject AuthorizedScheduleCalculationRequest for proposed_start missing proposedStartDate",
+    "schema": "AuthorizedScheduleCalculationRequest",
+    "valid": false,
+    "value": {
+      "projectionOrigin": "proposed_start",
+      "estimatedTurnaroundWorkingDays": 5
+    }
+  },
+  {
+    "name": "Reject AuthorizedScheduleCalculationRequest for agreed_start supplying proposedStartDate",
+    "schema": "AuthorizedScheduleCalculationRequest",
+    "valid": false,
+    "value": {
+      "projectionOrigin": "agreed_start",
+      "proposedStartDate": "2027-01-04",
+      "estimatedTurnaroundWorkingDays": 5
+    }
+  },
+  {
+    "name": "Reject AuthorizedScheduleCalculationRequest for agreed_start supplying draftRevision",
+    "schema": "AuthorizedScheduleCalculationRequest",
+    "valid": false,
+    "value": {
+      "projectionOrigin": "agreed_start",
+      "estimatedTurnaroundWorkingDays": 5,
+      "draftRevision": 1
+    }
+  },
+  {
+    "name": "Reject AuthorizedScheduleCalculationRequest projecting from request_submitted_at",
+    "schema": "AuthorizedScheduleCalculationRequest",
+    "valid": false,
+    "value": {
+      "projectionOrigin": "request_submitted_at",
+      "proposedStartDate": "2027-01-04",
+      "estimatedTurnaroundWorkingDays": 5
+    }
+  },
+  {
+    "name": "Valid AuthorizedScheduleCalculationResult within_capacity at soft limit 2 with three sequential Projects",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": true,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000001",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000001"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "quoteRef": {
+        "kind": "QuoteCalculation",
+        "id": "84000000-0000-4000-8000-000000000001"
+      },
+      "draftRevision": 2,
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 5,
+        "projectionOrigin": "proposed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-08",
+        "countedWorkingDays": 5,
+        "partialWorkingDaysCount": 0,
+        "partialWorkingDates": [],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "clientPreferredDeadline": "2027-01-08",
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "projectedDeliveryDate": "2027-01-08",
+        "earliestFeasibleDeliveryDate": "2027-01-08",
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": false,
+        "conflicts": [],
+        "preferredDeadlineMetByProjectedDelivery": true,
+        "preferredDeadlineMetByProposedDelivery": true
+      },
+      "capacity": {
+        "softLimit": 2,
+        "warningsEnabled": true,
+        "peakCount": 2,
+        "busiestDates": ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08"],
+        "exceedsSoftLimit": false,
+        "riskState": "within_capacity",
+        "confirmationRequired": false,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-05",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-06",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-07",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-08",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "not_required",
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "Valid AuthorizedScheduleCalculationResult over_capacity peak 3 with three feasible alternatives",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": true,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000002",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000002"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "draftRevision": 2,
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 5,
+        "projectionOrigin": "proposed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-08",
+        "countedWorkingDays": 5,
+        "partialWorkingDaysCount": 1,
+        "partialWorkingDates": ["2027-01-06"],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "clientPreferredDeadline": "2027-01-08",
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "projectedDeliveryDate": "2027-01-08",
+        "earliestFeasibleDeliveryDate": "2027-01-13",
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": true,
+        "conflicts": ["earliest_feasible_after_preferred_deadline"],
+        "preferredDeadlineMetByProjectedDelivery": true,
+        "preferredDeadlineMetByProposedDelivery": true
+      },
+      "capacity": {
+        "softLimit": 2,
+        "warningsEnabled": true,
+        "peakCount": 3,
+        "busiestDates": ["2027-01-06"],
+        "exceedsSoftLimit": true,
+        "riskState": "over_capacity",
+        "confirmationRequired": true,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-05",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-06",
+            "workingDayState": "partial_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 1,
+            "externalWorkCount": 0,
+            "totalCount": 3,
+            "exceedsSoftLimit": true
+          },
+          {
+            "date": "2027-01-07",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-08",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "alternatives_found",
+        "items": [
+          {
+            "startDate": "2027-01-07",
+            "deliveryDate": "2027-01-13",
+            "peakCount": 2,
+            "busiestDates": ["2027-01-07", "2027-01-08"],
+            "partialWorkingDaysCount": 0,
+            "partialWorkingDates": [],
+            "meetsPreferredDeadline": false
+          },
+          {
+            "startDate": "2027-01-08",
+            "deliveryDate": "2027-01-14",
+            "peakCount": 2,
+            "busiestDates": ["2027-01-08"],
+            "partialWorkingDaysCount": 0,
+            "partialWorkingDates": [],
+            "meetsPreferredDeadline": false
+          },
+          {
+            "startDate": "2027-01-11",
+            "deliveryDate": "2027-01-15",
+            "peakCount": 1,
+            "busiestDates": ["2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15"],
+            "partialWorkingDaysCount": 0,
+            "partialWorkingDates": [],
+            "meetsPreferredDeadline": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Valid AuthorizedScheduleCalculationResult over_capacity with no feasible alternative in 90-day window",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": true,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000003",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000003"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 2,
+        "projectionOrigin": "proposed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-05",
+        "countedWorkingDays": 2,
+        "partialWorkingDaysCount": 0,
+        "partialWorkingDates": [],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "clientPreferredDeadline": "2027-01-04",
+        "proposedStartDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-05",
+        "earliestFeasibleDeliveryDate": null,
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-05" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": true,
+        "conflicts": [
+          "projected_delivery_after_preferred_deadline",
+          "earliest_feasible_after_preferred_deadline"
+        ],
+        "preferredDeadlineMetByProjectedDelivery": false
+      },
+      "capacity": {
+        "softLimit": 2,
+        "warningsEnabled": true,
+        "peakCount": 3,
+        "busiestDates": ["2027-01-04", "2027-01-05"],
+        "exceedsSoftLimit": true,
+        "riskState": "over_capacity",
+        "confirmationRequired": true,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 2,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 3,
+            "exceedsSoftLimit": true
+          },
+          {
+            "date": "2027-01-05",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 2,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 3,
+            "exceedsSoftLimit": true
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "no_feasible_alternative_in_window",
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "Valid AuthorizedScheduleCalculationResult with warnings disabled (softLimit null)",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": true,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000004",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000004"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 2,
+        "projectionOrigin": "proposed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-05",
+        "countedWorkingDays": 2,
+        "partialWorkingDaysCount": 0,
+        "partialWorkingDates": [],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "proposedStartDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-05",
+        "earliestFeasibleDeliveryDate": "2027-01-05",
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-05" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": false,
+        "conflicts": []
+      },
+      "capacity": {
+        "softLimit": null,
+        "warningsEnabled": false,
+        "peakCount": 4,
+        "busiestDates": ["2027-01-04"],
+        "exceedsSoftLimit": false,
+        "riskState": "warnings_disabled",
+        "confirmationRequired": false,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 2,
+            "validHoldCount": 1,
+            "externalWorkCount": 0,
+            "totalCount": 4,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-05",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "not_required",
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "Valid AuthorizedScheduleCalculationResult for agreed_start keeping Agreement Dates distinct",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": true,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000005",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000005"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 2,
+        "projectionOrigin": "agreed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-05",
+        "countedWorkingDays": 2,
+        "partialWorkingDaysCount": 0,
+        "partialWorkingDates": [],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "projectedDeliveryDate": "2027-01-05",
+        "earliestFeasibleDeliveryDate": "2027-01-05",
+        "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-05" },
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-05" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": false,
+        "conflicts": []
+      },
+      "capacity": {
+        "softLimit": 2,
+        "warningsEnabled": true,
+        "peakCount": 2,
+        "busiestDates": ["2027-01-04", "2027-01-05"],
+        "exceedsSoftLimit": false,
+        "riskState": "within_capacity",
+        "confirmationRequired": false,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          },
+          {
+            "date": "2027-01-05",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 2,
+            "exceedsSoftLimit": false
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "not_required",
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "Reject AuthorizedScheduleCalculationResult claiming holdMutated true",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": false,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000001",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000001"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": true,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 1,
+        "projectionOrigin": "proposed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-04",
+        "countedWorkingDays": 1,
+        "partialWorkingDaysCount": 0,
+        "partialWorkingDates": [],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "proposedStartDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-04",
+        "earliestFeasibleDeliveryDate": "2027-01-04",
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-04" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": false,
+        "conflicts": []
+      },
+      "capacity": {
+        "softLimit": 2,
+        "warningsEnabled": true,
+        "peakCount": 1,
+        "busiestDates": ["2027-01-04"],
+        "exceedsSoftLimit": false,
+        "riskState": "within_capacity",
+        "confirmationRequired": false,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 0,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 1,
+            "exceedsSoftLimit": false
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "not_required",
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "Reject AuthorizedScheduleCalculationResult with over_capacity and alternatives outcome not_required",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": false,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000002",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000002"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 1,
+        "projectionOrigin": "proposed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-04",
+        "countedWorkingDays": 1,
+        "partialWorkingDaysCount": 0,
+        "partialWorkingDates": [],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "proposedStartDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-04",
+        "earliestFeasibleDeliveryDate": "2027-01-04",
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-04" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": false,
+        "conflicts": []
+      },
+      "capacity": {
+        "softLimit": 2,
+        "warningsEnabled": true,
+        "peakCount": 3,
+        "busiestDates": ["2027-01-04"],
+        "exceedsSoftLimit": true,
+        "riskState": "over_capacity",
+        "confirmationRequired": true,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 1,
+            "validHoldCount": 1,
+            "externalWorkCount": 0,
+            "totalCount": 3,
+            "exceedsSoftLimit": true
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "not_required",
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "Reject AuthorizedScheduleCalculationResult with warnings_disabled requiring confirmation",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": false,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000004",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000004"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 1,
+        "projectionOrigin": "proposed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-04",
+        "countedWorkingDays": 1,
+        "partialWorkingDaysCount": 0,
+        "partialWorkingDates": [],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "proposedStartDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-04",
+        "earliestFeasibleDeliveryDate": "2027-01-04",
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-04" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": false,
+        "conflicts": []
+      },
+      "capacity": {
+        "softLimit": null,
+        "warningsEnabled": false,
+        "peakCount": 4,
+        "busiestDates": ["2027-01-04"],
+        "exceedsSoftLimit": false,
+        "riskState": "warnings_disabled",
+        "confirmationRequired": true,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 2,
+            "validHoldCount": 1,
+            "externalWorkCount": 0,
+            "totalCount": 4,
+            "exceedsSoftLimit": false
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "not_required",
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "Reject AuthorizedScheduleCalculationResult for agreed_start leaking proposedStartDate",
+    "schema": "AuthorizedScheduleCalculationResult",
+    "valid": false,
+    "value": {
+      "path": "authorized_schedule",
+      "calculationId": "94000000-0000-4000-8000-000000000005",
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "94000000-0000-4000-8000-000000000005"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "evaluatedAt": "2027-01-04T09:00:00+07:00",
+      "timeZone": "Asia/Jakarta",
+      "commitment": "schedule_evaluation_only",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "projectMutated": false,
+      "snapshotImmutable": true,
+      "redactedForCommissionOnly": true,
+      "schedulingPolicy": {
+        "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+        "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+        "feeShortensTurnaround": false,
+        "hourlyWeightingEnabled": false,
+        "allDayBoundary": "start_inclusive_end_inclusive",
+        "timedBoundary": "start_inclusive_end_exclusive",
+        "overnightSplit": "midnight_workspace_time_zone",
+        "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+        "softLimitEqualityIsOverload": false,
+        "alternativeSearchWindowCalendarDays": 90,
+        "maxAlternatives": 3
+      },
+      "turnaround": {
+        "estimatedTurnaroundWorkingDays": 1,
+        "projectionOrigin": "agreed_start",
+        "projectionStartDate": "2027-01-04",
+        "startDateCountedAsDayOne": true,
+        "firstWorkingDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-04",
+        "countedWorkingDays": 1,
+        "partialWorkingDaysCount": 0,
+        "partialWorkingDates": [],
+        "skippedUnavailableDates": []
+      },
+      "dates": {
+        "proposedStartDate": "2027-01-04",
+        "projectedDeliveryDate": "2027-01-04",
+        "earliestFeasibleDeliveryDate": "2027-01-04",
+        "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-04" },
+        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-04" }
+      },
+      "deadlineAssessment": {
+        "hasDeadlineConflict": false,
+        "conflicts": []
+      },
+      "capacity": {
+        "softLimit": 2,
+        "warningsEnabled": true,
+        "peakCount": 1,
+        "busiestDates": ["2027-01-04"],
+        "exceedsSoftLimit": false,
+        "riskState": "within_capacity",
+        "confirmationRequired": false,
+        "dailyBreakdown": [
+          {
+            "date": "2027-01-04",
+            "workingDayState": "full_working_day",
+            "proposedWorkCount": 1,
+            "activeProjectCount": 0,
+            "validHoldCount": 0,
+            "externalWorkCount": 0,
+            "totalCount": 1,
+            "exceedsSoftLimit": false
+          }
+        ]
+      },
+      "alternatives": {
+        "searchWindowStartDate": "2027-01-04",
+        "searchWindowEndDate": "2027-04-03",
+        "searchWindowCalendarDays": 90,
+        "maxAlternatives": 3,
+        "outcome": "not_required",
+        "items": []
+      }
+    }
+  },
+  {
+    "name": "Reject DailyCapacitySummary leaking another Client's identity",
+    "schema": "DailyCapacitySummary",
+    "valid": false,
+    "value": {
+      "date": "2027-01-06",
+      "workingDayState": "full_working_day",
+      "proposedWorkCount": 1,
+      "activeProjectCount": 1,
+      "validHoldCount": 1,
+      "externalWorkCount": 0,
+      "totalCount": 3,
+      "exceedsSoftLimit": true,
+      "otherClientNames": ["Raka Pratama"]
+    }
+  },
+  {
+    "name": "Reject DeadlineAssessment with hasDeadlineConflict true and empty conflicts",
+    "schema": "DeadlineAssessment",
+    "valid": false,
+    "value": {
+      "hasDeadlineConflict": true,
+      "conflicts": []
+    }
+  },
+  {
+    "name": "Valid ProposalSendCapacityCheckRequest without confirmation",
+    "schema": "ProposalSendCapacityCheckRequest",
+    "valid": true,
+    "value": {
+      "draftRevision": 2,
+      "proposedStartDate": "2027-01-04",
+      "proposedDeliveryDate": "2027-01-08",
+      "estimatedTurnaroundWorkingDays": 5
+    }
+  },
+  {
+    "name": "Valid ProposalSendCapacityCheckRequest with explicit over-capacity confirmation evidence",
+    "schema": "ProposalSendCapacityCheckRequest",
+    "valid": true,
+    "value": {
+      "draftRevision": 2,
+      "proposedStartDate": "2027-01-04",
+      "proposedDeliveryDate": "2027-01-08",
+      "estimatedTurnaroundWorkingDays": 5,
+      "confirmation": {
+        "confirmedOverCapacity": true,
+        "evidence": {
+          "draftRevision": 2,
+          "proposedStartDate": "2027-01-04",
+          "proposedDeliveryDate": "2027-01-08",
+          "peakCount": 3,
+          "busiestDates": ["2027-01-06"],
+          "softLimit": 2,
+          "riskState": "over_capacity"
+        }
+      }
+    }
+  },
+  {
+    "name": "Reject ProposalSendConfirmationSubmission with confirmedOverCapacity false",
+    "schema": "ProposalSendConfirmationSubmission",
+    "valid": false,
+    "value": {
+      "confirmedOverCapacity": false,
+      "evidence": {
+        "draftRevision": 2,
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "peakCount": 3,
+        "busiestDates": ["2027-01-06"],
+        "softLimit": 2,
+        "riskState": "over_capacity"
+      }
+    }
+  },
+  {
+    "name": "Reject ProposalSendConfirmationSubmission confirming warnings_disabled evidence",
+    "schema": "ProposalSendConfirmationSubmission",
+    "valid": false,
+    "value": {
+      "confirmedOverCapacity": true,
+      "evidence": {
+        "draftRevision": 2,
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "peakCount": 4,
+        "busiestDates": ["2027-01-04"],
+        "softLimit": null,
+        "riskState": "warnings_disabled"
+      }
+    }
+  },
+  {
+    "name": "Valid ProposalSendCapacityCheckResult when confirmed over capacity",
+    "schema": "ProposalSendCapacityCheckResult",
+    "valid": true,
+    "value": {
+      "sendPermitted": true,
+      "confirmationGate": "confirmed",
+      "proposalMutated": false,
+      "holdMutated": false,
+      "currentEvidence": {
+        "draftRevision": 2,
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "peakCount": 3,
+        "busiestDates": ["2027-01-06"],
+        "softLimit": 2,
+        "riskState": "over_capacity"
+      },
+      "calculation": {
+        "path": "authorized_schedule",
+        "calculationId": "94000000-0000-4000-8000-000000000002",
+        "scheduleRef": {
+          "kind": "ScheduleCalculation",
+          "id": "94000000-0000-4000-8000-000000000002"
+        },
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "evaluatedAt": "2027-01-04T09:00:00+07:00",
+        "timeZone": "Asia/Jakarta",
+        "draftRevision": 2,
+        "commitment": "schedule_evaluation_only",
+        "proposalMutated": false,
+        "holdMutated": false,
+        "projectMutated": false,
+        "snapshotImmutable": true,
+        "redactedForCommissionOnly": true,
+        "schedulingPolicy": {
+          "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+          "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+          "feeShortensTurnaround": false,
+          "hourlyWeightingEnabled": false,
+          "allDayBoundary": "start_inclusive_end_inclusive",
+          "timedBoundary": "start_inclusive_end_exclusive",
+          "overnightSplit": "midnight_workspace_time_zone",
+          "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+          "softLimitEqualityIsOverload": false,
+          "alternativeSearchWindowCalendarDays": 90,
+          "maxAlternatives": 3
+        },
+        "turnaround": {
+          "estimatedTurnaroundWorkingDays": 5,
+          "projectionOrigin": "proposed_start",
+          "projectionStartDate": "2027-01-04",
+          "startDateCountedAsDayOne": true,
+          "firstWorkingDate": "2027-01-04",
+          "projectedDeliveryDate": "2027-01-08",
+          "countedWorkingDays": 5,
+          "partialWorkingDaysCount": 0,
+          "partialWorkingDates": [],
+          "skippedUnavailableDates": []
+        },
+        "dates": {
+          "proposedStartDate": "2027-01-04",
+          "proposedDeliveryDate": "2027-01-08",
+          "projectedDeliveryDate": "2027-01-08",
+          "earliestFeasibleDeliveryDate": "2027-01-13",
+          "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+        },
+        "deadlineAssessment": {
+          "hasDeadlineConflict": false,
+          "conflicts": []
+        },
+        "capacity": {
+          "softLimit": 2,
+          "warningsEnabled": true,
+          "peakCount": 3,
+          "busiestDates": ["2027-01-06"],
+          "exceedsSoftLimit": true,
+          "riskState": "over_capacity",
+          "confirmationRequired": true,
+          "dailyBreakdown": [
+            {
+              "date": "2027-01-04",
+              "workingDayState": "full_working_day",
+              "proposedWorkCount": 1,
+              "activeProjectCount": 1,
+              "validHoldCount": 0,
+              "externalWorkCount": 0,
+              "totalCount": 2,
+              "exceedsSoftLimit": false
+            },
+            {
+              "date": "2027-01-05",
+              "workingDayState": "full_working_day",
+              "proposedWorkCount": 1,
+              "activeProjectCount": 1,
+              "validHoldCount": 0,
+              "externalWorkCount": 0,
+              "totalCount": 2,
+              "exceedsSoftLimit": false
+            },
+            {
+              "date": "2027-01-06",
+              "workingDayState": "full_working_day",
+              "proposedWorkCount": 1,
+              "activeProjectCount": 1,
+              "validHoldCount": 1,
+              "externalWorkCount": 0,
+              "totalCount": 3,
+              "exceedsSoftLimit": true
+            },
+            {
+              "date": "2027-01-07",
+              "workingDayState": "full_working_day",
+              "proposedWorkCount": 1,
+              "activeProjectCount": 1,
+              "validHoldCount": 0,
+              "externalWorkCount": 0,
+              "totalCount": 2,
+              "exceedsSoftLimit": false
+            },
+            {
+              "date": "2027-01-08",
+              "workingDayState": "full_working_day",
+              "proposedWorkCount": 1,
+              "activeProjectCount": 1,
+              "validHoldCount": 0,
+              "externalWorkCount": 0,
+              "totalCount": 2,
+              "exceedsSoftLimit": false
+            }
+          ]
+        },
+        "alternatives": {
+          "searchWindowStartDate": "2027-01-04",
+          "searchWindowEndDate": "2027-04-03",
+          "searchWindowCalendarDays": 90,
+          "maxAlternatives": 3,
+          "outcome": "alternatives_found",
+          "items": [
+            {
+              "startDate": "2027-01-07",
+              "deliveryDate": "2027-01-13",
+              "peakCount": 2,
+              "busiestDates": ["2027-01-07", "2027-01-08"],
+              "partialWorkingDaysCount": 0,
+              "partialWorkingDates": []
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "Valid CapacityConfirmationProblem for capacity_confirmation_required",
+    "schema": "CapacityConfirmationProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "capacity_confirmation_required",
+      "currentEvidence": {
+        "draftRevision": 2,
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "peakCount": 3,
+        "busiestDates": ["2027-01-06"],
+        "softLimit": 2,
+        "riskState": "over_capacity"
+      },
+      "calculation": {
+        "path": "authorized_schedule",
+        "calculationId": "94000000-0000-4000-8000-000000000002",
+        "scheduleRef": {
+          "kind": "ScheduleCalculation",
+          "id": "94000000-0000-4000-8000-000000000002"
+        },
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "evaluatedAt": "2027-01-04T09:00:00+07:00",
+        "timeZone": "Asia/Jakarta",
+        "draftRevision": 2,
+        "commitment": "schedule_evaluation_only",
+        "proposalMutated": false,
+        "holdMutated": false,
+        "projectMutated": false,
+        "snapshotImmutable": true,
+        "redactedForCommissionOnly": true,
+        "schedulingPolicy": {
+          "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+          "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+          "feeShortensTurnaround": false,
+          "hourlyWeightingEnabled": false,
+          "allDayBoundary": "start_inclusive_end_inclusive",
+          "timedBoundary": "start_inclusive_end_exclusive",
+          "overnightSplit": "midnight_workspace_time_zone",
+          "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+          "softLimitEqualityIsOverload": false,
+          "alternativeSearchWindowCalendarDays": 90,
+          "maxAlternatives": 3
+        },
+        "turnaround": {
+          "estimatedTurnaroundWorkingDays": 5,
+          "projectionOrigin": "proposed_start",
+          "projectionStartDate": "2027-01-04",
+          "startDateCountedAsDayOne": true,
+          "firstWorkingDate": "2027-01-04",
+          "projectedDeliveryDate": "2027-01-08",
+          "countedWorkingDays": 5,
+          "partialWorkingDaysCount": 0,
+          "partialWorkingDates": [],
+          "skippedUnavailableDates": []
+        },
+        "dates": {
+          "proposedStartDate": "2027-01-04",
+          "proposedDeliveryDate": "2027-01-08",
+          "projectedDeliveryDate": "2027-01-08",
+          "earliestFeasibleDeliveryDate": "2027-01-13",
+          "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+        },
+        "deadlineAssessment": {
+          "hasDeadlineConflict": false,
+          "conflicts": []
+        },
+        "capacity": {
+          "softLimit": 2,
+          "warningsEnabled": true,
+          "peakCount": 3,
+          "busiestDates": ["2027-01-06"],
+          "exceedsSoftLimit": true,
+          "riskState": "over_capacity",
+          "confirmationRequired": true,
+          "dailyBreakdown": [
+            {
+              "date": "2027-01-06",
+              "workingDayState": "full_working_day",
+              "proposedWorkCount": 1,
+              "activeProjectCount": 1,
+              "validHoldCount": 1,
+              "externalWorkCount": 0,
+              "totalCount": 3,
+              "exceedsSoftLimit": true
+            }
+          ]
+        },
+        "alternatives": {
+          "searchWindowStartDate": "2027-01-04",
+          "searchWindowEndDate": "2027-04-03",
+          "searchWindowCalendarDays": 90,
+          "maxAlternatives": 3,
+          "outcome": "alternatives_found",
+          "items": [
+            {
+              "startDate": "2027-01-07",
+              "deliveryDate": "2027-01-13",
+              "peakCount": 2,
+              "busiestDates": ["2027-01-07", "2027-01-08"],
+              "partialWorkingDaysCount": 0,
+              "partialWorkingDates": []
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "Valid CapacityConfirmationProblem for capacity_confirmation_invalidated",
+    "schema": "CapacityConfirmationProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "capacity_confirmation_invalidated",
+      "invalidationReasons": ["peak_count_changed", "busiest_dates_changed"],
+      "currentEvidence": {
+        "draftRevision": 2,
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "peakCount": 4,
+        "busiestDates": ["2027-01-06", "2027-01-07"],
+        "softLimit": 2,
+        "riskState": "over_capacity"
+      },
+      "calculation": {
+        "path": "authorized_schedule",
+        "calculationId": "94000000-0000-4000-8000-000000000006",
+        "scheduleRef": {
+          "kind": "ScheduleCalculation",
+          "id": "94000000-0000-4000-8000-000000000006"
+        },
+        "commissionId": "20000000-0000-4000-8000-000000000102",
+        "evaluatedAt": "2027-01-04T09:05:00+07:00",
+        "timeZone": "Asia/Jakarta",
+        "draftRevision": 2,
+        "commitment": "schedule_evaluation_only",
+        "proposalMutated": false,
+        "holdMutated": false,
+        "projectMutated": false,
+        "snapshotImmutable": true,
+        "redactedForCommissionOnly": true,
+        "schedulingPolicy": {
+          "startDayRule": "proposed_or_agreed_start_inclusive_if_working",
+          "partialWorkingDayRule": "counts_as_one_working_day_reported_separately",
+          "feeShortensTurnaround": false,
+          "hourlyWeightingEnabled": false,
+          "allDayBoundary": "start_inclusive_end_inclusive",
+          "timedBoundary": "start_inclusive_end_exclusive",
+          "overnightSplit": "midnight_workspace_time_zone",
+          "dailyCountRule": "distinct_items_including_proposed_once_per_local_date",
+          "softLimitEqualityIsOverload": false,
+          "alternativeSearchWindowCalendarDays": 90,
+          "maxAlternatives": 3
+        },
+        "turnaround": {
+          "estimatedTurnaroundWorkingDays": 5,
+          "projectionOrigin": "proposed_start",
+          "projectionStartDate": "2027-01-04",
+          "startDateCountedAsDayOne": true,
+          "firstWorkingDate": "2027-01-04",
+          "projectedDeliveryDate": "2027-01-08",
+          "countedWorkingDays": 5,
+          "partialWorkingDaysCount": 0,
+          "partialWorkingDates": [],
+          "skippedUnavailableDates": []
+        },
+        "dates": {
+          "proposedStartDate": "2027-01-04",
+          "proposedDeliveryDate": "2027-01-08",
+          "projectedDeliveryDate": "2027-01-08",
+          "earliestFeasibleDeliveryDate": "2027-01-13",
+          "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+        },
+        "deadlineAssessment": {
+          "hasDeadlineConflict": false,
+          "conflicts": []
+        },
+        "capacity": {
+          "softLimit": 2,
+          "warningsEnabled": true,
+          "peakCount": 4,
+          "busiestDates": ["2027-01-06", "2027-01-07"],
+          "exceedsSoftLimit": true,
+          "riskState": "over_capacity",
+          "confirmationRequired": true,
+          "dailyBreakdown": [
+            {
+              "date": "2027-01-06",
+              "workingDayState": "full_working_day",
+              "proposedWorkCount": 1,
+              "activeProjectCount": 2,
+              "validHoldCount": 1,
+              "externalWorkCount": 0,
+              "totalCount": 4,
+              "exceedsSoftLimit": true
+            }
+          ]
+        },
+        "alternatives": {
+          "searchWindowStartDate": "2027-01-04",
+          "searchWindowEndDate": "2027-04-03",
+          "searchWindowCalendarDays": 90,
+          "maxAlternatives": 3,
+          "outcome": "alternatives_found",
+          "items": [
+            {
+              "startDate": "2027-01-08",
+              "deliveryDate": "2027-01-14",
+              "peakCount": 2,
+              "busiestDates": ["2027-01-08"],
+              "partialWorkingDaysCount": 0,
+              "partialWorkingDates": []
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "Valid CapacityConfirmationProblem for stale_draft omitting evidence and invalidationReasons",
+    "schema": "CapacityConfirmationProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "stale_draft"
+    }
+  },
+  {
+    "name": "Reject CapacityConfirmationProblem for capacity_confirmation_required carrying invalidationReasons",
+    "schema": "CapacityConfirmationProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "capacity_confirmation_required",
+      "invalidationReasons": ["peak_count_changed"],
+      "currentEvidence": {
+        "draftRevision": 2,
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "peakCount": 3,
+        "busiestDates": ["2027-01-06"],
+        "softLimit": 2,
+        "riskState": "over_capacity"
+      }
+    }
+  },
+  {
+    "name": "Reject CapacityConfirmationProblem for capacity_confirmation_invalidated missing invalidationReasons",
+    "schema": "CapacityConfirmationProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "capacity_confirmation_invalidated",
+      "currentEvidence": {
+        "draftRevision": 2,
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "peakCount": 3,
+        "busiestDates": ["2027-01-06"],
+        "softLimit": 2,
+        "riskState": "over_capacity"
+      }
+    }
+  },
+  {
+    "name": "Reject CapacityConfirmationProblem for stale_draft carrying currentEvidence",
+    "schema": "CapacityConfirmationProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "stale_draft",
+      "currentEvidence": {
+        "draftRevision": 2,
+        "proposedStartDate": "2027-01-04",
+        "proposedDeliveryDate": "2027-01-08",
+        "peakCount": 3,
+        "busiestDates": ["2027-01-06"],
+        "softLimit": 2,
+        "riskState": "over_capacity"
+      }
+    }
   }
 ]

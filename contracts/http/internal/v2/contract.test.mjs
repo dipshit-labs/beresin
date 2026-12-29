@@ -498,3 +498,261 @@ test('internal quote calculation operation enforces private workerBearer rules, 
     )
   }
 })
+
+function resolveJsonPointer(target, pointer) {
+  assert.match(pointer, /^\//, `JSON pointer must start with '/': ${pointer}`)
+  const segments = pointer
+    .slice(1)
+    .split('/')
+    .map(segment => segment.replaceAll('~1', '/').replaceAll('~0', '~'))
+  let current = target
+  for (const segment of segments) {
+    assert.ok(
+      current !== null && typeof current === 'object' && segment in current,
+      `JSON pointer ${pointer} did not resolve`,
+    )
+    current = current[segment]
+  }
+  return current
+}
+
+test('internal schedule calculation operation enforces private workerBearer rules, redaction, zero mutations, non-disclosing denials, and messaging v2 Citation alignment', () => {
+  const scheduleOp = bundle.paths?.['/analysis-runs/schedule-calculations']?.post
+  assert.ok(scheduleOp, 'Internal contract must publish POST /analysis-runs/schedule-calculations')
+  assert.equal(scheduleOp.operationId, 'calculateRunSchedule')
+  assert.deepEqual(scheduleOp.tags, ['Scheduling'])
+  assert.deepEqual(scheduleOp.security, [{ workerBearer: [] }])
+
+  const okResponse = resolveRef(bundle, scheduleOp.responses?.['200'])
+  assert.equal(
+    okResponse?.content?.['application/json']?.schema?.$ref,
+    '#/components/schemas/AuthorizedScheduleCalculationResult',
+  )
+
+  const forbiddenResponse = resolveRef(bundle, scheduleOp.responses?.['403'])
+  assert.equal(
+    forbiddenResponse?.content?.['application/problem+json']?.schema?.$ref,
+    '#/components/schemas/ScheduleAccessDeniedProblem',
+  )
+
+  const unprocessableResponse = resolveRef(bundle, scheduleOp.responses?.['422'])
+  assert.equal(
+    unprocessableResponse?.content?.['application/problem+json']?.schema?.$ref,
+    '#/components/schemas/ScheduleCalculationUnprocessableProblem',
+  )
+
+  const validScheduleRequests = examples.filter(
+    entry => entry.valid && entry.schema === 'InternalScheduleCalculationRequest',
+  )
+  const validScheduleResults = examples.filter(
+    entry => entry.valid && entry.schema === 'AuthorizedScheduleCalculationResult',
+  )
+
+  const forbiddenWorkerRequestFields = [
+    'replacingItemId',
+    'confirmation',
+    'workingHours',
+    'calendarExceptions',
+    'workloadItems',
+    'softLimit',
+  ]
+
+  for (const { name, value } of validScheduleRequests) {
+    assert.equal(
+      messaging.validateRunInput(value.input),
+      true,
+      `${name}: ${JSON.stringify(messaging.validateRunInput.errors)}`,
+    )
+    assert.equal(value.mode, 'CommissionAgent', `${name}: mode must be CommissionAgent`)
+    assert.equal(
+      value.projectionOrigin,
+      'proposed_start',
+      `${name}: internal calculation must project from proposed_start`,
+    )
+    for (const field of forbiddenWorkerRequestFields) {
+      assert.equal(field in value, false, `${name}: ${field} must stay absent`)
+    }
+  }
+
+  const citationPointers = [
+    '/capacity/peakCount',
+    '/capacity/busiestDates',
+    '/capacity/riskState',
+    '/capacity/softLimit',
+    '/capacity/dailyBreakdown/0/totalCount',
+    '/dates/projectedDeliveryDate',
+    '/dates/earliestFeasibleDeliveryDate',
+    '/turnaround/estimatedTurnaroundWorkingDays',
+    '/turnaround/partialWorkingDaysCount',
+    '/alternatives/outcome',
+  ]
+
+  for (const { name, value } of validScheduleResults) {
+    assert.equal(value.scheduleRef.kind, 'ScheduleCalculation')
+    assert.equal(value.scheduleRef.id, value.calculationId)
+    assert.equal(value.proposalMutated, false)
+    assert.equal(value.holdMutated, false)
+    assert.equal(value.projectMutated, false)
+    assert.equal(value.snapshotImmutable, true)
+    assert.equal(value.redactedForCommissionOnly, true)
+
+    for (const pointer of citationPointers) {
+      assertValidCitation(
+        {
+          locator: { kind: 'CalculationLine', pointer },
+          source: value.scheduleRef,
+        },
+        `${name} (${pointer})`,
+      )
+      resolveJsonPointer(value, pointer)
+    }
+  }
+
+  assert.ok(validScheduleRequests.length > 0)
+  assert.ok(validScheduleResults.length > 0)
+
+  const validateScheduleRequest = getInternalValidator('InternalScheduleCalculationRequest')
+  const baseScheduleRequest = {
+    commandId: baseRequest.commandId,
+    estimatedTurnaroundWorkingDays: 5,
+    input: baseRunInput,
+    mode: 'CommissionAgent',
+    projectionOrigin: 'proposed_start',
+    proposedDeliveryDate: '2027-01-08',
+    proposedStartDate: '2027-01-04',
+    schemaVersion: 2,
+  }
+
+  const scheduleDenialScenarios = [
+    {
+      name: 'missing or invalid worker Bearer credential',
+      code: 'worker_authentication_required',
+      denialSchema: 'WorkerUnauthorizedProblem',
+      failureCode: 'AuthorizationDenied',
+      request: baseScheduleRequest,
+      status: 401,
+      title: 'Unauthorized',
+    },
+    {
+      name: 'cross-Workspace access in RunInput',
+      code: 'schedule_access_denied',
+      denialSchema: 'ScheduleAccessDeniedProblem',
+      failureCode: 'AuthorizationDenied',
+      status: 403,
+      title: 'Forbidden',
+      request: {
+        ...baseScheduleRequest,
+        input: { ...baseRunInput, workspaceId: '20000000-0000-4000-8000-000000000999' },
+      },
+    },
+    {
+      name: 'mismatched commandId and RunInput binding',
+      code: 'schedule_access_denied',
+      denialSchema: 'ScheduleAccessDeniedProblem',
+      failureCode: 'AuthorizationDenied',
+      status: 403,
+      title: 'Forbidden',
+      request: {
+        ...baseScheduleRequest,
+        commandId: '10000000-0000-4000-8000-000000000999',
+      },
+    },
+    {
+      name: 'persisted invocation belongs to another worker mode despite CommissionAgent body',
+      code: 'schedule_access_denied',
+      denialSchema: 'ScheduleAccessDeniedProblem',
+      failureCode: 'AuthorizationDenied',
+      request: baseScheduleRequest,
+      status: 403,
+      title: 'Forbidden',
+    },
+    {
+      name: 'stale Analysis Run or superseded RunInput',
+      code: 'stale_run_input',
+      denialSchema: 'StaleRunInputProblem',
+      failureCode: 'StaleInput',
+      request: baseScheduleRequest,
+      status: 409,
+      title: 'Conflict',
+    },
+    {
+      name: 'proposedDeliveryDate preceding proposedStartDate',
+      code: 'invalid_date_range',
+      denialSchema: 'ScheduleCalculationUnprocessableProblem',
+      failureCode: 'ToolFailed',
+      status: 422,
+      title: 'Unprocessable Content',
+      request: {
+        ...baseScheduleRequest,
+        proposedDeliveryDate: '2027-01-03',
+      },
+    },
+    {
+      name: 'invalid Workspace IANA time zone without leaking internal settings path',
+      code: 'invalid_time_zone',
+      denialSchema: 'ScheduleCalculationUnprocessableProblem',
+      failureCode: 'ToolFailed',
+      request: baseScheduleRequest,
+      status: 422,
+      title: 'Unprocessable Content',
+    },
+    {
+      name: 'quoteRef turnaround mismatch',
+      code: 'quote_calculation_mismatch',
+      denialSchema: 'ScheduleCalculationUnprocessableProblem',
+      failureCode: 'ToolFailed',
+      status: 422,
+      title: 'Unprocessable Content',
+      request: {
+        ...baseScheduleRequest,
+        quoteRef: {
+          id: '84000000-0000-4000-8000-000000000001',
+          kind: 'QuoteCalculation',
+        },
+      },
+    },
+  ]
+
+  for (const scenario of scheduleDenialScenarios) {
+    assert.equal(
+      validateScheduleRequest(scenario.request),
+      true,
+      `${scenario.name}: request must pass wire schema so Go runtime enforcement owns the denial`,
+    )
+
+    const validateDenial = getInternalValidator(scenario.denialSchema)
+    assert.equal(
+      validateDenial({
+        type: 'about:blank',
+        code: scenario.code,
+        status: scenario.status,
+        title: scenario.title,
+      }),
+      true,
+      `${scenario.name}: denial must match ${scenario.denialSchema}`,
+    )
+
+    const nonRetryableEvent = {
+      type: 'CommissionAnalysisFailed',
+      commandId: scenario.request.commandId,
+      eventId: '40000000-0000-4000-8000-000000000301',
+      input: scenario.request.input,
+      occurredAt: '2027-01-04T09:05:00+07:00',
+      schemaVersion: 2,
+      payload: {
+        code: scenario.failureCode,
+        retryable: false,
+        safeMessage: SAFE_FAILURE_MESSAGES[scenario.failureCode],
+      },
+    }
+    assert.equal(messaging.validateFailedEvent(nonRetryableEvent), true)
+    assert.equal(
+      messaging.validateFailedEvent({
+        ...nonRetryableEvent,
+        payload: { ...nonRetryableEvent.payload, retryable: true },
+      }),
+      false,
+      `${scenario.name}: ${scenario.failureCode} must authorize zero inference retries`,
+    )
+  }
+})

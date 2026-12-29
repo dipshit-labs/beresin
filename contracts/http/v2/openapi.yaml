@@ -22,6 +22,8 @@ tags:
     description: Verified Brief submission and temporary private attachments.
   - name: Pricing
     description: Structured Service pricing bases, non-binding public estimates, and authorized Commission Quote calculations.
+  - name: Scheduling
+    description: Deterministic scheduling feasibility, Working Day projections, peak Capacity assessments, immutable ScheduleCalculation snapshots, and Proposal send confirmation evidence checks.
 paths:
   /accounts:
     post:
@@ -1042,6 +1044,163 @@ paths:
           $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
+  /workspace/commissions/{commissionId}/schedule-calculations:
+    parameters:
+      - $ref: '#/components/parameters/CommissionId'
+    post:
+      operationId: calculateCommissionSchedule
+      summary: Calculate scheduling feasibility and peak Capacity for a Commission
+      tags: [Scheduling]
+      security:
+        - accountSession: []
+      description: |
+        Compute a deterministic scheduling feasibility, Working Day projection, peak Capacity, and feasible alternative search result for a Commission in the signed-in Designer's Workspace. Go owns authorization, scheduling rules, calculation authority, and persistence of the immutable `ScheduleCalculation` snapshot.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `401` when authentication is missing or invalid. Return `403` when cross-site request forgery protection fails or the caller lacks Workspace authority. Return `404` when the Commission does not exist inside the caller's Workspace.
+
+        Go evaluates Working Hours, calendar exceptions, and workload in the Workspace IANA time zone against the fixed evaluation clock `evaluatedAt`. Local all-day intervals are inclusive on both start and end. Timed periods and calendar exceptions are start inclusive and end exclusive, with overnight intervals split at local midnight in the Workspace IANA time zone across DST transitions.
+
+        When `projectionOrigin` is `proposed_start`, Go counts `proposedStartDate` as Working Day 1 if that local date has available working time under effective Working Hours and calendar exceptions. When `projectionOrigin` is `agreed_start`, Go evaluates the agreed Project from `agreementDates.startDate` as Working Day 1 if available, forbids `proposedStartDate`, `proposedDeliveryDate`, and `draftRevision` in the request, and keeps `agreementDates` distinct from proposed dates. Go never starts projection at Request submission or Proposal acceptance.
+
+        A partial working day counts as one Working Day and is reported separately in `turnaround.partialWorkingDates` and `capacity.dailyBreakdown[].workingDayState` without assumed hours or effort weighting. Go accepts pricing v2 `estimatedTurnaroundWorkingDays` and never shortens turnaround because a rush fee applies.
+
+        For each local date in `dates.evaluatedRange`, Go counts each distinct item at most once, including the proposed work itself (`proposedWorkCount: 1`), scheduled active Projects, valid tentative Holds (`status: Active` with `expiresAt > evaluatedAt`), and external work. Multiple intervals for one item on the same date count once, and gaps between split periods do not count. Go uses a Project's private Work Schedule when present, otherwise falls back to its current Agreement Dates, and never unions both. Go excludes undated or Completed Projects, reminders, and expired, released, or locked Holds. Go automatically excludes the evaluated Commission's own Hold on `proposed_start`, excludes the Commission's own Project on `agreed_start`, and excludes the old dates of `replacingItemId` when supplied. Once a Hold becomes a Project, Go counts only the Project with no double count.
+
+        Go compares `capacity.peakCount` against `capacity.softLimit` (default `2`). Equality is not an overload. A `null` limit disables warnings, sets `riskState: warnings_disabled`, and returns the visible calculation without a confirmation gate. When `riskState` is `over_capacity`, Go searches ascending Working Days in `[searchWindowStartDate, searchWindowEndDate]` where `searchWindowStartDate = max(evaluatedLocalDate, evaluatedRange.startDate)` and `searchWindowEndDate = addCalendarDays(searchWindowStartDate, 89)` (90 inclusive calendar days in the Workspace IANA time zone), projects `deliveryDate` normally via turnaround rules for each candidate `startDate`, and returns the first three feasible alternatives (`peakCount <= softLimit`) or `no_feasible_alternative_in_window`.
+
+        The result is redacted for the current Commission only and exposes zero other Clients' identities, records, Commission IDs, Project IDs, Hold IDs, or private details. Calculating a schedule never mutates Proposals, Holds, or Projects (`proposalMutated: false`, `holdMutated: false`, `projectMutated: false`, `commitment: schedule_evaluation_only`).
+
+        Conflict failures return `409` with `commission_not_schedulable` or `draft_revision_mismatch`. Domain validation failures return `422` with `invalid_date_range`, `invalid_time_zone`, `invalid_working_hours`, `invalid_calendar_exception`, `turnaround_projection_exceeded`, or `quote_calculation_mismatch`. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizedScheduleCalculationRequest'
+      responses:
+        '200':
+          description: Go returned the deterministic redacted scheduling calculation snapshot for the Commission.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedScheduleCalculationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/commissions/{commissionId}/schedule-calculations/{calculationId}:
+    parameters:
+      - $ref: '#/components/parameters/CommissionId'
+      - $ref: '#/components/parameters/CalculationId'
+    get:
+      operationId: getCommissionScheduleCalculation
+      summary: Read an immutable ScheduleCalculation snapshot for Citation inspection
+      tags: [Scheduling]
+      security:
+        - accountSession: []
+      description: |
+        Return the immutable `ScheduleCalculation` snapshot previously persisted by Go for the specified Commission so a messaging v2 `CalculationLine` Citation remains inspectable even if the Workspace schedule, Working Hours, Holds, or Projects later change.
+
+        Require a valid `account_session` cookie with Workspace authority over the Commission. Return `400` for malformed path parameters, `401` when authentication is missing or invalid, `403` when the caller lacks Workspace authority, and `404` when the Commission or snapshot does not exist in the caller's Workspace.
+
+        The snapshot is strictly redacted for the current Commission and contains zero other Clients' identities, records, or private details. Reading a snapshot never mutates business state. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Go returned the immutable redacted ScheduleCalculation snapshot.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedScheduleCalculationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/commissions/{commissionId}/proposals/send-check:
+    parameters:
+      - $ref: '#/components/parameters/CommissionId'
+    post:
+      operationId: checkProposalSendCapacity
+      summary: Check final Proposal send Capacity and confirmation evidence without mutating state
+      tags: [Scheduling]
+      security:
+        - accountSession: []
+      description: |
+        Run the final Proposal send Capacity and confirmation evidence check using the same single deterministic Go scheduling calculation used by manual Web calls and the internal worker tool. This check does not send a Proposal Version, mutate a Draft, or create or modify a Hold (`proposalMutated: false`, `holdMutated: false`). Existing HTTP v1 Proposal send runtime behavior remains unchanged.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Go first verifies that the Commission is Open (`409 commission_not_open` otherwise) and that `draftRevision` matches the live saved Draft revision (`409 stale_draft` otherwise).
+
+        Go evaluates `[proposedStartDate, proposedDeliveryDate]` with the Commission's own Active Hold excluded and computes `currentEvidence` binding `draftRevision`, `proposedStartDate`, `proposedDeliveryDate`, `peakCount`, `busiestDates`, `softLimit`, and `riskState`.
+
+        - When `riskState` is `warnings_disabled` (`softLimit: null`) and `confirmation` is omitted, return `200` with `sendPermitted: true`, `confirmationGate: warnings_disabled`, and the visible `calculation`.
+        - When `riskState` is `within_capacity` (`peakCount <= softLimit`) and `confirmation` is omitted, return `200` with `sendPermitted: true`, `confirmationGate: not_required`, and the visible `calculation`.
+        - When `riskState` is `over_capacity` (`peakCount > softLimit`) and `confirmation` is omitted, return `409 capacity_confirmation_required` with `currentEvidence` and `calculation`.
+        - When `confirmation` is supplied, Go compares every field of `confirmation.evidence` against `currentEvidence`. If any field differs (`draftRevision`, `proposedStartDate`, `proposedDeliveryDate`, `peakCount`, `busiestDates`, `softLimit`, or `riskState`), Go returns `409 capacity_confirmation_invalidated` with non-empty `invalidationReasons`, `currentEvidence`, and `calculation`. If every field matches, Go returns `200` with `sendPermitted: true` and `confirmationGate: confirmed`.
+
+        If a blocking Hold is later released or expires so `peakCount` returns to `<= softLimit`, omitting `confirmation` recovers cleanly with `200` and `confirmationGate: not_required`. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalSendCapacityCheckRequest'
+      responses:
+        '200':
+          description: Capacity check passed without mutating Proposal or Hold state.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalSendCapacityCheckResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/CapacityConfirmationConflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
 components:
   securitySchemes:
     accountSession:
@@ -1111,6 +1270,12 @@ components:
         $ref: '#/components/schemas/Id'
     CommissionId:
       name: commissionId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    CalculationId:
+      name: calculationId
       in: path
       required: true
       schema:
@@ -1189,6 +1354,15 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    CapacityConfirmationConflict:
+      description: Proposal send check conflicted because the Commission is not Open, the Draft revision is stale, over-capacity confirmation is required, or prior confirmation evidence was invalidated.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/CapacityConfirmationProblem'
     Unprocessable:
       description: The request was parsed but its values violate domain rules.
       headers:
@@ -2692,3 +2866,996 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UndocumentedPricingCondition'
+    NonnegativeCount:
+      $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger'
+    IanaTimeZone:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^(?:UTC|Etc/UTC|[A-Za-z_]+(?:/[A-Za-z0-9_+.-]+){1,2})$'
+      description: IANA time zone identifier used by Go to interpret Working Hours, calendar exceptions, local midnight splits, DST transitions, and local dates.
+      examples: ['Asia/Jakarta', 'America/New_York', 'Europe/London']
+    DayOfWeek:
+      type: string
+      enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+    WorkingPeriod:
+      type: object
+      additionalProperties: false
+      required: [dayOfWeek, startTime, endTime]
+      description: Weekly local working period in the Workspace IANA time zone. Start is inclusive and end is exclusive. Split overnight periods at local midnight using 24:00 on day N and 00:00 on day N+1.
+      properties:
+        dayOfWeek:
+          $ref: '#/components/schemas/DayOfWeek'
+        startTime:
+          type: string
+          pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$'
+          examples: ['09:00']
+        endTime:
+          type: string
+          pattern: '^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'
+          examples: ['17:00']
+    AllDayDateRange:
+      type: object
+      additionalProperties: false
+      required: [startDate, endDate]
+      description: Local calendar date range in the Workspace IANA time zone. Both startDate and endDate are inclusive, with endDate on or after startDate.
+      properties:
+        startDate:
+          $ref: '#/components/schemas/Date'
+        endDate:
+          $ref: '#/components/schemas/Date'
+    AgreementDateRange:
+      type: object
+      additionalProperties: false
+      required: [startDate, deliveryDate]
+      description: Current Agreement Dates promised to the Client in the Workspace IANA time zone. Both startDate and deliveryDate are inclusive, with deliveryDate on or after startDate.
+      properties:
+        startDate:
+          $ref: '#/components/schemas/Date'
+        deliveryDate:
+          $ref: '#/components/schemas/Date'
+    AllDayDateInterval:
+      type: object
+      additionalProperties: false
+      required: [kind, startDate, endDate]
+      description: Local all-day interval in the Workspace IANA time zone. Both startDate and endDate are inclusive, with endDate on or after startDate.
+      properties:
+        kind:
+          type: string
+          const: all_day
+        startDate:
+          $ref: '#/components/schemas/Date'
+        endDate:
+          $ref: '#/components/schemas/Date'
+    TimedInterval:
+      type: object
+      additionalProperties: false
+      required: [kind, startsAt, endsAt]
+      description: Timed interval projected into the Workspace IANA time zone. startsAt is inclusive and endsAt is exclusive, with endsAt strictly after startsAt. Exact local midnight endsAt does not spill onto the next calendar date. Overnight intervals split at local midnight across DST transitions.
+      properties:
+        kind:
+          type: string
+          const: timed
+        startsAt:
+          $ref: '#/components/schemas/Timestamp'
+        endsAt:
+          $ref: '#/components/schemas/Timestamp'
+    SchedulingInterval:
+      description: Effective calendar exception, private Work Schedule period, external work period, or reminder interval.
+      oneOf:
+        - $ref: '#/components/schemas/AllDayDateInterval'
+        - $ref: '#/components/schemas/TimedInterval'
+    CapacitySoftLimit:
+      description: Workspace daily peak Capacity soft limit. Defaults to 2. Equality with the limit is not an overload. Null disables warnings and removes the send confirmation gate while keeping the calculation visible.
+      default: 2
+      oneOf:
+        - type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        - type: 'null'
+    ScheduleCalculationRef:
+      description: Immutable ScheduleCalculation reference narrowed from messaging v2 CalculationRef.
+      allOf:
+        - $ref: '../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef'
+        - type: object
+          properties:
+            kind:
+              const: ScheduleCalculation
+    ScheduleProjectionOrigin:
+      type: string
+      enum: [proposed_start, agreed_start]
+      description: Origin used for Working Day projection. Never starts at Request submission or Proposal acceptance.
+    ScheduleWorkingDayState:
+      type: string
+      enum: [full_working_day, partial_working_day, non_working_day]
+      description: Effective Working Day status of one local date in the Workspace IANA time zone. Partial working days count as one Working Day and are reported separately with no assumed hours.
+    CapacityRiskState:
+      type: string
+      enum: [within_capacity, over_capacity, warnings_disabled]
+      description: Deterministic Capacity risk state derived from peakCount and softLimit.
+    DeadlineConflictCode:
+      type: string
+      enum:
+        - projected_delivery_after_preferred_deadline
+        - proposed_delivery_after_preferred_deadline
+        - proposed_delivery_before_projected_delivery
+        - earliest_feasible_after_preferred_deadline
+      description: Deterministic deadline conflict code surfaced without conflating distinct date fields.
+    AlternativeSearchOutcome:
+      type: string
+      enum:
+        - alternatives_found
+        - no_feasible_alternative_in_window
+        - not_required
+      description: Outcome of the 90-day feasible alternative search in the Workspace IANA time zone.
+    ConfirmationInvalidationReason:
+      type: string
+      enum:
+        - draft_revision_changed
+        - proposed_dates_changed
+        - peak_count_changed
+        - busiest_dates_changed
+        - soft_limit_changed
+        - risk_state_changed
+      description: Specific bound field that changed and invalidated a prior over-capacity send confirmation.
+    ProjectStatus:
+      type: string
+      enum: ['To Do', 'In Progress', 'In Review', 'Completed']
+    HoldStatus:
+      type: string
+      enum: [Active, Locked, Released]
+    ProjectWorkloadItem:
+      type: object
+      additionalProperties: false
+      required: [itemKind, itemId, commissionId, status]
+      description: Authoritative Go-side Project workload input. Uses workSchedule exclusively when present, otherwise falls back to agreementDates. Never unions both. Excludes Completed or undated Projects. Never exposed in redacted calculation results.
+      properties:
+        itemKind:
+          type: string
+          const: project
+        itemId:
+          $ref: '#/components/schemas/Id'
+        commissionId:
+          $ref: '#/components/schemas/Id'
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        agreementDates:
+          $ref: '#/components/schemas/AgreementDateRange'
+        workSchedule:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SchedulingInterval'
+        convertedFromHoldId:
+          $ref: '#/components/schemas/Id'
+          description: Hold ID converted into this Project upon Client acceptance. Go counts only the Project with no double count.
+    HoldWorkloadItem:
+      type: object
+      additionalProperties: false
+      required:
+        - itemKind
+        - itemId
+        - commissionId
+        - proposalVersionId
+        - status
+        - startDate
+        - deliveryDate
+        - expiresAt
+      description: Authoritative Go-side Hold workload input. Counts only when status is Active and expiresAt is strictly after evaluatedAt. Excludes expired, released, locked, replaced, and converted Holds. Never exposed in redacted calculation results.
+      properties:
+        itemKind:
+          type: string
+          const: hold
+        itemId:
+          $ref: '#/components/schemas/Id'
+        commissionId:
+          $ref: '#/components/schemas/Id'
+        proposalVersionId:
+          $ref: '#/components/schemas/Id'
+        status:
+          $ref: '#/components/schemas/HoldStatus'
+        startDate:
+          $ref: '#/components/schemas/Date'
+        deliveryDate:
+          $ref: '#/components/schemas/Date'
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
+    ExternalWorkWorkloadItem:
+      type: object
+      additionalProperties: false
+      required: [itemKind, itemId, periods]
+      description: Authoritative Go-side external work input. Counts at most once per local date covered by periods; gaps between periods do not count. Never exposed in redacted calculation results.
+      properties:
+        itemKind:
+          type: string
+          const: external_work
+        itemId:
+          $ref: '#/components/schemas/Id'
+        periods:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SchedulingInterval'
+    ReminderWorkloadItem:
+      type: object
+      additionalProperties: false
+      required: [itemKind, itemId, periods]
+      description: Authoritative Go-side reminder input. Always excluded from daily Capacity workload counts.
+      properties:
+        itemKind:
+          type: string
+          const: reminder
+        itemId:
+          $ref: '#/components/schemas/Id'
+        periods:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SchedulingInterval'
+    SchedulingWorkloadItem:
+      description: Authoritative Go-side Workspace calendar item evaluated for distinct daily Capacity counts. Never returned in redacted responses or Citations.
+      oneOf:
+        - $ref: '#/components/schemas/ProjectWorkloadItem'
+        - $ref: '#/components/schemas/HoldWorkloadItem'
+        - $ref: '#/components/schemas/ExternalWorkWorkloadItem'
+        - $ref: '#/components/schemas/ReminderWorkloadItem'
+    SchedulingWorkspaceBasis:
+      type: object
+      additionalProperties: false
+      required:
+        - workspaceId
+        - timeZone
+        - evaluatedAt
+        - workingHours
+        - calendarExceptions
+        - capacitySoftLimit
+        - workloadItems
+      description: Canonical Go-side Workspace scheduling input basis used for deterministic evaluation and conformance verification. Never accepted from untrusted callers or exposed in redacted results.
+      properties:
+        workspaceId:
+          $ref: '#/components/schemas/Id'
+        timeZone:
+          $ref: '#/components/schemas/IanaTimeZone'
+        evaluatedAt:
+          $ref: '#/components/schemas/Timestamp'
+        workingHours:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WorkingPeriod'
+        calendarExceptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SchedulingInterval'
+        capacitySoftLimit:
+          $ref: '#/components/schemas/CapacitySoftLimit'
+        workloadItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/SchedulingWorkloadItem'
+    ScheduleCalculationPolicy:
+      type: object
+      additionalProperties: false
+      required:
+        - startDayRule
+        - partialWorkingDayRule
+        - feeShortensTurnaround
+        - hourlyWeightingEnabled
+        - allDayBoundary
+        - timedBoundary
+        - overnightSplit
+        - dailyCountRule
+        - softLimitEqualityIsOverload
+        - alternativeSearchWindowCalendarDays
+        - maxAlternatives
+      description: Fixed deterministic scheduling policy invariants enforced by Go across manual Web calls, internal worker calls, and Proposal send checks.
+      properties:
+        startDayRule:
+          type: string
+          const: proposed_or_agreed_start_inclusive_if_working
+        partialWorkingDayRule:
+          type: string
+          const: counts_as_one_working_day_reported_separately
+        feeShortensTurnaround:
+          type: boolean
+          const: false
+        hourlyWeightingEnabled:
+          type: boolean
+          const: false
+        allDayBoundary:
+          type: string
+          const: start_inclusive_end_inclusive
+        timedBoundary:
+          type: string
+          const: start_inclusive_end_exclusive
+        overnightSplit:
+          type: string
+          const: midnight_workspace_time_zone
+        dailyCountRule:
+          type: string
+          const: distinct_items_including_proposed_once_per_local_date
+        softLimitEqualityIsOverload:
+          type: boolean
+          const: false
+        alternativeSearchWindowCalendarDays:
+          type: integer
+          const: 90
+        maxAlternatives:
+          type: integer
+          const: 3
+    ScheduleTurnaroundProjection:
+      type: object
+      additionalProperties: false
+      required:
+        - estimatedTurnaroundWorkingDays
+        - projectionOrigin
+        - projectionStartDate
+        - startDateCountedAsDayOne
+        - firstWorkingDate
+        - projectedDeliveryDate
+        - countedWorkingDays
+        - partialWorkingDaysCount
+        - partialWorkingDates
+        - skippedUnavailableDates
+      description: Working Day projection from proposedStartDate or agreed startDate using Workspace Working Hours and calendar exceptions. Partial working days count as one Working Day and appear in partialWorkingDates without assumed hours.
+      properties:
+        estimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        projectionOrigin:
+          $ref: '#/components/schemas/ScheduleProjectionOrigin'
+        projectionStartDate:
+          $ref: '#/components/schemas/Date'
+        startDateCountedAsDayOne:
+          type: boolean
+        firstWorkingDate:
+          $ref: '#/components/schemas/Date'
+        projectedDeliveryDate:
+          $ref: '#/components/schemas/Date'
+        countedWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        partialWorkingDaysCount:
+          $ref: '#/components/schemas/WorkingDaysCount'
+        partialWorkingDates:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Date'
+        skippedUnavailableDates:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Date'
+    ScheduleDistinctDates:
+      type: object
+      additionalProperties: false
+      required: [evaluatedRange, projectedDeliveryDate, earliestFeasibleDeliveryDate]
+      description: Distinct scheduling dates kept separate so preferred deadlines never silently become proposed or agreed promises.
+      properties:
+        clientPreferredDeadline:
+          $ref: '#/components/schemas/Date'
+        proposedStartDate:
+          $ref: '#/components/schemas/Date'
+        proposedDeliveryDate:
+          $ref: '#/components/schemas/Date'
+        projectedDeliveryDate:
+          $ref: '#/components/schemas/Date'
+        earliestFeasibleDeliveryDate:
+          description: Earliest feasible delivery date within the 90-day search window, projectedDeliveryDate when not overloaded, or null when no feasible alternative exists within 90 calendar days.
+          oneOf:
+            - $ref: '#/components/schemas/Date'
+            - type: 'null'
+        agreementDates:
+          $ref: '#/components/schemas/AgreementDateRange'
+        evaluatedRange:
+          $ref: '#/components/schemas/AllDayDateRange'
+    DeadlineAssessment:
+      type: object
+      additionalProperties: false
+      required: [hasDeadlineConflict, conflicts]
+      description: Explicit deadline conflict evaluation across clientPreferredDeadline, projectedDeliveryDate, proposedDeliveryDate, and earliestFeasibleDeliveryDate.
+      properties:
+        hasDeadlineConflict:
+          type: boolean
+        conflicts:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/DeadlineConflictCode'
+        preferredDeadlineMetByProjectedDelivery:
+          type: boolean
+        preferredDeadlineMetByProposedDelivery:
+          type: boolean
+      if:
+        required: [hasDeadlineConflict]
+        properties:
+          hasDeadlineConflict:
+            const: true
+      then:
+        properties:
+          conflicts:
+            minItems: 1
+      else:
+        properties:
+          conflicts:
+            maxItems: 0
+    DailyCapacitySummary:
+      type: object
+      additionalProperties: false
+      required:
+        - date
+        - workingDayState
+        - proposedWorkCount
+        - activeProjectCount
+        - validHoldCount
+        - externalWorkCount
+        - totalCount
+        - exceedsSoftLimit
+      description: Redacted per-date distinct item count across the evaluated range. Exposes aggregate category counts only and never other Clients' identities or record IDs.
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        workingDayState:
+          $ref: '#/components/schemas/ScheduleWorkingDayState'
+        proposedWorkCount:
+          type: integer
+          const: 1
+        activeProjectCount:
+          $ref: '#/components/schemas/NonnegativeCount'
+        validHoldCount:
+          $ref: '#/components/schemas/NonnegativeCount'
+        externalWorkCount:
+          $ref: '#/components/schemas/NonnegativeCount'
+        totalCount:
+          $ref: '#/components/schemas/PositiveQuantity'
+        exceedsSoftLimit:
+          type: boolean
+    CapacityAssessment:
+      type: object
+      additionalProperties: false
+      required:
+        - softLimit
+        - warningsEnabled
+        - peakCount
+        - busiestDates
+        - exceedsSoftLimit
+        - riskState
+        - confirmationRequired
+        - dailyBreakdown
+      description: Redacted peak Capacity assessment over dates.evaluatedRange. Compares peakCount against softLimit; equality is not an overload, and null disables warnings without hiding the calculation.
+      properties:
+        softLimit:
+          $ref: '#/components/schemas/CapacitySoftLimit'
+        warningsEnabled:
+          type: boolean
+        peakCount:
+          $ref: '#/components/schemas/PositiveQuantity'
+        busiestDates:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Date'
+        exceedsSoftLimit:
+          type: boolean
+        riskState:
+          $ref: '#/components/schemas/CapacityRiskState'
+        confirmationRequired:
+          type: boolean
+        dailyBreakdown:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/DailyCapacitySummary'
+      allOf:
+        - if:
+            required: [riskState]
+            properties:
+              riskState:
+                const: warnings_disabled
+          then:
+            properties:
+              softLimit:
+                type: 'null'
+              warningsEnabled:
+                const: false
+              exceedsSoftLimit:
+                const: false
+              confirmationRequired:
+                const: false
+        - if:
+            required: [riskState]
+            properties:
+              riskState:
+                const: within_capacity
+          then:
+            properties:
+              softLimit:
+                type: integer
+                minimum: 1
+              warningsEnabled:
+                const: true
+              exceedsSoftLimit:
+                const: false
+              confirmationRequired:
+                const: false
+        - if:
+            required: [riskState]
+            properties:
+              riskState:
+                const: over_capacity
+          then:
+            properties:
+              softLimit:
+                type: integer
+                minimum: 1
+              warningsEnabled:
+                const: true
+              exceedsSoftLimit:
+                const: true
+              confirmationRequired:
+                const: true
+    FeasibleAlternativeWindow:
+      type: object
+      additionalProperties: false
+      required:
+        - startDate
+        - deliveryDate
+        - peakCount
+        - busiestDates
+        - partialWorkingDaysCount
+        - partialWorkingDates
+      description: One feasible alternative window found within the 90-day candidate start search window in the Workspace IANA time zone.
+      properties:
+        startDate:
+          $ref: '#/components/schemas/Date'
+        deliveryDate:
+          $ref: '#/components/schemas/Date'
+        peakCount:
+          $ref: '#/components/schemas/PositiveQuantity'
+        busiestDates:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Date'
+        partialWorkingDaysCount:
+          $ref: '#/components/schemas/WorkingDaysCount'
+        partialWorkingDates:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Date'
+        meetsPreferredDeadline:
+          type: boolean
+    AlternativeSearchResult:
+      type: object
+      additionalProperties: false
+      required:
+        - searchWindowStartDate
+        - searchWindowEndDate
+        - searchWindowCalendarDays
+        - maxAlternatives
+        - outcome
+        - items
+      description: Bounded feasible alternative search over 90 inclusive calendar days [searchWindowStartDate, searchWindowEndDate] where searchWindowStartDate = max(evaluatedLocalDate, evaluatedRange.startDate) and searchWindowEndDate = addCalendarDays(searchWindowStartDate, 89). Candidate startDate must be a Working Day inside the window; deliveryDate is projected normally via turnaround rules.
+      properties:
+        searchWindowStartDate:
+          $ref: '#/components/schemas/Date'
+        searchWindowEndDate:
+          $ref: '#/components/schemas/Date'
+        searchWindowCalendarDays:
+          type: integer
+          const: 90
+        maxAlternatives:
+          type: integer
+          const: 3
+        outcome:
+          $ref: '#/components/schemas/AlternativeSearchOutcome'
+        items:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/FeasibleAlternativeWindow'
+      if:
+        required: [outcome]
+        properties:
+          outcome:
+            const: alternatives_found
+      then:
+        properties:
+          items:
+            minItems: 1
+            maxItems: 3
+      else:
+        properties:
+          items:
+            maxItems: 0
+    AuthorizedScheduleCalculationRequest:
+      type: object
+      additionalProperties: false
+      required: [projectionOrigin, estimatedTurnaroundWorkingDays]
+      description: Manual Web scheduling feasibility request for one Commission. When projectionOrigin is proposed_start, proposedStartDate is required. When projectionOrigin is agreed_start, proposedStartDate, proposedDeliveryDate, and draftRevision are forbidden so Agreement Dates stay distinct.
+      properties:
+        projectionOrigin:
+          $ref: '#/components/schemas/ScheduleProjectionOrigin'
+        proposedStartDate:
+          $ref: '#/components/schemas/Date'
+        proposedDeliveryDate:
+          $ref: '#/components/schemas/Date'
+        estimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        quoteRef:
+          $ref: '#/components/schemas/QuoteCalculationRef'
+        draftRevision:
+          $ref: '#/components/schemas/Revision'
+        replacingItemId:
+          $ref: '#/components/schemas/Id'
+          description: Optional existing Project or Hold ID whose old dates are excluded while simulating a replacement. Go also excludes the Commission's own Hold on proposed_start and own Project on agreed_start.
+      if:
+        required: [projectionOrigin]
+        properties:
+          projectionOrigin:
+            const: proposed_start
+      then:
+        required: [proposedStartDate]
+      else:
+        not:
+          anyOf:
+            - required: [proposedStartDate]
+            - required: [proposedDeliveryDate]
+            - required: [draftRevision]
+    AuthorizedScheduleCalculationResult:
+      type: object
+      additionalProperties: false
+      required:
+        - path
+        - calculationId
+        - scheduleRef
+        - commissionId
+        - evaluatedAt
+        - timeZone
+        - commitment
+        - proposalMutated
+        - holdMutated
+        - projectMutated
+        - snapshotImmutable
+        - redactedForCommissionOnly
+        - schedulingPolicy
+        - turnaround
+        - dates
+        - deadlineAssessment
+        - capacity
+        - alternatives
+      description: Deterministic immutable ScheduleCalculation snapshot shared across manual Web calls, the scoped ADR 0006 worker tool, Citation replay reads, and Proposal send confirmation checks. Redacted to the current Commission only with zero other Clients' identities, records, or private details.
+      properties:
+        path:
+          type: string
+          const: authorized_schedule
+        calculationId:
+          $ref: '#/components/schemas/Id'
+        scheduleRef:
+          $ref: '#/components/schemas/ScheduleCalculationRef'
+        commissionId:
+          $ref: '#/components/schemas/Id'
+        evaluatedAt:
+          $ref: '#/components/schemas/Timestamp'
+        timeZone:
+          $ref: '#/components/schemas/IanaTimeZone'
+        quoteRef:
+          $ref: '#/components/schemas/QuoteCalculationRef'
+        draftRevision:
+          $ref: '#/components/schemas/Revision'
+        commitment:
+          type: string
+          const: schedule_evaluation_only
+        proposalMutated:
+          type: boolean
+          const: false
+        holdMutated:
+          type: boolean
+          const: false
+        projectMutated:
+          type: boolean
+          const: false
+        snapshotImmutable:
+          type: boolean
+          const: true
+        redactedForCommissionOnly:
+          type: boolean
+          const: true
+        schedulingPolicy:
+          $ref: '#/components/schemas/ScheduleCalculationPolicy'
+        turnaround:
+          $ref: '#/components/schemas/ScheduleTurnaroundProjection'
+        dates:
+          $ref: '#/components/schemas/ScheduleDistinctDates'
+        deadlineAssessment:
+          $ref: '#/components/schemas/DeadlineAssessment'
+        capacity:
+          $ref: '#/components/schemas/CapacityAssessment'
+        alternatives:
+          $ref: '#/components/schemas/AlternativeSearchResult'
+      allOf:
+        - if:
+            required: [turnaround]
+            properties:
+              turnaround:
+                required: [projectionOrigin]
+                properties:
+                  projectionOrigin:
+                    const: proposed_start
+          then:
+            properties:
+              dates:
+                required: [proposedStartDate]
+          else:
+            not:
+              required: [draftRevision]
+            properties:
+              dates:
+                required: [agreementDates]
+                not:
+                  anyOf:
+                    - required: [proposedStartDate]
+                    - required: [proposedDeliveryDate]
+        - if:
+            required: [capacity]
+            properties:
+              capacity:
+                required: [riskState]
+                properties:
+                  riskState:
+                    const: over_capacity
+          then:
+            properties:
+              alternatives:
+                properties:
+                  outcome:
+                    enum: [alternatives_found, no_feasible_alternative_in_window]
+          else:
+            properties:
+              alternatives:
+                properties:
+                  outcome:
+                    const: not_required
+              dates:
+                properties:
+                  earliestFeasibleDeliveryDate:
+                    type: string
+        - if:
+            required: [alternatives]
+            properties:
+              alternatives:
+                required: [outcome]
+                properties:
+                  outcome:
+                    const: no_feasible_alternative_in_window
+          then:
+            properties:
+              dates:
+                properties:
+                  earliestFeasibleDeliveryDate:
+                    type: 'null'
+          else:
+            properties:
+              dates:
+                properties:
+                  earliestFeasibleDeliveryDate:
+                    type: string
+    SendConfirmationEvidence:
+      type: object
+      additionalProperties: false
+      required:
+        - draftRevision
+        - proposedStartDate
+        - proposedDeliveryDate
+        - peakCount
+        - busiestDates
+        - softLimit
+        - riskState
+      description: Current Capacity risk evidence bound to the reviewed Draft revision and proposed dates. Any change to any field invalidates a prior over-capacity send confirmation.
+      properties:
+        draftRevision:
+          $ref: '#/components/schemas/Revision'
+        proposedStartDate:
+          $ref: '#/components/schemas/Date'
+        proposedDeliveryDate:
+          $ref: '#/components/schemas/Date'
+        peakCount:
+          $ref: '#/components/schemas/PositiveQuantity'
+        busiestDates:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Date'
+        softLimit:
+          $ref: '#/components/schemas/CapacitySoftLimit'
+        riskState:
+          $ref: '#/components/schemas/CapacityRiskState'
+      if:
+        required: [riskState]
+        properties:
+          riskState:
+            const: warnings_disabled
+      then:
+        properties:
+          softLimit:
+            type: 'null'
+      else:
+        properties:
+          softLimit:
+            type: integer
+            minimum: 1
+    OverCapacityConfirmationEvidence:
+      description: Over-capacity risk evidence explicitly reviewed and confirmed by the Designer before sending a dated Proposal Version.
+      allOf:
+        - $ref: '#/components/schemas/SendConfirmationEvidence'
+        - type: object
+          properties:
+            riskState:
+              const: over_capacity
+            softLimit:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+    ProposalSendConfirmationSubmission:
+      type: object
+      additionalProperties: false
+      required: [confirmedOverCapacity, evidence]
+      description: Explicit Designer confirmation bound to the reviewed Draft revision, proposed dates, and current over-capacity risk evidence.
+      properties:
+        confirmedOverCapacity:
+          type: boolean
+          const: true
+        evidence:
+          $ref: '#/components/schemas/OverCapacityConfirmationEvidence'
+    ProposalSendCapacityCheckRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - draftRevision
+        - proposedStartDate
+        - proposedDeliveryDate
+        - estimatedTurnaroundWorkingDays
+      description: Read-only final Proposal send check request evaluated with the single deterministic Go scheduling engine.
+      properties:
+        draftRevision:
+          $ref: '#/components/schemas/Revision'
+        proposedStartDate:
+          $ref: '#/components/schemas/Date'
+        proposedDeliveryDate:
+          $ref: '#/components/schemas/Date'
+        estimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        quoteRef:
+          $ref: '#/components/schemas/QuoteCalculationRef'
+        confirmation:
+          $ref: '#/components/schemas/ProposalSendConfirmationSubmission'
+    ProposalSendConfirmationGate:
+      type: string
+      enum: [not_required, warnings_disabled, confirmed]
+    ProposalSendCapacityCheckResult:
+      type: object
+      additionalProperties: false
+      required:
+        - sendPermitted
+        - confirmationGate
+        - proposalMutated
+        - holdMutated
+        - currentEvidence
+        - calculation
+      description: Successful Proposal send Capacity check result confirming that send is permitted without mutating Proposal or Hold state.
+      properties:
+        sendPermitted:
+          type: boolean
+          const: true
+        confirmationGate:
+          $ref: '#/components/schemas/ProposalSendConfirmationGate'
+        proposalMutated:
+          type: boolean
+          const: false
+        holdMutated:
+          type: boolean
+          const: false
+        currentEvidence:
+          $ref: '#/components/schemas/SendConfirmationEvidence'
+        calculation:
+          $ref: '#/components/schemas/AuthorizedScheduleCalculationResult'
+      allOf:
+        - if:
+            required: [confirmationGate]
+            properties:
+              confirmationGate:
+                const: not_required
+          then:
+            properties:
+              currentEvidence:
+                properties:
+                  riskState:
+                    const: within_capacity
+        - if:
+            required: [confirmationGate]
+            properties:
+              confirmationGate:
+                const: warnings_disabled
+          then:
+            properties:
+              currentEvidence:
+                properties:
+                  riskState:
+                    const: warnings_disabled
+        - if:
+            required: [confirmationGate]
+            properties:
+              confirmationGate:
+                const: confirmed
+          then:
+            properties:
+              currentEvidence:
+                properties:
+                  riskState:
+                    const: over_capacity
+    CapacityConfirmationProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: RFC 9457 409 problem returned by the Proposal send check when the Commission is not Open, the Draft revision is stale, over-capacity confirmation is required, or prior confirmation evidence was invalidated.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 409
+        code:
+          type: string
+          enum:
+            - capacity_confirmation_required
+            - capacity_confirmation_invalidated
+            - stale_draft
+            - commission_not_open
+        detail:
+          type: string
+          minLength: 1
+        currentEvidence:
+          $ref: '#/components/schemas/SendConfirmationEvidence'
+        calculation:
+          $ref: '#/components/schemas/AuthorizedScheduleCalculationResult'
+        invalidationReasons:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConfirmationInvalidationReason'
+      allOf:
+        - if:
+            required: [code]
+            properties:
+              code:
+                const: capacity_confirmation_required
+          then:
+            required: [currentEvidence, calculation]
+            not:
+              required: [invalidationReasons]
+        - if:
+            required: [code]
+            properties:
+              code:
+                const: capacity_confirmation_invalidated
+          then:
+            required: [currentEvidence, calculation, invalidationReasons]
+        - if:
+            required: [code]
+            properties:
+              code:
+                enum: [stale_draft, commission_not_open]
+          then:
+            not:
+              anyOf:
+                - required: [currentEvidence]
+                - required: [calculation]
+                - required: [invalidationReasons]
