@@ -114,11 +114,19 @@ type Draft struct {
 	AISnapshot    json.RawMessage `json:"aiSnapshot,omitempty"`
 }
 
+// A Draft may retain its original snapshot after a newer Analysis Run starts.
+const legacyDraftHasSnapshot = `d.ai_snapshot IS NOT NULL AND NOT EXISTS (
+	SELECT 1 FROM public.agent_commands cmd
+	WHERE cmd.run_id = d.ai_snapshot_run_id AND cmd.schema_version = 2
+)`
+
 func readDraft(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Draft, error) {
 	var d Draft
 	err := tx.QueryRow(ctx, `
-		SELECT revision, terms, validity_hours, ai_snapshot || jsonb_build_object('runId', ai_snapshot_run_id)
-		FROM drafts WHERE commission_id = $1
+		SELECT d.revision, d.terms, d.validity_hours,
+		       CASE WHEN `+legacyDraftHasSnapshot+`
+		            THEN d.ai_snapshot || jsonb_build_object('runId', d.ai_snapshot_run_id) END
+		FROM drafts d WHERE d.commission_id = $1
 	`, id).Scan(&d.Revision, &d.Terms, &d.ValidityHours, &d.AISnapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil

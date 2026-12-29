@@ -411,6 +411,33 @@ func TestV2EventConsumerAppliesLifecycleAndSafeActivity(t *testing.T) {
 		require.Equal(t, "Completed", evStatus)
 		require.True(t, processed)
 	}
+
+	legacyRun, err := h.store.ReadAnalysis(ctx, g.workspaceID, g.commissionID)
+	require.NoError(t, err)
+	require.Equal(t, "Completed", legacyRun.Status)
+	assert.Empty(t, legacyRun.Candidate)
+
+	designerView, err := h.store.ReadDesignerCommission(ctx, g.workspaceID, g.commissionID)
+	require.NoError(t, err)
+	var legacyDraft commission.Draft
+	require.NoError(t, json.Unmarshal(designerView.Draft, &legacyDraft))
+	require.Equal(t, draftRev, legacyDraft.Revision)
+	require.Equal(t, draftTerms, legacyDraft.Terms)
+	assert.Empty(t, legacyDraft.AISnapshot)
+
+	_, err = h.store.ApplyRecommendation(ctx, g.workspaceID, g.commissionID, committed.RunID, draftRev)
+	var conflict *commission.Conflict
+	if assert.ErrorAs(t, err, &conflict) {
+		assert.Equal(t, "recommendation_unavailable", conflict.Code)
+	}
+
+	manualScope := "Designer-edited illustration scope."
+	legacyDraft.Terms.Scope = &manualScope
+	saved, err := h.store.SaveDraft(ctx, g.workspaceID, g.commissionID, draftRev, legacyDraft.Terms, nil)
+	require.NoError(t, err)
+	require.Equal(t, draftRev+1, saved.Revision)
+	require.Equal(t, &manualScope, saved.Terms.Scope)
+	assert.Empty(t, saved.AISnapshot)
 }
 
 func TestV2EventConsumerClarificationAndTerminalProtection(t *testing.T) {
@@ -472,6 +499,10 @@ func TestV2EventConsumerClarificationAndTerminalProtection(t *testing.T) {
 	require.ErrorAs(t, err, &conflict)
 	require.Equal(t, "clarification_not_pending", conflict.Code)
 
+	_, err = h.store.BypassClarification(ctx, g.workspaceID, g.commissionID)
+	require.ErrorAs(t, err, &conflict)
+	require.Equal(t, "clarification_not_pending", conflict.Code)
+
 	var v1ResumeCount int
 	var postRejectClarStatus string
 	require.NoError(t, h.iso.Pool.QueryRow(ctx, `
@@ -483,6 +514,7 @@ func TestV2EventConsumerClarificationAndTerminalProtection(t *testing.T) {
 	run, err = h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
 	require.NoError(t, err)
 	require.Equal(t, "WaitingClarification", run.Status)
+	require.False(t, run.Invalidated)
 
 	// Late events arriving after terminal WaitingClarification (even with fresh eventIds)
 	// must NOT reopen the run, add tool calls, create a second Clarification, or create a Draft.
