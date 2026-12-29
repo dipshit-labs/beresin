@@ -734,13 +734,6 @@ components:
               message:
                 type: string
                 minLength: 1
-    ScheduleCalculationMode:
-      type: string
-      const: CommissionAgent
-      description: >-
-        Worker execution mode permitted for scoped Analysis Run scheduling calculations.
-        Only CommissionAgent may call this operation.
-        The schema rejects SchedulingAssistant and ServiceSetupAssistant, and Go verifies the persisted invocation mode at runtime.
     InternalScheduleCalculationRequest:
       type: object
       additionalProperties: false
@@ -765,7 +758,7 @@ components:
           $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
           description: Immutable AnalyzeCommission command ID bound to the same committed invocation as input.runId.
         mode:
-          $ref: '#/components/schemas/ScheduleCalculationMode'
+          $ref: '#/components/schemas/BriefEvidenceReadMode'
         input:
           $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput'
           description: >-

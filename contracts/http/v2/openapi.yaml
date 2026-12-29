@@ -1056,7 +1056,7 @@ paths:
       description: |
         Compute a deterministic scheduling feasibility, Working Day projection, peak Capacity, and feasible alternative search result for a Commission in the signed-in Designer's Workspace. Go owns authorization, scheduling rules, calculation authority, and persistence of the immutable `ScheduleCalculation` snapshot.
 
-        Require a valid `account_session` cookie and cross-site request forgery protection. Return `401` when authentication is missing or invalid. Return `403` when cross-site request forgery protection fails or the caller lacks Workspace authority. Return `404` when the Commission does not exist inside the caller's Workspace.
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `401` when authentication is missing or invalid. Return `403` (`forbidden`) when cross-site request forgery protection fails or the caller lacks Workspace authority. Return `404` (`not_found`) when the Commission does not exist inside the caller's Workspace or when a supplied `quoteRef` is unknown or belongs to a foreign Workspace or another Commission, without disclosing foreign records (`schedule_access_denied` is reserved for the internal worker seam).
 
         Go evaluates Working Hours, calendar exceptions, and workload in the Workspace IANA time zone against the fixed evaluation clock `evaluatedAt`. Local all-day intervals are inclusive on both start and end. Timed periods and calendar exceptions are start inclusive and end exclusive, with overnight intervals split at local midnight in the Workspace IANA time zone across DST transitions.
 
@@ -1157,7 +1157,7 @@ paths:
       description: |
         Run the final Proposal send Capacity and confirmation evidence check using the same single deterministic Go scheduling calculation used by manual Web calls and the internal worker tool. This check does not send a Proposal Version, mutate a Draft, or create or modify a Hold (`proposalMutated: false`, `holdMutated: false`). Existing HTTP v1 Proposal send runtime behavior remains unchanged.
 
-        Require a valid `account_session` cookie and cross-site request forgery protection. Go first verifies that the Commission is Open (`409 commission_not_open` otherwise) and that `draftRevision` matches the live saved Draft revision (`409 stale_draft` otherwise).
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `403` (`forbidden`) when cross-site request forgery protection fails or the caller lacks Workspace authority, and `404` (`not_found`) when the Commission does not exist in the caller's Workspace or when a supplied `quoteRef` is unknown or belongs to a foreign Workspace or another Commission, without disclosing foreign records (`schedule_access_denied` is reserved for the internal worker seam). Go first verifies that the Commission is Open (`409 commission_not_open` otherwise) and that `draftRevision` matches the live saved Draft revision (`409 stale_draft` otherwise).
 
         Go evaluates `[proposedStartDate, proposedDeliveryDate]` with the Commission's own Active Hold excluded and computes `currentEvidence` binding `draftRevision`, `proposedStartDate`, `proposedDeliveryDate`, `peakCount`, `busiestDates`, `softLimit`, and `riskState`.
 
@@ -2868,6 +2868,11 @@ components:
             $ref: '#/components/schemas/UndocumentedPricingCondition'
     NonnegativeCount:
       $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger'
+    PositiveCount:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+      description: Positive safe integer count of distinct workload items for a local date or peak Capacity assessment.
     IanaTimeZone:
       type: string
       minLength: 1
@@ -3306,7 +3311,7 @@ components:
         externalWorkCount:
           $ref: '#/components/schemas/NonnegativeCount'
         totalCount:
-          $ref: '#/components/schemas/PositiveQuantity'
+          $ref: '#/components/schemas/PositiveCount'
         exceedsSoftLimit:
           type: boolean
     CapacityAssessment:
@@ -3328,7 +3333,7 @@ components:
         warningsEnabled:
           type: boolean
         peakCount:
-          $ref: '#/components/schemas/PositiveQuantity'
+          $ref: '#/components/schemas/PositiveCount'
         busiestDates:
           type: array
           minItems: 1
@@ -3411,7 +3416,7 @@ components:
         deliveryDate:
           $ref: '#/components/schemas/Date'
         peakCount:
-          $ref: '#/components/schemas/PositiveQuantity'
+          $ref: '#/components/schemas/PositiveCount'
         busiestDates:
           type: array
           minItems: 1
@@ -3662,7 +3667,7 @@ components:
         proposedDeliveryDate:
           $ref: '#/components/schemas/Date'
         peakCount:
-          $ref: '#/components/schemas/PositiveQuantity'
+          $ref: '#/components/schemas/PositiveCount'
         busiestDates:
           type: array
           minItems: 1

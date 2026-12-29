@@ -113,6 +113,35 @@ const SAFE_FAILURE_MESSAGES = {
   ToolFailed: 'Analysis could not finish a required step.',
 }
 
+function assertNonRetryableFailure({ commandId, eventId, failureCode, input, label, occurredAt }) {
+  const nonRetryableEvent = {
+    type: 'CommissionAnalysisFailed',
+    commandId,
+    eventId,
+    input,
+    occurredAt,
+    schemaVersion: 2,
+    payload: {
+      code: failureCode,
+      retryable: false,
+      safeMessage: SAFE_FAILURE_MESSAGES[failureCode],
+    },
+  }
+  assert.equal(
+    messaging.validateFailedEvent(nonRetryableEvent),
+    true,
+    `${label}: mapped failure code ${failureCode} must be non-retryable in messaging v2`,
+  )
+  assert.equal(
+    messaging.validateFailedEvent({
+      ...nonRetryableEvent,
+      payload: { ...nonRetryableEvent.payload, retryable: true },
+    }),
+    false,
+    `${label}: mapped failure code ${failureCode} cannot authorize inference retries`,
+  )
+}
+
 test('private internal contract uses private HTTPS, stays off public proxy paths and requires only workerBearer auth', () => {
   assert.ok(Array.isArray(bundle.servers) && bundle.servers.length > 0)
   for (const server of bundle.servers) {
@@ -299,32 +328,14 @@ test('runtime-enforced denial scenarios are schema-valid requests that map to no
       `${scenario.name}: expected denial must validate against ${scenario.denialSchema}`,
     )
 
-    const nonRetryableEvent = {
-      type: 'CommissionAnalysisFailed',
+    assertNonRetryableFailure({
       commandId: scenario.request.commandId,
       eventId: '40000000-0000-4000-8000-000000000199',
+      failureCode: scenario.failureCode,
       input: scenario.request.input,
+      label: scenario.name,
       occurredAt: '2026-12-28T09:05:00+07:00',
-      schemaVersion: 2,
-      payload: {
-        code: scenario.failureCode,
-        retryable: false,
-        safeMessage: SAFE_FAILURE_MESSAGES[scenario.failureCode],
-      },
-    }
-    assert.equal(
-      messaging.validateFailedEvent(nonRetryableEvent),
-      true,
-      `${scenario.name}: mapped failure code ${scenario.failureCode} must be non-retryable in messaging v2`,
-    )
-    assert.equal(
-      messaging.validateFailedEvent({
-        ...nonRetryableEvent,
-        payload: { ...nonRetryableEvent.payload, retryable: true },
-      }),
-      false,
-      `${scenario.name}: mapped failure code ${scenario.failureCode} cannot authorize inference retries`,
-    )
+    })
   }
 
   // Document explicitly that cross-field equality checks require Go runtime enforcement beyond JSON Schema.
@@ -474,28 +485,14 @@ test('internal quote calculation operation enforces private workerBearer rules, 
       `${scenario.name}: denial must match ${scenario.denialSchema}`,
     )
 
-    const nonRetryableEvent = {
-      type: 'CommissionAnalysisFailed',
+    assertNonRetryableFailure({
       commandId: baseRequest.commandId,
       eventId: '40000000-0000-4000-8000-000000000201',
+      failureCode: scenario.failureCode,
       input: quoteInput,
+      label: scenario.name,
       occurredAt: '2026-12-28T09:10:00+07:00',
-      schemaVersion: 2,
-      payload: {
-        code: scenario.failureCode,
-        retryable: false,
-        safeMessage: SAFE_FAILURE_MESSAGES[scenario.failureCode],
-      },
-    }
-    assert.equal(messaging.validateFailedEvent(nonRetryableEvent), true)
-    assert.equal(
-      messaging.validateFailedEvent({
-        ...nonRetryableEvent,
-        payload: { ...nonRetryableEvent.payload, retryable: true },
-      }),
-      false,
-      `${scenario.name}: ${scenario.failureCode} must authorize zero inference retries`,
-    )
+    })
   }
 })
 
@@ -732,27 +729,13 @@ test('internal schedule calculation operation enforces private workerBearer rule
       `${scenario.name}: denial must match ${scenario.denialSchema}`,
     )
 
-    const nonRetryableEvent = {
-      type: 'CommissionAnalysisFailed',
+    assertNonRetryableFailure({
       commandId: scenario.request.commandId,
       eventId: '40000000-0000-4000-8000-000000000301',
+      failureCode: scenario.failureCode,
       input: scenario.request.input,
+      label: scenario.name,
       occurredAt: '2027-01-04T09:05:00+07:00',
-      schemaVersion: 2,
-      payload: {
-        code: scenario.failureCode,
-        retryable: false,
-        safeMessage: SAFE_FAILURE_MESSAGES[scenario.failureCode],
-      },
-    }
-    assert.equal(messaging.validateFailedEvent(nonRetryableEvent), true)
-    assert.equal(
-      messaging.validateFailedEvent({
-        ...nonRetryableEvent,
-        payload: { ...nonRetryableEvent.payload, retryable: true },
-      }),
-      false,
-      `${scenario.name}: ${scenario.failureCode} must authorize zero inference retries`,
-    )
+    })
   }
 })
