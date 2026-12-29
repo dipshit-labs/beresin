@@ -43,7 +43,7 @@ Seluruh tangkapan layar diambil bersih tanpa tombol melayang (`?capture=clean`) 
 
 ## Koordinasi pola bersama & arah visual
 
-Pola visual bersama pada prototipe ini diselaraskan secara _read-only_ dengan referensi [PR #119](https://github.com/dipshit-labs/beresin/pull/119) (`fb8800e`, status menunggu persetujuan Team Lead) serta token dasar _warm green_ dari `../beresin-design` dan [DESIGN.md](../../../DESIGN.md):
+Pola visual bersama pada prototipe ini diselaraskan secara _read-only_ dengan referensi M01.1 pada branch `docs/93-design-account-brief-return` (`fb8800e`, PR #119 ditutup mengikuti alur review berbasis branch) serta token dasar _warm green_ dari `../beresin-design` dan [DESIGN.md](../../../DESIGN.md):
 
 - **Disiplin warna 90 / 8 / 2:** 90% netral hangat dan ink gelap (`#122e27`, `#425c54`), 8% aksen tunggal _pine green_ (`#14604b`) hanya untuk 1 CTA primer per layar dan penanda aktif, serta 2% semantik terukur kontras WCAG AA (`>= 6:1`) untuk membedakan status nyata: `Analisis gagal` (merah tenang), `Draf siap ditinjau` (hijau pine lembut), `Menunggu klarifikasi` (amber), `Menunggu keputusan Proposal` (biru slate), dan status nonaktif (`Belum tayang` / `Intake: Nonaktif`, netral).
 - **Pembedaan presentasi publik vs kerja harian:** halaman publik memakai kanvas hangat `#fcfbf7`, topbar editorial `64px`, galeri karya `4:3`, dan rail harga sticky `#ffffff`; ruang kerja harian memakai kanvas netral `#f7f8f6`, topbar datar `56px`, daftar baris hairline `1px` (maksimal 1 level kontainer), radius dewasa (`8px–12px`), dan chip kapsul super hemat.
@@ -91,5 +91,5 @@ Sesuai ruang lingkup Design Task, hal berikut masih disimulasikan di memori pera
 
 ## Status review Team Lead
 
-- **Status saat ini:** _Pending `@ashtrath` approval on exact revision_ (branch `docs/99-design-dashboard-inbox-setup`, berbasis `origin/dev` `c66ba541f8519a3ed589e241eea9fca440e5c1c3`).
-- **Catatan koordinasi:** pola desain bersama diselaraskan dengan PR #119 (`fb8800e`, status menunggu persetujuan Team Lead).
+- **Status saat ini:** _Pending `@ashtrath` review_ pada branch terpisah `docs/99-design-dashboard-inbox-setup` (berbasis `origin/dev` `c66ba541f8519a3ed589e241eea9fca440e5c1c3`, tanpa PR dan tidak di-merge ke `dev`).
+- **Catatan koordinasi:** pola desain bersama diselaraskan dengan branch `docs/93-design-account-brief-return` (`fb8800e`; PR #119 ditutup mengikuti alur review berbasis branch).
