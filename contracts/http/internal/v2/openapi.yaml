@@ -27,6 +27,8 @@ tags:
     description: Scoped read-only Brief evidence access for one active Analysis Run.
   - name: Pricing
     description: Scoped read-only deterministic Quote calculations for one active Analysis Run.
+  - name: Scheduling
+    description: Scoped read-only deterministic scheduling feasibility and peak Capacity calculations for one active Analysis Run.
 paths:
   /analysis-runs/brief-evidence:
     post:
@@ -134,6 +136,59 @@ paths:
           $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
+  /analysis-runs/schedule-calculations:
+    post:
+      operationId: calculateRunSchedule
+      summary: Calculate redacted scheduling feasibility and peak Capacity for an active Analysis Run
+      tags: [Scheduling]
+      security:
+        - workerBearer: []
+      description: |
+        Compute a deterministic redacted scheduling feasibility, Working Day projection, peak Capacity, and feasible alternative search result for an active Commission Agent Analysis Run under ADR 0006. This operation is private to the worker over private HTTPS and must stay off the public web proxy.
+
+        Go owns authorization, Workspace calendar data, scheduling rules, calculation authority, and immutable `ScheduleCalculation` snapshot storage. The worker derives `commandId`, `mode`, and `input` from the validated `AnalyzeCommission` command in trusted Mastra `RequestContext`, never from model arguments or thread IDs. The request body forbids model-supplied Workspace settings, Working Hours, calendar exceptions, workload items, soft limits, `replacingItemId`, or send confirmations.
+
+        Go enforces these checks in order on every calculation.
+
+        1. **Worker authentication.** Go validates the dedicated per-environment Bearer credential and returns `401 worker_authentication_required` with `WWW-Authenticate: Bearer` on failure.
+        2. **Wire shape.** Go validates `schemaVersion: 2`, required fields, `mode: CommissionAgent`, `projectionOrigin: proposed_start`, `proposedStartDate`, optional `proposedDeliveryDate`, `estimatedTurnaroundWorkingDays`, and optional `quoteRef`. Go returns `400 invalid_request` on wire validation failure.
+        3. **Immutable invocation binding and authorization.** Go verifies that `commandId` and `input.runId` belong to the same committed `AnalyzeCommission` invocation with persisted mode `CommissionAgent`. Go verifies that `workspaceId`, `commissionId`, `serviceId`, `serviceRevision`, and the full ordered `RunInput` match that invocation, and that any supplied `quoteRef` belongs to the bound Commission and Workspace. Go returns uniform non-disclosing `403 schedule_access_denied` for any mismatch, foreign Workspace or Commission, wrong mode, or unauthorized reference. Go never discloses whether a foreign Workspace, Commission, or calculation exists.
+        4. **Active run and freshness.** Go verifies that `input.runId` is still active and that the committed `RunInput` and active fixture generation have not been superseded, cancelled, completed, failed, or invalidated. Go returns non-disclosing `409 stale_run_input` when the bound run or input is stale.
+        5. **Deterministic redacted scheduling calculation.** Go loads authoritative Workspace Working Hours, calendar exceptions, soft limit, active Projects, valid Holds, external work, and Client preferred deadline scoped to `input.workspaceId` and `input.commissionId`. Go excludes the bound Commission's own Active Hold automatically and runs the same single deterministic Go calculation used by manual Web calls and the Proposal send check, persisting an immutable `ScheduleCalculation` snapshot with zero Proposal, Hold, or Project mutations.
+
+        On `200`, Go returns `AuthorizedScheduleCalculationResult` from the HTTP v2 contract. Its `scheduleRef` aligns with messaging v2 `CalculationRef` where `kind` is `ScheduleCalculation`, and `CalculationLine` pointers such as `/capacity/peakCount` or `/dates/projectedDeliveryDate` cite the persisted immutable snapshot. The response exposes redacted feasibility for the current Commission only, never other Clients' identities, records, or private details.
+
+        Every denial across `400`, `401`, `403`, `409`, and `422` is non-disclosing and authorizes zero inference retries. The worker maps `401` and `403` to non-retryable `AuthorizationDenied`, maps `409` to non-retryable `StaleInput`, and maps `400` and `422` to non-retryable `ToolFailed` with zero inference retries. On `503`, the worker spends and resets zero retries. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InternalScheduleCalculationRequest'
+      responses:
+        '200':
+          description: Go returned the deterministic redacted scheduling calculation snapshot for the bound Analysis Run.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '../../v2/openapi.yaml#/components/schemas/AuthorizedScheduleCalculationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/WorkerUnauthorized'
+        '403':
+          $ref: '#/components/responses/ScheduleAccessDenied'
+        '409':
+          $ref: '#/components/responses/StaleRunInput'
+        '422':
+          $ref: '#/components/responses/ScheduleCalculationUnprocessable'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
 components:
   securitySchemes:
     workerBearer:
@@ -223,6 +278,24 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/PricingCalculationUnprocessableProblem'
+    ScheduleAccessDenied:
+      description: Go returned a uniform non-disclosing denial for a foreign Workspace or Commission, mismatched commandId and runId, mismatched RunInput binding, wrong mode, or unauthorized quoteRef. This denial never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ScheduleAccessDeniedProblem'
+    ScheduleCalculationUnprocessable:
+      description: The scheduling calculation request or Workspace basis violated deterministic scheduling rules. This denial is non-disclosing and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ScheduleCalculationUnprocessableProblem'
     Unavailable:
       description: The internal Go service or its database is temporarily unavailable. This failure does not spend or reset the Analysis Run inference retry budget.
       headers:
@@ -658,6 +731,120 @@ components:
                 minLength: 1
                 pattern: '^/(?:answers|selections|intendedUse)(?:/[A-Za-z0-9_~-]+)*$'
                 description: JSON Pointer restricted to request fields under /answers, /selections, or /intendedUse so errors never disclose catalog or private option paths.
+              message:
+                type: string
+                minLength: 1
+    InternalScheduleCalculationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - schemaVersion
+        - commandId
+        - mode
+        - input
+        - projectionOrigin
+        - proposedStartDate
+        - estimatedTurnaroundWorkingDays
+      description: >-
+        Private worker request for a deterministic redacted scheduling feasibility calculation bound to one active Commission Agent Analysis Run.
+        The worker derives commandId, mode, and input from the validated AnalyzeCommission invocation in trusted Mastra RequestContext.
+        The schema forbids model-supplied Workspace settings, commitments, soft limits, replacingItemId, and send confirmations.
+      properties:
+        schemaVersion:
+          type: integer
+          const: 2
+          description: Wire contract version matching AnalyzeCommission and v2 events.
+        commandId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+          description: Immutable AnalyzeCommission command ID bound to the same committed invocation as input.runId.
+        mode:
+          $ref: '#/components/schemas/BriefEvidenceReadMode'
+        input:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput'
+          description: >-
+            Exact immutable RunInput from the leased AnalyzeCommission command.
+            Go validates workspaceId, commissionId, serviceId, serviceRevision, and ordered bindings against the committed invocation.
+        projectionOrigin:
+          type: string
+          const: proposed_start
+          description: Commission Agent runs always project from the proposed start date, never from Request submission or Proposal acceptance.
+        proposedStartDate:
+          $ref: '../../v2/openapi.yaml#/components/schemas/Date'
+        proposedDeliveryDate:
+          $ref: '../../v2/openapi.yaml#/components/schemas/Date'
+        estimatedTurnaroundWorkingDays:
+          $ref: '../../v2/openapi.yaml#/components/schemas/BaseTurnaroundWorkingDays'
+        quoteRef:
+          $ref: '../../v2/openapi.yaml#/components/schemas/QuoteCalculationRef'
+    ScheduleAccessDeniedProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Uniform non-disclosing 403 RFC 9457 problem returned for cross-Workspace access, foreign Commissions, wrong mode, mismatched commandId or RunInput, or unauthorized quoteRef.
+        Go never discloses which check failed and never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 403
+        code:
+          type: string
+          const: schedule_access_denied
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never disclose foreign Workspace IDs, Commission IDs, other Clients' records, or failed predicates.
+    ScheduleCalculationUnprocessableProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 422 RFC 9457 problem returned when scheduling calculation inputs or Workspace basis violate deterministic scheduling rules.
+        Optional errors may point only to request fields and are omitted for stored Workspace basis failures so internal Workspace paths are never leaked.
+        This denial never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 422
+        code:
+          type: string
+          enum:
+            - invalid_date_range
+            - invalid_time_zone
+            - invalid_working_hours
+            - invalid_calendar_exception
+            - turnaround_projection_exceeded
+            - quote_calculation_mismatch
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never disclose other Clients' records or internal Workspace settings paths.
+        errors:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                format: json-pointer
+                minLength: 1
+                pattern: '^/(?:projectionOrigin|proposedStartDate|proposedDeliveryDate|estimatedTurnaroundWorkingDays|quoteRef)(?:/[A-Za-z0-9_~-]+)*$'
+                description: JSON Pointer restricted to request fields so errors never disclose Workspace calendar or other Clients' paths.
               message:
                 type: string
                 minLength: 1
