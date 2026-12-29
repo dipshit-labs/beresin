@@ -20,6 +20,8 @@ tags:
     description: One Account session for Clients and Designers, with explicit authentication method linking.
   - name: Intake
     description: Verified Brief submission and temporary private attachments.
+  - name: Pricing
+    description: Structured Service pricing bases, non-binding public estimates, and authorized Commission Quote calculations.
 paths:
   /accounts:
     post:
@@ -909,6 +911,133 @@ paths:
           $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
+  /public/designers/{designerSlug}/services/{serviceSlug}/estimate:
+    parameters:
+      - $ref: '#/components/parameters/DesignerSlug'
+      - $ref: '#/components/parameters/ServiceSlug'
+    post:
+      operationId: calculatePublicEstimate
+      summary: Calculate a non-binding public estimate for a Service
+      tags: [Pricing]
+      security: []
+      description: |
+        Compute a non-binding estimate from the Service's public pricing basis for the requested `serviceRevision`. Go owns pricing rules, calculation authority, and validation. Never trust client-supplied prices or totals.
+
+        Go derives linked Add-ons from validated choice `answers` and marks them with `selectionSource: "linked_choice"`. Standalone Add-ons come from `selections` and carry `selectionSource: "standalone"`. Both `answers` and `selections` are order-invariant for pricing totals and Working Days, so reordering either array yields the same result.
+
+        Percentage rules apply strictly to `basePrice.amount` with no compounding. For each percentage rule, Go computes the per-unit amount as `floor((basePrice.amount * basisPoints + 5000) / 10000)` using exact half-up rounding, then multiplies by `quantity`. Any intermediate or final integer overflow above `9007199254740991` returns `422 pricing_calculation_overflow`.
+
+        Enabled additional turnaround rules add `workingDaysPerUnit * quantity` Working Days. Disabled rules add `0` Working Days. Fees alone never adjust dates (`feeAdjustsDates: false`). This endpoint never mutates the catalog, never creates a Request, Commission, Proposal, or Hold, and never discloses `quote_only` options or `agentGuidance`.
+
+        If `serviceRevision` does not match the current public Service revision, Go returns `409 service_changed`. Go returns `404` for a missing or unavailable Service. Domain validation failures return `422` with one of these problem codes.
+
+        - `missing_required_addon_group` when a required public Add-on group has no valid selection.
+        - `addon_quantity_exceeds_maximum` when a requested quantity exceeds the option's `maxQuantity`.
+        - `duplicate_addon_selection` when `selections` repeats an Add-on.
+        - `duplicate_linked_addon_selection` when `selections` names an Add-on already derived from `answers`.
+        - `conflicting_addon_selection` when multiple options are selected in a `single` group or incompatible rules conflict.
+        - `invalid_addon_selection` as a uniform non-disclosing denial for unknown IDs and private `quote_only` Add-on IDs.
+        - `pricing_calculation_overflow` when any intermediate or final integer exceeds `9007199254740991`.
+
+        Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicEstimateRequest'
+      responses:
+        '200':
+          description: Go returned a non-binding public estimate computed from the requested Service revision.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicEstimateResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/commissions/{commissionId}/quote-calculations:
+    parameters:
+      - $ref: '#/components/parameters/CommissionId'
+    post:
+      operationId: calculateAuthorizedQuote
+      summary: Calculate an authorized Quote for a Commission
+      tags: [Pricing]
+      security:
+        - accountSession: []
+      description: |
+        Compute a deterministic Quote against the Service revision bound to the Commission in the signed-in Designer's Workspace. Go owns authorization, pricing rules, calculation authority, and persistence of the immutable Quote snapshot.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `401` when authentication is missing or invalid. Return `403` when cross-site request forgery protection fails or the caller lacks Workspace authority. Return `404` when the Commission does not exist inside the caller's Workspace.
+
+        If `serviceRevision` does not match the Commission's bound Service revision, Go returns `409 service_revision_mismatch` without silently rebasing to a newer Service revision. When a newer Service revision exists in the catalog, Go may set `newerServiceRevisionAvailable: true` on `200` as an advisory flag only.
+
+        Go derives linked Add-ons from validated choice `answers` with `selectionSource: "linked_choice"` and resolves standalone `selections` with `selectionSource: "standalone"`. Both `answers` and `selections` are order-invariant for totals and Working Days. Authorized quotes may include `quote_only` Add-ons chosen by the Designer and Designer-confirmed commission-only `customItems` with `catalogMutation: "none"`.
+
+        Percentage rules apply strictly to `basePrice.amount` with no compounding. For each percentage rule, Go computes the per-unit amount as `floor((basePrice.amount * basisPoints + 5000) / 10000)` using exact half-up rounding, then multiplies by `quantity`. Enabled additional turnaround rules add `workingDaysPerUnit * quantity` Working Days. Disabled rules add `0` Working Days. Fees alone never adjust dates (`feeAdjustsDates: false`).
+
+        Policy suggestions appear in `policySuggestions` with `includedInTotal: false`. An unconfirmed suggestion never changes totals until the Designer explicitly confirms a corresponding item in `customItems` and records `confirmedItemId`. Undocumented conditions appear in `undocumentedConditions` with citations and no fee or amount fields. Calculating a Quote never mutates the Service catalog (`catalogMutated: false`), never sends a Proposal (`commitment: "quote_not_proposal"`), and never reserves Capacity.
+
+        Domain validation failures return `422` with one of these problem codes.
+
+        - `missing_required_addon_group` when a required Add-on group has no valid selection.
+        - `addon_quantity_exceeds_maximum` when a requested quantity exceeds the option's `maxQuantity`.
+        - `duplicate_addon_selection` when `selections` repeats an Add-on.
+        - `duplicate_linked_addon_selection` when `selections` names an Add-on already derived from `answers`.
+        - `conflicting_addon_selection` when multiple options are selected in a `single` group or incompatible rules conflict.
+        - `invalid_addon_selection` as a uniform non-disclosing denial for unknown or out-of-scope Add-on IDs.
+        - `pricing_calculation_overflow` when any intermediate or final integer exceeds `9007199254740991`.
+        - `currency_mismatch` when any Money amount does not match the Workspace currency.
+
+        Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthorizedQuoteCalculationRequest'
+      responses:
+        '200':
+          description: Go returned the deterministic Quote calculation for the Commission's bound Service revision.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedQuoteCalculationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
 components:
   securitySchemes:
     accountSession:
@@ -972,6 +1101,12 @@ components:
   parameters:
     IntentId:
       name: intentId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    CommissionId:
+      name: commissionId
       in: path
       required: true
       schema:
@@ -1094,16 +1229,13 @@ components:
             $ref: '#/components/schemas/Problem'
   schemas:
     Id:
-      type: string
-      format: uuid
+      $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/Id'
     Slug:
       type: string
       pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
       maxLength: 80
     Revision:
-      type: integer
-      minimum: 1
-      maximum: 9007199254740991
+      $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/Revision'
     Date:
       type: string
       format: date
@@ -1751,3 +1883,802 @@ components:
           description: Stable same-origin private Commission page for commissionId. This URL grants no access.
         briefVersion:
           $ref: '#/components/schemas/Revision'
+    PositiveQuantity:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+      description: Positive safe integer quantity or Working Day increment per unit.
+    WorkingDaysCount:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+      description: Nonnegative safe integer count of additional Working Days.
+    BaseTurnaroundWorkingDays:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+      description: Positive safe integer count of Working Days for a base or total Estimated Turnaround.
+    BasisPoints:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+      description: Percentage in basis points applied strictly to basePrice.amount only. Go computes each unit amount as floor((basePrice.amount * basisPoints + 5000) / 10000) using exact half-up rounding, then multiplies by quantity. Reject any overflow above 9007199254740991.
+    AddOnVisibility:
+      type: string
+      enum: [client_selectable, quote_only]
+      description: Controls whether an Add-on option is selectable on public Brief forms or restricted to authorized Quotes.
+    AddOnSelectionMode:
+      type: string
+      enum: [single, multiple]
+      description: Controls whether an Add-on group allows one option or multiple options.
+    LinkedFormChoiceRef:
+      type: object
+      additionalProperties: false
+      required: [fieldId, optionId]
+      description: Reference to a Request Form choice field and option that derives a linked Add-on without defining a second price.
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+        optionId:
+          $ref: '#/components/schemas/Id'
+    FixedPricingUnitRule:
+      type: object
+      additionalProperties: false
+      required: [kind, unitAmount]
+      description: Fixed Money unit price in the Workspace currency.
+      properties:
+        kind:
+          type: string
+          const: fixed
+        unitAmount:
+          $ref: '#/components/schemas/Money'
+    PercentagePricingUnitRule:
+      type: object
+      additionalProperties: false
+      required: [kind, basisPoints]
+      description: Percentage unit rule in basis points applied strictly to basePrice.amount with no compounding.
+      properties:
+        kind:
+          type: string
+          const: percentage
+        basisPoints:
+          $ref: '#/components/schemas/BasisPoints'
+    PricingUnitRule:
+      description: Pricing rule for one unit of an Add-on or confirmed custom Quote item.
+      oneOf:
+        - $ref: '#/components/schemas/FixedPricingUnitRule'
+        - $ref: '#/components/schemas/PercentagePricingUnitRule'
+    DisabledAdditionalTurnaroundRule:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      description: Disables extra turnaround for an option or custom item and adds 0 Working Days.
+      properties:
+        enabled:
+          type: boolean
+          const: false
+    EnabledAdditionalTurnaroundRule:
+      type: object
+      additionalProperties: false
+      required: [enabled, workingDaysPerUnit]
+      description: Enables extra turnaround and adds workingDaysPerUnit multiplied by quantity Working Days.
+      properties:
+        enabled:
+          type: boolean
+          const: true
+        workingDaysPerUnit:
+          $ref: '#/components/schemas/PositiveQuantity'
+    AdditionalTurnaroundRule:
+      description: Optional Working Day increment rule for an Add-on option or confirmed custom Quote item.
+      oneOf:
+        - $ref: '#/components/schemas/DisabledAdditionalTurnaroundRule'
+        - $ref: '#/components/schemas/EnabledAdditionalTurnaroundRule'
+    PricingCalculationPolicy:
+      type: object
+      additionalProperties: false
+      required: [roundingMode, percentageBase, compounding, feeAdjustsDates]
+      description: Deterministic calculation invariants enforced by Go for estimates and Quotes.
+      properties:
+        roundingMode:
+          type: string
+          const: half_up_per_unit
+        percentageBase:
+          type: string
+          const: base_price_only
+        compounding:
+          type: boolean
+          const: false
+        feeAdjustsDates:
+          type: boolean
+          const: false
+    ServicePolicySourceRef:
+      description: Exact ServicePolicy source reference narrowed from messaging v2 VersionedSourceRef.
+      allOf:
+        - $ref: '../../messaging/v2/schemas/analysis-result.schema.json#/$defs/VersionedSourceRef'
+        - type: object
+          properties:
+            kind:
+              const: ServicePolicy
+    QuoteCalculationRef:
+      description: Immutable QuoteCalculation reference narrowed from messaging v2 CalculationRef.
+      allOf:
+        - $ref: '../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef'
+        - type: object
+          properties:
+            kind:
+              const: QuoteCalculation
+    PublicAddOnOption:
+      type: object
+      additionalProperties: false
+      required:
+        - addOnId
+        - label
+        - visibility
+        - unitRule
+        - defaultQuantity
+        - maxQuantity
+        - additionalTurnaround
+      description: Public client-selectable Add-on option without private agentGuidance or quote_only options.
+      properties:
+        addOnId:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        visibility:
+          type: string
+          const: client_selectable
+        unitRule:
+          $ref: '#/components/schemas/PricingUnitRule'
+        defaultQuantity:
+          type: integer
+          const: 1
+        maxQuantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        additionalTurnaround:
+          $ref: '#/components/schemas/AdditionalTurnaroundRule'
+        linkedFormChoice:
+          $ref: '#/components/schemas/LinkedFormChoiceRef'
+    AuthorizedAddOnOption:
+      type: object
+      additionalProperties: false
+      required:
+        - addOnId
+        - label
+        - visibility
+        - unitRule
+        - defaultQuantity
+        - maxQuantity
+        - additionalTurnaround
+      description: Authorized Add-on option visible to the Designer and Commission Agent. Private quote_only options cannot link to a Request Form choice.
+      properties:
+        addOnId:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        visibility:
+          $ref: '#/components/schemas/AddOnVisibility'
+        unitRule:
+          $ref: '#/components/schemas/PricingUnitRule'
+        defaultQuantity:
+          type: integer
+          const: 1
+        maxQuantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        additionalTurnaround:
+          $ref: '#/components/schemas/AdditionalTurnaroundRule'
+        linkedFormChoice:
+          $ref: '#/components/schemas/LinkedFormChoiceRef'
+        agentGuidance:
+          type: string
+          minLength: 1
+      if:
+        required: [visibility]
+        properties:
+          visibility:
+            const: quote_only
+      then:
+        not:
+          required: [linkedFormChoice]
+    PublicAddOnGroup:
+      type: object
+      additionalProperties: false
+      required: [groupId, label, required, selectionMode, options]
+      description: Public Add-on group containing only client_selectable options.
+      properties:
+        groupId:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          minLength: 1
+        required:
+          type: boolean
+        selectionMode:
+          $ref: '#/components/schemas/AddOnSelectionMode'
+        options:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/PublicAddOnOption'
+    AuthorizedAddOnGroup:
+      type: object
+      additionalProperties: false
+      required: [groupId, label, required, selectionMode, options]
+      description: Authorized Add-on group containing client_selectable or quote_only options.
+      properties:
+        groupId:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          minLength: 1
+        required:
+          type: boolean
+        selectionMode:
+          $ref: '#/components/schemas/AddOnSelectionMode'
+        options:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AuthorizedAddOnOption'
+    PublicServicePricingBasis:
+      type: object
+      additionalProperties: false
+      required:
+        - serviceId
+        - serviceRevision
+        - basePrice
+        - baseEstimatedTurnaroundWorkingDays
+        - addOnGroups
+      description: Public Service pricing snapshot. Excludes groups containing only quote_only options, private options, effectivePolicyRef, and agentGuidance.
+      properties:
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        basePrice:
+          $ref: '#/components/schemas/Money'
+        baseEstimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        addOnGroups:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicAddOnGroup'
+    AuthorizedServicePricingBasis:
+      type: object
+      additionalProperties: false
+      required:
+        - serviceId
+        - serviceRevision
+        - basePrice
+        - baseEstimatedTurnaroundWorkingDays
+        - addOnGroups
+      description: Authorized Service pricing snapshot for the Commission's bound Service revision, including private quote_only options, optional effectivePolicyRef, and optional agentGuidance.
+      properties:
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        basePrice:
+          $ref: '#/components/schemas/Money'
+        baseEstimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        addOnGroups:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedAddOnGroup'
+        effectivePolicyRef:
+          $ref: '#/components/schemas/ServicePolicySourceRef'
+        agentGuidance:
+          type: string
+          minLength: 1
+    PublicCalculatedAddOnLine:
+      type: object
+      additionalProperties: false
+      required:
+        - groupId
+        - groupLabel
+        - addOnId
+        - label
+        - visibility
+        - selectionSource
+        - unitRule
+        - resolvedUnitAmount
+        - quantity
+        - lineAmount
+        - additionalTurnaroundEnabled
+        - additionalWorkingDaysPerUnit
+        - additionalWorkingDays
+      description: Calculated line item for a public client_selectable Add-on derived by Go.
+      properties:
+        groupId:
+          $ref: '#/components/schemas/Id'
+        groupLabel:
+          type: string
+          minLength: 1
+        addOnId:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          minLength: 1
+        visibility:
+          type: string
+          const: client_selectable
+        selectionSource:
+          type: string
+          enum: [standalone, linked_choice]
+        linkedFormChoice:
+          $ref: '#/components/schemas/LinkedFormChoiceRef'
+        unitRule:
+          $ref: '#/components/schemas/PricingUnitRule'
+        resolvedUnitAmount:
+          $ref: '#/components/schemas/Money'
+        quantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        lineAmount:
+          $ref: '#/components/schemas/Money'
+        additionalTurnaroundEnabled:
+          type: boolean
+        additionalWorkingDaysPerUnit:
+          $ref: '#/components/schemas/WorkingDaysCount'
+        additionalWorkingDays:
+          $ref: '#/components/schemas/WorkingDaysCount'
+      allOf:
+        - if:
+            required: [selectionSource]
+            properties:
+              selectionSource:
+                const: linked_choice
+          then:
+            required: [linkedFormChoice]
+          else:
+            not:
+              required: [linkedFormChoice]
+        - if:
+            required: [additionalTurnaroundEnabled]
+            properties:
+              additionalTurnaroundEnabled:
+                const: false
+          then:
+            properties:
+              additionalWorkingDaysPerUnit:
+                const: 0
+              additionalWorkingDays:
+                const: 0
+          else:
+            properties:
+              additionalWorkingDaysPerUnit:
+                minimum: 1
+              additionalWorkingDays:
+                minimum: 1
+    AuthorizedCalculatedAddOnLine:
+      type: object
+      additionalProperties: false
+      required:
+        - groupId
+        - groupLabel
+        - addOnId
+        - label
+        - visibility
+        - selectionSource
+        - unitRule
+        - resolvedUnitAmount
+        - quantity
+        - lineAmount
+        - additionalTurnaroundEnabled
+        - additionalWorkingDaysPerUnit
+        - additionalWorkingDays
+      description: Calculated line item for an authorized Add-on, permitting client_selectable or quote_only visibility.
+      properties:
+        groupId:
+          $ref: '#/components/schemas/Id'
+        groupLabel:
+          type: string
+          minLength: 1
+        addOnId:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          minLength: 1
+        visibility:
+          $ref: '#/components/schemas/AddOnVisibility'
+        selectionSource:
+          type: string
+          enum: [standalone, linked_choice]
+        linkedFormChoice:
+          $ref: '#/components/schemas/LinkedFormChoiceRef'
+        unitRule:
+          $ref: '#/components/schemas/PricingUnitRule'
+        resolvedUnitAmount:
+          $ref: '#/components/schemas/Money'
+        quantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        lineAmount:
+          $ref: '#/components/schemas/Money'
+        additionalTurnaroundEnabled:
+          type: boolean
+        additionalWorkingDaysPerUnit:
+          $ref: '#/components/schemas/WorkingDaysCount'
+        additionalWorkingDays:
+          $ref: '#/components/schemas/WorkingDaysCount'
+      allOf:
+        - if:
+            required: [selectionSource]
+            properties:
+              selectionSource:
+                const: linked_choice
+          then:
+            required: [linkedFormChoice]
+          else:
+            not:
+              required: [linkedFormChoice]
+        - if:
+            required: [additionalTurnaroundEnabled]
+            properties:
+              additionalTurnaroundEnabled:
+                const: false
+          then:
+            properties:
+              additionalWorkingDaysPerUnit:
+                const: 0
+              additionalWorkingDays:
+                const: 0
+          else:
+            properties:
+              additionalWorkingDaysPerUnit:
+                minimum: 1
+              additionalWorkingDays:
+                minimum: 1
+    PolicyChargeSuggestion:
+      type: object
+      additionalProperties: false
+      required: [suggestionId, label, status, includedInTotal, citations]
+      description: Non-authoritative charge suggestion cited to a ServicePolicy. Never changes Quote totals directly; confirmation requires an explicit commission-only custom item.
+      properties:
+        suggestionId:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum: [pending_confirmation, confirmed, dismissed]
+        includedInTotal:
+          type: boolean
+          const: false
+        proposedUnitRule:
+          $ref: '#/components/schemas/PricingUnitRule'
+        proposedQuantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        confirmedItemId:
+          $ref: '#/components/schemas/Id'
+        citations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation'
+          contains:
+            type: object
+            required: [source]
+            properties:
+              source:
+                type: object
+                required: [kind]
+                properties:
+                  kind:
+                    const: ServicePolicy
+      if:
+        required: [status]
+        properties:
+          status:
+            const: confirmed
+      then:
+        required: [confirmedItemId]
+      else:
+        not:
+          required: [confirmedItemId]
+    UndocumentedPricingCondition:
+      type: object
+      additionalProperties: false
+      required: [conditionId, summary, citations]
+      description: Cited pricing condition not covered by structured rules. Carries no fee or amount fields.
+      properties:
+        conditionId:
+          $ref: '#/components/schemas/Id'
+        summary:
+          type: string
+          minLength: 1
+        citations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation'
+    ConfirmedCustomQuoteItemInput:
+      type: object
+      additionalProperties: false
+      required:
+        - itemId
+        - label
+        - unitRule
+        - quantity
+        - additionalTurnaround
+        - confirmedByDesigner
+        - catalogMutation
+      description: Designer-confirmed commission-only custom Quote item. Never mutates the Service catalog.
+      properties:
+        itemId:
+          $ref: '#/components/schemas/Id'
+        sourceSuggestionId:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          minLength: 1
+        unitRule:
+          $ref: '#/components/schemas/PricingUnitRule'
+        quantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        additionalTurnaround:
+          $ref: '#/components/schemas/AdditionalTurnaroundRule'
+        confirmedByDesigner:
+          type: boolean
+          const: true
+        catalogMutation:
+          type: string
+          const: none
+        citations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation'
+    ConfirmedCustomQuoteItemLine:
+      type: object
+      additionalProperties: false
+      required:
+        - itemId
+        - scope
+        - catalogMutation
+        - confirmedByDesigner
+        - label
+        - unitRule
+        - resolvedUnitAmount
+        - quantity
+        - lineAmount
+        - additionalTurnaroundEnabled
+        - additionalWorkingDaysPerUnit
+        - additionalWorkingDays
+      description: Calculated commission-only custom Quote line confirmed by the Designer without mutating the Service catalog.
+      properties:
+        itemId:
+          $ref: '#/components/schemas/Id'
+        sourceSuggestionId:
+          $ref: '#/components/schemas/Id'
+        scope:
+          type: string
+          const: commission_only
+        catalogMutation:
+          type: string
+          const: none
+        confirmedByDesigner:
+          type: boolean
+          const: true
+        label:
+          type: string
+          minLength: 1
+        unitRule:
+          $ref: '#/components/schemas/PricingUnitRule'
+        resolvedUnitAmount:
+          $ref: '#/components/schemas/Money'
+        quantity:
+          $ref: '#/components/schemas/PositiveQuantity'
+        lineAmount:
+          $ref: '#/components/schemas/Money'
+        additionalTurnaroundEnabled:
+          type: boolean
+        additionalWorkingDaysPerUnit:
+          $ref: '#/components/schemas/WorkingDaysCount'
+        additionalWorkingDays:
+          $ref: '#/components/schemas/WorkingDaysCount'
+        citations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation'
+      if:
+        required: [additionalTurnaroundEnabled]
+        properties:
+          additionalTurnaroundEnabled:
+            const: false
+      then:
+        properties:
+          additionalWorkingDaysPerUnit:
+            const: 0
+          additionalWorkingDays:
+            const: 0
+      else:
+        properties:
+          additionalWorkingDaysPerUnit:
+            minimum: 1
+          additionalWorkingDays:
+            minimum: 1
+    PublicEstimateRequest:
+      type: object
+      additionalProperties: false
+      required: [serviceRevision, answers, selections]
+      description: Public non-binding estimate request evaluated strictly against the Service's public pricing basis.
+      properties:
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        intendedUse:
+          type: string
+          minLength: 1
+        answers:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BriefAnswerInput'
+        selections:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BriefAddOnSelection'
+    PublicEstimateResult:
+      type: object
+      additionalProperties: false
+      required:
+        - path
+        - serviceId
+        - serviceRevision
+        - commitment
+        - pricingBasis
+        - basePrice
+        - baseEstimatedTurnaroundWorkingDays
+        - addOnLines
+        - addOnsSubtotal
+        - totalAmount
+        - additionalWorkingDays
+        - estimatedTurnaroundWorkingDays
+      description: Deterministic non-binding public estimate result computed by Go. Excludes quote_only options and agentGuidance.
+      properties:
+        path:
+          type: string
+          const: public_estimate
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        commitment:
+          type: string
+          const: non_binding_estimate
+        pricingBasis:
+          $ref: '#/components/schemas/PricingCalculationPolicy'
+        basePrice:
+          $ref: '#/components/schemas/Money'
+        baseEstimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        addOnLines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicCalculatedAddOnLine'
+        addOnsSubtotal:
+          $ref: '#/components/schemas/Money'
+        totalAmount:
+          $ref: '#/components/schemas/Money'
+        additionalWorkingDays:
+          $ref: '#/components/schemas/WorkingDaysCount'
+        estimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+    AuthorizedQuoteCalculationRequest:
+      type: object
+      additionalProperties: false
+      required: [serviceId, serviceRevision, answers, selections, customItems]
+      description: Authorized Quote calculation request evaluated against the Commission's bound Service revision.
+      properties:
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        intendedUse:
+          type: string
+          minLength: 1
+        answers:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BriefAnswerInput'
+        selections:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BriefAddOnSelection'
+        customItems:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ConfirmedCustomQuoteItemInput'
+    AuthorizedQuoteCalculationResult:
+      type: object
+      additionalProperties: false
+      required:
+        - path
+        - calculationId
+        - quoteRef
+        - commissionId
+        - serviceId
+        - serviceRevision
+        - commitment
+        - catalogMutated
+        - pricingBasis
+        - basePrice
+        - baseEstimatedTurnaroundWorkingDays
+        - addOnLines
+        - addOnsSubtotal
+        - customItems
+        - customItemsSubtotal
+        - totalAmount
+        - additionalWorkingDays
+        - estimatedTurnaroundWorkingDays
+        - policySuggestions
+        - undocumentedConditions
+      description: Deterministic Quote snapshot computed by Go for a Commission's bound Service revision. A Quote is not a Proposal and never mutates the Service catalog.
+      properties:
+        path:
+          type: string
+          const: authorized_quote
+        calculationId:
+          $ref: '#/components/schemas/Id'
+        quoteRef:
+          $ref: '#/components/schemas/QuoteCalculationRef'
+        commissionId:
+          $ref: '#/components/schemas/Id'
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        effectivePolicyRef:
+          $ref: '#/components/schemas/ServicePolicySourceRef'
+        newerServiceRevisionAvailable:
+          type: boolean
+        commitment:
+          type: string
+          const: quote_not_proposal
+        catalogMutated:
+          type: boolean
+          const: false
+        pricingBasis:
+          $ref: '#/components/schemas/PricingCalculationPolicy'
+        basePrice:
+          $ref: '#/components/schemas/Money'
+        baseEstimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        addOnLines:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedCalculatedAddOnLine'
+        addOnsSubtotal:
+          $ref: '#/components/schemas/Money'
+        customItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConfirmedCustomQuoteItemLine'
+        customItemsSubtotal:
+          $ref: '#/components/schemas/Money'
+        totalAmount:
+          $ref: '#/components/schemas/Money'
+        additionalWorkingDays:
+          $ref: '#/components/schemas/WorkingDaysCount'
+        estimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        policySuggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PolicyChargeSuggestion'
+        undocumentedConditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/UndocumentedPricingCondition'

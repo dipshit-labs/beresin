@@ -342,3 +342,177 @@ test('runtime-enforced denial scenarios are schema-valid requests that map to no
     'JSON Schema alone cannot enforce passage === locator.quote; Go runtime must construct both from the same passage',
   )
 })
+
+function assertValidCitation(citation, label) {
+  assert.equal(
+    messaging.validateCitation(citation),
+    true,
+    `${label}: ${JSON.stringify(messaging.validateCitation.errors)}`,
+  )
+}
+
+function assertQuoteResultCitations(value, name) {
+  assertValidCitation(
+    {
+      locator: { kind: 'CalculationLine', pointer: '/totalAmount' },
+      source: value.quoteRef,
+    },
+    name,
+  )
+  const embeddedCitations = [
+    ...value.policySuggestions.flatMap(suggestion => suggestion.citations),
+    ...value.undocumentedConditions.flatMap(condition => condition.citations),
+    ...value.customItems.flatMap(item => item.citations ?? []),
+  ]
+  for (const citation of embeddedCitations) {
+    assertValidCitation(citation, `${name} embedded citation`)
+  }
+}
+
+test('internal quote calculation operation enforces private workerBearer rules, forbids customItems, and aligns with messaging v2 Citation and CalculationLine', () => {
+  const quoteOp = bundle.paths?.['/analysis-runs/quote-calculations']?.post
+  assert.ok(quoteOp, 'Internal contract must publish POST /analysis-runs/quote-calculations')
+  assert.equal(quoteOp.operationId, 'calculateRunQuote')
+  assert.deepEqual(quoteOp.tags, ['Pricing'])
+  assert.deepEqual(quoteOp.security, [{ workerBearer: [] }])
+
+  const okResponse = resolveRef(bundle, quoteOp.responses?.['200'])
+  assert.equal(
+    okResponse?.content?.['application/json']?.schema?.$ref,
+    '#/components/schemas/AuthorizedQuoteCalculationResult',
+  )
+  assert.equal(
+    resolveRef(bundle, okResponse?.headers?.['Cache-Control'])?.schema?.const,
+    'no-store',
+  )
+
+  const forbiddenResponse = resolveRef(bundle, quoteOp.responses?.['403'])
+  assert.equal(
+    forbiddenResponse?.content?.['application/problem+json']?.schema?.$ref,
+    '#/components/schemas/PricingAccessDeniedProblem',
+  )
+
+  const unprocessableResponse = resolveRef(bundle, quoteOp.responses?.['422'])
+  assert.equal(
+    unprocessableResponse?.content?.['application/problem+json']?.schema?.$ref,
+    '#/components/schemas/PricingCalculationUnprocessableProblem',
+  )
+
+  const validateQuoteRequest = getInternalValidator('InternalQuoteCalculationRequest')
+  const validQuoteRequests = examples.filter(
+    entry => entry.valid && entry.schema === 'InternalQuoteCalculationRequest',
+  )
+  const validQuoteResults = examples.filter(
+    entry => entry.valid && entry.schema === 'AuthorizedQuoteCalculationResult',
+  )
+
+  for (const { name, value } of validQuoteRequests) {
+    assert.equal(
+      messaging.validateRunInput(value.input),
+      true,
+      `${name}: ${JSON.stringify(messaging.validateRunInput.errors)}`,
+    )
+    assert.equal('customItems' in value, false, `${name}: customItems must stay absent`)
+  }
+  for (const { name, value } of validQuoteResults) {
+    assertQuoteResultCitations(value, name)
+  }
+
+  assert.ok(validQuoteRequests.length > 0)
+  assert.ok(validQuoteResults.length > 0)
+
+  const baseQuoteRequest = {
+    answers: [],
+    commandId: baseRequest.commandId,
+    input: { ...baseRunInput, serviceRevision: 3 },
+    mode: 'CommissionAgent',
+    schemaVersion: 2,
+    selections: [],
+  }
+  assert.equal(validateQuoteRequest(baseQuoteRequest), true)
+  assert.equal(
+    validateQuoteRequest({ ...baseQuoteRequest, customItems: [] }),
+    false,
+    'InternalQuoteCalculationRequest must reject customItems on the wire',
+  )
+
+  const pricingDenialScenarios = [
+    {
+      name: 'foreign Workspace or wrong Service revision binding',
+      code: 'pricing_access_denied',
+      denialSchema: 'PricingAccessDeniedProblem',
+      failureCode: 'AuthorizationDenied',
+      status: 403,
+      title: 'Forbidden',
+    },
+    {
+      name: 'stale Analysis Run or superseded RunInput',
+      code: 'stale_run_input',
+      denialSchema: 'StaleRunInputProblem',
+      failureCode: 'StaleInput',
+      status: 409,
+      title: 'Conflict',
+    },
+    {
+      name: 'invalid or out-of-scope Add-on selection',
+      code: 'invalid_addon_selection',
+      denialSchema: 'PricingCalculationUnprocessableProblem',
+      failureCode: 'ToolFailed',
+      status: 422,
+      title: 'Unprocessable Content',
+    },
+    {
+      name: 'integer overflow during pricing calculation',
+      code: 'pricing_calculation_overflow',
+      denialSchema: 'PricingCalculationUnprocessableProblem',
+      failureCode: 'ToolFailed',
+      status: 422,
+      title: 'Unprocessable Content',
+    },
+    {
+      name: 'mismatched Money currency',
+      code: 'currency_mismatch',
+      denialSchema: 'PricingCalculationUnprocessableProblem',
+      failureCode: 'ToolFailed',
+      status: 422,
+      title: 'Unprocessable Content',
+    },
+  ]
+
+  for (const scenario of pricingDenialScenarios) {
+    const validateDenial = getInternalValidator(scenario.denialSchema)
+    assert.equal(
+      validateDenial({
+        type: 'about:blank',
+        code: scenario.code,
+        status: scenario.status,
+        title: scenario.title,
+      }),
+      true,
+      `${scenario.name}: denial must match ${scenario.denialSchema}`,
+    )
+
+    const nonRetryableEvent = {
+      type: 'CommissionAnalysisFailed',
+      commandId: baseQuoteRequest.commandId,
+      eventId: '40000000-0000-4000-8000-000000000201',
+      input: baseQuoteRequest.input,
+      occurredAt: '2026-12-28T09:10:00+07:00',
+      schemaVersion: 2,
+      payload: {
+        code: scenario.failureCode,
+        retryable: false,
+        safeMessage: SAFE_FAILURE_MESSAGES[scenario.failureCode],
+      },
+    }
+    assert.equal(messaging.validateFailedEvent(nonRetryableEvent), true)
+    assert.equal(
+      messaging.validateFailedEvent({
+        ...nonRetryableEvent,
+        payload: { ...nonRetryableEvent.payload, retryable: true },
+      }),
+      false,
+      `${scenario.name}: ${scenario.failureCode} must authorize zero inference retries`,
+    )
+  }
+})
