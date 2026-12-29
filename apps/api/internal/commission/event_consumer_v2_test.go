@@ -1031,7 +1031,7 @@ func TestV2EventConsumerPreservesDesignerDraftAcrossFailureAndCompletion(t *test
 		require.Zero(t, clarCount)
 	})
 
-	t.Run("late completion for stale draftRevision is ignored without modifying Draft or run", func(t *testing.T) {
+	t.Run("late completion for stale draftRevision settles run with StaleInput without modifying Draft", func(t *testing.T) {
 		t.Parallel()
 		h := newV2ConsumerHarness(t)
 		g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-stale-draft-rev", 1)
@@ -1081,7 +1081,10 @@ func TestV2EventConsumerPreservesDesignerDraftAcrossFailureAndCompletion(t *test
 
 		run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
 		require.NoError(t, err)
-		require.Equal(t, "Running", run.Status, "stale draftRevision event must be ignored")
+		require.Equal(t, "Failed", run.Status, "stale draftRevision terminal event must settle current run")
+		require.Equal(t, &commission.V2RunFailure{
+			Code: "StaleInput", SafeMessage: "The Commission changed before analysis finished.",
+		}, run.Failure)
 		require.Empty(t, run.Recommendation)
 
 		var rev int32
@@ -1089,6 +1092,81 @@ func TestV2EventConsumerPreservesDesignerDraftAcrossFailureAndCompletion(t *test
 		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT revision, terms FROM drafts WHERE commission_id = $1`, g.commissionID).Scan(&rev, &terms))
 		require.Equal(t, int32(2), rev)
 		require.Equal(t, scope2, *terms.Scope)
+
+		rerun, err := h.store.RerunAnalysis(ctx, g.workspaceID, g.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Queued", rerun.Status)
+		require.NotEqual(t, runID, rerun.ID)
+	})
+
+	t.Run("Service edit followed by Draft edit settles current run and unblocks RerunAnalysis", func(t *testing.T) {
+		t.Parallel()
+		h := newV2ConsumerHarness(t)
+		g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-stale-svc-then-draft", 1)
+		blockID := h.briefBlockID(t, g.briefID, 1)
+
+		scope1 := "Draft v1 before service and draft edits"
+		_, err := h.store.SaveDraft(ctx, g.workspaceID, g.commissionID, 0, commission.DraftTerms{Currency: "IDR", Scope: &scope1}, nil)
+		require.NoError(t, err)
+
+		runID, cmdID := uuid.New(), uuid.New()
+		rawInput, err := json.Marshal(map[string]any{
+			"workspaceId":              g.workspaceID,
+			"commissionId":             g.commissionID,
+			"runId":                    runID,
+			"briefVersion":             1,
+			"serviceId":                g.serviceID,
+			"serviceRevision":          1,
+			"draftRevision":            1,
+			"replies":                  []any{},
+			"instructionRefs":          []any{},
+			"selectedSources":          []any{map[string]any{"kind": "Brief", "id": g.briefID, "revision": 1}, map[string]any{"kind": "ServicePolicy", "id": g.serviceID, "revision": 1}},
+			"autonomousRoundAvailable": false,
+		})
+		require.NoError(t, err)
+		cmdPayload, err := json.Marshal(map[string]any{"schemaVersion": 2, "commandId": cmdID, "input": json.RawMessage(rawInput)})
+		require.NoError(t, err)
+		_, err = h.iso.Pool.Exec(ctx, `INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status) VALUES ($1, $2, $3, 1, 'Running')`, runID, g.commissionID, g.workspaceID)
+		require.NoError(t, err)
+		_, err = h.iso.Pool.Exec(ctx, `
+			INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload, persisted_mode, deployment, fixture_generation)
+			VALUES ($1, 'AnalyzeCommission', 2, $2, $3, $4, $5::jsonb, 'CommissionAgent', $6, $7)
+		`, cmdID, runID, g.commissionID, g.workspaceID, cmdPayload, h.deployment, h.generation)
+		require.NoError(t, err)
+
+		// Service is edited first (revision 1 -> 2), then Designer also edits Draft (revision 1 -> 2).
+		_, err = h.iso.Pool.Exec(ctx, `UPDATE services SET title = 'Updated Service before Draft edit' WHERE id = $1`, g.serviceID)
+		require.NoError(t, err)
+		scope2 := "Draft v2 after service edit"
+		_, err = h.store.SaveDraft(ctx, g.workspaceID, g.commissionID, 1, commission.DraftTerms{Currency: "IDR", Scope: &scope2}, nil)
+		require.NoError(t, err)
+
+		committed := commission.CommittedV2AnalysisRun{
+			CommandID: cmdID, RunID: runID, WorkspaceID: g.workspaceID, CommissionID: g.commissionID,
+			Deployment: h.deployment, FixtureGeneration: h.generation, PersistedMode: "CommissionAgent", Payload: cmdPayload,
+		}
+		h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2026-12-30T03:33:10Z",
+			validV2CompletedPayload(g.briefID, blockID, g.serviceID))
+		h.consumeExpectClaimed(t)
+
+		run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Failed", run.Status)
+		require.Equal(t, &commission.V2RunFailure{
+			Code: "StaleInput", SafeMessage: "The Commission changed before analysis finished.",
+		}, run.Failure)
+		require.Empty(t, run.Recommendation)
+
+		var rev int32
+		var terms commission.DraftTerms
+		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT revision, terms FROM drafts WHERE commission_id = $1`, g.commissionID).Scan(&rev, &terms))
+		require.Equal(t, int32(2), rev)
+		require.Equal(t, scope2, *terms.Scope)
+
+		rerun, err := h.store.RerunAnalysis(ctx, g.workspaceID, g.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Queued", rerun.Status)
+		require.NotEqual(t, runID, rerun.ID)
 	})
 }
 
@@ -1310,7 +1388,7 @@ func TestV2EventConsumerReplayConcurrencyStaleSupersededAndRetiredGeneration(t *
 		require.Equal(t, editedAmount, *terms.Amount)
 	})
 
-	t.Run("fresh late events after Failed, Pending Clarification guard, and stale reply_revision are ignored", func(t *testing.T) {
+	t.Run("fresh late events after Failed are ignored, while Pending Clarification and stale reply_revision settle current runs", func(t *testing.T) {
 		t.Parallel()
 		h := newV2ConsumerHarness(t)
 
@@ -1334,7 +1412,7 @@ func TestV2EventConsumerReplayConcurrencyStaleSupersededAndRetiredGeneration(t *
 		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT count(*) FROM drafts WHERE commission_id = $1`, gFail.commissionID).Scan(&failDrafts))
 		require.Zero(t, failDrafts)
 
-		// 2. A Pending Clarification blocks a pre-reply Completed event from creating a Draft.
+		// 2. A Pending Clarification settles a pre-reply Completed event with StaleInput without creating a Draft.
 		gPend := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-pending-clar-guard", 1)
 		cPend := h.commitInitial(t, gPend, true, true)
 		blockPend := h.briefBlockID(t, gPend.briefID, 1)
@@ -1348,12 +1426,15 @@ func TestV2EventConsumerReplayConcurrencyStaleSupersededAndRetiredGeneration(t *
 		h.consumeExpectClaimed(t)
 		runPend, err := h.store.ReadV2Analysis(ctx, gPend.workspaceID, gPend.commissionID)
 		require.NoError(t, err)
-		require.Equal(t, "Queued", runPend.Status, "pre-reply Completed must be ignored while a Clarification is Pending")
+		require.Equal(t, "Failed", runPend.Status, "pre-reply Completed must settle as StaleInput while a Clarification is Pending")
+		require.Equal(t, &commission.V2RunFailure{
+			Code: "StaleInput", SafeMessage: "The Commission changed before analysis finished.",
+		}, runPend.Failure)
 		var pendDrafts int
 		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT count(*) FROM drafts WHERE commission_id = $1`, gPend.commissionID).Scan(&pendDrafts))
 		require.Zero(t, pendDrafts)
 
-		// 3. Stale reply_revision in input.Replies causes Completed to be ignored.
+		// 3. Stale reply_revision in input.Replies settles the current run with StaleInput and unblocks RerunAnalysis.
 		gRep := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-stale-reply-rev", 1)
 		blockRep := h.briefBlockID(t, gRep.briefID, 1)
 		oldRunID := uuid.New()
@@ -1400,7 +1481,14 @@ func TestV2EventConsumerReplayConcurrencyStaleSupersededAndRetiredGeneration(t *
 		h.consumeExpectClaimed(t)
 		runRep, err := h.store.ReadV2Analysis(ctx, gRep.workspaceID, gRep.commissionID)
 		require.NoError(t, err)
-		require.Equal(t, "Running", runRep.Status, "stale replyRevision event must be ignored")
+		require.Equal(t, "Failed", runRep.Status, "stale replyRevision event must settle current run with StaleInput")
+		require.Equal(t, &commission.V2RunFailure{
+			Code: "StaleInput", SafeMessage: "The Commission changed before analysis finished.",
+		}, runRep.Failure)
+		rerunRep, err := h.store.RerunAnalysis(ctx, gRep.workspaceID, gRep.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Queued", rerunRep.Status)
+		require.NotEqual(t, staleReplyRunID, rerunRep.ID)
 	})
 
 	t.Run("stale Brief and Service revisions settle current runs", func(t *testing.T) {

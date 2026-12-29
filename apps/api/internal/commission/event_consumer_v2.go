@@ -857,6 +857,8 @@ func lockCurrentV2Run(
 	}
 
 	// Verify Clarification replies bound in RunInput still match live state.
+	// Drift on an otherwise current latest run marks staleInput so terminal events
+	// settle the run with StaleInput instead of leaving it stuck Queued/Running.
 	if len(input.Replies) > 0 {
 		if input.AutonomousRoundAvailable {
 			return boundV2Run{}, false, nil
@@ -869,7 +871,8 @@ func lockCurrentV2Run(
 				WHERE id = $1 AND commission_id = $2 AND status = 'Answered' AND reply_revision = $3
 			`, reply.ClarificationID, input.CommissionID, int32(reply.ReplyRevision)).Scan(&matched)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return boundV2Run{}, false, nil
+				staleInput = true
+				break
 			}
 			if err != nil {
 				return boundV2Run{}, false, err
@@ -888,7 +891,7 @@ func lockCurrentV2Run(
 			return boundV2Run{}, false, err
 		}
 		if hasBlockingClarification {
-			return boundV2Run{}, false, nil
+			staleInput = true
 		}
 	}
 
@@ -897,9 +900,8 @@ func lockCurrentV2Run(
 		var currentDraftRev int32
 		err := tx.QueryRow(ctx, `SELECT revision FROM public.drafts WHERE commission_id = $1`, input.CommissionID).Scan(&currentDraftRev)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && currentDraftRev != int32(*input.DraftRevision)) {
-			return boundV2Run{}, false, nil
-		}
-		if err != nil {
+			staleInput = true
+		} else if err != nil {
 			return boundV2Run{}, false, err
 		}
 	}
