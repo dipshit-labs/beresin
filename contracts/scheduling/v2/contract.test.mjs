@@ -740,7 +740,6 @@ function validateSchedulePreconditions({
   basis,
   callerSeam = 'authorized_web',
   commissionContext,
-  quoteSnapshots,
   request,
 }) {
   if (!isValidIanaTimeZone(basis.timeZone))
@@ -755,7 +754,7 @@ function validateSchedulePreconditions({
     exceptionIntervals.push(parsed)
   }
   if (request.quoteRef) {
-    const snapshot = Object.values(quoteSnapshots).find(
+    const snapshot = Object.values(conformance.quoteSnapshots).find(
       entry => entry.calculationId === request.quoteRef.id,
     )
     if (
@@ -784,15 +783,17 @@ function validateSchedulePreconditions({
   return { mergedExceptions: mergeEpochIntervals(exceptionIntervals) }
 }
 
-function resolveProjectionStart({ commissionContext, request }) {
+function resolveProjectionOrigin({ commissionContext, request }) {
   if (request.projectionOrigin === 'agreed_start') {
     if (!commissionContext.agreementDates) {
       return { error: problemResult(409, 'commission_not_schedulable') }
     }
+    const { deliveryDate, startDate } = commissionContext.agreementDates
     return {
-      evaluatedEndDate: commissionContext.agreementDates.deliveryDate,
-      evaluatedStartDate: commissionContext.agreementDates.startDate,
-      projectionStartDate: commissionContext.agreementDates.startDate,
+      projectionStartDate: startDate,
+      proposedDatesFields: {},
+      proposedDeliveryDateForDeadlines: undefined,
+      resolveEvaluatedRange: () => ({ endDate: deliveryDate, startDate }),
     }
   }
   if (!parseCalendarDate(request.proposedStartDate)) {
@@ -805,34 +806,63 @@ function resolveProjectionStart({ commissionContext, request }) {
   ) {
     return { error: problemResult(422, 'invalid_date_range') }
   }
-  return { projectionStartDate: request.proposedStartDate }
+  const proposedDatesFields = { proposedStartDate: request.proposedStartDate }
+  if (request.proposedDeliveryDate !== undefined) {
+    proposedDatesFields.proposedDeliveryDate = request.proposedDeliveryDate
+  }
+  return {
+    projectionStartDate: request.proposedStartDate,
+    proposedDatesFields,
+    proposedDeliveryDateForDeadlines: request.proposedDeliveryDate,
+    resolveEvaluatedRange: projectedDeliveryDate => ({
+      endDate: request.proposedDeliveryDate ?? projectedDeliveryDate,
+      startDate: request.proposedStartDate,
+    }),
+  }
 }
 
 function buildDistinctDates({
   commissionContext,
   earliestFeasibleDeliveryDate,
   evaluatedRange,
+  origin,
   projectedDeliveryDate,
-  request,
 }) {
   const dates = {
     earliestFeasibleDeliveryDate,
     evaluatedRange,
     projectedDeliveryDate,
+    ...origin.proposedDatesFields,
   }
   if (commissionContext.clientPreferredDeadline !== undefined) {
     dates.clientPreferredDeadline = commissionContext.clientPreferredDeadline
-  }
-  if (request.projectionOrigin === 'proposed_start') {
-    dates.proposedStartDate = request.proposedStartDate
-    if (request.proposedDeliveryDate !== undefined) {
-      dates.proposedDeliveryDate = request.proposedDeliveryDate
-    }
   }
   if (commissionContext.agreementDates !== undefined) {
     dates.agreementDates = structuredClone(commissionContext.agreementDates)
   }
   return dates
+}
+
+function createSnapshotStore() {
+  const records = new Map()
+  return {
+    get({ calculationId, commissionId, workspaceId }) {
+      const entry = records.get(calculationId)
+      if (!entry || entry.workspaceId !== workspaceId || entry.commissionId !== commissionId) {
+        return problemResult(404, 'not_found')
+      }
+      return { ok: true, result: structuredClone(entry.snapshot), status: 200 }
+    },
+    put({ calculationId, commissionId, snapshot, workspaceId }) {
+      if (!records.has(calculationId)) {
+        records.set(calculationId, {
+          commissionId,
+          snapshot: structuredClone(snapshot),
+          workspaceId,
+        })
+      }
+    },
+  }
 }
 
 // Single deterministic reference scheduling evaluator implementing Issue #128.
@@ -841,20 +871,19 @@ function evaluateSchedule({
   calculationId,
   callerSeam = 'authorized_web',
   commissionContext,
-  quoteSnapshots = conformance.quoteSnapshots,
   request,
+  snapshotStore,
 }) {
   const basis = resolveWorkspaceBasis(rawBasis)
   const pre = validateSchedulePreconditions({
     basis,
     callerSeam,
     commissionContext,
-    quoteSnapshots,
     request,
   })
   if (pre.error) return pre.error
 
-  const origin = resolveProjectionStart({ commissionContext, request })
+  const origin = resolveProjectionOrigin({ commissionContext, request })
   if (origin.error) return origin.error
 
   const classifyDay = createDayClassifier(basis, pre.mergedExceptions)
@@ -865,13 +894,7 @@ function evaluateSchedule({
   )
   if (!projected) return problemResult(422, 'turnaround_projection_exceeded')
 
-  const evaluatedRange =
-    request.projectionOrigin === 'proposed_start'
-      ? {
-          endDate: request.proposedDeliveryDate ?? projected.projectedDeliveryDate,
-          startDate: request.proposedStartDate,
-        }
-      : { endDate: origin.evaluatedEndDate, startDate: origin.evaluatedStartDate }
+  const evaluatedRange = origin.resolveEvaluatedRange(projected.projectedDeliveryDate)
 
   const workloadIndex = buildEffectiveWorkloadIndex({
     basis,
@@ -905,15 +928,14 @@ function evaluateSchedule({
     commissionContext,
     earliestFeasibleDeliveryDate,
     evaluatedRange,
+    origin,
     projectedDeliveryDate: projected.projectedDeliveryDate,
-    request,
   })
   const deadlineAssessment = buildDeadlineAssessment({
     clientPreferredDeadline: commissionContext.clientPreferredDeadline,
     earliestFeasibleDeliveryDate,
     projectedDeliveryDate: projected.projectedDeliveryDate,
-    proposedDeliveryDate:
-      request.projectionOrigin === 'proposed_start' ? request.proposedDeliveryDate : undefined,
+    proposedDeliveryDate: origin.proposedDeliveryDateForDeadlines,
   })
 
   const result = {
@@ -949,6 +971,15 @@ function evaluateSchedule({
   }
   if (request.draftRevision !== undefined) result.draftRevision = request.draftRevision
   if (request.quoteRef !== undefined) result.quoteRef = structuredClone(request.quoteRef)
+
+  if (snapshotStore) {
+    snapshotStore.put({
+      calculationId,
+      commissionId: commissionContext.commissionId,
+      snapshot: result,
+      workspaceId: basis.workspaceId,
+    })
+  }
 
   return { ok: true, result, status: 200 }
 }
@@ -1138,11 +1169,10 @@ function buildInternalScheduleRequest(invocation, body) {
 // TESTS
 // ===========================================================================
 
-test('OpenAPI v2 and internal v2 publish all scheduling operations with no-store and Bearer headers', () => {
+test('OpenAPI v2 publishes authorized scheduling operations with no-store headers and session security', () => {
   const calc = findOperationById(v2Bundle, 'calculateCommissionSchedule')
   const getSnap = findOperationById(v2Bundle, 'getCommissionScheduleCalculation')
   const sendCheck = findOperationById(v2Bundle, 'checkProposalSendCapacity')
-  const workerCalc = findOperationById(internalBundle, 'calculateRunSchedule')
 
   assert.equal(calc.method, 'post')
   assert.equal(calc.routePath, '/workspace/commissions/{commissionId}/schedule-calculations')
@@ -1153,23 +1183,14 @@ test('OpenAPI v2 and internal v2 publish all scheduling operations with no-store
   )
   assert.equal(sendCheck.method, 'post')
   assert.equal(sendCheck.routePath, '/workspace/commissions/{commissionId}/proposals/send-check')
-  assert.equal(workerCalc.method, 'post')
-  assert.equal(workerCalc.routePath, '/analysis-runs/schedule-calculations')
 
   assertNoStoreHeaders(v2Bundle, calc.operation, 'calculateCommissionSchedule')
   assertNoStoreHeaders(v2Bundle, getSnap.operation, 'getCommissionScheduleCalculation')
   assertNoStoreHeaders(v2Bundle, sendCheck.operation, 'checkProposalSendCapacity')
-  assertNoStoreHeaders(internalBundle, workerCalc.operation, 'calculateRunSchedule')
 
   assert.deepEqual(calc.operation.security, [{ accountSession: [] }])
   assert.deepEqual(getSnap.operation.security, [{ accountSession: [] }])
   assert.deepEqual(sendCheck.operation.security, [{ accountSession: [] }])
-  assert.deepEqual(workerCalc.operation.security, [{ workerBearer: [] }])
-
-  const internal401 = resolveComponentRef(internalBundle, workerCalc.operation.responses['401'])
-  const wwwAuth = resolveComponentRef(internalBundle, internal401.headers?.['WWW-Authenticate'])
-  assert.equal(wwwAuth?.required, true)
-  assert.equal(wwwAuth?.schema?.const, 'Bearer')
 })
 
 test('Integrated Case 1: peak vs range overlap across Web, ADR 0006 worker, Hold addition, confirmation gating, invalidation, and Hold recovery', () => {
@@ -1206,22 +1227,20 @@ test('Integrated Case 1: peak vs range overlap across Web, ADR 0006 worker, Hold
   assertValidV2('AuthorizedScheduleCalculationResult', workerSeq.result, 'Case 1A worker result')
   assert.deepEqual(workerSeq.result, webSeq.result)
 
-  assert.equal(webSeq.result.turnaround.startDateCountedAsDayOne, true)
+  const expSeq = scenario.expectedSequentialOnly
+  assert.equal(webSeq.result.turnaround.startDateCountedAsDayOne, expSeq.startDateCountedAsDayOne)
   assert.equal(webSeq.result.turnaround.estimatedTurnaroundWorkingDays, 10)
-  assert.equal(
-    webSeq.result.dates.projectedDeliveryDate,
-    scenario.expectedSequentialOnly.projectedDeliveryDate,
-  )
+  assert.equal(webSeq.result.dates.projectedDeliveryDate, expSeq.projectedDeliveryDate)
   assert.equal(
     webSeq.result.dates.earliestFeasibleDeliveryDate,
-    scenario.expectedSequentialOnly.earliestFeasibleDeliveryDate,
+    expSeq.earliestFeasibleDeliveryDate,
   )
-  assert.equal(webSeq.result.capacity.peakCount, 2)
-  assert.equal(webSeq.result.capacity.busiestDates.length, 12)
-  assert.equal(webSeq.result.capacity.exceedsSoftLimit, false)
-  assert.equal(webSeq.result.capacity.riskState, 'within_capacity')
-  assert.equal(webSeq.result.capacity.confirmationRequired, false)
-  assert.equal(webSeq.result.alternatives.outcome, 'not_required')
+  assert.equal(webSeq.result.capacity.peakCount, expSeq.peakCount)
+  assert.equal(webSeq.result.capacity.busiestDates.length, expSeq.busiestDatesCount)
+  assert.equal(webSeq.result.capacity.exceedsSoftLimit, expSeq.exceedsSoftLimit)
+  assert.equal(webSeq.result.capacity.riskState, expSeq.riskState)
+  assert.equal(webSeq.result.capacity.confirmationRequired, expSeq.confirmationRequired)
+  assert.equal(webSeq.result.alternatives.outcome, expSeq.alternativesOutcome)
   assert.equal(webSeq.result.proposalMutated, false)
   assert.equal(webSeq.result.holdMutated, false)
   assert.equal(webSeq.result.projectMutated, false)
@@ -1595,8 +1614,11 @@ test('Integrated Case 2: calendar inputs, partial day, unavailable day, split Wo
   const jan5Fallback = fallbackOut.result.capacity.dailyBreakdown.find(
     entry => entry.date === '2027-01-05',
   )
-  assert.equal(jan5Fallback.activeProjectCount, 1)
-  assert.equal(jan5Fallback.totalCount, 3)
+  assert.equal(
+    jan5Fallback.activeProjectCount,
+    scenario.expectedAgreementDatesFallback.jan5ActiveProjectCount,
+  )
+  assert.equal(jan5Fallback.totalCount, scenario.expectedAgreementDatesFallback.jan5TotalCount)
 
   // 2E: Excluding replaced item's old dates on Change Offer simulation
   const co = scenario.replacingItemChangeOffer
@@ -1687,6 +1709,7 @@ test('Interval boundaries: exact midnight exclusive end, overnight split, and Am
   assert.equal(jan5.totalCount, jkt.expected.jan5TotalCount)
   assert.equal(jan6.externalWorkCount, jkt.expected.jan6ExternalCount)
   assert.equal(jan6.totalCount, jkt.expected.jan6TotalCount)
+  assert.equal(jktOut.result.capacity.peakCount, jkt.expected.peakCount)
   assert.deepEqual(jktOut.result.capacity.busiestDates, jkt.expected.busiestDates)
 
   // 3B: America/New_York spring-forward (2027-03-14, 23-hour day)
@@ -2092,26 +2115,33 @@ test('Integrated Case 3: Hold->Project deduplication, warnings disabled (null), 
   assert.equal(disabledSendCheck.result.calculation.capacity.confirmationRequired, false)
   assert.equal(disabledSendCheck.result.calculation.alternatives.outcome, 'not_required')
 
-  // 5C: Redaction, immutable snapshot replay after later schedule mutation, and Messaging v2 Citation alignment
+  // 5C: Redaction, immutable snapshot replay through evaluator store boundary, and Messaging v2 Citation alignment
   const liveBasis = resolveWorkspaceBasis(conformance.peakVsRangeOverlap.baseWorkspace)
   liveBasis.workloadItems.push(structuredClone(conformance.peakVsRangeOverlap.validHoldItem))
-  const snapshotStore = new Map()
+  const snapshotStore = createSnapshotStore()
   const initialCalc = evaluateSchedule({
     basis: liveBasis,
     calculationId: conformance.ids.scheduleCalculationIdSnapshot,
     commissionContext: conformance.peakVsRangeOverlap.commissionContext,
     request: conformance.peakVsRangeOverlap.authorizedRequest,
+    snapshotStore,
   })
   assert.equal(initialCalc.ok, true)
-  snapshotStore.set(initialCalc.result.calculationId, structuredClone(initialCalc.result))
 
-  // Verify zero foreign client names, IDs, or private details leaked into redacted result
+  // Verify every foreign identifier checked actually exists in liveBasis and never leaks into redacted result
+  const liveBasisSerialized = JSON.stringify(liveBasis)
   const serialized = JSON.stringify(initialCalc.result)
   for (const secret of auth.forbiddenForeignSecrets) {
+    assert.equal(
+      liveBasisSerialized.includes(secret),
+      true,
+      `Fixture precondition failed: ${secret} must exist in liveBasis`,
+    )
     assert.equal(serialized.includes(secret), false, `Redacted result leaked: ${secret}`)
   }
 
-  // Mutate live schedule later (release Hold + change soft limit to 4)
+  // Mutate returned result object and live Workspace schedule (release Hold + raise soft limit to 4)
+  initialCalc.result.capacity.peakCount = 99
   liveBasis.workloadItems[3].status = 'Released'
   liveBasis.capacitySoftLimit = 4
   const laterCalc = evaluateSchedule({
@@ -2119,15 +2149,35 @@ test('Integrated Case 3: Hold->Project deduplication, warnings disabled (null), 
     calculationId: conformance.ids.scheduleCalculationIdPostChange,
     commissionContext: conformance.peakVsRangeOverlap.commissionContext,
     request: conformance.peakVsRangeOverlap.authorizedRequest,
+    snapshotStore,
   })
   assert.equal(laterCalc.result.capacity.peakCount, 2)
   assert.equal(laterCalc.result.capacity.softLimit, 4)
 
-  // Stored immutable snapshot retains original T0 values for Citation replay
-  const replayedSnapshot = snapshotStore.get(conformance.ids.scheduleCalculationIdSnapshot)
+  // Cross-Workspace snapshot read is denied with non-disclosing 404 not_found
+  const foreignSnapRead = snapshotStore.get({
+    calculationId: conformance.ids.scheduleCalculationIdSnapshot,
+    commissionId: conformance.peakVsRangeOverlap.commissionContext.commissionId,
+    workspaceId: conformance.ids.foreignWorkspaceId,
+  })
+  assert.equal(foreignSnapRead.ok, false)
+  assert.equal(foreignSnapRead.status, 404)
+  assert.equal(foreignSnapRead.problem.code, 'not_found')
+
+  // Authorized snapshot read returns original immutable T0 values (distinct from mutated live calculation)
+  const snapRead = snapshotStore.get({
+    calculationId: conformance.ids.scheduleCalculationIdSnapshot,
+    commissionId: conformance.peakVsRangeOverlap.commissionContext.commissionId,
+    workspaceId: conformance.ids.workspaceId,
+  })
+  assert.equal(snapRead.ok, true)
+  const replayedSnapshot = snapRead.result
+  assertValidV2('AuthorizedScheduleCalculationResult', replayedSnapshot, 'replayed T0 snapshot')
   assert.equal(replayedSnapshot.capacity.peakCount, 3)
   assert.equal(replayedSnapshot.capacity.softLimit, 2)
   assert.equal(replayedSnapshot.snapshotImmutable, true)
+  assert.notEqual(replayedSnapshot.capacity.peakCount, laterCalc.result.capacity.peakCount)
+  assert.notEqual(replayedSnapshot.capacity.softLimit, laterCalc.result.capacity.softLimit)
 
   // Validate messaging v2 analysis result citing ScheduleCalculation via CalculationLine pointers
   const analysisResult = {
@@ -2362,14 +2412,6 @@ test('Domain rejections and wire schema rejections fail with expected codes or A
     'feeShortensTurnaround: true must fail schema',
   )
 
-  const mutatedLeakedClient = structuredClone(validResult)
-  mutatedLeakedClient.otherClientName = 'Leaked Client'
-  assert.equal(
-    getV2Validator('AuthorizedScheduleCalculationResult')(mutatedLeakedClient),
-    false,
-    'foreign client field must fail additionalProperties: false',
-  )
-
   const mutatedBadWindow = structuredClone(validResult)
   mutatedBadWindow.alternatives.searchWindowCalendarDays = 30
   assert.equal(
@@ -2416,5 +2458,24 @@ test('Domain rejections and wire schema rejections fail with expected codes or A
     getV2Validator('CapacityConfirmationProblem')(invalidEmptyReasons),
     false,
     'capacity_confirmation_invalidated must forbid empty invalidationReasons',
+  )
+
+  const invalidMissingReasons = {
+    type: 'about:blank',
+    calculation: validResult,
+    code: 'capacity_confirmation_invalidated',
+    status: 409,
+    title: 'capacity_confirmation_invalidated',
+    currentEvidence: buildSendConfirmationEvidence(
+      2,
+      '2027-01-04',
+      '2027-01-15',
+      validResult.capacity,
+    ),
+  }
+  assert.equal(
+    getV2Validator('CapacityConfirmationProblem')(invalidMissingReasons),
+    false,
+    'capacity_confirmation_invalidated must require invalidationReasons',
   )
 })

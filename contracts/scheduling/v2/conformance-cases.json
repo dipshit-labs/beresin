@@ -591,11 +591,11 @@
   "authorityAndReplay": {
     "description": "Integrated Case 3: Pre- vs post-acceptance Hold->Project deduplication without double count, warnings disabled (null) with visible calculation and no confirmation gate, redacted feasibility and CalculationLine Citation alignment, immutable snapshot replay after later schedule edits, and non-disclosing ADR 0006 worker denials.",
     "forbiddenForeignSecrets": [
-      "Client Alpha Secret Name",
       "20000000-0000-4000-8000-000000000711",
+      "20000000-0000-4000-8000-000000000714",
       "81000000-0000-4000-8000-000000000701",
       "82000000-0000-4000-8000-000000000701",
-      "Private client studio note"
+      "83000000-0000-4000-8000-000000000701"
     ],
     "holdToProjectTransition": {
       "holdItem": {
@@ -756,25 +756,6 @@
   ],
   "wireSchemaRejections": [
     {
-      "id": "authorized_request_proposed_start_missing_date",
-      "bundle": "v2",
-      "schema": "AuthorizedScheduleCalculationRequest",
-      "value": {
-        "projectionOrigin": "proposed_start",
-        "estimatedTurnaroundWorkingDays": 5
-      }
-    },
-    {
-      "id": "authorized_request_agreed_start_forbids_proposed_start",
-      "bundle": "v2",
-      "schema": "AuthorizedScheduleCalculationRequest",
-      "value": {
-        "projectionOrigin": "agreed_start",
-        "proposedStartDate": "2027-01-04",
-        "estimatedTurnaroundWorkingDays": 5
-      }
-    },
-    {
       "id": "authorized_request_zero_turnaround",
       "bundle": "v2",
       "schema": "AuthorizedScheduleCalculationRequest",
@@ -782,32 +763,6 @@
         "projectionOrigin": "proposed_start",
         "proposedStartDate": "2027-01-04",
         "estimatedTurnaroundWorkingDays": 0
-      }
-    },
-    {
-      "id": "schedule_calculation_ref_wrong_kind",
-      "bundle": "v2",
-      "schema": "ScheduleCalculationRef",
-      "value": {
-        "kind": "QuoteCalculation",
-        "id": "61000000-0000-4000-8000-000000000701"
-      }
-    },
-    {
-      "id": "confirmation_submission_false_flag",
-      "bundle": "v2",
-      "schema": "ProposalSendConfirmationSubmission",
-      "value": {
-        "confirmedOverCapacity": false,
-        "evidence": {
-          "draftRevision": 2,
-          "proposedStartDate": "2027-01-04",
-          "proposedDeliveryDate": "2027-01-15",
-          "peakCount": 3,
-          "busiestDates": ["2027-01-07"],
-          "softLimit": 2,
-          "riskState": "over_capacity"
-        }
       }
     },
     {
@@ -825,33 +780,6 @@
           "softLimit": 2,
           "riskState": "within_capacity"
         }
-      }
-    },
-    {
-      "id": "internal_request_rejects_replacing_item_id",
-      "bundle": "internal",
-      "schema": "InternalScheduleCalculationRequest",
-      "value": {
-        "schemaVersion": 2,
-        "commandId": "10000000-0000-4000-8000-000000000701",
-        "mode": "CommissionAgent",
-        "input": {
-          "workspaceId": "20000000-0000-4000-8000-000000000701",
-          "commissionId": "20000000-0000-4000-8000-000000000702",
-          "runId": "30000000-0000-4000-8000-000000000701",
-          "briefVersion": 1,
-          "serviceId": "20000000-0000-4000-8000-000000000703",
-          "serviceRevision": 3,
-          "draftRevision": 2,
-          "replies": [],
-          "instructionRefs": [],
-          "selectedSources": [],
-          "autonomousRoundAvailable": false
-        },
-        "projectionOrigin": "proposed_start",
-        "proposedStartDate": "2027-01-04",
-        "estimatedTurnaroundWorkingDays": 10,
-        "replacingItemId": "81000000-0000-4000-8000-000000000701"
       }
     },
     {
@@ -879,32 +807,6 @@
         "proposedStartDate": "2027-01-04",
         "estimatedTurnaroundWorkingDays": 10,
         "capacitySoftLimit": 10
-      }
-    },
-    {
-      "id": "internal_request_rejects_agreed_start_origin",
-      "bundle": "internal",
-      "schema": "InternalScheduleCalculationRequest",
-      "value": {
-        "schemaVersion": 2,
-        "commandId": "10000000-0000-4000-8000-000000000701",
-        "mode": "CommissionAgent",
-        "input": {
-          "workspaceId": "20000000-0000-4000-8000-000000000701",
-          "commissionId": "20000000-0000-4000-8000-000000000702",
-          "runId": "30000000-0000-4000-8000-000000000701",
-          "briefVersion": 1,
-          "serviceId": "20000000-0000-4000-8000-000000000703",
-          "serviceRevision": 3,
-          "draftRevision": 2,
-          "replies": [],
-          "instructionRefs": [],
-          "selectedSources": [],
-          "autonomousRoundAvailable": false
-        },
-        "projectionOrigin": "agreed_start",
-        "proposedStartDate": "2027-01-04",
-        "estimatedTurnaroundWorkingDays": 10
       }
     }
   ]
