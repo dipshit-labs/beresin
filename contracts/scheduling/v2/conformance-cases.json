@@ -720,6 +720,20 @@
       }
     },
     {
+      "id": "foreign_quote_ref_on_authorized_web_seam",
+      "expectedStatus": 404,
+      "expectedCode": "not_found",
+      "request": {
+        "projectionOrigin": "proposed_start",
+        "proposedStartDate": "2027-01-04",
+        "estimatedTurnaroundWorkingDays": 5,
+        "quoteRef": {
+          "kind": "QuoteCalculation",
+          "id": "60000000-0000-4000-8000-000000000799"
+        }
+      }
+    },
+    {
       "id": "agreed_start_without_agreement_dates",
       "expectedStatus": 409,
       "expectedCode": "commission_not_schedulable",

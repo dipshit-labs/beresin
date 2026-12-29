@@ -50,7 +50,7 @@ Every calculation result publishes `schedulingPolicy` with fixed policy values:
    - If `0 < availableMs < scheduledMs`, the date is a `"partial_working_day"`. It counts as 1 Working Day and appears in `turnaround.partialWorkingDates` when counted during projection.
    - If `availableMs === scheduledMs`, the date is a `"full_working_day"` and counts as 1 Working Day.
    - A Calendar Exception outside the day's scheduled Working Hours leaves `availableMs === scheduledMs` and does not make the day partial.
-4. **Pricing v2 turnaround alignment.** Accept `estimatedTurnaroundWorkingDays` (`>= 1`) matching Pricing v2 `estimatedTurnaroundWorkingDays` without subtracting Working Days for rush fees (`feeShortensTurnaround: false`). When `quoteRef` is supplied, Go **MUST** verify that the `QuoteCalculation` belongs to the same Workspace and Commission and that `estimatedTurnaroundWorkingDays` matches the snapshot's `estimatedTurnaroundWorkingDays`, returning `422 quote_calculation_mismatch` on mismatch.
+4. **Pricing v2 turnaround alignment.** Accept `estimatedTurnaroundWorkingDays` (`>= 1`) matching Pricing v2 `estimatedTurnaroundWorkingDays` without subtracting Working Days for rush fees (`feeShortensTurnaround: false`). When `quoteRef` is supplied, Go **MUST** verify that the `QuoteCalculation` belongs to the same Workspace and Commission (returning non-disclosing `404 not_found` on authorized Web endpoints and `403 schedule_access_denied` on the internal worker endpoint) and that `estimatedTurnaroundWorkingDays` matches the snapshot's `estimatedTurnaroundWorkingDays`, returning `422 quote_calculation_mismatch` on mismatch.
 5. **Bounded projection scan.** If `estimatedTurnaroundWorkingDays` cannot be projected within 3650 calendar days, Go returns `422 turnaround_projection_exceeded`.
 
 ### Distinct dates and deadline conflicts
@@ -212,29 +212,29 @@ Every internal denial across `400`, `401`, `403`, `409`, and `422` is non-disclo
 
 ## Problem codes
 
-| Endpoint                                       | Status | Code                                | Condition                                                                                             |
-| ---------------------------------------------- | ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Authorized schedule and send-check             | `400`  | `invalid_request`                   | Malformed JSON, schema violation, or forbidden origin-specific fields.                                |
-| Authorized schedule, snapshot, and send-check  | `401`  | `unauthorized`                      | Missing, invalid, expired, or revoked Account session.                                                |
-| Authorized schedule, snapshot, and send-check  | `403`  | `forbidden`                         | CSRF failure or caller lacks Workspace authority.                                                     |
-| Authorized schedule, snapshot, and send-check  | `404`  | `not_found`                         | Commission or `ScheduleCalculation` snapshot does not exist in caller's Workspace.                    |
-| Authorized schedule                            | `409`  | `commission_not_schedulable`        | Commission lacks required scheduling state, such as `agreementDates` for `agreed_start`.              |
-| Authorized schedule                            | `409`  | `draft_revision_mismatch`           | Requested `draftRevision` does not match the Commission's current Draft revision.                     |
-| Proposal send-check                            | `409`  | `commission_not_open`               | Commission is no longer Open.                                                                         |
-| Proposal send-check                            | `409`  | `stale_draft`                       | Requested `draftRevision` does not match the live saved Draft revision.                               |
-| Proposal send-check                            | `409`  | `capacity_confirmation_required`    | Over-capacity send attempted without explicit confirmation evidence.                                  |
-| Proposal send-check                            | `409`  | `capacity_confirmation_invalidated` | Submitted confirmation evidence does not match current Draft revision, proposed dates, or risk state. |
-| Internal worker schedule                       | `401`  | `worker_authentication_required`    | Missing, invalid, revoked, or cross-environment Bearer credential (`WWW-Authenticate: Bearer`).       |
-| Internal worker schedule                       | `403`  | `schedule_access_denied`            | Cross-Workspace access, foreign Commission, wrong mode, mismatched `RunInput`, or foreign `quoteRef`. |
-| Internal worker schedule                       | `409`  | `stale_run_input`                   | Inactive run, superseded `RunInput`, or retired deployment or fixture generation.                     |
-| Internal worker schedule                       | `400`  | `invalid_request`                   | Malformed JSON, wrong `mode`, or forbidden worker request fields.                                     |
-| Authorized, send-check, and internal           | `422`  | `invalid_date_range`                | `proposedDeliveryDate < proposedStartDate` or invalid calendar date interval.                         |
-| Authorized, send-check, and internal           | `422`  | `invalid_time_zone`                 | Unknown IANA time zone or `"Local"`.                                                                  |
-| Authorized, send-check, and internal           | `422`  | `invalid_working_hours`             | Empty Working Hours, `endTime <= startTime`, or overlapping periods on one weekday.                   |
-| Authorized, send-check, and internal           | `422`  | `invalid_calendar_exception`        | Calendar Exception with `endsAt <= startsAt` or `endDate < startDate`.                                |
-| Authorized, send-check, and internal           | `422`  | `turnaround_projection_exceeded`    | Turnaround cannot be projected within 3650 calendar days.                                             |
-| Authorized, send-check, and internal           | `422`  | `quote_calculation_mismatch`        | `estimatedTurnaroundWorkingDays` does not match the referenced `QuoteCalculation` snapshot.           |
-| Authorized, snapshot, send-check, and internal | `503`  | `service_unavailable`               | Temporary backend or database outage. Zero inference retries spent or reset.                          |
+| Endpoint                                       | Status | Code                                | Condition                                                                                                                         |
+| ---------------------------------------------- | ------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Authorized schedule and send-check             | `400`  | `invalid_request`                   | Malformed JSON, schema violation, or forbidden origin-specific fields.                                                            |
+| Authorized schedule, snapshot, and send-check  | `401`  | `unauthorized`                      | Missing, invalid, expired, or revoked Account session.                                                                            |
+| Authorized schedule, snapshot, and send-check  | `403`  | `forbidden`                         | CSRF failure or caller lacks Workspace authority.                                                                                 |
+| Authorized schedule, snapshot, and send-check  | `404`  | `not_found`                         | Commission, `ScheduleCalculation` snapshot, or referenced `QuoteCalculation` does not exist in caller's Workspace and Commission. |
+| Authorized schedule                            | `409`  | `commission_not_schedulable`        | Commission lacks required scheduling state, such as `agreementDates` for `agreed_start`.                                          |
+| Authorized schedule                            | `409`  | `draft_revision_mismatch`           | Requested `draftRevision` does not match the Commission's current Draft revision.                                                 |
+| Proposal send-check                            | `409`  | `commission_not_open`               | Commission is no longer Open.                                                                                                     |
+| Proposal send-check                            | `409`  | `stale_draft`                       | Requested `draftRevision` does not match the live saved Draft revision.                                                           |
+| Proposal send-check                            | `409`  | `capacity_confirmation_required`    | Over-capacity send attempted without explicit confirmation evidence.                                                              |
+| Proposal send-check                            | `409`  | `capacity_confirmation_invalidated` | Submitted confirmation evidence does not match current Draft revision, proposed dates, or risk state.                             |
+| Internal worker schedule                       | `401`  | `worker_authentication_required`    | Missing, invalid, revoked, or cross-environment Bearer credential (`WWW-Authenticate: Bearer`).                                   |
+| Internal worker schedule                       | `403`  | `schedule_access_denied`            | Cross-Workspace access, foreign Commission, wrong mode, mismatched `RunInput`, or foreign `quoteRef`.                             |
+| Internal worker schedule                       | `409`  | `stale_run_input`                   | Inactive run, superseded `RunInput`, or retired deployment or fixture generation.                                                 |
+| Internal worker schedule                       | `400`  | `invalid_request`                   | Malformed JSON, wrong `mode`, or forbidden worker request fields.                                                                 |
+| Authorized, send-check, and internal           | `422`  | `invalid_date_range`                | `proposedDeliveryDate < proposedStartDate` or invalid calendar date interval.                                                     |
+| Authorized, send-check, and internal           | `422`  | `invalid_time_zone`                 | Unknown IANA time zone or `"Local"`.                                                                                              |
+| Authorized, send-check, and internal           | `422`  | `invalid_working_hours`             | Empty Working Hours, `endTime <= startTime`, or overlapping periods on one weekday.                                               |
+| Authorized, send-check, and internal           | `422`  | `invalid_calendar_exception`        | Calendar Exception with `endsAt <= startsAt` or `endDate < startDate`.                                                            |
+| Authorized, send-check, and internal           | `422`  | `turnaround_projection_exceeded`    | Turnaround cannot be projected within 3650 calendar days.                                                                         |
+| Authorized, send-check, and internal           | `422`  | `quote_calculation_mismatch`        | `estimatedTurnaroundWorkingDays` does not match the referenced `QuoteCalculation` snapshot.                                       |
+| Authorized, snapshot, send-check, and internal | `503`  | `service_unavailable`               | Temporary backend or database outage. Zero inference retries spent or reset.                                                      |
 
 ## Verification commands
 

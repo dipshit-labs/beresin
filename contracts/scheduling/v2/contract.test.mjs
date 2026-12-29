@@ -736,7 +736,13 @@ function resolveWorkspaceBasis(rawBasis) {
   return basis
 }
 
-function validateSchedulePreconditions({ basis, commissionContext, quoteSnapshots, request }) {
+function validateSchedulePreconditions({
+  basis,
+  callerSeam = 'authorized_web',
+  commissionContext,
+  quoteSnapshots,
+  request,
+}) {
   if (!isValidIanaTimeZone(basis.timeZone))
     return { error: problemResult(422, 'invalid_time_zone') }
   if (!validateWorkingHours(basis.workingHours)) {
@@ -757,7 +763,12 @@ function validateSchedulePreconditions({ basis, commissionContext, quoteSnapshot
       snapshot.workspaceId !== basis.workspaceId ||
       snapshot.commissionId !== commissionContext.commissionId
     ) {
-      return { error: problemResult(403, 'schedule_access_denied') }
+      return {
+        error:
+          callerSeam === 'internal_worker'
+            ? problemResult(403, 'schedule_access_denied')
+            : problemResult(404, 'not_found'),
+      }
     }
     if (snapshot.estimatedTurnaroundWorkingDays !== request.estimatedTurnaroundWorkingDays) {
       return { error: problemResult(422, 'quote_calculation_mismatch') }
@@ -828,12 +839,19 @@ function buildDistinctDates({
 function evaluateSchedule({
   basis: rawBasis,
   calculationId,
+  callerSeam = 'authorized_web',
   commissionContext,
   quoteSnapshots = conformance.quoteSnapshots,
   request,
 }) {
   const basis = resolveWorkspaceBasis(rawBasis)
-  const pre = validateSchedulePreconditions({ basis, commissionContext, quoteSnapshots, request })
+  const pre = validateSchedulePreconditions({
+    basis,
+    callerSeam,
+    commissionContext,
+    quoteSnapshots,
+    request,
+  })
   if (pre.error) return pre.error
 
   const origin = resolveProjectionStart({ commissionContext, request })
@@ -996,6 +1014,7 @@ function evaluateProposalSendCheck({ basis, calculationId, commissionContext, re
   const calc = evaluateSchedule({
     basis,
     calculationId,
+    callerSeam: 'internal_worker',
     commissionContext,
     request: {
       draftRevision: request.draftRevision,
@@ -1083,6 +1102,7 @@ function evaluateInternalScheduleRequest({
   const calc = evaluateSchedule({
     basis,
     calculationId,
+    callerSeam: 'internal_worker',
     commissionContext,
     request: {
       draftRevision: committed.input.draftRevision,
