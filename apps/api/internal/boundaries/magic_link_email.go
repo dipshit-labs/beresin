@@ -77,13 +77,19 @@ func verificationText(msg MagicLinkEmail) string {
 }
 
 const (
-	guestVerificationSubject   = "Verifikasi akses komisi Beresin"
-	accountVerificationSubject = "Verifikasi email akun Beresin"
+	guestVerificationSubject    = "Verifikasi akses komisi Beresin"
+	accountVerificationSubject  = "Verifikasi email akun Beresin"
+	accountPasswordResetSubject = "Atur ulang kata sandi akun Beresin"
 )
 
 func accountVerificationText(msg AccountVerificationEmail) string {
 	return "Buka tautan ini untuk memverifikasi email akun Beresin Anda. Tautan berlaku 24 jam dan hanya dapat digunakan sekali.\r\n\r\n" +
 		msg.VerifyURL + "\r\n"
+}
+
+func accountPasswordResetText(msg AccountPasswordResetEmail) string {
+	return "Buka tautan ini untuk mengatur ulang kata sandi akun Beresin Anda. Tautan berlaku 30 menit dan hanya dapat digunakan sekali.\r\n\r\n" +
+		msg.ResetURL + "\r\n"
 }
 
 type resendEmailSender struct {
@@ -97,6 +103,10 @@ func (s resendEmailSender) SendMagicLink(ctx context.Context, msg MagicLinkEmail
 
 func (s resendEmailSender) SendAccountVerification(ctx context.Context, msg AccountVerificationEmail) error {
 	return s.send(ctx, msg.To, accountVerificationSubject, accountVerificationText(msg))
+}
+
+func (s resendEmailSender) SendAccountPasswordReset(ctx context.Context, msg AccountPasswordResetEmail) error {
+	return s.send(ctx, msg.To, accountPasswordResetSubject, accountPasswordResetText(msg))
 }
 
 func (s resendEmailSender) send(ctx context.Context, to, subject, text string) error {
@@ -141,6 +151,10 @@ func (s smtpEmailSender) SendMagicLink(ctx context.Context, msg MagicLinkEmail) 
 
 func (s smtpEmailSender) SendAccountVerification(ctx context.Context, msg AccountVerificationEmail) error {
 	return s.send(ctx, msg.To, accountVerificationSubject, accountVerificationText(msg))
+}
+
+func (s smtpEmailSender) SendAccountPasswordReset(ctx context.Context, msg AccountPasswordResetEmail) error {
+	return s.send(ctx, msg.To, accountPasswordResetSubject, accountPasswordResetText(msg))
 }
 
 func (s smtpEmailSender) send(ctx context.Context, to, subject, text string) error {

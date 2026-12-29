@@ -59,7 +59,7 @@ func (h *accountEntryHandlers) resendVerification(w http.ResponseWriter, r *http
 	case errors.Is(err, auth.ErrEmailAlreadyVerified):
 		h.emailAlreadyVerified(w)
 	case errors.Is(err, auth.ErrAccountEmailMissing):
-		h.verificationUnavailable(w)
+		h.emailUnavailable(w, "Verification email delivery is unavailable.")
 	case err != nil:
 		h.internalError(w, r, "resending Account verification", err)
 	default:
@@ -95,8 +95,4 @@ func (h *accountEntryHandlers) confirmVerification(w http.ResponseWriter, r *htt
 
 func (h *accountEntryHandlers) emailAlreadyVerified(w http.ResponseWriter) {
 	writeProblem(w, h.logger, http.StatusConflict, "email_already_verified", "Conflict", "The Account email is already verified.")
-}
-
-func (h *accountEntryHandlers) verificationUnavailable(w http.ResponseWriter) {
-	writeProblem(w, h.logger, http.StatusServiceUnavailable, "email_unavailable", "Service Unavailable", "Verification email delivery is unavailable.")
 }

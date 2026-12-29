@@ -29,16 +29,25 @@ type AccountVerificationEmail struct {
 	ExpiresAt time.Time
 }
 
-// AccountEmailSender sends Account verification through a transactional provider.
-type AccountEmailSender interface {
-	SendAccountVerification(ctx context.Context, msg AccountVerificationEmail) error
+// AccountPasswordResetEmail is a transactional message to reset an Account password.
+type AccountPasswordResetEmail struct {
+	To        string
+	ResetURL  string
+	ExpiresAt time.Time
 }
 
-// StubEmailSender records outgoing verification emails in memory for tests.
+// AccountEmailSender sends Account verification and password reset through a transactional provider.
+type AccountEmailSender interface {
+	SendAccountVerification(ctx context.Context, msg AccountVerificationEmail) error
+	SendAccountPasswordReset(ctx context.Context, msg AccountPasswordResetEmail) error
+}
+
+// StubEmailSender records outgoing verification and password reset emails in memory for tests.
 type StubEmailSender struct {
-	mu                   sync.Mutex
-	sent                 []MagicLinkEmail
-	accountVerifications []AccountVerificationEmail
+	mu                    sync.Mutex
+	sent                  []MagicLinkEmail
+	accountVerifications  []AccountVerificationEmail
+	accountPasswordResets []AccountPasswordResetEmail
 }
 
 // NewStubEmailSender returns an empty in-memory email sender stub.
@@ -76,4 +85,19 @@ func (s *StubEmailSender) AccountVerifications() []AccountVerificationEmail {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]AccountVerificationEmail(nil), s.accountVerifications...)
+}
+
+// SendAccountPasswordReset captures the outbound Account password reset email.
+func (s *StubEmailSender) SendAccountPasswordReset(_ context.Context, msg AccountPasswordResetEmail) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.accountPasswordResets = append(s.accountPasswordResets, msg)
+	return nil
+}
+
+// AccountPasswordResets returns a copy of the captured Account password reset emails.
+func (s *StubEmailSender) AccountPasswordResets() []AccountPasswordResetEmail {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]AccountPasswordResetEmail(nil), s.accountPasswordResets...)
 }
