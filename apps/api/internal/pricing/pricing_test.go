@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -1466,8 +1467,28 @@ func TestValidationOrderingAndEdgeCaseRejections(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, int64(50005), res.TotalAmount.Amount)
 
+		nines := strings.Repeat("9", 800_000)
+		_, err = pricing.CalculatePublicEstimate(roundingBasis, 1, pricing.PublicEstimateRequest{
+			ServiceRevision: 1,
+			Answers: []pricing.BriefAnswerInput{
+				{FieldID: numFieldID, Type: "number", Value: json.RawMessage("1e" + nines)},
+				{FieldID: numFieldID, Type: "number", Value: json.RawMessage("1e" + nines[:len(nines)-1] + "8")},
+			},
+			Selections: []pricing.BriefAddOnSelection{},
+		})
+		require.NoError(t, err)
+
 		// Mathematically equivalent JSON number representations must still collide as duplicates.
+		power := "1" + strings.Repeat("0", len(nines))
 		equivalentPairs := [][2]string{
+			{"10e" + nines, "1e" + power},
+			{"0.1e-" + nines, "1e-" + power},
+			{"10e-" + power, "1e-" + nines},
+			{"0.1e+" + power, "1e" + nines},
+			{"1000000000000e1", "1e13"},
+			{"1000000000000e-0001", "1e11"},
+			{"100e-0001", "1e1"},
+			{"0.001e+02", "1e-1"},
 			{`1.0`, `1e0`},
 			{`10e-1`, `1`},
 			{`-0`, `0.00`},

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -390,41 +389,89 @@ func canonicalizeJSONNumber(raw []byte) (string, bool) {
 		s = s[1:]
 	}
 
-	mantissa := s
-	exp := big.NewInt(0)
-	if idx := strings.IndexAny(s, "eE"); idx >= 0 {
-		mantissa = s[:idx]
-		expPart := s[idx+1:]
-		if _, ok := exp.SetString(expPart, 10); !ok {
-			return "", false
-		}
+	mantissa, exponent, _ := strings.Cut(s, "e")
+	if exponent == "" {
+		mantissa, exponent, _ = strings.Cut(s, "E")
 	}
-
-	intPart := mantissa
-	fracPart := ""
-	if dot := strings.IndexByte(mantissa, '.'); dot >= 0 {
-		intPart = mantissa[:dot]
-		fracPart = mantissa[dot+1:]
-		exp.Sub(exp, big.NewInt(int64(len(fracPart))))
-	}
-
+	intPart, fracPart, _ := strings.Cut(mantissa, ".")
 	digits := strings.TrimLeft(intPart+fracPart, "0")
 	if digits == "" {
 		return "0", true
 	}
 
-	trimmedRight := strings.TrimRight(digits, "0")
-	if trailingZeros := len(digits) - len(trimmedRight); trailingZeros > 0 {
-		exp.Add(exp, big.NewInt(int64(trailingZeros)))
-		digits = trimmedRight
-	}
+	significant := strings.TrimRight(digits, "0")
+	trailingZeros := len(digits) - len(significant)
+	exp := adjustExponent(exponent, trailingZeros-len(fracPart))
 
 	var b strings.Builder
 	if neg {
 		b.WriteByte('-')
 	}
-	b.WriteString(digits)
+	b.WriteString(significant)
 	b.WriteByte('e')
-	b.WriteString(exp.String())
+	b.WriteString(exp)
 	return b.String(), true
+}
+
+// adjustExponent adds the mantissa shift directly in decimal. Even an exponent
+// as long as the request takes only a linear scan and one digit of carry.
+func adjustExponent(exponent string, shift int) string {
+	negative := strings.HasPrefix(exponent, "-")
+	magnitude := strings.TrimLeft(exponent, "+-0")
+	if magnitude == "" {
+		return strconv.Itoa(shift)
+	}
+
+	if shift == 0 {
+		if negative {
+			return "-" + magnitude
+		}
+		return magnitude
+	}
+	if negative {
+		shift = -shift
+	}
+	delta := strconv.Itoa(shift)
+	subtract := shift < 0
+	if subtract {
+		delta = delta[1:]
+	}
+	// Scan the longer operand and keep the larger magnitude first for subtraction.
+	if len(delta) > len(magnitude) || (len(delta) == len(magnitude) && delta > magnitude) {
+		magnitude, delta = delta, magnitude
+		if subtract {
+			negative = !negative
+		}
+	}
+
+	result := make([]byte, len(magnitude)+1)
+	carry := 0
+	for i := len(magnitude) - 1; i >= 0; i-- {
+		digit := int(magnitude[i]-'0') + carry
+		if j := i - (len(magnitude) - len(delta)); j >= 0 {
+			if subtract {
+				digit -= int(delta[j] - '0')
+			} else {
+				digit += int(delta[j] - '0')
+			}
+		}
+		carry = 0
+		if digit < 0 {
+			digit += 10
+			carry = -1
+		} else if digit >= 10 {
+			digit -= 10
+			carry = 1
+		}
+		result[i+1] = byte(digit) + '0'
+	}
+	result[0] = byte(carry) + '0'
+	digits := strings.TrimLeft(string(result), "0")
+	if digits == "" {
+		return "0"
+	}
+	if negative {
+		return "-" + digits
+	}
+	return digits
 }
