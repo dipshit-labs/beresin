@@ -1,0 +1,36 @@
+services:
+  api:
+    environment:
+      INTERNAL_API_ADDR: 172.30.125.2:8443
+      INTERNAL_API_DEPLOYMENT: ${INTERNAL_API_DEPLOYMENT:?Set INTERNAL_API_DEPLOYMENT}
+      INTERNAL_API_WORKER_TOKEN: ${INTERNAL_API_WORKER_TOKEN:?Set INTERNAL_API_WORKER_TOKEN}
+      INTERNAL_API_TLS_CERT_FILE: /run/brief-evidence/tls.crt
+      INTERNAL_API_TLS_KEY_FILE: /run/brief-evidence/tls.key
+    volumes:
+      - type: bind
+        source: ${INTERNAL_API_TLS_CERT_SOURCE:?Set INTERNAL_API_TLS_CERT_SOURCE}
+        target: /run/brief-evidence/tls.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${INTERNAL_API_TLS_KEY_SOURCE:?Set INTERNAL_API_TLS_KEY_SOURCE}
+        target: /run/brief-evidence/tls.key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      default: {}
+      brief-evidence:
+        ipv4_address: 172.30.125.2
+        aliases: [brief-evidence]
+
+  agent:
+    networks: [default, brief-evidence]
+
+networks:
+  brief-evidence:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.125.0/29

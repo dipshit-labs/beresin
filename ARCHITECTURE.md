@@ -147,7 +147,20 @@ Dokploy deploys three application containers on one VPS: Next.js, Go and the wor
 
 Persist PostgreSQL data outside container lifetimes. A single VPS remains a shared failure point, so keep recoverable PostgreSQL backups off the host. File storage lives off-host in Cloudflare R2.
 
-The portable Compose stack uses one database selected by `POSTGRES_DB`. The migration and role reconciliation jobs use the database owner. The API and seed command use `beresin_api` with `API_DB_PASSWORD`, and the Agent uses `beresin_agent` with `AGENT_DB_PASSWORD`. Re-run `docker compose -f infra/compose/compose.production.yaml up -d --wait` after changing a runtime password to reconcile the role on the existing volume. Production Compose requires `ANTHROPIC_API_KEY` before the Agent can start. The local demo override allows the stub when the key is absent.
+The portable Compose stack uses one database selected by `POSTGRES_DB`. The migration and role reconciliation jobs use the database owner. The API and seed command use `beresin_api` with `API_DB_PASSWORD`, and the Agent uses `beresin_agent` with `AGENT_DB_PASSWORD`. After changing a runtime password, run `docker compose` with the same `-f` options used to start the stack and `up -d --wait` to reconcile the role on the existing volume. Production Compose requires `ANTHROPIC_API_KEY` before the Agent can start. The local demo override allows the stub when the key is absent.
+
+The private Brief evidence endpoint is opt-in. Apply migration `00013` before enabling it. Go binds a separate HTTPS listener with `INTERNAL_API_ADDR` (a private or loopback IP and port), `INTERNAL_API_TLS_CERT_FILE`, and `INTERNAL_API_TLS_KEY_FILE`. Set `INTERNAL_API_DEPLOYMENT` to the deployment in the queue generation table and provision a dedicated `INTERNAL_API_WORKER_TOKEN` per environment. Keep the listener on the service network and out of the public proxy. With all five settings unset, Go starts only its public API.
+
+To enable the listener in Compose, provide `INTERNAL_API_DEPLOYMENT` and `INTERNAL_API_WORKER_TOKEN` to Compose, and set `INTERNAL_API_TLS_CERT_SOURCE` and `INTERNAL_API_TLS_KEY_SOURCE` to absolute host paths. The certificate must cover the `brief-evidence` DNS name, and Go's non-root container user must be able to read both mounted files. Clients on the evidence network use `https://brief-evidence:8443` and must trust the certificate's issuing CA. Run from the repository root:
+
+```sh
+docker compose -f infra/compose/compose.production.yaml \
+  -f infra/compose/compose.brief-evidence.yaml up -d --build --wait
+```
+
+Once enabled, keep both Compose files in every subsequent `up` command, including runtime password rotation. The [override](infra/compose/compose.brief-evidence.yaml) attaches only the API and Agent to the internal evidence network. It binds Go to the API's static address on that network and leaves port `8443` unpublished. If the subnet overlaps an existing network, update the subnet, `ipv4_address`, and `INTERNAL_API_ADDR` together. Keep the public proxy on the public API's `8080` listener.
+
+The first Go evidence reader allows the Brief's preferred deadline, budget, and description. It can also return the description as one persisted text block. It resolves these values from an immutable Brief revision snapshot and rejects description text containing `://`, protocol-relative links, `www.` links, `/api/v1/` or `/api/v2/` paths, or text matching upload-claim or credential patterns. Migration `00013` refuses rollback while committed v2 invocations still reference Brief evidence.
 
 ### Technology stack
 

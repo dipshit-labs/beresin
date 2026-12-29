@@ -20,6 +20,7 @@ type Config struct {
 	DemoOperatorToken       string
 	DatabaseURL             string
 	Addr                    string
+	InternalWorker          InternalWorker
 	MigrationsDir           string
 	AllowedOrigins          []string
 	TrustedProxies          []netip.Prefix
@@ -27,6 +28,16 @@ type Config struct {
 	PrivateBucket           string
 	WebBaseURL              string
 	Email                   boundaries.EmailConfig
+}
+
+// InternalWorker configures the separate HTTPS listener for the worker API.
+// With all values unset, the listener is disabled.
+type InternalWorker struct {
+	Addr       string
+	Deployment string
+	CertFile   string
+	KeyFile    string
+	Credential string
 }
 
 // Load reads runtime configuration from environment variables with local defaults.
@@ -68,11 +79,16 @@ func Load() (Config, error) {
 		DemoOperatorToken:       os.Getenv("DEMO_OPERATOR_TOKEN"),
 		DatabaseURL:             os.Getenv("DATABASE_URL"),
 		Addr:                    addr,
-		MigrationsDir:           migrationsDir,
-		AllowedOrigins:          allowedOrigins,
-		TrustedProxies:          trustedProxies,
-		PrivateBucket:           strings.TrimSpace(os.Getenv("STORAGE_PRIVATE_BUCKET")),
-		WebBaseURL:              webBaseURL,
+		InternalWorker: InternalWorker{
+			Addr: os.Getenv("INTERNAL_API_ADDR"), Deployment: os.Getenv("INTERNAL_API_DEPLOYMENT"),
+			CertFile: os.Getenv("INTERNAL_API_TLS_CERT_FILE"), KeyFile: os.Getenv("INTERNAL_API_TLS_KEY_FILE"),
+			Credential: os.Getenv("INTERNAL_API_WORKER_TOKEN"),
+		},
+		MigrationsDir:  migrationsDir,
+		AllowedOrigins: allowedOrigins,
+		TrustedProxies: trustedProxies,
+		PrivateBucket:  strings.TrimSpace(os.Getenv("STORAGE_PRIVATE_BUCKET")),
+		WebBaseURL:     webBaseURL,
 		Email: boundaries.EmailConfig{
 			From: os.Getenv("EMAIL_FROM"), SMTPAddr: os.Getenv("SMTP_ADDR"),
 			SMTPUser: os.Getenv("SMTP_USER"), SMTPPassword: os.Getenv("SMTP_PASSWORD"),

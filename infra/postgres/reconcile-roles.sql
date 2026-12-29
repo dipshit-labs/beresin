@@ -28,6 +28,10 @@ REVOKE INSERT, UPDATE, DELETE ON public.analysis_queue_generations FROM beresin_
 GRANT UPDATE (fixture_generation) ON public.analysis_queue_generations TO beresin_api;
 GRANT EXECUTE ON FUNCTION public.lock_analysis_queue_generation(TEXT, BIGINT) TO beresin_api;
 \endif
+SELECT to_regclass('public.brief_evidence_revisions') IS NOT NULL AS has_brief_evidence_revisions \gset
+\if :has_brief_evidence_revisions
+REVOKE INSERT, UPDATE, DELETE ON public.brief_evidence_revisions FROM beresin_api;
+\endif
 GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
 GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
 
