@@ -1,0 +1,629 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/request-form/v2/revision-compatibility.schema.json",
+  "title": "RevisionCompatibilityResult",
+  "description": "Outcome of evaluating an in-progress Brief submission and attachment reservations against a newer immutable Service revision. Excludes claim tokens and signed PUT URLs from decisions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "serviceId",
+    "previousServiceRevision",
+    "currentServiceRevision",
+    "intakeOpen",
+    "materialChanges",
+    "answers",
+    "attachments",
+    "derivedLinkedAddOns",
+    "missingRequiredFieldIds",
+    "reconfirmation"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 2
+    },
+    "serviceId": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+    },
+    "previousServiceRevision": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+    },
+    "currentServiceRevision": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+    },
+    "intakeOpen": {
+      "type": "boolean"
+    },
+    "materialChanges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MaterialServiceChange"
+      }
+    },
+    "answers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AnswerCompatibilityDecision"
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AttachmentCompatibilityDecision"
+      }
+    },
+    "derivedLinkedAddOns": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DerivedLinkedAddOn"
+      }
+    },
+    "missingRequiredFieldIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+      }
+    },
+    "reconfirmation": {
+      "$ref": "#/$defs/ReconfirmationRequirement"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "materialChanges": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reconfirmation": {
+            "type": "object",
+            "properties": {
+              "explicitConfirmationRequired": {
+                "const": true
+              },
+              "requiresFreshIdempotencyKey": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reconfirmation": {
+            "type": "object",
+            "properties": {
+              "explicitConfirmationRequired": {
+                "const": false
+              },
+              "requiresFreshIdempotencyKey": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intakeOpen": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reconfirmation": {
+            "type": "object",
+            "properties": {
+              "blockedByClosedIntake": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "IdempotencyKey": {
+      "type": "string",
+      "format": "uuid",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+      "description": "An unprefixed, hyphenated RFC 9562 UUID version 4 with the RFC variant. Generate it randomly for each new submission."
+    },
+    "AttachmentReservationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileId",
+        "workspaceId",
+        "serviceId",
+        "declaredContentType",
+        "declaredSizeBytes",
+        "claimToken",
+        "reservedAt",
+        "putUrlExpiresAt",
+        "claimExpiresAt",
+        "uploadCompleted",
+        "consumed"
+      ],
+      "description": "Server-side upload reservation state used to evaluate attachment retention across Service revisions.",
+      "properties": {
+        "fileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "serviceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "declaredContentType": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/AllowedAttachmentContentType"
+        },
+        "declaredSizeBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000
+        },
+        "actualContentType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Observed object MIME type, unconstrained to allow mismatch evaluation against unsupported types."
+        },
+        "actualSizeBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Observed object size in bytes. This field allows zero and over-limit values so mismatch evaluation can validate them."
+        },
+        "claimToken": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reservedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "putUrlExpiresAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "claimExpiresAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "uploadCompleted": {
+          "type": "boolean"
+        },
+        "consumed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "MaterialChangeKind": {
+      "type": "string",
+      "enum": [
+        "field_removed",
+        "field_added_required",
+        "field_required_tightened",
+        "field_type_changed",
+        "field_constraints_changed",
+        "field_label_or_description_changed",
+        "choice_option_removed",
+        "choice_option_label_changed",
+        "linked_addon_changed",
+        "pricing_changed"
+      ]
+    },
+    "MaterialServiceChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "summary"],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MaterialChangeKind"
+        },
+        "summary": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankDescription"
+        },
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "addOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "AnswerRetentionReason": {
+      "type": "string",
+      "enum": [
+        "compatible",
+        "field_removed",
+        "field_type_changed",
+        "option_removed",
+        "constraint_incompatible",
+        "all_field_attachments_invalid"
+      ]
+    },
+    "RetainedAnswerValue": {
+      "description": "Allowed retained answer value shapes matching BriefAnswerInput.value. AnswerCompatibilityDecision narrows the value shape according to answerType.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/CalendarDate"
+        }
+      ]
+    },
+    "AnswerCompatibilityDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "answerType", "disposition", "reason"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "answerType": {
+          "type": "string",
+          "enum": ["text", "choice", "number", "date", "files"]
+        },
+        "disposition": {
+          "type": "string",
+          "enum": ["retained", "dropped"]
+        },
+        "reason": {
+          "$ref": "#/$defs/AnswerRetentionReason"
+        },
+        "retainedValue": {
+          "$ref": "#/$defs/RetainedAnswerValue"
+        },
+        "removedOptionIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "droppedFileIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "disposition": { "const": "retained" }
+            }
+          },
+          "then": {
+            "required": ["retainedValue"],
+            "properties": {
+              "reason": { "const": "compatible" },
+              "retainedValue": true,
+              "removedOptionIds": false
+            }
+          },
+          "else": {
+            "properties": {
+              "reason": {
+                "not": { "const": "compatible" }
+              },
+              "retainedValue": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "answerType": { "const": "text" }
+            }
+          },
+          "then": {
+            "properties": {
+              "retainedValue": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "answerType": { "const": "choice" }
+            }
+          },
+          "then": {
+            "properties": {
+              "retainedValue": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "answerType": { "const": "number" }
+            }
+          },
+          "then": {
+            "properties": {
+              "retainedValue": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "answerType": { "const": "date" }
+            }
+          },
+          "then": {
+            "properties": {
+              "retainedValue": {
+                "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/CalendarDate"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "answerType": { "const": "files" }
+            }
+          },
+          "then": {
+            "properties": {
+              "retainedValue": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 5,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "answerType": {
+                "not": { "const": "choice" }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "removedOptionIds": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": { "const": "option_removed" }
+            }
+          },
+          "then": {
+            "required": ["removedOptionIds"],
+            "properties": {
+              "removedOptionIds": true
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "answerType": {
+                "not": { "const": "files" }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "droppedFileIds": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": { "const": "all_field_attachments_invalid" }
+            }
+          },
+          "then": {
+            "properties": {
+              "answerType": { "const": "files" }
+            }
+          }
+        }
+      ]
+    },
+    "AttachmentRetentionReason": {
+      "type": "string",
+      "enum": [
+        "valid",
+        "claim_expired",
+        "field_removed",
+        "field_type_changed",
+        "constraint_incompatible",
+        "scope_mismatch",
+        "invalid_claim_token",
+        "claim_already_used",
+        "upload_incomplete",
+        "metadata_mismatch",
+        "duplicate_file_id",
+        "total_limit_exceeded"
+      ]
+    },
+    "AttachmentCompatibilityDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "disposition", "reason", "requiresReupload"],
+      "description": "This object records the retention decision for one attachment. It never contains claimToken or signed storage PUT URLs.",
+      "properties": {
+        "fileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "disposition": {
+          "type": "string",
+          "enum": ["retained", "dropped"]
+        },
+        "reason": {
+          "$ref": "#/$defs/AttachmentRetentionReason"
+        },
+        "requiresReupload": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "disposition": { "const": "retained" }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": { "const": "valid" },
+              "requiresReupload": { "const": false }
+            }
+          },
+          "else": {
+            "properties": {
+              "reason": {
+                "not": { "const": "valid" }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "enum": ["field_removed", "field_type_changed", "total_limit_exceeded"]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "requiresReupload": { "const": false }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "enum": [
+                  "claim_expired",
+                  "invalid_claim_token",
+                  "claim_already_used",
+                  "upload_incomplete",
+                  "metadata_mismatch",
+                  "scope_mismatch",
+                  "constraint_incompatible"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "requiresReupload": { "const": true }
+            }
+          }
+        }
+      ]
+    },
+    "DerivedLinkedAddOn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["addOnId", "selectionSource", "quantity", "linkedFormChoice"],
+      "properties": {
+        "addOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "selectionSource": {
+          "type": "string",
+          "const": "linked_choice"
+        },
+        "quantity": {
+          "type": "integer",
+          "const": 1
+        },
+        "linkedFormChoice": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/LinkedFormChoiceRef"
+        }
+      }
+    },
+    "ReconfirmationRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "explicitConfirmationRequired",
+        "requiresFreshIdempotencyKey",
+        "blockedByClosedIntake"
+      ],
+      "properties": {
+        "explicitConfirmationRequired": {
+          "type": "boolean"
+        },
+        "requiresFreshIdempotencyKey": {
+          "type": "boolean"
+        },
+        "blockedByClosedIntake": {
+          "type": "boolean"
+        },
+        "previousIdempotencyKey": {
+          "$ref": "#/$defs/IdempotencyKey"
+        }
+      }
+    }
+  }
+}
