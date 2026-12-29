@@ -136,13 +136,13 @@ function findOperationById(bundle, operationId) {
   assert.fail(`Bundled OpenAPI must publish operationId ${operationId}`)
 }
 
-function assertNoStoreHeaders(bundle, operation, label) {
+function assertNoStoreHeaders(bundle, operation, label, { requireBearerOn401 = false } = {}) {
   for (const [status, rawResponse] of Object.entries(operation.responses ?? {})) {
     const resolved = resolveComponentRef(bundle, rawResponse)
     const cacheControl = resolveComponentRef(bundle, resolved.headers?.['Cache-Control'])
     assert.equal(cacheControl?.required, true, `${label} ${status}: Cache-Control required`)
     assert.equal(cacheControl?.schema?.const, 'no-store', `${label} ${status}: no-store required`)
-    if (status === '401') {
+    if (requireBearerOn401 && status === '401') {
       const wwwAuth = resolveComponentRef(bundle, resolved.headers?.['WWW-Authenticate'])
       assert.equal(wwwAuth?.required, true, `${label} 401: WWW-Authenticate required`)
       assert.equal(wwwAuth?.schema?.const, 'Bearer', `${label} 401: Bearer required`)
@@ -695,7 +695,11 @@ test('OpenAPI v2 and internal v2 publish pricing operations with no-store header
 
   assertNoStoreHeaders(v2Bundle, pub.operation, 'calculatePublicEstimate')
   assertNoStoreHeaders(v2Bundle, auth.operation, 'calculateAuthorizedQuote')
-  assertNoStoreHeaders(internalBundle, internal.operation, 'calculateRunQuote')
+  assertNoStoreHeaders(internalBundle, internal.operation, 'calculateRunQuote', {
+    requireBearerOn401: true,
+  })
+  assert.deepEqual(pub.operation.security, [])
+  assert.deepEqual(auth.operation.security, [{ accountSession: [] }])
   assert.deepEqual(internal.operation.security, [{ workerBearer: [] }])
 })
 
