@@ -1,0 +1,1961 @@
+{
+  "description": "Conformance matrix for Issue #122 structured Service pricing and Quote calculations covering exact integer half-up per-unit rounding, order invariance, quantity bounds, linked-choice derivation and duplicate rejection (#76), public versus authorized privacy boundaries, Intended Use and policy prose invariance, cited policy suggestions before and after Designer confirmation, Service revision immutability, internal worker denials, and strict wire schema rejections.",
+  "policy": {
+    "roundingMode": "half_up_per_unit",
+    "percentageBase": "base_price_only",
+    "compounding": false,
+    "feeAdjustsDates": false
+  },
+  "activeEnvironment": {
+    "deployment": "competition-wib-01",
+    "fixtureGeneration": 3
+  },
+  "ids": {
+    "workspaceId": "20000000-0000-4000-8000-000000000301",
+    "commissionId": "20000000-0000-4000-8000-000000000302",
+    "serviceId": "20000000-0000-4000-8000-000000000303",
+    "briefId": "20000000-0000-4000-8000-000000000304",
+    "briefBlockId": "77000000-0000-4000-8000-000000000301",
+    "runId": "30000000-0000-4000-8000-000000000301",
+    "commandId": "10000000-0000-4000-8000-000000000301",
+    "runIdRev4": "30000000-0000-4000-8000-000000000302",
+    "commandIdRev4": "10000000-0000-4000-8000-000000000302",
+    "foreignWorkspaceId": "99000000-0000-4000-8000-000000000301",
+    "unknownAddOnId": "99000000-0000-4000-8000-000000000399",
+    "scopeFieldId": "72000000-0000-4000-8000-000000000301",
+    "standardOptionId": "73000000-0000-4000-8000-000000000301",
+    "expandedOptionId": "73000000-0000-4000-8000-000000000302",
+    "scopeGroupId": "70000000-0000-4000-8000-000000000301",
+    "extrasGroupId": "70000000-0000-4000-8000-000000000302",
+    "internalGroupId": "70000000-0000-4000-8000-000000000303",
+    "standardLinkedId": "71000000-0000-4000-8000-000000000301",
+    "expandedLinkedId": "71000000-0000-4000-8000-000000000302",
+    "pctExtraAId": "71000000-0000-4000-8000-000000000303",
+    "pctExtraBId": "71000000-0000-4000-8000-000000000304",
+    "fixedExtraId": "71000000-0000-4000-8000-000000000305",
+    "feeNoDateChangeId": "71000000-0000-4000-8000-000000000306",
+    "mixedQuoteOnlyId": "71000000-0000-4000-8000-000000000307",
+    "quoteOnlyOptionId": "71000000-0000-4000-8000-000000000308",
+    "suggestionId": "74000000-0000-4000-8000-000000000301",
+    "dismissedSuggestionId": "74000000-0000-4000-8000-000000000302",
+    "customItemId": "75000000-0000-4000-8000-000000000301",
+    "conditionId": "76000000-0000-4000-8000-000000000301",
+    "roundingServiceId": "20000000-0000-4000-8000-000000000313",
+    "roundingGroupId": "70000000-0000-4000-8000-000000000311",
+    "roundingAddOnId": "71000000-0000-4000-8000-000000000311",
+    "microServiceId": "20000000-0000-4000-8000-000000000323",
+    "microGroupId": "70000000-0000-4000-8000-000000000321",
+    "microAddOnId": "71000000-0000-4000-8000-000000000321",
+    "overflowServiceId": "20000000-0000-4000-8000-000000000333",
+    "overflowGroupId": "70000000-0000-4000-8000-000000000331",
+    "overflowPctUnitId": "71000000-0000-4000-8000-000000000331",
+    "overflowFixedLineId": "71000000-0000-4000-8000-000000000332",
+    "overflowFixedTotalId": "71000000-0000-4000-8000-000000000333",
+    "overflowDaysId": "71000000-0000-4000-8000-000000000334"
+  },
+  "catalog": {
+    "serviceRev3": {
+      "serviceId": "20000000-0000-4000-8000-000000000303",
+      "serviceRevision": 3,
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "20000000-0000-4000-8000-000000000303",
+        "revision": 3
+      },
+      "agentGuidance": "Check the Brief for unpriced delivery constraints before proposing custom adjustments.",
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000301",
+          "label": "Delivery scope",
+          "required": true,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000301",
+              "label": "Standard file set",
+              "description": "Included deliverable bundle linked to the Request Form choice.",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 0 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false },
+              "linkedFormChoice": {
+                "fieldId": "72000000-0000-4000-8000-000000000301",
+                "optionId": "73000000-0000-4000-8000-000000000301"
+              }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000302",
+              "label": "Expanded file set",
+              "description": "Additional output formats linked to the Request Form choice.",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 },
+              "linkedFormChoice": {
+                "fieldId": "72000000-0000-4000-8000-000000000301",
+                "optionId": "73000000-0000-4000-8000-000000000302"
+              }
+            }
+          ]
+        },
+        {
+          "groupId": "70000000-0000-4000-8000-000000000302",
+          "label": "Optional extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000303",
+              "label": "Extra A",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 3,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000304",
+              "label": "Extra B",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 3,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000305",
+              "label": "Layered source export",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 75000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 4,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 1 }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000306",
+              "label": "Handling fee",
+              "description": "Paid fee with disabled additional turnaround; does not change dates.",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 125000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 2,
+              "additionalTurnaround": { "enabled": false }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000307",
+              "label": "Private studio prep",
+              "visibility": "quote_only",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 100000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 2,
+              "additionalTurnaround": { "enabled": false },
+              "agentGuidance": "Available only inside Designer Quotes for complex archive prep."
+            }
+          ]
+        },
+        {
+          "groupId": "70000000-0000-4000-8000-000000000303",
+          "label": "Internal Quote options",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000308",
+              "label": "Prepress color calibration",
+              "visibility": "quote_only",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 200000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 3,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 1 },
+              "agentGuidance": "Include only in Designer Quotes when custom print calibration is needed."
+            }
+          ]
+        }
+      ]
+    },
+    "serviceRev4": {
+      "serviceId": "20000000-0000-4000-8000-000000000303",
+      "serviceRevision": 4,
+      "basePrice": { "currency": "IDR", "amount": 700000 },
+      "baseEstimatedTurnaroundWorkingDays": 6,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "20000000-0000-4000-8000-000000000303",
+        "revision": 4
+      },
+      "agentGuidance": "Service revision 4 reflects updated studio rates.",
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000301",
+          "label": "Delivery scope",
+          "required": true,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000301",
+              "label": "Standard file set",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 0 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false },
+              "linkedFormChoice": {
+                "fieldId": "72000000-0000-4000-8000-000000000301",
+                "optionId": "73000000-0000-4000-8000-000000000301"
+              }
+            }
+          ]
+        },
+        {
+          "groupId": "70000000-0000-4000-8000-000000000302",
+          "label": "Optional extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000303",
+              "label": "Extra A",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1500
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 3,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+            }
+          ]
+        }
+      ]
+    },
+    "roundingServiceRev1": {
+      "serviceId": "20000000-0000-4000-8000-000000000313",
+      "serviceRevision": 1,
+      "basePrice": { "currency": "IDR", "amount": 50005 },
+      "baseEstimatedTurnaroundWorkingDays": 4,
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000311",
+          "label": "Rounding extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000311",
+              "label": "Ten percent unit option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 5,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
+    },
+    "microRoundingServiceRev1": {
+      "serviceId": "20000000-0000-4000-8000-000000000323",
+      "serviceRevision": 1,
+      "basePrice": { "currency": "IDR", "amount": 5 },
+      "baseEstimatedTurnaroundWorkingDays": 1,
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000321",
+          "label": "Micro rounding extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000321",
+              "label": "Ten percent unit option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 5,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
+    },
+    "overflowServiceRev1": {
+      "serviceId": "20000000-0000-4000-8000-000000000333",
+      "serviceRevision": 1,
+      "basePrice": { "currency": "IDR", "amount": 9007199254740991 },
+      "baseEstimatedTurnaroundWorkingDays": 9007199254740991,
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000331",
+          "label": "Overflow probes",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000331",
+              "label": "Unit overflow option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 10001
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000332",
+              "label": "Line overflow option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 5000000000000000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 2,
+              "additionalTurnaround": { "enabled": false }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000333",
+              "label": "Total overflow option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 1 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000334",
+              "label": "Working day overflow option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 0 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 1 }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "publicBasisProjection": {
+    "sourceCatalog": "serviceRev3",
+    "expectedPublicBasis": {
+      "serviceId": "20000000-0000-4000-8000-000000000303",
+      "serviceRevision": 3,
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000301",
+          "label": "Delivery scope",
+          "required": true,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000301",
+              "label": "Standard file set",
+              "description": "Included deliverable bundle linked to the Request Form choice.",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 0 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false },
+              "linkedFormChoice": {
+                "fieldId": "72000000-0000-4000-8000-000000000301",
+                "optionId": "73000000-0000-4000-8000-000000000301"
+              }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000302",
+              "label": "Expanded file set",
+              "description": "Additional output formats linked to the Request Form choice.",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 },
+              "linkedFormChoice": {
+                "fieldId": "72000000-0000-4000-8000-000000000301",
+                "optionId": "73000000-0000-4000-8000-000000000302"
+              }
+            }
+          ]
+        },
+        {
+          "groupId": "70000000-0000-4000-8000-000000000302",
+          "label": "Optional extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000303",
+              "label": "Extra A",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 3,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000304",
+              "label": "Extra B",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 3,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000305",
+              "label": "Layered source export",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 75000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 4,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 1 }
+            },
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000306",
+              "label": "Handling fee",
+              "description": "Paid fee with disabled additional turnaround; does not change dates.",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 125000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 2,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
+    },
+    "omittedGroupIds": ["70000000-0000-4000-8000-000000000303"],
+    "omittedOptionIds": [
+      "71000000-0000-4000-8000-000000000307",
+      "71000000-0000-4000-8000-000000000308"
+    ]
+  },
+  "invocations": {
+    "boundRev3": {
+      "queueMetadata": {
+        "id": "10000000-0000-4000-8000-000000000301",
+        "commandType": "AnalyzeCommission",
+        "schemaVersion": 2,
+        "persistedMode": "CommissionAgent",
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      },
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000301",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000301",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 3,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000303",
+              "revision": 3
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      }
+    },
+    "boundRev4": {
+      "queueMetadata": {
+        "id": "10000000-0000-4000-8000-000000000302",
+        "commandType": "AnalyzeCommission",
+        "schemaVersion": 2,
+        "persistedMode": "CommissionAgent",
+        "runId": "30000000-0000-4000-8000-000000000302",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "deployment": "competition-wib-01",
+        "fixtureGeneration": 3
+      },
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000302",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000302",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 4,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000303",
+              "revision": 4
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      }
+    }
+  },
+  "orderInvariance": {
+    "description": "IDR 500000 basePrice (5 base Working Days) plus two 10% (1000 bps) extras each adding 2 Working Days in [A, B] and [B, A] order produces addOnsSubtotal IDR 100000, totalAmount IDR 600000 (not 605000), additionalWorkingDays 4, and estimatedTurnaroundWorkingDays 9 in canonical catalog order across public, authorized, and internal worker paths.",
+    "catalog": "serviceRev3",
+    "invocationRef": "boundRev3",
+    "answers": [
+      {
+        "fieldId": "72000000-0000-4000-8000-000000000301",
+        "type": "choice",
+        "value": ["73000000-0000-4000-8000-000000000301"]
+      }
+    ],
+    "orders": {
+      "AB": [
+        { "addOnId": "71000000-0000-4000-8000-000000000303", "quantity": 1 },
+        { "addOnId": "71000000-0000-4000-8000-000000000304", "quantity": 1 }
+      ],
+      "BA": [
+        { "addOnId": "71000000-0000-4000-8000-000000000304", "quantity": 1 },
+        { "addOnId": "71000000-0000-4000-8000-000000000303", "quantity": 1 }
+      ]
+    },
+    "expected": {
+      "serviceRevision": 3,
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "addOnsSubtotal": { "currency": "IDR", "amount": 100000 },
+      "customItemsSubtotal": { "currency": "IDR", "amount": 0 },
+      "totalAmount": { "currency": "IDR", "amount": 600000 },
+      "compoundedWrongTotal": 605000,
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "additionalWorkingDays": 4,
+      "estimatedTurnaroundWorkingDays": 9,
+      "canonicalAddOnIds": [
+        "71000000-0000-4000-8000-000000000301",
+        "71000000-0000-4000-8000-000000000303",
+        "71000000-0000-4000-8000-000000000304"
+      ]
+    }
+  },
+  "calculationCases": [
+    {
+      "id": "fixed_addon_qty_2",
+      "description": "Fixed Add-on IDR 75000 (+1 Working Day per unit) at quantity 2 produces unit 75000, line 150000, and +2 Working Days.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": 2 }]
+      },
+      "expected": {
+        "serviceRevision": 3,
+        "addOnsSubtotal": 150000,
+        "totalAmount": 650000,
+        "additionalWorkingDays": 2,
+        "estimatedTurnaroundWorkingDays": 7,
+        "linesByAddOnId": {
+          "71000000-0000-4000-8000-000000000305": {
+            "resolvedUnitAmount": 75000,
+            "quantity": 2,
+            "lineAmount": 150000,
+            "additionalWorkingDaysPerUnit": 1,
+            "additionalWorkingDays": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "half_unit_rounding_50005",
+      "description": "basePrice IDR 50005 with 1000 bps at quantity 2 rounds half up per unit to 5001, line 10002, and total 60007. Line-total rounding (10001 and 60006) must fail.",
+      "catalog": "roundingServiceRev1",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000311", "quantity": 2 }]
+      },
+      "forbiddenLineTotalAlternative": {
+        "lineAmount": 10001,
+        "totalAmount": 60006
+      },
+      "expected": {
+        "serviceRevision": 1,
+        "addOnsSubtotal": 10002,
+        "totalAmount": 60007,
+        "additionalWorkingDays": 0,
+        "estimatedTurnaroundWorkingDays": 4,
+        "linesByAddOnId": {
+          "71000000-0000-4000-8000-000000000311": {
+            "resolvedUnitAmount": 5001,
+            "quantity": 2,
+            "lineAmount": 10002,
+            "additionalWorkingDaysPerUnit": 0,
+            "additionalWorkingDays": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "half_unit_rounding_regression_5",
+      "description": "Regression case: basePrice IDR 5 with 1000 bps at quantity 2 rounds half up per unit to 1, line 2, and total 7. Line-total rounding (1 and 6) must fail.",
+      "catalog": "microRoundingServiceRev1",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000321", "quantity": 2 }]
+      },
+      "forbiddenLineTotalAlternative": {
+        "lineAmount": 1,
+        "totalAmount": 6
+      },
+      "expected": {
+        "serviceRevision": 1,
+        "addOnsSubtotal": 2,
+        "totalAmount": 7,
+        "additionalWorkingDays": 0,
+        "estimatedTurnaroundWorkingDays": 1,
+        "linesByAddOnId": {
+          "71000000-0000-4000-8000-000000000321": {
+            "resolvedUnitAmount": 1,
+            "quantity": 2,
+            "lineAmount": 2,
+            "additionalWorkingDaysPerUnit": 0,
+            "additionalWorkingDays": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "linked_choice_default_qty_1_and_fee_no_date_change",
+      "description": "Mandatory single group satisfied by linked Request Form choice with default quantity 1, optional standalone explicit quantity 1, and paid fee with disabled additional turnaround causing 0 Working Day change.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000306", "quantity": 1 }]
+      },
+      "expected": {
+        "serviceRevision": 3,
+        "addOnsSubtotal": 125000,
+        "totalAmount": 625000,
+        "additionalWorkingDays": 0,
+        "estimatedTurnaroundWorkingDays": 5,
+        "linesByAddOnId": {
+          "71000000-0000-4000-8000-000000000301": {
+            "resolvedUnitAmount": 0,
+            "quantity": 1,
+            "lineAmount": 0,
+            "selectionSource": "linked_choice",
+            "additionalTurnaroundEnabled": false,
+            "additionalWorkingDaysPerUnit": 0,
+            "additionalWorkingDays": 0
+          },
+          "71000000-0000-4000-8000-000000000306": {
+            "resolvedUnitAmount": 125000,
+            "quantity": 1,
+            "lineAmount": 125000,
+            "selectionSource": "standalone",
+            "additionalTurnaroundEnabled": false,
+            "additionalWorkingDaysPerUnit": 0,
+            "additionalWorkingDays": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "authorized_quote_only_option_accepted",
+      "description": "Authorized Quote on serviceRevision 3 accepts quote_only option cleanly with +IDR 200000 and +1 Working Day.",
+      "catalog": "serviceRev3",
+      "path": "authorized_quote",
+      "invocationRef": "boundRev3",
+      "calculationId": "60000000-0000-4000-8000-000000000301",
+      "request": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000308", "quantity": 1 }],
+        "customItems": []
+      },
+      "expected": {
+        "serviceRevision": 3,
+        "addOnsSubtotal": 200000,
+        "customItemsSubtotal": 0,
+        "totalAmount": 700000,
+        "additionalWorkingDays": 1,
+        "estimatedTurnaroundWorkingDays": 6,
+        "linesByAddOnId": {
+          "71000000-0000-4000-8000-000000000308": {
+            "visibility": "quote_only",
+            "resolvedUnitAmount": 200000,
+            "quantity": 1,
+            "lineAmount": 200000,
+            "additionalWorkingDaysPerUnit": 1,
+            "additionalWorkingDays": 1
+          }
+        }
+      }
+    }
+  ],
+  "intendedUseAndUndocumentedCondition": {
+    "description": "Different intendedUse strings produce identical amounts and Working Days. Undocumented pricing conditions cite the Brief without inventing a fee or changing totalAmount.",
+    "catalog": "serviceRev3",
+    "invocationRef": "boundRev3",
+    "calculationId": "60000000-0000-4000-8000-000000000302",
+    "intendedUseVariants": [
+      "Personal portfolio display",
+      "Regional print brochure and social posts",
+      "Unlisted broadcast screening"
+    ],
+    "answers": [
+      {
+        "fieldId": "72000000-0000-4000-8000-000000000301",
+        "type": "choice",
+        "value": ["73000000-0000-4000-8000-000000000301"]
+      }
+    ],
+    "selections": [],
+    "undocumentedConditions": [
+      {
+        "conditionId": "76000000-0000-4000-8000-000000000301",
+        "summary": "Brief mentions a 5000-copy print run outside configured Service pricing rules.",
+        "citations": [
+          {
+            "source": {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            "locator": {
+              "kind": "Block",
+              "blockId": "77000000-0000-4000-8000-000000000301",
+              "quote": "Need assets prepared for a 5000-copy print run."
+            }
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "serviceRevision": 3,
+      "addOnsSubtotal": 0,
+      "customItemsSubtotal": 0,
+      "totalAmount": 500000,
+      "additionalWorkingDays": 0,
+      "estimatedTurnaroundWorkingDays": 5
+    }
+  },
+  "policySuggestionLifecycle": {
+    "description": "Cited ServicePolicy suggestion before and after Designer confirmation without mutating the Service catalog or changing serviceRevision 3.",
+    "catalog": "serviceRev3",
+    "invocationRef": "boundRev3",
+    "beforeConfirmation": {
+      "calculationId": "60000000-0000-4000-8000-000000000303",
+      "request": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [],
+        "customItems": []
+      },
+      "policySuggestions": [
+        {
+          "suggestionId": "74000000-0000-4000-8000-000000000301",
+          "label": "Extended delivery packaging",
+          "status": "pending_confirmation",
+          "includedInTotal": false,
+          "proposedUnitRule": {
+            "kind": "fixed",
+            "unitAmount": { "currency": "IDR", "amount": 150000 }
+          },
+          "proposedQuantity": 1,
+          "citations": [
+            {
+              "source": {
+                "kind": "ServicePolicy",
+                "id": "20000000-0000-4000-8000-000000000303",
+                "revision": 3
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/pricingNotes/packaging"
+              }
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "serviceRevision": 3,
+        "catalogMutated": false,
+        "addOnsSubtotal": 0,
+        "customItemsSubtotal": 0,
+        "totalAmount": 500000,
+        "additionalWorkingDays": 0,
+        "estimatedTurnaroundWorkingDays": 5
+      }
+    },
+    "afterConfirmation": {
+      "calculationId": "60000000-0000-4000-8000-000000000304",
+      "request": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [],
+        "customItems": [
+          {
+            "itemId": "75000000-0000-4000-8000-000000000301",
+            "label": "Extended delivery packaging",
+            "unitRule": {
+              "kind": "fixed",
+              "unitAmount": { "currency": "IDR", "amount": 150000 }
+            },
+            "quantity": 1,
+            "additionalTurnaround": { "enabled": false },
+            "confirmedByDesigner": true,
+            "catalogMutation": "none",
+            "sourceSuggestionId": "74000000-0000-4000-8000-000000000301",
+            "citations": [
+              {
+                "source": {
+                  "kind": "ServicePolicy",
+                  "id": "20000000-0000-4000-8000-000000000303",
+                  "revision": 3
+                },
+                "locator": {
+                  "kind": "Field",
+                  "pointer": "/pricingNotes/packaging"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "policySuggestions": [
+        {
+          "suggestionId": "74000000-0000-4000-8000-000000000301",
+          "label": "Extended delivery packaging",
+          "status": "confirmed",
+          "includedInTotal": false,
+          "proposedUnitRule": {
+            "kind": "fixed",
+            "unitAmount": { "currency": "IDR", "amount": 150000 }
+          },
+          "proposedQuantity": 1,
+          "confirmedItemId": "75000000-0000-4000-8000-000000000301",
+          "citations": [
+            {
+              "source": {
+                "kind": "ServicePolicy",
+                "id": "20000000-0000-4000-8000-000000000303",
+                "revision": 3
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/pricingNotes/packaging"
+              }
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "serviceRevision": 3,
+        "catalogMutated": false,
+        "addOnsSubtotal": 0,
+        "customItemsSubtotal": 150000,
+        "totalAmount": 650000,
+        "additionalWorkingDays": 0,
+        "estimatedTurnaroundWorkingDays": 5
+      }
+    },
+    "dismissedSample": {
+      "suggestionId": "74000000-0000-4000-8000-000000000302",
+      "label": "Optional archival box",
+      "status": "dismissed",
+      "includedInTotal": false,
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000303",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/pricingNotes/archive"
+          }
+        }
+      ]
+    }
+  },
+  "revisionImmutability": {
+    "description": "After Service is edited from serviceRevision 3 (IDR 500000, 1000 bps -> 550000) to serviceRevision 4 (IDR 700000, 1500 bps -> 805000), existing Commission bound to revision 3 still calculates IDR 550000 with newerServiceRevisionAvailable true, wrong revision returns 409 service_revision_mismatch, stale public estimate returns 409 service_changed, and fresh public estimate at revision 4 returns IDR 805000.",
+    "boundRevision": 3,
+    "currentCatalogRevision": 4,
+    "answers": [
+      {
+        "fieldId": "72000000-0000-4000-8000-000000000301",
+        "type": "choice",
+        "value": ["73000000-0000-4000-8000-000000000301"]
+      }
+    ],
+    "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000303", "quantity": 1 }],
+    "boundQuoteCalculationId": "60000000-0000-4000-8000-000000000305",
+    "expectedBoundRev3": {
+      "serviceRevision": 3,
+      "basePrice": 500000,
+      "addOnsSubtotal": 50000,
+      "totalAmount": 550000,
+      "additionalWorkingDays": 2,
+      "estimatedTurnaroundWorkingDays": 7,
+      "newerServiceRevisionAvailable": true
+    },
+    "expectedFreshRev4": {
+      "serviceRevision": 4,
+      "basePrice": 700000,
+      "addOnsSubtotal": 105000,
+      "totalAmount": 805000,
+      "additionalWorkingDays": 2,
+      "estimatedTurnaroundWorkingDays": 8
+    },
+    "expectedWrongAuthorizedRevision": {
+      "serviceRevision": 4,
+      "status": 409,
+      "code": "service_revision_mismatch"
+    },
+    "expectedStalePublicRevision": {
+      "serviceRevision": 3,
+      "status": 409,
+      "code": "service_changed"
+    }
+  },
+  "domainRejections": [
+    {
+      "id": "public_reject_quote_only_non_disclosing",
+      "description": "Public selection of a quote_only option returns non-disclosing 422 invalid_addon_selection identical to unknown option ID.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000308", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "invalid_addon_selection"
+    },
+    {
+      "id": "public_reject_unknown_addon_non_disclosing",
+      "description": "Public selection of an unknown option ID returns uniform non-disclosing 422 invalid_addon_selection.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [{ "addOnId": "99000000-0000-4000-8000-000000000399", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "invalid_addon_selection"
+    },
+    {
+      "id": "missing_required_addon_group",
+      "description": "Omitting every option in a required group returns 422 missing_required_addon_group.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": []
+      },
+      "expectedStatus": 422,
+      "expectedCode": "missing_required_addon_group"
+    },
+    {
+      "id": "addon_quantity_exceeds_maximum",
+      "description": "Quantity 5 on layered source export (maxQuantity 4) returns 422 addon_quantity_exceeds_maximum.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": 5 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "addon_quantity_exceeds_maximum"
+    },
+    {
+      "id": "duplicate_addon_selection",
+      "description": "Repeating the same addOnId in selections returns 422 duplicate_addon_selection.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [
+          { "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": 1 },
+          { "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": 2 }
+        ]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "duplicate_addon_selection"
+    },
+    {
+      "id": "duplicate_linked_addon_selection",
+      "description": "Explicit standalone selection for an Add-on already derived from a Request Form choice returns 422 duplicate_linked_addon_selection (#76).",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000301", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "duplicate_linked_addon_selection"
+    },
+    {
+      "id": "conflicting_addon_selection_linked",
+      "description": "Two linked Request Form choices mapped to different options in a single-selection group return 422 conflicting_addon_selection.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": [
+              "73000000-0000-4000-8000-000000000301",
+              "73000000-0000-4000-8000-000000000302"
+            ]
+          }
+        ],
+        "selections": []
+      },
+      "expectedStatus": 422,
+      "expectedCode": "conflicting_addon_selection"
+    },
+    {
+      "id": "conflicting_addon_selection_standalone",
+      "description": "Two explicit selections in a single-selection group return 422 conflicting_addon_selection.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [
+          { "addOnId": "71000000-0000-4000-8000-000000000301", "quantity": 1 },
+          { "addOnId": "71000000-0000-4000-8000-000000000302", "quantity": 1 }
+        ]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "conflicting_addon_selection"
+    },
+    {
+      "id": "overflow_unit",
+      "description": "Percentage unit amount exceeding MAX_SAFE_INTEGER returns 422 pricing_calculation_overflow.",
+      "catalog": "overflowServiceRev1",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000331", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "pricing_calculation_overflow"
+    },
+    {
+      "id": "overflow_line",
+      "description": "Line amount (unit * quantity) exceeding MAX_SAFE_INTEGER returns 422 pricing_calculation_overflow.",
+      "catalog": "overflowServiceRev1",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000332", "quantity": 2 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "pricing_calculation_overflow"
+    },
+    {
+      "id": "overflow_total",
+      "description": "totalAmount exceeding MAX_SAFE_INTEGER returns 422 pricing_calculation_overflow.",
+      "catalog": "overflowServiceRev1",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000333", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "pricing_calculation_overflow"
+    },
+    {
+      "id": "overflow_working_days",
+      "description": "estimatedTurnaroundWorkingDays exceeding MAX_SAFE_INTEGER returns 422 pricing_calculation_overflow.",
+      "catalog": "overflowServiceRev1",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000334", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "pricing_calculation_overflow"
+    },
+    {
+      "id": "currency_mismatch_custom_item",
+      "description": "Confirmed custom item denominated in USD against an IDR Service returns 422 currency_mismatch.",
+      "catalog": "serviceRev3",
+      "path": "authorized_quote",
+      "invocationRef": "boundRev3",
+      "request": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [],
+        "customItems": [
+          {
+            "itemId": "75000000-0000-4000-8000-000000000301",
+            "label": "Foreign currency adjustment",
+            "unitRule": {
+              "kind": "fixed",
+              "unitAmount": { "currency": "USD", "amount": 25 }
+            },
+            "quantity": 1,
+            "additionalTurnaround": { "enabled": false },
+            "confirmedByDesigner": true,
+            "catalogMutation": "none"
+          }
+        ]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "currency_mismatch"
+    }
+  ],
+  "internalWorkerDenials": [
+    {
+      "id": "internal_401_missing_bearer",
+      "description": "Missing or invalid worker Bearer token returns 401 worker_authentication_required with WWW-Authenticate: Bearer and zero retries.",
+      "auth": "missing",
+      "expectedStatus": 401,
+      "expectedCode": "worker_authentication_required",
+      "expectedProblemSchema": "WorkerUnauthorizedProblem",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "internal_403_foreign_workspace",
+      "description": "Foreign workspaceId inside RunInput returns non-disclosing 403 pricing_access_denied and zero retries.",
+      "inputPatch": { "workspaceId": "99000000-0000-4000-8000-000000000301" },
+      "expectedStatus": 403,
+      "expectedCode": "pricing_access_denied",
+      "expectedProblemSchema": "PricingAccessDeniedProblem",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "internal_403_reordered_run_input",
+      "description": "Reordered selectedSources array inside RunInput breaks invocation binding and returns 403 pricing_access_denied.",
+      "reverseSelectedSources": true,
+      "expectedStatus": 403,
+      "expectedCode": "pricing_access_denied",
+      "expectedProblemSchema": "PricingAccessDeniedProblem",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "internal_403_wrong_persisted_mode",
+      "description": "Invocation persisted under SchedulingAssistant mode returns 403 pricing_access_denied.",
+      "persistedModeOverride": "SchedulingAssistant",
+      "expectedStatus": 403,
+      "expectedCode": "pricing_access_denied",
+      "expectedProblemSchema": "PricingAccessDeniedProblem",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "internal_409_retired_generation",
+      "description": "Retired fixtureGeneration returns 409 stale_run_input and zero retries.",
+      "queueMetadataOverride": { "fixtureGeneration": 2 },
+      "expectedStatus": 409,
+      "expectedCode": "stale_run_input",
+      "expectedProblemSchema": "StaleRunInputProblem",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "internal_409_inactive_run",
+      "description": "Superseded or completed Analysis Run returns 409 stale_run_input and zero retries.",
+      "runActive": false,
+      "expectedStatus": 409,
+      "expectedCode": "stale_run_input",
+      "expectedProblemSchema": "StaleRunInputProblem",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "internal_503_unavailable",
+      "description": "Temporary database unavailability returns 503 service_unavailable without spending or resetting retries.",
+      "serviceUnavailable": true,
+      "expectedStatus": 503,
+      "expectedCode": "service_unavailable",
+      "expectedProblemSchema": "ServiceUnavailableProblem",
+      "expectedRetryDelta": 0
+    },
+    {
+      "id": "internal_422_missing_required_group",
+      "description": "Missing required Add-on group on internal worker path returns 422 PricingCalculationUnprocessableProblem with zero retries.",
+      "answersOverride": [],
+      "selectionsOverride": [],
+      "expectedStatus": 422,
+      "expectedCode": "missing_required_addon_group",
+      "expectedProblemSchema": "PricingCalculationUnprocessableProblem",
+      "expectedRetryDelta": 0
+    }
+  ],
+  "schemaRejections": [
+    {
+      "id": "selection_omitted_quantity",
+      "namespace": "v2",
+      "schema": "BriefAddOnSelection",
+      "value": { "addOnId": "71000000-0000-4000-8000-000000000305" }
+    },
+    {
+      "id": "selection_zero_quantity",
+      "namespace": "v2",
+      "schema": "BriefAddOnSelection",
+      "value": { "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": 0 }
+    },
+    {
+      "id": "selection_negative_quantity",
+      "namespace": "v2",
+      "schema": "BriefAddOnSelection",
+      "value": { "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": -1 }
+    },
+    {
+      "id": "selection_unsafe_quantity",
+      "namespace": "v2",
+      "schema": "BriefAddOnSelection",
+      "value": { "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": 9007199254740992 }
+    },
+    {
+      "id": "turnaround_disabled_with_days",
+      "namespace": "v2",
+      "schema": "AdditionalTurnaroundRule",
+      "value": { "enabled": false, "workingDaysPerUnit": 1 }
+    },
+    {
+      "id": "turnaround_enabled_zero_days",
+      "namespace": "v2",
+      "schema": "AdditionalTurnaroundRule",
+      "value": { "enabled": true, "workingDaysPerUnit": 0 }
+    },
+    {
+      "id": "turnaround_enabled_negative_days",
+      "namespace": "v2",
+      "schema": "AdditionalTurnaroundRule",
+      "value": { "enabled": true, "workingDaysPerUnit": -2 }
+    },
+    {
+      "id": "public_option_with_agent_guidance",
+      "namespace": "v2",
+      "schema": "PublicAddOnOption",
+      "value": {
+        "addOnId": "71000000-0000-4000-8000-000000000305",
+        "label": "Layered source export",
+        "visibility": "client_selectable",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 75000 } },
+        "defaultQuantity": 1,
+        "maxQuantity": 4,
+        "additionalTurnaround": { "enabled": false },
+        "agentGuidance": "Private note must never appear on public option."
+      }
+    },
+    {
+      "id": "public_option_quote_only",
+      "namespace": "v2",
+      "schema": "PublicAddOnOption",
+      "value": {
+        "addOnId": "71000000-0000-4000-8000-000000000308",
+        "label": "Prepress color calibration",
+        "visibility": "quote_only",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+        "defaultQuantity": 1,
+        "maxQuantity": 3,
+        "additionalTurnaround": { "enabled": false }
+      }
+    },
+    {
+      "id": "public_basis_with_agent_guidance",
+      "namespace": "v2",
+      "schema": "PublicServicePricingBasis",
+      "value": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "basePrice": { "currency": "IDR", "amount": 500000 },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": [],
+        "agentGuidance": "Leaked guidance."
+      }
+    },
+    {
+      "id": "authorized_quote_only_with_linked_choice",
+      "namespace": "v2",
+      "schema": "AuthorizedAddOnOption",
+      "value": {
+        "addOnId": "71000000-0000-4000-8000-000000000308",
+        "label": "Prepress color calibration",
+        "visibility": "quote_only",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+        "defaultQuantity": 1,
+        "maxQuantity": 3,
+        "additionalTurnaround": { "enabled": false },
+        "linkedFormChoice": {
+          "fieldId": "72000000-0000-4000-8000-000000000301",
+          "optionId": "73000000-0000-4000-8000-000000000301"
+        }
+      }
+    },
+    {
+      "id": "public_line_quote_only",
+      "namespace": "v2",
+      "schema": "PublicCalculatedAddOnLine",
+      "value": {
+        "groupId": "70000000-0000-4000-8000-000000000303",
+        "groupLabel": "Internal Quote options",
+        "addOnId": "71000000-0000-4000-8000-000000000308",
+        "label": "Prepress color calibration",
+        "visibility": "quote_only",
+        "selectionSource": "standalone",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+        "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+        "quantity": 1,
+        "lineAmount": { "currency": "IDR", "amount": 200000 },
+        "additionalTurnaroundEnabled": false,
+        "additionalWorkingDaysPerUnit": 0,
+        "additionalWorkingDays": 0
+      }
+    },
+    {
+      "id": "public_line_linked_missing_ref",
+      "namespace": "v2",
+      "schema": "PublicCalculatedAddOnLine",
+      "value": {
+        "groupId": "70000000-0000-4000-8000-000000000301",
+        "groupLabel": "Delivery scope",
+        "addOnId": "71000000-0000-4000-8000-000000000301",
+        "label": "Standard file set",
+        "visibility": "client_selectable",
+        "selectionSource": "linked_choice",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 0 } },
+        "resolvedUnitAmount": { "currency": "IDR", "amount": 0 },
+        "quantity": 1,
+        "lineAmount": { "currency": "IDR", "amount": 0 },
+        "additionalTurnaroundEnabled": false,
+        "additionalWorkingDaysPerUnit": 0,
+        "additionalWorkingDays": 0
+      }
+    },
+    {
+      "id": "public_line_standalone_with_linked_ref",
+      "namespace": "v2",
+      "schema": "PublicCalculatedAddOnLine",
+      "value": {
+        "groupId": "70000000-0000-4000-8000-000000000302",
+        "groupLabel": "Optional extras",
+        "addOnId": "71000000-0000-4000-8000-000000000305",
+        "label": "Layered source export",
+        "visibility": "client_selectable",
+        "selectionSource": "standalone",
+        "linkedFormChoice": {
+          "fieldId": "72000000-0000-4000-8000-000000000301",
+          "optionId": "73000000-0000-4000-8000-000000000301"
+        },
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 75000 } },
+        "resolvedUnitAmount": { "currency": "IDR", "amount": 75000 },
+        "quantity": 1,
+        "lineAmount": { "currency": "IDR", "amount": 75000 },
+        "additionalTurnaroundEnabled": false,
+        "additionalWorkingDaysPerUnit": 0,
+        "additionalWorkingDays": 0
+      }
+    },
+    {
+      "id": "public_line_disabled_turnaround_nonzero_days",
+      "namespace": "v2",
+      "schema": "PublicCalculatedAddOnLine",
+      "value": {
+        "groupId": "70000000-0000-4000-8000-000000000302",
+        "groupLabel": "Optional extras",
+        "addOnId": "71000000-0000-4000-8000-000000000306",
+        "label": "Handling fee",
+        "visibility": "client_selectable",
+        "selectionSource": "standalone",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 125000 } },
+        "resolvedUnitAmount": { "currency": "IDR", "amount": 125000 },
+        "quantity": 1,
+        "lineAmount": { "currency": "IDR", "amount": 125000 },
+        "additionalTurnaroundEnabled": false,
+        "additionalWorkingDaysPerUnit": 1,
+        "additionalWorkingDays": 1
+      }
+    },
+    {
+      "id": "public_line_enabled_turnaround_zero_days",
+      "namespace": "v2",
+      "schema": "PublicCalculatedAddOnLine",
+      "value": {
+        "groupId": "70000000-0000-4000-8000-000000000302",
+        "groupLabel": "Optional extras",
+        "addOnId": "71000000-0000-4000-8000-000000000305",
+        "label": "Layered source export",
+        "visibility": "client_selectable",
+        "selectionSource": "standalone",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 75000 } },
+        "resolvedUnitAmount": { "currency": "IDR", "amount": 75000 },
+        "quantity": 1,
+        "lineAmount": { "currency": "IDR", "amount": 75000 },
+        "additionalTurnaroundEnabled": true,
+        "additionalWorkingDaysPerUnit": 0,
+        "additionalWorkingDays": 0
+      }
+    },
+    {
+      "id": "public_request_policy_prose",
+      "namespace": "v2",
+      "schema": "PublicEstimateRequest",
+      "value": {
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "policyProse": "Charge double for rush work."
+      }
+    },
+    {
+      "id": "public_request_price",
+      "namespace": "v2",
+      "schema": "PublicEstimateRequest",
+      "value": {
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "price": { "currency": "IDR", "amount": 1000 }
+      }
+    },
+    {
+      "id": "public_request_rush_fee",
+      "namespace": "v2",
+      "schema": "PublicEstimateRequest",
+      "value": {
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "rushFee": 50000
+      }
+    },
+    {
+      "id": "public_request_commercial_usage_fee",
+      "namespace": "v2",
+      "schema": "PublicEstimateRequest",
+      "value": {
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "commercialUsageFee": 250000
+      }
+    },
+    {
+      "id": "public_request_custom_items",
+      "namespace": "v2",
+      "schema": "PublicEstimateRequest",
+      "value": {
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "customItems": []
+      }
+    },
+    {
+      "id": "authorized_request_policy_prose",
+      "namespace": "v2",
+      "schema": "AuthorizedQuoteCalculationRequest",
+      "value": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "customItems": [],
+        "policyProse": "Override price."
+      }
+    },
+    {
+      "id": "authorized_request_price",
+      "namespace": "v2",
+      "schema": "AuthorizedQuoteCalculationRequest",
+      "value": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "customItems": [],
+        "price": { "currency": "IDR", "amount": 1000 }
+      }
+    },
+    {
+      "id": "authorized_request_rush_fee",
+      "namespace": "v2",
+      "schema": "AuthorizedQuoteCalculationRequest",
+      "value": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "customItems": [],
+        "rushFee": 50000
+      }
+    },
+    {
+      "id": "authorized_request_commercial_usage_fee",
+      "namespace": "v2",
+      "schema": "AuthorizedQuoteCalculationRequest",
+      "value": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [],
+        "selections": [],
+        "customItems": [],
+        "commercialUsageFee": 250000
+      }
+    },
+    {
+      "id": "custom_item_unconfirmed",
+      "namespace": "v2",
+      "schema": "ConfirmedCustomQuoteItemInput",
+      "value": {
+        "itemId": "75000000-0000-4000-8000-000000000301",
+        "label": "Extended delivery packaging",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+        "quantity": 1,
+        "additionalTurnaround": { "enabled": false },
+        "confirmedByDesigner": false,
+        "catalogMutation": "none"
+      }
+    },
+    {
+      "id": "custom_item_catalog_mutation",
+      "namespace": "v2",
+      "schema": "ConfirmedCustomQuoteItemInput",
+      "value": {
+        "itemId": "75000000-0000-4000-8000-000000000301",
+        "label": "Extended delivery packaging",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+        "quantity": 1,
+        "additionalTurnaround": { "enabled": false },
+        "confirmedByDesigner": true,
+        "catalogMutation": "update_service"
+      }
+    },
+    {
+      "id": "suggestion_included_in_total_true",
+      "namespace": "v2",
+      "schema": "PolicyChargeSuggestion",
+      "value": {
+        "suggestionId": "74000000-0000-4000-8000-000000000301",
+        "label": "Extended delivery packaging",
+        "status": "pending_confirmation",
+        "includedInTotal": true,
+        "citations": [
+          {
+            "source": {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000303",
+              "revision": 3
+            },
+            "locator": { "kind": "Field", "pointer": "/pricingNotes/packaging" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "suggestion_confirmed_missing_item_id",
+      "namespace": "v2",
+      "schema": "PolicyChargeSuggestion",
+      "value": {
+        "suggestionId": "74000000-0000-4000-8000-000000000301",
+        "label": "Extended delivery packaging",
+        "status": "confirmed",
+        "includedInTotal": false,
+        "citations": [
+          {
+            "source": {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000303",
+              "revision": 3
+            },
+            "locator": { "kind": "Field", "pointer": "/pricingNotes/packaging" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "suggestion_pending_with_confirmed_item_id",
+      "namespace": "v2",
+      "schema": "PolicyChargeSuggestion",
+      "value": {
+        "suggestionId": "74000000-0000-4000-8000-000000000301",
+        "label": "Extended delivery packaging",
+        "status": "pending_confirmation",
+        "includedInTotal": false,
+        "confirmedItemId": "75000000-0000-4000-8000-000000000301",
+        "citations": [
+          {
+            "source": {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000303",
+              "revision": 3
+            },
+            "locator": { "kind": "Field", "pointer": "/pricingNotes/packaging" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "suggestion_missing_service_policy_citation",
+      "namespace": "v2",
+      "schema": "PolicyChargeSuggestion",
+      "value": {
+        "suggestionId": "74000000-0000-4000-8000-000000000301",
+        "label": "Extended delivery packaging",
+        "status": "pending_confirmation",
+        "includedInTotal": false,
+        "citations": [
+          {
+            "source": {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            "locator": { "kind": "Field", "pointer": "/description" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "undocumented_condition_with_fee",
+      "namespace": "v2",
+      "schema": "UndocumentedPricingCondition",
+      "value": {
+        "conditionId": "76000000-0000-4000-8000-000000000301",
+        "summary": "Brief mentions a 5000-copy print run.",
+        "amount": { "currency": "IDR", "amount": 50000 },
+        "citations": [
+          {
+            "source": {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            "locator": {
+              "kind": "Block",
+              "blockId": "77000000-0000-4000-8000-000000000301",
+              "quote": "Need assets prepared for a 5000-copy print run."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "policy_compounding_true",
+      "namespace": "v2",
+      "schema": "PricingCalculationPolicy",
+      "value": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": true,
+        "feeAdjustsDates": false
+      }
+    },
+    {
+      "id": "policy_fee_adjusts_dates_true",
+      "namespace": "v2",
+      "schema": "PricingCalculationPolicy",
+      "value": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": false,
+        "feeAdjustsDates": true
+      }
+    },
+    {
+      "id": "internal_request_custom_items",
+      "namespace": "internal",
+      "schema": "InternalQuoteCalculationRequest",
+      "invocationRef": "boundRev3",
+      "patch": { "customItems": [] }
+    },
+    {
+      "id": "internal_request_policy_prose",
+      "namespace": "internal",
+      "schema": "InternalQuoteCalculationRequest",
+      "invocationRef": "boundRev3",
+      "patch": { "policyProse": "Override price." }
+    },
+    {
+      "id": "internal_request_price",
+      "namespace": "internal",
+      "schema": "InternalQuoteCalculationRequest",
+      "invocationRef": "boundRev3",
+      "patch": { "price": { "currency": "IDR", "amount": 1 } }
+    },
+    {
+      "id": "internal_request_rush_fee",
+      "namespace": "internal",
+      "schema": "InternalQuoteCalculationRequest",
+      "invocationRef": "boundRev3",
+      "patch": { "rushFee": 50000 }
+    },
+    {
+      "id": "internal_request_commercial_usage_fee",
+      "namespace": "internal",
+      "schema": "InternalQuoteCalculationRequest",
+      "invocationRef": "boundRev3",
+      "patch": { "commercialUsageFee": 250000 }
+    },
+    {
+      "id": "internal_request_wrong_mode",
+      "namespace": "internal",
+      "schema": "InternalQuoteCalculationRequest",
+      "invocationRef": "boundRev3",
+      "patch": { "mode": "SchedulingAssistant" }
+    },
+    {
+      "id": "custom_item_line_unconfirmed",
+      "namespace": "v2",
+      "schema": "ConfirmedCustomQuoteItemLine",
+      "value": {
+        "itemId": "75000000-0000-4000-8000-000000000301",
+        "scope": "commission_only",
+        "catalogMutation": "none",
+        "confirmedByDesigner": false,
+        "label": "Extended delivery packaging",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+        "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+        "quantity": 1,
+        "lineAmount": { "currency": "IDR", "amount": 150000 },
+        "additionalTurnaroundEnabled": false,
+        "additionalWorkingDaysPerUnit": 0,
+        "additionalWorkingDays": 0
+      }
+    },
+    {
+      "id": "custom_item_line_catalog_mutation",
+      "namespace": "v2",
+      "schema": "ConfirmedCustomQuoteItemLine",
+      "value": {
+        "itemId": "75000000-0000-4000-8000-000000000301",
+        "scope": "commission_only",
+        "catalogMutation": "update_service",
+        "confirmedByDesigner": true,
+        "label": "Extended delivery packaging",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+        "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+        "quantity": 1,
+        "lineAmount": { "currency": "IDR", "amount": 150000 },
+        "additionalTurnaroundEnabled": false,
+        "additionalWorkingDaysPerUnit": 0,
+        "additionalWorkingDays": 0
+      }
+    },
+    {
+      "id": "authorized_result_catalog_mutated_true",
+      "namespace": "v2",
+      "schema": "AuthorizedQuoteCalculationResult",
+      "value": {
+        "path": "authorized_quote",
+        "calculationId": "60000000-0000-4000-8000-000000000399",
+        "quoteRef": {
+          "kind": "QuoteCalculation",
+          "id": "60000000-0000-4000-8000-000000000399"
+        },
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "commitment": "quote_not_proposal",
+        "catalogMutated": true,
+        "pricingBasis": {
+          "roundingMode": "half_up_per_unit",
+          "percentageBase": "base_price_only",
+          "compounding": false,
+          "feeAdjustsDates": false
+        },
+        "basePrice": { "currency": "IDR", "amount": 500000 },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnLines": [],
+        "addOnsSubtotal": { "currency": "IDR", "amount": 0 },
+        "customItems": [],
+        "customItemsSubtotal": { "currency": "IDR", "amount": 0 },
+        "totalAmount": { "currency": "IDR", "amount": 500000 },
+        "additionalWorkingDays": 0,
+        "estimatedTurnaroundWorkingDays": 5,
+        "policySuggestions": [],
+        "undocumentedConditions": []
+      }
+    },
+    {
+      "id": "service_policy_ref_wrong_kind",
+      "namespace": "v2",
+      "schema": "ServicePolicySourceRef",
+      "value": {
+        "kind": "Brief",
+        "id": "20000000-0000-4000-8000-000000000304",
+        "revision": 1
+      }
+    },
+    {
+      "id": "quote_calc_ref_wrong_kind",
+      "namespace": "v2",
+      "schema": "QuoteCalculationRef",
+      "value": {
+        "kind": "ScheduleCalculation",
+        "id": "60000000-0000-4000-8000-000000000301"
+      }
+    }
+  ]
+}

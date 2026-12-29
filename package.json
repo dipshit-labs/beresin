@@ -16,10 +16,11 @@
   "type": "module",
   "scripts": {
     "check": "pnpm fmt:check && pnpm lint && pnpm typecheck",
-    "contracts:check": "pnpm contracts:http && pnpm contracts:messaging && pnpm contracts:handoff",
+    "contracts:check": "pnpm contracts:http && pnpm contracts:messaging && pnpm contracts:handoff && pnpm contracts:pricing",
     "contracts:handoff": "node --test contracts/handoff/v2/contract.test.mjs",
     "contracts:http": "redocly lint --config contracts/http/redocly.yaml contracts/http/v1/openapi.yaml contracts/http/v2/openapi.yaml contracts/http/internal/v2/openapi.yaml && node contracts/http/check-bundle.mjs && node --test contracts/http/internal/v2/contract.test.mjs",
     "contracts:messaging": "node --test contracts/messaging/v1/contract.test.mjs contracts/messaging/v2/contract.test.mjs",
+    "contracts:pricing": "node --test contracts/pricing/v2/contract.test.mjs",
     "fmt": "oxfmt --no-error-on-unmatched-pattern",
     "fmt:check": "oxfmt --check --no-error-on-unmatched-pattern",
     "lint": "oxlint --type-aware --deny-warnings",
