@@ -18,6 +18,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
@@ -102,6 +104,20 @@ func NewIsolatedDB(t *testing.T) *IsolatedDB {
 		MigrationsDir: migrationsDir,
 		Pool:          pool,
 	}
+}
+
+// MigrateUpTo exercises historical migration boundaries without crossing
+// irreversible migrations. Each test owns its isolated database.
+func MigrateUpTo(t *testing.T, iso *IsolatedDB, version int64) {
+	t.Helper()
+	conn := stdlib.OpenDBFromPool(iso.Pool)
+	defer func() { _ = conn.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS(iso.MigrationsDir))
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	_, err = provider.UpTo(ctx, version)
+	require.NoError(t, err)
 }
 
 // NewMigratedDB creates an isolated PostgreSQL database and applies all shared goose migrations.

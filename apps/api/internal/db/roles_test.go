@@ -278,8 +278,8 @@ func TestAnalysisQueueV2WorkerRole(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	iso := testutil.NewMigratedDB(t)
-	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 12))
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 12)
 	owner := iso.Pool
 	worker := testutil.OpenAgentPool(t, iso.DatabaseURL)
 	g := seedMinimalCommission(t, ctx, owner, "queue-v2-worker")

@@ -77,6 +77,22 @@ func seedMinimalCommission(t *testing.T, ctx context.Context, pool *pgxpool.Pool
 	return g
 }
 
+func TestServiceRevisionRollbackAlwaysRejected(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 14)
+	requirePgErrorCode(t, db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir), "23514")
+
+	g := seedMinimalCommission(t, ctx, iso.Pool, "service-revision-guard")
+	var revision int64
+	require.NoError(t, iso.Pool.QueryRow(ctx, "UPDATE services SET title = 'Updated' WHERE id = $1 RETURNING revision", g.serviceID).Scan(&revision))
+	require.Equal(t, int64(2), revision)
+	requirePgErrorCode(t, db.MigrateDownToZero(ctx, iso.DatabaseURL, iso.MigrationsDir), "23514")
+	require.NoError(t, iso.Pool.QueryRow(ctx, "SELECT revision FROM services WHERE id = $1", g.serviceID).Scan(&revision))
+	require.Equal(t, int64(2), revision)
+}
+
 func TestMigrationsUpDownAndConstraints(t *testing.T) {
 	t.Parallel()
 
@@ -85,7 +101,7 @@ func TestMigrationsUpDownAndConstraints(t *testing.T) {
 
 	// Clean up from empty database, roll down, and re-apply cleanly.
 	require.Equal(t, filepath.Join("database", "migrations"), filepath.Join(filepath.Base(filepath.Dir(iso.MigrationsDir)), filepath.Base(iso.MigrationsDir)))
-	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	testutil.MigrateUpTo(t, iso, 13)
 	require.NoError(t, db.MigrateDownToZero(ctx, iso.DatabaseURL, iso.MigrationsDir))
 	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
 
@@ -381,7 +397,7 @@ func TestMigrationsPreservePublicPrivileges(t *testing.T) {
 	_, err = iso.Pool.Exec(ctx, `GRANT SELECT ON public.preexisting_public_check TO PUBLIC`)
 	require.NoError(t, err)
 
-	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	testutil.MigrateUpTo(t, iso, 13)
 
 	var hasPublicSelect bool
 	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT has_table_privilege('public', 'public.preexisting_public_check', 'SELECT')`).Scan(&hasPublicSelect))
@@ -396,7 +412,8 @@ func TestMigration00007DownGuardProtectsCleanupLedger(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	iso := testutil.NewMigratedDB(t)
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 7)
 	pool := iso.Pool
 
 	designerID := uuid.New()
@@ -468,7 +485,8 @@ func TestAccountEntryMigrationRejectsRollbackWithStoredData(t *testing.T) {
 			t.Parallel()
 
 			ctx := t.Context()
-			iso := testutil.NewMigratedDB(t)
+			iso := testutil.NewIsolatedDB(t)
+			testutil.MigrateUpTo(t, iso, 11)
 			seedMinimalCommission(t, ctx, iso.Pool, "account-rollback")
 			accountID := uuid.New()
 			_, err := iso.Pool.Exec(ctx, `INSERT INTO accounts (id) VALUES ($1)`, accountID)
@@ -491,8 +509,8 @@ func TestAccountEntryRollbackDoesNotWaitForVerification(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	iso := testutil.NewMigratedDB(t)
-	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 11))
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 11)
 	accountID := uuid.New()
 	_, err := iso.Pool.Exec(ctx, `INSERT INTO accounts (id) VALUES ($1)`, accountID)
 	require.NoError(t, err)
@@ -535,8 +553,8 @@ func TestAnalysisQueueV2MigrationPreservesLegacyRowsAndRejectsDataLoss(t *testin
 	t.Parallel()
 
 	ctx := t.Context()
-	iso := testutil.NewMigratedDB(t)
-	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 11))
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 11)
 	g := seedMinimalCommission(t, ctx, iso.Pool, "queue-v2-migration")
 	commandID, eventID := uuid.New(), uuid.New()
 	_, err := iso.Pool.Exec(ctx, `
@@ -563,8 +581,7 @@ func TestAnalysisQueueV2MigrationPreservesLegacyRowsAndRejectsDataLoss(t *testin
 		require.True(t, preserved)
 	}
 
-	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
-	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 12))
+	testutil.MigrateUpTo(t, iso, 12)
 	assertLegacyRows()
 	var unbound bool
 	require.NoError(t, iso.Pool.QueryRow(ctx, `
@@ -577,8 +594,7 @@ func TestAnalysisQueueV2MigrationPreservesLegacyRowsAndRejectsDataLoss(t *testin
 
 	require.NoError(t, db.MigrateDown(ctx, iso.DatabaseURL, iso.MigrationsDir))
 	assertLegacyRows()
-	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
-	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 12))
+	testutil.MigrateUpTo(t, iso, 12)
 
 	_, err = iso.Pool.Exec(ctx, `
 		INSERT INTO analysis_queue_generations (deployment, fixture_generation) VALUES ('competition-test', 3)

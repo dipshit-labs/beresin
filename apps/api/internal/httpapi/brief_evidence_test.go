@@ -159,9 +159,9 @@ func TestPrivateBriefEvidenceField(t *testing.T) {
 
 func TestPrivateBriefEvidenceAfterMigrationWithAPIRole(t *testing.T) {
 	t.Parallel()
-	database := testutil.NewMigratedDB(t)
+	database := testutil.NewIsolatedDB(t)
 	ctx := t.Context()
-	require.NoError(t, db.MigrateDown(ctx, database.DatabaseURL, database.MigrationsDir))
+	testutil.MigrateUpTo(t, database, 12)
 	contracts := filepath.Join(database.MigrationsDir, "..", "..", "contracts")
 	fixture := loadEvidenceHandoff(t, contracts)
 	execEvidenceFixture(t, database, `INSERT INTO analysis_queue_generations (deployment, fixture_generation)
@@ -190,7 +190,7 @@ func TestPrivateBriefEvidenceAfterMigrationWithAPIRole(t *testing.T) {
 	apiPool, err := pgxpool.NewWithConfig(ctx, cfg)
 	require.NoError(t, err)
 	t.Cleanup(apiPool.Close)
-	require.NoError(t, db.MigrateUp(ctx, database.DatabaseURL, database.MigrationsDir))
+	testutil.MigrateUpTo(t, database, 13)
 
 	// Read the backfilled evidence and capture newly inserted Briefs through the
 	// same restricted role. Direct changes to the saved evidence still fail.
