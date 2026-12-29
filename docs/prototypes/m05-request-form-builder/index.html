@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Request Form Builder · Poster Konser A3 · Beresin</title>
+    <link rel="icon" href="./assets/beresin-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-stage">Lewati ke konten utama</a>
+
+    <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <div id="app-root"></div>
+
+    <!-- Mobile Workspace Navigation Drawer -->
+    <div id="drawer-backdrop" class="overlay-backdrop" hidden>
+      <div
+        id="mobile-drawer"
+        class="side-drawer is-left"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-drawer-title"
+        tabindex="-1"
+      >
+        <div class="drawer-head">
+          <h2 id="mobile-drawer-title" class="drawer-title">Menu workspace</h2>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-mobile-drawer
+            aria-label="Tutup menu workspace"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="18"
+              height="18"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="drawer-body" id="mobile-drawer-body"></div>
+      </div>
+    </div>
+
+    <!-- Safe Delete Confirmation Dialog -->
+    <div id="delete-backdrop" class="overlay-backdrop is-centered" hidden>
+      <div
+        id="delete-dialog"
+        class="confirm-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-dialog-title"
+        aria-describedby="delete-dialog-desc"
+        tabindex="-1"
+      >
+        <h2 id="delete-dialog-title" class="dialog-title">Hapus pertanyaan</h2>
+        <p id="delete-dialog-desc" class="dialog-desc"></p>
+        <div class="dialog-actions">
+          <button type="button" class="btn" id="btn-cancel-delete">Batal</button>
+          <button type="button" class="btn btn-danger" id="btn-confirm-delete">
+            Hapus pertanyaan
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype Inspector Floating Trigger & Drawer (hidden when ?capture=clean) -->
+    <button
+      type="button"
+      id="inspector-fab"
+      class="inspector-fab"
+      aria-controls="inspector-drawer"
+      aria-expanded="false"
+      aria-label="Buka panel simulasi prototipe (Alt+P)"
+    >
+      <span>Prototipe</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        width="14"
+        height="14"
+      >
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </button>
+
+    <div id="inspector-backdrop" class="overlay-backdrop is-right" hidden>
+      <div
+        id="inspector-drawer"
+        class="side-drawer is-right"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="inspector-title"
+        tabindex="-1"
+      >
+        <div class="drawer-head">
+          <div>
+            <h2 id="inspector-title" class="drawer-title">Simulasi prototipe</h2>
+            <p class="drawer-subtitle">Data lokal di memori tab · Bukan API persistensi final</p>
+          </div>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-inspector
+            aria-label="Tutup panel simulasi prototipe"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="18"
+              height="18"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="drawer-body" id="inspector-body"></div>
+      </div>
+    </div>
+
+    <div id="toast-region" class="toast-region" aria-label="Notifikasi"></div>
+
+    <script src="./prototype.js"></script>
+  </body>
+</html>
