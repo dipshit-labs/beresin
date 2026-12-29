@@ -3469,17 +3469,6 @@
     }
   },
   {
-    "name": "Stale public estimate returns service_changed conflict",
-    "schema": "Problem",
-    "valid": true,
-    "value": {
-      "type": "about:blank",
-      "title": "Conflict",
-      "status": 409,
-      "code": "service_changed"
-    }
-  },
-  {
     "name": "Authorized quote mismatch returns service_revision_mismatch conflict without silent rebase",
     "schema": "Problem",
     "valid": true,

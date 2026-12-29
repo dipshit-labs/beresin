@@ -4,15 +4,9 @@ This specification defines structured Service pricing and Quote calculations for
 
 ## Scope and proof boundary
 
-This directory contains three specification artifacts:
+[The conformance suite](contract.test.mjs) validates [fixtures](conformance-cases.json) against the bundled HTTP and messaging v2 schemas. A reference `BigInt` evaluator checks expected totals and error codes. These checks do not verify runtime enforcement in Go, the worker, PostgreSQL, or the web client.
 
-1. `README.md` specifies Go authority, exact integer arithmetic, quantity bounds, turnaround rules, privacy boundaries, linked-choice rules, policy suggestions, problem codes, and named future runtime owners.
-2. `conformance-cases.json` defines positive, projection, rounding, order invariance, revision immutability, policy suggestion, denial, domain rejection, and strict JSON schema rejection cases.
-3. `contract.test.mjs` validates fixtures against the bundled HTTP v2, internal HTTP v2, and messaging v2 schemas. It also runs a reference `BigInt` pricing evaluator against expected totals and error codes and checks negative payload mutations.
-
-These artifacts prove the contract specification only. They verify schema validity, exact arithmetic rules, strict privacy boundaries, cross-contract `Citation` alignment, and documented error codes. They do not prove runtime enforcement in Go, the worker, PostgreSQL, or the web client.
-
-Backend review of the examples is pending before closing issue #122. The pull request and issue #122 record the revision, executed commands, and verification results. Separate implementation tasks own the Go calculator, worker tool client, web display, and integrated runtime tests.
+The pull request records the verified revision, commands, and results. Backend must review the examples before closing issue #122.
 
 ## Authority and immutable Service revision basis
 
@@ -46,7 +40,7 @@ The exact formulas for one line are:
 3. For the line amount, `lineAmount = resolvedUnitAmount * quantity`.
 4. For additional Working Days, when `additionalTurnaround.enabled` is `false`, both `additionalWorkingDaysPerUnit` and `additionalWorkingDays` are `0`. When `additionalTurnaround.enabled` is `true`, `additionalWorkingDaysPerUnit = additionalTurnaround.workingDaysPerUnit` and `additionalWorkingDays = additionalWorkingDaysPerUnit * quantity`.
 
-Rounding per unit differs from rounding the line total. For `basePrice = IDR 50005`, `basisPoints = 1000`, and `quantity = 2`, per-unit rounding produces unit `5001`, line `10002`, and total `60007`. Line-total rounding would produce line `10001` and total `60006`, which fails this contract. For `basePrice = IDR 5`, `basisPoints = 1000`, and `quantity = 2`, per-unit rounding produces unit `1`, line `2`, and total `7`, whereas line-total rounding would produce line `1` and total `6`.
+For `basePrice = IDR 50005`, `basisPoints = 1000`, and `quantity = 2`, per-unit rounding produces unit `5001`, line `10002`, and total `60007`. Rounding the line total instead produces line `10001` and total `60006`.
 
 The totals are order invariant:
 
@@ -122,16 +116,9 @@ All internal worker denials spend zero inference retries and return uniform, non
 
 Findings of kind `Calculation` in `CommissionAnalysisCompleted` cite `QuoteCalculation` snapshots through `CalculationLine` pointers such as `"/totalAmount"`, matching `contracts/messaging/v2/fixtures/fresh-reply.json`. Valid JSON pointers into `AuthorizedQuoteCalculationResult` also include `"/addOnsSubtotal"`, `"/customItemsSubtotal"`, `"/estimatedTurnaroundWorkingDays"`, and line pointers such as `"/addOnLines/0/lineAmount"`.
 
-## Named future runtime owners
+## Runtime ownership
 
-| Responsibility                                        | Track    | Target packages and entry points                                                                                                                                              |
-| ----------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Go authoritative pricing calculator and catalog basis | Backend  | New pricing calculator package under `apps/api/internal/catalog/` or `apps/api/internal/commission/`, called from `apps/api/internal/commission/intake.go` and Quote handlers |
-| Public estimate and authorized Quote HTTP handlers    | Backend  | `apps/api/internal/httpapi/public.go`, `apps/api/internal/httpapi/commissions.go`, and `apps/api/internal/httpapi/router.go`                                                  |
-| Internal worker Quote endpoint and generation lock    | Backend  | Dedicated internal handler in `apps/api/internal/httpapi/` wired off public proxy paths in `apps/api/cmd/root.go`, delegating to `apps/api/internal/commission/`              |
-| Worker scoped Quote tool client                       | AI       | Scoped client and tool alongside `apps/agent/src/v2/brief-evidence-client.ts` and `apps/agent/src/v2/brief-evidence-tool.ts`, bound to trusted `RequestContext`               |
-| Web estimate and Quote display                        | Frontend | Public Brief intake under `apps/web/src/features/brief/` and Workspace Quote view under `apps/web/src/features/workspace/`, displaying Go-computed figures only               |
-| Integrated runtime verification                       | All      | Go unit and HTTP tests in `apps/api/internal/httpapi/`, worker tests in `apps/agent/src/v2/`, and Backend review of this specification before closing issue #122              |
+Backend owns the Go calculator, catalog basis, HTTP endpoints, and generation lock. The AI track owns the scoped worker tool client. Frontend owns the display of Go-computed results. All tracks share integrated runtime verification.
 
 ## Verification commands
 

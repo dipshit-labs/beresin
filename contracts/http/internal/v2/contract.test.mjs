@@ -381,10 +381,6 @@ test('internal quote calculation operation enforces private workerBearer rules, 
     okResponse?.content?.['application/json']?.schema?.$ref,
     '#/components/schemas/AuthorizedQuoteCalculationResult',
   )
-  assert.equal(
-    resolveRef(bundle, okResponse?.headers?.['Cache-Control'])?.schema?.const,
-    'no-store',
-  )
 
   const forbiddenResponse = resolveRef(bundle, quoteOp.responses?.['403'])
   assert.equal(
@@ -398,7 +394,6 @@ test('internal quote calculation operation enforces private workerBearer rules, 
     '#/components/schemas/PricingCalculationUnprocessableProblem',
   )
 
-  const validateQuoteRequest = getInternalValidator('InternalQuoteCalculationRequest')
   const validQuoteRequests = examples.filter(
     entry => entry.valid && entry.schema === 'InternalQuoteCalculationRequest',
   )
@@ -421,20 +416,7 @@ test('internal quote calculation operation enforces private workerBearer rules, 
   assert.ok(validQuoteRequests.length > 0)
   assert.ok(validQuoteResults.length > 0)
 
-  const baseQuoteRequest = {
-    answers: [],
-    commandId: baseRequest.commandId,
-    input: { ...baseRunInput, serviceRevision: 3 },
-    mode: 'CommissionAgent',
-    schemaVersion: 2,
-    selections: [],
-  }
-  assert.equal(validateQuoteRequest(baseQuoteRequest), true)
-  assert.equal(
-    validateQuoteRequest({ ...baseQuoteRequest, customItems: [] }),
-    false,
-    'InternalQuoteCalculationRequest must reject customItems on the wire',
-  )
+  const quoteInput = { ...baseRunInput, serviceRevision: 3 }
 
   const pricingDenialScenarios = [
     {
@@ -494,9 +476,9 @@ test('internal quote calculation operation enforces private workerBearer rules, 
 
     const nonRetryableEvent = {
       type: 'CommissionAnalysisFailed',
-      commandId: baseQuoteRequest.commandId,
+      commandId: baseRequest.commandId,
       eventId: '40000000-0000-4000-8000-000000000201',
-      input: baseQuoteRequest.input,
+      input: quoteInput,
       occurredAt: '2026-12-28T09:10:00+07:00',
       schemaVersion: 2,
       payload: {

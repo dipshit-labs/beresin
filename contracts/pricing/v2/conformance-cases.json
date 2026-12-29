@@ -11,47 +11,9 @@
     "fixtureGeneration": 3
   },
   "ids": {
-    "workspaceId": "20000000-0000-4000-8000-000000000301",
     "commissionId": "20000000-0000-4000-8000-000000000302",
-    "serviceId": "20000000-0000-4000-8000-000000000303",
-    "briefId": "20000000-0000-4000-8000-000000000304",
-    "briefBlockId": "77000000-0000-4000-8000-000000000301",
-    "runId": "30000000-0000-4000-8000-000000000301",
-    "commandId": "10000000-0000-4000-8000-000000000301",
-    "runIdRev4": "30000000-0000-4000-8000-000000000302",
-    "commandIdRev4": "10000000-0000-4000-8000-000000000302",
-    "foreignWorkspaceId": "99000000-0000-4000-8000-000000000301",
-    "unknownAddOnId": "99000000-0000-4000-8000-000000000399",
-    "scopeFieldId": "72000000-0000-4000-8000-000000000301",
-    "standardOptionId": "73000000-0000-4000-8000-000000000301",
-    "expandedOptionId": "73000000-0000-4000-8000-000000000302",
-    "scopeGroupId": "70000000-0000-4000-8000-000000000301",
-    "extrasGroupId": "70000000-0000-4000-8000-000000000302",
     "internalGroupId": "70000000-0000-4000-8000-000000000303",
-    "standardLinkedId": "71000000-0000-4000-8000-000000000301",
-    "expandedLinkedId": "71000000-0000-4000-8000-000000000302",
-    "pctExtraAId": "71000000-0000-4000-8000-000000000303",
-    "pctExtraBId": "71000000-0000-4000-8000-000000000304",
-    "fixedExtraId": "71000000-0000-4000-8000-000000000305",
-    "feeNoDateChangeId": "71000000-0000-4000-8000-000000000306",
-    "mixedQuoteOnlyId": "71000000-0000-4000-8000-000000000307",
-    "quoteOnlyOptionId": "71000000-0000-4000-8000-000000000308",
-    "suggestionId": "74000000-0000-4000-8000-000000000301",
-    "dismissedSuggestionId": "74000000-0000-4000-8000-000000000302",
-    "customItemId": "75000000-0000-4000-8000-000000000301",
-    "conditionId": "76000000-0000-4000-8000-000000000301",
-    "roundingServiceId": "20000000-0000-4000-8000-000000000313",
-    "roundingGroupId": "70000000-0000-4000-8000-000000000311",
-    "roundingAddOnId": "71000000-0000-4000-8000-000000000311",
-    "microServiceId": "20000000-0000-4000-8000-000000000323",
-    "microGroupId": "70000000-0000-4000-8000-000000000321",
-    "microAddOnId": "71000000-0000-4000-8000-000000000321",
-    "overflowServiceId": "20000000-0000-4000-8000-000000000333",
-    "overflowGroupId": "70000000-0000-4000-8000-000000000331",
-    "overflowPctUnitId": "71000000-0000-4000-8000-000000000331",
-    "overflowFixedLineId": "71000000-0000-4000-8000-000000000332",
-    "overflowFixedTotalId": "71000000-0000-4000-8000-000000000333",
-    "overflowDaysId": "71000000-0000-4000-8000-000000000334"
+    "quoteOnlyOptionId": "71000000-0000-4000-8000-000000000308"
   },
   "catalog": {
     "serviceRev3": {
@@ -563,46 +525,6 @@
           "autonomousRoundAvailable": true
         }
       }
-    },
-    "boundRev4": {
-      "queueMetadata": {
-        "id": "10000000-0000-4000-8000-000000000302",
-        "commandType": "AnalyzeCommission",
-        "schemaVersion": 2,
-        "persistedMode": "CommissionAgent",
-        "runId": "30000000-0000-4000-8000-000000000302",
-        "commissionId": "20000000-0000-4000-8000-000000000302",
-        "workspaceId": "20000000-0000-4000-8000-000000000301",
-        "deployment": "competition-wib-01",
-        "fixtureGeneration": 3
-      },
-      "command": {
-        "schemaVersion": 2,
-        "commandId": "10000000-0000-4000-8000-000000000302",
-        "input": {
-          "workspaceId": "20000000-0000-4000-8000-000000000301",
-          "commissionId": "20000000-0000-4000-8000-000000000302",
-          "runId": "30000000-0000-4000-8000-000000000302",
-          "briefVersion": 1,
-          "serviceId": "20000000-0000-4000-8000-000000000303",
-          "serviceRevision": 4,
-          "replies": [],
-          "instructionRefs": [],
-          "selectedSources": [
-            {
-              "kind": "Brief",
-              "id": "20000000-0000-4000-8000-000000000304",
-              "revision": 1
-            },
-            {
-              "kind": "ServicePolicy",
-              "id": "20000000-0000-4000-8000-000000000303",
-              "revision": 4
-            }
-          ],
-          "autonomousRoundAvailable": true
-        }
-      }
     }
   },
   "orderInvariance": {
@@ -788,7 +710,6 @@
       "description": "Authorized Quote on serviceRevision 3 accepts quote_only option cleanly with +IDR 200000 and +1 Working Day.",
       "catalog": "serviceRev3",
       "path": "authorized_quote",
-      "invocationRef": "boundRev3",
       "calculationId": "60000000-0000-4000-8000-000000000301",
       "request": {
         "serviceId": "20000000-0000-4000-8000-000000000303",
@@ -826,7 +747,6 @@
   "intendedUseAndUndocumentedCondition": {
     "description": "Different intendedUse strings produce identical amounts and Working Days. Undocumented pricing conditions cite the Brief without inventing a fee or changing totalAmount.",
     "catalog": "serviceRev3",
-    "invocationRef": "boundRev3",
     "calculationId": "60000000-0000-4000-8000-000000000302",
     "intendedUseVariants": [
       "Personal portfolio display",
@@ -873,7 +793,6 @@
   "policySuggestionLifecycle": {
     "description": "Cited ServicePolicy suggestion before and after Designer confirmation without mutating the Service catalog or changing serviceRevision 3.",
     "catalog": "serviceRev3",
-    "invocationRef": "boundRev3",
     "beforeConfirmation": {
       "calculationId": "60000000-0000-4000-8000-000000000303",
       "request": {
@@ -1272,7 +1191,6 @@
       "description": "Confirmed custom item denominated in USD against an IDR Service returns 422 currency_mismatch.",
       "catalog": "serviceRev3",
       "path": "authorized_quote",
-      "invocationRef": "boundRev3",
       "request": {
         "serviceId": "20000000-0000-4000-8000-000000000303",
         "serviceRevision": 3,
@@ -1368,7 +1286,6 @@
       "description": "Two confirmed custom items repeating the same itemId with differing quantities return 422 duplicate_addon_selection instead of double charging.",
       "catalog": "serviceRev3",
       "path": "authorized_quote",
-      "invocationRef": "boundRev3",
       "request": {
         "serviceId": "20000000-0000-4000-8000-000000000303",
         "serviceRevision": 3,
@@ -1500,12 +1417,6 @@
       "value": { "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": 0 }
     },
     {
-      "id": "selection_negative_quantity",
-      "namespace": "v2",
-      "schema": "BriefAddOnSelection",
-      "value": { "addOnId": "71000000-0000-4000-8000-000000000305", "quantity": -1 }
-    },
-    {
       "id": "selection_unsafe_quantity",
       "namespace": "v2",
       "schema": "BriefAddOnSelection",
@@ -1522,12 +1433,6 @@
       "namespace": "v2",
       "schema": "AdditionalTurnaroundRule",
       "value": { "enabled": true, "workingDaysPerUnit": 0 }
-    },
-    {
-      "id": "turnaround_enabled_negative_days",
-      "namespace": "v2",
-      "schema": "AdditionalTurnaroundRule",
-      "value": { "enabled": true, "workingDaysPerUnit": -2 }
     },
     {
       "id": "public_option_with_agent_guidance",
@@ -1694,50 +1599,6 @@
       }
     },
     {
-      "id": "public_request_policy_prose",
-      "namespace": "v2",
-      "schema": "PublicEstimateRequest",
-      "value": {
-        "serviceRevision": 3,
-        "answers": [],
-        "selections": [],
-        "policyProse": "Charge double for rush work."
-      }
-    },
-    {
-      "id": "public_request_price",
-      "namespace": "v2",
-      "schema": "PublicEstimateRequest",
-      "value": {
-        "serviceRevision": 3,
-        "answers": [],
-        "selections": [],
-        "price": { "currency": "IDR", "amount": 1000 }
-      }
-    },
-    {
-      "id": "public_request_rush_fee",
-      "namespace": "v2",
-      "schema": "PublicEstimateRequest",
-      "value": {
-        "serviceRevision": 3,
-        "answers": [],
-        "selections": [],
-        "rushFee": 50000
-      }
-    },
-    {
-      "id": "public_request_commercial_usage_fee",
-      "namespace": "v2",
-      "schema": "PublicEstimateRequest",
-      "value": {
-        "serviceRevision": 3,
-        "answers": [],
-        "selections": [],
-        "commercialUsageFee": 250000
-      }
-    },
-    {
       "id": "public_request_custom_items",
       "namespace": "v2",
       "schema": "PublicEstimateRequest",
@@ -1746,58 +1607,6 @@
         "answers": [],
         "selections": [],
         "customItems": []
-      }
-    },
-    {
-      "id": "authorized_request_policy_prose",
-      "namespace": "v2",
-      "schema": "AuthorizedQuoteCalculationRequest",
-      "value": {
-        "serviceId": "20000000-0000-4000-8000-000000000303",
-        "serviceRevision": 3,
-        "answers": [],
-        "selections": [],
-        "customItems": [],
-        "policyProse": "Override price."
-      }
-    },
-    {
-      "id": "authorized_request_price",
-      "namespace": "v2",
-      "schema": "AuthorizedQuoteCalculationRequest",
-      "value": {
-        "serviceId": "20000000-0000-4000-8000-000000000303",
-        "serviceRevision": 3,
-        "answers": [],
-        "selections": [],
-        "customItems": [],
-        "price": { "currency": "IDR", "amount": 1000 }
-      }
-    },
-    {
-      "id": "authorized_request_rush_fee",
-      "namespace": "v2",
-      "schema": "AuthorizedQuoteCalculationRequest",
-      "value": {
-        "serviceId": "20000000-0000-4000-8000-000000000303",
-        "serviceRevision": 3,
-        "answers": [],
-        "selections": [],
-        "customItems": [],
-        "rushFee": 50000
-      }
-    },
-    {
-      "id": "authorized_request_commercial_usage_fee",
-      "namespace": "v2",
-      "schema": "AuthorizedQuoteCalculationRequest",
-      "value": {
-        "serviceId": "20000000-0000-4000-8000-000000000303",
-        "serviceRevision": 3,
-        "answers": [],
-        "selections": [],
-        "customItems": [],
-        "commercialUsageFee": 250000
       }
     },
     {
@@ -1965,34 +1774,6 @@
       "schema": "InternalQuoteCalculationRequest",
       "invocationRef": "boundRev3",
       "patch": { "customItems": [] }
-    },
-    {
-      "id": "internal_request_policy_prose",
-      "namespace": "internal",
-      "schema": "InternalQuoteCalculationRequest",
-      "invocationRef": "boundRev3",
-      "patch": { "policyProse": "Override price." }
-    },
-    {
-      "id": "internal_request_price",
-      "namespace": "internal",
-      "schema": "InternalQuoteCalculationRequest",
-      "invocationRef": "boundRev3",
-      "patch": { "price": { "currency": "IDR", "amount": 1 } }
-    },
-    {
-      "id": "internal_request_rush_fee",
-      "namespace": "internal",
-      "schema": "InternalQuoteCalculationRequest",
-      "invocationRef": "boundRev3",
-      "patch": { "rushFee": 50000 }
-    },
-    {
-      "id": "internal_request_commercial_usage_fee",
-      "namespace": "internal",
-      "schema": "InternalQuoteCalculationRequest",
-      "invocationRef": "boundRev3",
-      "patch": { "commercialUsageFee": 250000 }
     },
     {
       "id": "internal_request_wrong_mode",

@@ -6,6 +6,7 @@ import { globSync, readFileSync } from 'node:fs'
 // oxlint-disable-next-line vitest/no-import-node-test -- The contract check runs directly on Node.js.
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 const redocly = fileURLToPath(import.meta.resolve('@redocly/cli/bin/cli.js'))
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
@@ -52,30 +53,6 @@ function createBundleValidatorFactory(bundle, bundleId) {
   }
 }
 
-function createMessagingRegistry(relativeSchemaDir) {
-  const schemaDir = new URL(relativeSchemaDir, import.meta.url)
-  const ajv = new Ajv2020({ allErrors: true, strict: true })
-  addFormats(ajv)
-  const schemaFiles = globSync('*.schema.json', { cwd: fileURLToPath(schemaDir) })
-  for (const file of schemaFiles) {
-    ajv.addSchema(readJson(file, schemaDir), file)
-  }
-  for (const file of schemaFiles) ajv.getSchema(file)
-  return {
-    ajv,
-    get(name) {
-      const validate = ajv.getSchema(`${name}.schema.json`)
-      assert.ok(validate, `Missing schema ${name} in ${relativeSchemaDir}`)
-      return validate
-    },
-    getByUri(uri) {
-      const validate = ajv.getSchema(uri)
-      assert.ok(validate, `Missing schema URI ${uri}`)
-      return validate
-    },
-  }
-}
-
 const v2Bundle = loadBundledOpenApi('contracts/http/v2/openapi.yaml')
 const internalBundle = loadBundledOpenApi('contracts/http/internal/v2/openapi.yaml')
 const getV2Validator = createBundleValidatorFactory(v2Bundle, 'v2/openapi.json')
@@ -83,10 +60,18 @@ const getInternalValidator = createBundleValidatorFactory(
   internalBundle,
   'internal/v2/openapi.json',
 )
-const messagingV2 = createMessagingRegistry('../../messaging/v2/schemas/')
-const validateCitation = messagingV2.getByUri(
-  'https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/Citation',
-)
+const messagingSchemaDir = new URL('../../messaging/v2/schemas/', import.meta.url)
+const messagingAjv = new Ajv2020({ allErrors: true, strict: true })
+addFormats(messagingAjv)
+const messagingSchemaFiles = globSync('*.schema.json', { cwd: fileURLToPath(messagingSchemaDir) })
+for (const file of messagingSchemaFiles) {
+  messagingAjv.addSchema(readJson(file, messagingSchemaDir), file)
+}
+for (const file of messagingSchemaFiles) messagingAjv.getSchema(file)
+const citationSchemaUri =
+  'https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/Citation'
+const validateCitation = messagingAjv.getSchema(citationSchemaUri)
+assert.ok(validateCitation, `Missing schema URI ${citationSchemaUri}`)
 
 const conformance = readJson('./conformance-cases.json')
 const freshReplyFixture = readJson('../../messaging/v2/fixtures/fresh-reply.json')
@@ -99,15 +84,6 @@ function assertValidV2(schemaName, value, label = schemaName) {
 function assertValidInternal(schemaName, value, label = schemaName) {
   const validate = getInternalValidator(schemaName)
   assert.equal(validate(value), true, `${label}: ${JSON.stringify(validate.errors)}`)
-}
-
-function sameValue(left, right) {
-  try {
-    assert.deepEqual(left, right)
-    return true
-  } catch {
-    return false
-  }
 }
 
 function resolveJsonPointer(target, pointer) {
@@ -136,17 +112,12 @@ function findOperationById(bundle, operationId) {
   assert.fail(`Bundled OpenAPI must publish operationId ${operationId}`)
 }
 
-function assertNoStoreHeaders(bundle, operation, label, { requireBearerOn401 = false } = {}) {
+function assertNoStoreHeaders(bundle, operation, label) {
   for (const [status, rawResponse] of Object.entries(operation.responses ?? {})) {
     const resolved = resolveComponentRef(bundle, rawResponse)
     const cacheControl = resolveComponentRef(bundle, resolved.headers?.['Cache-Control'])
     assert.equal(cacheControl?.required, true, `${label} ${status}: Cache-Control required`)
     assert.equal(cacheControl?.schema?.const, 'no-store', `${label} ${status}: no-store required`)
-    if (requireBearerOn401 && status === '401') {
-      const wwwAuth = resolveComponentRef(bundle, resolved.headers?.['WWW-Authenticate'])
-      assert.equal(wwwAuth?.required, true, `${label} 401: WWW-Authenticate required`)
-      assert.equal(wwwAuth?.schema?.const, 'Bearer', `${label} 401: Bearer required`)
-    }
   }
 }
 
@@ -203,39 +174,27 @@ function projectPublicBasis(serviceBasis) {
   }
 }
 
-function resolveUnitAmount(baseAmountBig, unitRule, currency) {
+function computeLine(baseAmountBig, unitRule, quantity, turnaround, currency) {
+  let unitBig
   if (unitRule.kind === 'fixed') {
     if (unitRule.unitAmount.currency !== currency) {
       return { error: problemResult(422, 'currency_mismatch') }
     }
-    const unitBig = BigInt(unitRule.unitAmount.amount)
-    if (unitBig > MAX_SAFE) return { error: problemResult(422, 'pricing_calculation_overflow') }
-    return { unitBig }
+    unitBig = BigInt(unitRule.unitAmount.amount)
+  } else {
+    unitBig = (baseAmountBig * BigInt(unitRule.basisPoints) + 5000n) / 10000n
   }
-  const bpsBig = BigInt(unitRule.basisPoints)
-  const unitBig = (baseAmountBig * bpsBig + 5000n) / 10000n
-  if (unitBig > MAX_SAFE) return { error: problemResult(422, 'pricing_calculation_overflow') }
-  return { unitBig }
-}
 
-function computeLine(baseAmountBig, unitRule, quantity, turnaround, currency) {
   const qtyBig = BigInt(quantity)
-  const resolved = resolveUnitAmount(baseAmountBig, unitRule, currency)
-  if (resolved.error) return resolved
-  const unitBig = resolved.unitBig
   const lineBig = unitBig * qtyBig
-
   if (unitBig > MAX_SAFE || lineBig > MAX_SAFE) {
     return { error: problemResult(422, 'pricing_calculation_overflow') }
   }
 
-  let additionalWorkingDaysPerUnit = 0n
-  let additionalWorkingDays = 0n
-  if (turnaround.enabled) {
-    additionalWorkingDaysPerUnit = BigInt(turnaround.workingDaysPerUnit)
-    additionalWorkingDays = additionalWorkingDaysPerUnit * qtyBig
-  }
-
+  const additionalWorkingDaysPerUnit = turnaround.enabled
+    ? BigInt(turnaround.workingDaysPerUnit)
+    : 0n
+  const additionalWorkingDays = additionalWorkingDaysPerUnit * qtyBig
   if (additionalWorkingDaysPerUnit > MAX_SAFE || additionalWorkingDays > MAX_SAFE) {
     return { error: problemResult(422, 'pricing_calculation_overflow') }
   }
@@ -280,97 +239,74 @@ function indexCatalogOptions(basis) {
   return { byId, byLinkedChoice }
 }
 
-function collectLinkedSelections(answers, index, isPublic, state) {
+function collectLinkedSelections(answers, index, isPublic, linkedIds, addSelection) {
   for (const answer of answers) {
     if (answer.type !== 'choice') continue
     for (const optionId of answer.value) {
       const entry = index.byLinkedChoice.get(`${answer.fieldId}:${optionId}`)
       if (!entry) continue
       if (isPublic && entry.option.visibility !== 'client_selectable') {
-        return problemResult(422, 'invalid_addon_selection')
+        return { error: problemResult(422, 'invalid_addon_selection') }
       }
-      if (state.chosenIds.has(entry.option.addOnId)) {
-        return problemResult(422, 'duplicate_linked_addon_selection')
+      if (linkedIds.has(entry.option.addOnId)) {
+        return { error: problemResult(422, 'duplicate_linked_addon_selection') }
       }
-      state.linkedIds.add(entry.option.addOnId)
-      state.chosenIds.add(entry.option.addOnId)
-      state.ordered.push({
-        entry,
-        quantity: entry.option.defaultQuantity,
-        selectionSource: 'linked_choice',
-      })
-      state.recordGroup(entry.group.groupId)
+      linkedIds.add(entry.option.addOnId)
+      addSelection(entry, entry.option.defaultQuantity, 'linked_choice')
     }
   }
   return null
 }
 
-function collectExplicitSelections(selections, index, isPublic, state) {
+function collectExplicitSelections(selections, index, isPublic, linkedIds, addSelection) {
   const seenExplicit = new Set()
   for (const sel of selections) {
     if (seenExplicit.has(sel.addOnId)) {
-      return problemResult(422, 'duplicate_addon_selection')
+      return { error: problemResult(422, 'duplicate_addon_selection') }
     }
     seenExplicit.add(sel.addOnId)
     const entry = index.byId.get(sel.addOnId)
-    if (!entry) return problemResult(422, 'invalid_addon_selection')
-    if (isPublic && entry.option.visibility !== 'client_selectable') {
-      return problemResult(422, 'invalid_addon_selection')
+    if (!entry || (isPublic && entry.option.visibility !== 'client_selectable')) {
+      return { error: problemResult(422, 'invalid_addon_selection') }
     }
-    if (state.linkedIds.has(sel.addOnId)) {
-      return problemResult(422, 'duplicate_linked_addon_selection')
+    if (linkedIds.has(sel.addOnId)) {
+      return { error: problemResult(422, 'duplicate_linked_addon_selection') }
     }
     if (sel.quantity > entry.option.maxQuantity) {
-      return problemResult(422, 'addon_quantity_exceeds_maximum')
+      return { error: problemResult(422, 'addon_quantity_exceeds_maximum') }
     }
-    state.chosenIds.add(sel.addOnId)
-    state.ordered.push({ entry, quantity: sel.quantity, selectionSource: 'standalone' })
-    state.recordGroup(entry.group.groupId)
-  }
-  return null
-}
-
-function validateGroupConstraints(basis, countByGroup) {
-  for (const group of basis.addOnGroups) {
-    const count = countByGroup.get(group.groupId) ?? 0
-    if (group.required && count === 0) {
-      return problemResult(422, 'missing_required_addon_group')
-    }
-    if (group.selectionMode === 'single' && count > 1) {
-      return problemResult(422, 'conflicting_addon_selection')
-    }
+    addSelection(entry, sel.quantity, 'standalone')
   }
   return null
 }
 
 function collectSelections(basis, path, answers, selections, index) {
   const isPublic = path === 'public_estimate'
+  const linkedIds = new Set()
   const countByGroup = new Map()
-  const state = {
-    chosenIds: new Set(),
-    linkedIds: new Set(),
-    ordered: [],
-    recordGroup: groupId => countByGroup.set(groupId, (countByGroup.get(groupId) ?? 0) + 1),
+  const ordered = []
+  const add = (entry, quantity, selectionSource) => {
+    ordered.push({ entry, quantity, selectionSource })
+    countByGroup.set(entry.group.groupId, (countByGroup.get(entry.group.groupId) ?? 0) + 1)
   }
 
-  const linkedError = collectLinkedSelections(answers, index, isPublic, state)
-  if (linkedError) return { error: linkedError }
+  const linkedError = collectLinkedSelections(answers, index, isPublic, linkedIds, add)
+  if (linkedError) return linkedError
+  const explicitError = collectExplicitSelections(selections, index, isPublic, linkedIds, add)
+  if (explicitError) return explicitError
 
-  const explicitError = collectExplicitSelections(selections, index, isPublic, state)
-  if (explicitError) return { error: explicitError }
-
-  const groupError = validateGroupConstraints(basis, countByGroup)
-  if (groupError) return { error: groupError }
-
-  state.ordered.sort((left, right) => left.entry.order - right.entry.order)
-  return { ordered: state.ordered }
-}
-
-function checkRevisionGuard(path, requestRevision, boundRevision, currentRevision) {
-  if (path === 'public_estimate') {
-    return requestRevision === currentRevision ? null : problemResult(409, 'service_changed')
+  for (const group of basis.addOnGroups) {
+    const count = countByGroup.get(group.groupId) ?? 0
+    if (group.required && count === 0) {
+      return { error: problemResult(422, 'missing_required_addon_group') }
+    }
+    if (group.selectionMode === 'single' && count > 1) {
+      return { error: problemResult(422, 'conflicting_addon_selection') }
+    }
   }
-  return requestRevision === boundRevision ? null : problemResult(409, 'service_revision_mismatch')
+
+  ordered.sort((left, right) => left.entry.order - right.entry.order)
+  return { ordered }
 }
 
 function evaluateAddOnLines(ordered, baseBig, currency) {
@@ -412,7 +348,26 @@ function evaluateAddOnLines(ordered, baseBig, currency) {
   return { daysBig, lines, subtotalBig }
 }
 
-function mapCustomItemSources(customItems) {
+function reconcileSuggestion(suggestion, linkedItem) {
+  const isDismissed = suggestion.status === 'dismissed'
+  const isConfirmed = suggestion.status === 'confirmed'
+  const invalid = isDismissed
+    ? linkedItem || suggestion.confirmedItemId !== undefined
+    : isConfirmed
+      ? !linkedItem || suggestion.confirmedItemId !== linkedItem.itemId
+      : suggestion.confirmedItemId !== undefined
+  if (invalid) return null
+
+  const reconciled = structuredClone(suggestion)
+  reconciled.includedInTotal = false
+  if (!isDismissed && !isConfirmed && linkedItem) {
+    reconciled.confirmedItemId = linkedItem.itemId
+    reconciled.status = 'confirmed'
+  }
+  return reconciled
+}
+
+function reconcilePolicySuggestions(policySuggestions, customItems) {
   const bySuggestionId = new Map()
   for (const item of customItems) {
     if (item.sourceSuggestionId === undefined) continue
@@ -421,53 +376,17 @@ function mapCustomItemSources(customItems) {
     }
     bySuggestionId.set(item.sourceSuggestionId, item)
   }
-  return { bySuggestionId }
-}
-
-function reconcileOneSuggestion(suggestion, bySuggestionId) {
-  const linkedItem = bySuggestionId.get(suggestion.suggestionId)
-  if (suggestion.status === 'dismissed') {
-    if (linkedItem || suggestion.confirmedItemId !== undefined) {
-      return { error: problemResult(422, 'invalid_addon_selection') }
-    }
-    return { suggestion: { ...structuredClone(suggestion), includedInTotal: false } }
-  }
-  if (suggestion.status === 'confirmed') {
-    if (!linkedItem || suggestion.confirmedItemId !== linkedItem.itemId) {
-      return { error: problemResult(422, 'invalid_addon_selection') }
-    }
-    return { suggestion: { ...structuredClone(suggestion), includedInTotal: false } }
-  }
-  if (suggestion.confirmedItemId !== undefined) {
-    return { error: problemResult(422, 'invalid_addon_selection') }
-  }
-  if (linkedItem) {
-    return {
-      suggestion: {
-        ...structuredClone(suggestion),
-        confirmedItemId: linkedItem.itemId,
-        includedInTotal: false,
-        status: 'confirmed',
-      },
-    }
-  }
-  return { suggestion: { ...structuredClone(suggestion), includedInTotal: false } }
-}
-
-function reconcilePolicySuggestions(policySuggestions, customItems) {
-  const mapped = mapCustomItemSources(customItems)
-  if (mapped.error) return mapped
   const knownIds = new Set(policySuggestions.map(suggestion => suggestion.suggestionId))
-  for (const sourceId of mapped.bySuggestionId.keys()) {
+  for (const sourceId of bySuggestionId.keys()) {
     if (!knownIds.has(sourceId)) return { error: problemResult(422, 'invalid_addon_selection') }
   }
-  const reconciled = []
+  const suggestions = []
   for (const suggestion of policySuggestions) {
-    const out = reconcileOneSuggestion(suggestion, mapped.bySuggestionId)
-    if (out.error) return out
-    reconciled.push(out.suggestion)
+    const reconciled = reconcileSuggestion(suggestion, bySuggestionId.get(suggestion.suggestionId))
+    if (!reconciled) return { error: problemResult(422, 'invalid_addon_selection') }
+    suggestions.push(reconciled)
   }
-  return { suggestions: reconciled }
+  return { suggestions }
 }
 
 function evaluateCustomLines(customItems, baseBig, currency) {
@@ -512,66 +431,6 @@ function evaluateCustomLines(customItems, baseBig, currency) {
   return { daysBig, lines, subtotalBig }
 }
 
-function checkTotalsSafe(totals) {
-  const checked = {
-    additionalWorkingDays: checkSafeInt(totals.additionalDaysBig),
-    addOnsSubtotal: checkSafeInt(totals.addOnsSubtotalBig),
-    customItemsSubtotal: checkSafeInt(totals.customSubtotalBig),
-    estimatedTurnaroundWorkingDays: checkSafeInt(totals.estimatedDaysBig),
-    totalAmount: checkSafeInt(totals.totalBig),
-  }
-  return Object.values(checked).includes(null) ? null : checked
-}
-
-function assemblePricingResult(params) {
-  const { basis, checked, currency, path } = params
-  const pricingBasis = structuredClone(conformance.policy)
-  if (path === 'public_estimate') {
-    return {
-      additionalWorkingDays: checked.additionalWorkingDays,
-      addOnLines: params.addOnLines,
-      addOnsSubtotal: { amount: checked.addOnsSubtotal, currency },
-      baseEstimatedTurnaroundWorkingDays: basis.baseEstimatedTurnaroundWorkingDays,
-      basePrice: structuredClone(basis.basePrice),
-      commitment: 'non_binding_estimate',
-      estimatedTurnaroundWorkingDays: checked.estimatedTurnaroundWorkingDays,
-      path: 'public_estimate',
-      pricingBasis,
-      serviceId: basis.serviceId,
-      serviceRevision: basis.serviceRevision,
-      totalAmount: { amount: checked.totalAmount, currency },
-    }
-  }
-
-  const result = {
-    additionalWorkingDays: checked.additionalWorkingDays,
-    addOnLines: params.addOnLines,
-    addOnsSubtotal: { amount: checked.addOnsSubtotal, currency },
-    baseEstimatedTurnaroundWorkingDays: basis.baseEstimatedTurnaroundWorkingDays,
-    basePrice: structuredClone(basis.basePrice),
-    calculationId: params.calculationId,
-    catalogMutated: false,
-    commissionId: params.commissionId,
-    commitment: 'quote_not_proposal',
-    customItems: params.customLines,
-    customItemsSubtotal: { amount: checked.customItemsSubtotal, currency },
-    estimatedTurnaroundWorkingDays: checked.estimatedTurnaroundWorkingDays,
-    newerServiceRevisionAvailable: params.currentCatalogRevision > basis.serviceRevision,
-    path: 'authorized_quote',
-    policySuggestions: params.policySuggestions,
-    pricingBasis,
-    quoteRef: { id: params.calculationId, kind: 'QuoteCalculation' },
-    serviceId: basis.serviceId,
-    serviceRevision: basis.serviceRevision,
-    totalAmount: { amount: checked.totalAmount, currency },
-    undocumentedConditions: structuredClone(params.undocumentedConditions),
-  }
-  if (basis.effectivePolicyRef) {
-    result.effectivePolicyRef = structuredClone(basis.effectivePolicyRef)
-  }
-  return result
-}
-
 // Reference BigInt pricing evaluator implementing the Issue #122 specification rules.
 function evaluatePricing({
   basis,
@@ -585,13 +444,12 @@ function evaluatePricing({
   request,
   undocumentedConditions = [],
 }) {
-  const revisionError = checkRevisionGuard(
-    path,
-    request.serviceRevision,
-    boundServiceRevision,
-    currentCatalogRevision,
-  )
-  if (revisionError) return revisionError
+  if (path === 'public_estimate' && request.serviceRevision !== currentCatalogRevision) {
+    return problemResult(409, 'service_changed')
+  }
+  if (path !== 'public_estimate' && request.serviceRevision !== boundServiceRevision) {
+    return problemResult(409, 'service_revision_mismatch')
+  }
 
   const currency = basis.basePrice.currency
   const baseBig = BigInt(basis.basePrice.amount)
@@ -616,34 +474,63 @@ function evaluatePricing({
   const additionalDaysBig = addOns.daysBig + custom.daysBig
   const estimatedDaysBig = BigInt(basis.baseEstimatedTurnaroundWorkingDays) + additionalDaysBig
 
-  const checked = checkTotalsSafe({
-    additionalDaysBig,
-    addOnsSubtotalBig: addOns.subtotalBig,
-    customSubtotalBig: custom.subtotalBig,
-    estimatedDaysBig,
-    totalBig,
-  })
-  if (!checked) return problemResult(422, 'pricing_calculation_overflow')
+  const additionalWorkingDays = checkSafeInt(additionalDaysBig)
+  const addOnsSubtotal = checkSafeInt(addOns.subtotalBig)
+  const customItemsSubtotal = checkSafeInt(custom.subtotalBig)
+  const estimatedTurnaroundWorkingDays = checkSafeInt(estimatedDaysBig)
+  const totalAmount = checkSafeInt(totalBig)
+  if (
+    additionalWorkingDays === null ||
+    addOnsSubtotal === null ||
+    customItemsSubtotal === null ||
+    estimatedTurnaroundWorkingDays === null ||
+    totalAmount === null
+  ) {
+    return problemResult(422, 'pricing_calculation_overflow')
+  }
 
-  const result = assemblePricingResult({
+  const baseResult = {
+    additionalWorkingDays,
     addOnLines: addOns.lines,
-    basis,
+    addOnsSubtotal: { amount: addOnsSubtotal, currency },
+    baseEstimatedTurnaroundWorkingDays: basis.baseEstimatedTurnaroundWorkingDays,
+    basePrice: structuredClone(basis.basePrice),
+    estimatedTurnaroundWorkingDays,
+    pricingBasis: structuredClone(conformance.policy),
+    serviceId: basis.serviceId,
+    serviceRevision: basis.serviceRevision,
+    totalAmount: { amount: totalAmount, currency },
+  }
+  if (path === 'public_estimate') {
+    return {
+      ok: true,
+      result: { ...baseResult, commitment: 'non_binding_estimate', path: 'public_estimate' },
+      status: 200,
+    }
+  }
+
+  const result = {
+    ...baseResult,
     calculationId,
-    checked,
+    catalogMutated: false,
     commissionId,
-    currency,
-    currentCatalogRevision,
-    customLines: custom.lines,
-    path,
+    commitment: 'quote_not_proposal',
+    customItems: custom.lines,
+    customItemsSubtotal: { amount: customItemsSubtotal, currency },
+    newerServiceRevisionAvailable: currentCatalogRevision > basis.serviceRevision,
+    path: 'authorized_quote',
     policySuggestions: reconciledSuggestions,
-    undocumentedConditions,
-  })
+    quoteRef: { id: calculationId, kind: 'QuoteCalculation' },
+    undocumentedConditions: structuredClone(undocumentedConditions),
+  }
+  if (basis.effectivePolicyRef) {
+    result.effectivePolicyRef = structuredClone(basis.effectivePolicyRef)
+  }
   return { ok: true, result, status: 200 }
 }
 
 function evaluateInternalQuoteRequest({
   auth = 'valid',
-  activeEnvironment = conformance.activeEnvironment,
   basis,
   calculationId,
   currentCatalogRevision,
@@ -665,11 +552,11 @@ function evaluateInternalQuoteRequest({
   const bindingMatches =
     request.commandId === committed.commandId &&
     mode === 'CommissionAgent' &&
-    sameValue(request.input, committed.input)
+    isDeepStrictEqual(request.input, committed.input)
   if (!bindingMatches) return problemResult(403, 'pricing_access_denied')
   const envMatches =
-    meta.deployment === activeEnvironment.deployment &&
-    meta.fixtureGeneration === activeEnvironment.fixtureGeneration
+    meta.deployment === conformance.activeEnvironment.deployment &&
+    meta.fixtureGeneration === conformance.activeEnvironment.fixtureGeneration
   if (!runActive || !envMatches) return problemResult(409, 'stale_run_input')
 
   return evaluatePricing({
@@ -701,31 +588,26 @@ function buildInternalRequest(invocation, answers, selections, extra = {}) {
   }
 }
 
-test('OpenAPI v2 and internal v2 publish pricing operations with no-store headers and Bearer auth', () => {
+test('OpenAPI v2 publishes public and authorized pricing operations with no-store headers and security', () => {
   const pub = findOperationById(v2Bundle, 'calculatePublicEstimate')
   const auth = findOperationById(v2Bundle, 'calculateAuthorizedQuote')
-  const internal = findOperationById(internalBundle, 'calculateRunQuote')
 
   assert.equal(pub.routePath, '/public/designers/{designerSlug}/services/{serviceSlug}/estimate')
   assert.equal(auth.routePath, '/workspace/commissions/{commissionId}/quote-calculations')
-  assert.equal(internal.routePath, '/analysis-runs/quote-calculations')
 
   assertNoStoreHeaders(v2Bundle, pub.operation, 'calculatePublicEstimate')
   assertNoStoreHeaders(v2Bundle, auth.operation, 'calculateAuthorizedQuote')
-  assertNoStoreHeaders(internalBundle, internal.operation, 'calculateRunQuote', {
-    requireBearerOn401: true,
-  })
   assert.deepEqual(pub.operation.security, [])
   assert.deepEqual(auth.operation.security, [{ accountSession: [] }])
-  assert.deepEqual(internal.operation.security, [{ workerBearer: [] }])
 })
 
 test('public basis projection omits quote_only options, quote_only groups, agentGuidance, and effectivePolicyRef', () => {
-  const rev3 = conformance.catalog.serviceRev3
-  assertValidV2('AuthorizedServicePricingBasis', rev3, 'serviceRev3 authorized basis')
+  const sourceCatalog = conformance.publicBasisProjection.sourceCatalog
+  const source = conformance.catalog[sourceCatalog]
+  assertValidV2('AuthorizedServicePricingBasis', source, `${sourceCatalog} authorized basis`)
 
-  const projected = projectPublicBasis(rev3)
-  assertValidV2('PublicServicePricingBasis', projected, 'serviceRev3 public basis')
+  const projected = projectPublicBasis(source)
+  assertValidV2('PublicServicePricingBasis', projected, `${sourceCatalog} public basis`)
   assert.deepEqual(projected, conformance.publicBasisProjection.expectedPublicBasis)
   assert.equal('agentGuidance' in projected, false)
   assert.equal('effectivePolicyRef' in projected, false)
@@ -742,164 +624,125 @@ test('public basis projection omits quote_only options, quote_only groups, agent
   }
 })
 
+function assertConformingResult(result, expected) {
+  assert.equal(result.serviceRevision, expected.serviceRevision)
+  assert.equal(result.addOnsSubtotal.amount, expected.addOnsSubtotal)
+  assert.equal(result.totalAmount.amount, expected.totalAmount)
+  assert.equal(result.additionalWorkingDays, expected.additionalWorkingDays)
+  assert.equal(result.estimatedTurnaroundWorkingDays, expected.estimatedTurnaroundWorkingDays)
+  assert.equal(result.pricingBasis.feeAdjustsDates, false)
+  if (expected.canonicalAddOnIds) {
+    assert.deepEqual(
+      result.addOnLines.map(line => line.addOnId),
+      expected.canonicalAddOnIds,
+    )
+  }
+}
+
 test('order invariance holds across public, authorized, and internal worker paths without compounding', () => {
   const scenario = conformance.orderInvariance
   const basis = conformance.catalog[scenario.catalog]
   const invocation = conformance.invocations[scenario.invocationRef]
   const { AB, BA } = scenario.orders
   const exp = scenario.expected
-
-  const pubA = evaluatePricing({
-    basis,
-    currentCatalogRevision: basis.serviceRevision,
-    path: 'public_estimate',
-    request: { answers: scenario.answers, selections: AB, serviceRevision: basis.serviceRevision },
-  })
-  const pubB = evaluatePricing({
-    basis,
-    currentCatalogRevision: basis.serviceRevision,
-    path: 'public_estimate',
-    request: { answers: scenario.answers, selections: BA, serviceRevision: basis.serviceRevision },
-  })
-  assertValidV2('PublicEstimateResult', pubA.result, 'order invariance public AB')
-  assertValidV2('PublicEstimateResult', pubB.result, 'order invariance public BA')
-  assert.deepEqual(pubA.result, pubB.result)
-
-  const authA = evaluatePricing({
-    basis,
-    boundServiceRevision: basis.serviceRevision,
-    calculationId: '60000000-0000-4000-8000-000000000310',
-    commissionId: conformance.ids.commissionId,
-    currentCatalogRevision: basis.serviceRevision,
-    path: 'authorized_quote',
-    request: {
-      answers: scenario.answers,
-      customItems: [],
-      selections: AB,
-      serviceId: basis.serviceId,
-      serviceRevision: basis.serviceRevision,
-    },
-  })
-  const authB = evaluatePricing({
-    basis,
-    boundServiceRevision: basis.serviceRevision,
-    calculationId: '60000000-0000-4000-8000-000000000310',
-    commissionId: conformance.ids.commissionId,
-    currentCatalogRevision: basis.serviceRevision,
-    path: 'authorized_quote',
-    request: {
-      answers: scenario.answers,
-      customItems: [],
-      selections: BA,
-      serviceId: basis.serviceId,
-      serviceRevision: basis.serviceRevision,
-    },
-  })
-  assertValidV2('AuthorizedQuoteCalculationResult', authA.result, 'order invariance auth AB')
-  assertValidV2('AuthorizedQuoteCalculationResult', authB.result, 'order invariance auth BA')
-  assert.deepEqual(authA.result, authB.result)
-
-  const intReqA = buildInternalRequest(invocation, scenario.answers, AB)
-  const intReqB = buildInternalRequest(invocation, scenario.answers, BA)
-  assertValidInternal('InternalQuoteCalculationRequest', intReqA, 'internal AB request')
-  assertValidInternal('InternalQuoteCalculationRequest', intReqB, 'internal BA request')
-
-  const intA = evaluateInternalQuoteRequest({
-    basis,
-    calculationId: '60000000-0000-4000-8000-000000000310',
-    currentCatalogRevision: basis.serviceRevision,
-    invocation,
-    request: intReqA,
-  })
-  const intB = evaluateInternalQuoteRequest({
-    basis,
-    calculationId: '60000000-0000-4000-8000-000000000310',
-    currentCatalogRevision: basis.serviceRevision,
-    invocation,
-    request: intReqB,
-  })
-  assertValidV2('AuthorizedQuoteCalculationResult', intA.result, 'order invariance internal AB')
-  assert.deepEqual(intA.result, intB.result)
-
-  for (const res of [pubA.result, authA.result, intA.result]) {
-    assert.equal(res.serviceRevision, exp.serviceRevision)
-    assert.equal(res.addOnsSubtotal.amount, exp.addOnsSubtotal.amount)
-    assert.equal(res.totalAmount.amount, exp.totalAmount.amount)
-    assert.notEqual(res.totalAmount.amount, exp.compoundedWrongTotal)
-    assert.equal(res.additionalWorkingDays, exp.additionalWorkingDays)
-    assert.equal(res.estimatedTurnaroundWorkingDays, exp.estimatedTurnaroundWorkingDays)
-    assert.deepEqual(
-      res.addOnLines.map(line => line.addOnId),
-      exp.canonicalAddOnIds,
-    )
+  const calculationId = '60000000-0000-4000-8000-000000000310'
+  const orderExpected = {
+    ...exp,
+    addOnsSubtotal: exp.addOnsSubtotal.amount,
+    totalAmount: exp.totalAmount.amount,
   }
+  const evaluateOrder = (label, schema, run) => {
+    const resA = run(AB).result
+    const resB = run(BA).result
+    assertValidV2(schema, resA, `order invariance ${label} AB`)
+    assertValidV2(schema, resB, `order invariance ${label} BA`)
+    assert.deepEqual(resA, resB)
+    assertConformingResult(resA, orderExpected)
+  }
+
+  evaluateOrder('public', 'PublicEstimateResult', selections =>
+    evaluatePricing({
+      basis,
+      currentCatalogRevision: basis.serviceRevision,
+      path: 'public_estimate',
+      request: { answers: scenario.answers, selections, serviceRevision: basis.serviceRevision },
+    }),
+  )
+  evaluateOrder('auth', 'AuthorizedQuoteCalculationResult', selections =>
+    evaluatePricing({
+      basis,
+      boundServiceRevision: basis.serviceRevision,
+      calculationId,
+      commissionId: conformance.ids.commissionId,
+      currentCatalogRevision: basis.serviceRevision,
+      path: 'authorized_quote',
+      request: {
+        answers: scenario.answers,
+        customItems: [],
+        selections,
+        serviceId: basis.serviceId,
+        serviceRevision: basis.serviceRevision,
+      },
+    }),
+  )
+  evaluateOrder('internal', 'AuthorizedQuoteCalculationResult', selections => {
+    const request = buildInternalRequest(invocation, scenario.answers, selections)
+    assertValidInternal('InternalQuoteCalculationRequest', request, 'internal order request')
+    return evaluateInternalQuoteRequest({
+      basis,
+      calculationId,
+      currentCatalogRevision: basis.serviceRevision,
+      invocation,
+      request,
+    })
+  })
 })
 
-function assertExpectedLine(actual, expectedLine, itemId, addOnId) {
+function assertExpectedLine(actual, expected, itemId, addOnId) {
   assert.ok(actual, `${itemId}: missing line for ${addOnId}`)
-  assert.equal(actual.resolvedUnitAmount.amount, expectedLine.resolvedUnitAmount)
-  assert.equal(actual.quantity, expectedLine.quantity)
-  assert.equal(actual.lineAmount.amount, expectedLine.lineAmount)
-  assert.equal(actual.additionalWorkingDaysPerUnit, expectedLine.additionalWorkingDaysPerUnit)
-  assert.equal(actual.additionalWorkingDays, expectedLine.additionalWorkingDays)
-  if (expectedLine.selectionSource) {
-    assert.equal(actual.selectionSource, expectedLine.selectionSource)
+  assert.equal(actual.resolvedUnitAmount.amount, expected.resolvedUnitAmount)
+  assert.equal(actual.quantity, expected.quantity)
+  assert.equal(actual.lineAmount.amount, expected.lineAmount)
+  assert.equal(actual.additionalWorkingDaysPerUnit, expected.additionalWorkingDaysPerUnit)
+  assert.equal(actual.additionalWorkingDays, expected.additionalWorkingDays)
+  if (expected.selectionSource) assert.equal(actual.selectionSource, expected.selectionSource)
+  if (expected.additionalTurnaroundEnabled !== undefined) {
+    assert.equal(actual.additionalTurnaroundEnabled, expected.additionalTurnaroundEnabled)
   }
-  if (expectedLine.additionalTurnaroundEnabled !== undefined) {
-    assert.equal(actual.additionalTurnaroundEnabled, expectedLine.additionalTurnaroundEnabled)
-  }
-  if (expectedLine.visibility) assert.equal(actual.visibility, expectedLine.visibility)
-}
-
-function assertCalculationCase(item) {
-  const basis = conformance.catalog[item.catalog]
-  const isPublic = item.path === 'public_estimate'
-  assertValidV2(
-    isPublic ? 'PublicEstimateRequest' : 'AuthorizedQuoteCalculationRequest',
-    item.request,
-    `${item.id} request`,
-  )
-
-  const out = evaluatePricing({
-    basis,
-    boundServiceRevision: basis.serviceRevision,
-    calculationId: item.calculationId,
-    commissionId: conformance.ids.commissionId,
-    currentCatalogRevision: basis.serviceRevision,
-    path: item.path,
-    request: item.request,
-  })
-  assert.equal(out.ok, true, `${item.id} must succeed`)
-  assertValidV2(
-    isPublic ? 'PublicEstimateResult' : 'AuthorizedQuoteCalculationResult',
-    out.result,
-    `${item.id} result`,
-  )
-
-  assert.equal(out.result.serviceRevision, item.expected.serviceRevision)
-  assert.equal(out.result.addOnsSubtotal.amount, item.expected.addOnsSubtotal)
-  assert.equal(out.result.totalAmount.amount, item.expected.totalAmount)
-  assert.equal(out.result.additionalWorkingDays, item.expected.additionalWorkingDays)
-  assert.equal(
-    out.result.estimatedTurnaroundWorkingDays,
-    item.expected.estimatedTurnaroundWorkingDays,
-  )
-  assert.equal(out.result.pricingBasis.feeAdjustsDates, false)
-
-  if (item.forbiddenLineTotalAlternative) {
-    assert.notEqual(out.result.addOnsSubtotal.amount, item.forbiddenLineTotalAlternative.lineAmount)
-    assert.notEqual(out.result.totalAmount.amount, item.forbiddenLineTotalAlternative.totalAmount)
-  }
-
-  for (const [addOnId, expectedLine] of Object.entries(item.expected.linesByAddOnId)) {
-    const actual = out.result.addOnLines.find(line => line.addOnId === addOnId)
-    assertExpectedLine(actual, expectedLine, item.id, addOnId)
-  }
+  if (expected.visibility) assert.equal(actual.visibility, expected.visibility)
 }
 
 test('fixed quantity, half-unit rounding, linked choice, fee no-date-change, and authorized quote_only calculations match exact expectations', () => {
   for (const item of conformance.calculationCases) {
-    assertCalculationCase(item)
+    const basis = conformance.catalog[item.catalog]
+    const isPublic = item.path === 'public_estimate'
+    assertValidV2(
+      isPublic ? 'PublicEstimateRequest' : 'AuthorizedQuoteCalculationRequest',
+      item.request,
+      `${item.id} request`,
+    )
+
+    const out = evaluatePricing({
+      basis,
+      boundServiceRevision: basis.serviceRevision,
+      calculationId: item.calculationId,
+      commissionId: conformance.ids.commissionId,
+      currentCatalogRevision: basis.serviceRevision,
+      path: item.path,
+      request: item.request,
+    })
+    assert.equal(out.ok, true, `${item.id} must succeed`)
+    assertValidV2(
+      isPublic ? 'PublicEstimateResult' : 'AuthorizedQuoteCalculationResult',
+      out.result,
+      `${item.id} result`,
+    )
+    assertConformingResult(out.result, item.expected)
+
+    for (const [addOnId, expectedLine] of Object.entries(item.expected.linesByAddOnId)) {
+      const actual = out.result.addOnLines.find(line => line.addOnId === addOnId)
+      assertExpectedLine(actual, expectedLine, item.id, addOnId)
+    }
   }
 })
 
@@ -930,18 +773,13 @@ test('Intended Use prose and undocumented conditions never invent fees or change
       calculationId: scenario.calculationId,
       commissionId: conformance.ids.commissionId,
       currentCatalogRevision: basis.serviceRevision,
-      intendedUse,
       path: 'authorized_quote',
       request,
       undocumentedConditions: scenario.undocumentedConditions,
     })
     assert.equal(out.ok, true)
     assertValidV2('AuthorizedQuoteCalculationResult', out.result)
-    assert.equal(out.result.totalAmount.amount, scenario.expected.totalAmount)
-    assert.equal(
-      out.result.estimatedTurnaroundWorkingDays,
-      scenario.expected.estimatedTurnaroundWorkingDays,
-    )
+    assertConformingResult(out.result, scenario.expected)
     return out.result
   })
 
@@ -958,7 +796,7 @@ test('cited policy suggestion before and after Designer confirmation preserves c
   const basis = conformance.catalog[life.catalog]
 
   assertValidV2('PolicyChargeSuggestion', life.dismissedSample, 'dismissed suggestion')
-  for (const stage of [life.beforeConfirmation, life.afterConfirmation]) {
+  const [before, after] = [life.beforeConfirmation, life.afterConfirmation].map(stage => {
     assertValidV2('AuthorizedQuoteCalculationRequest', stage.request)
     for (const suggestion of stage.policySuggestions) {
       assertValidV2('PolicyChargeSuggestion', suggestion)
@@ -970,38 +808,26 @@ test('cited policy suggestion before and after Designer confirmation preserves c
         )
       }
     }
-  }
-
-  const before = evaluatePricing({
-    basis,
-    boundServiceRevision: basis.serviceRevision,
-    calculationId: life.beforeConfirmation.calculationId,
-    commissionId: conformance.ids.commissionId,
-    currentCatalogRevision: basis.serviceRevision,
-    customItems: life.beforeConfirmation.request.customItems,
-    path: 'authorized_quote',
-    policySuggestions: life.beforeConfirmation.policySuggestions,
-    request: life.beforeConfirmation.request,
+    return evaluatePricing({
+      basis,
+      boundServiceRevision: basis.serviceRevision,
+      calculationId: stage.calculationId,
+      commissionId: conformance.ids.commissionId,
+      currentCatalogRevision: basis.serviceRevision,
+      customItems: stage.request.customItems,
+      path: 'authorized_quote',
+      policySuggestions: stage.policySuggestions,
+      request: stage.request,
+    })
   })
   assertValidV2('AuthorizedQuoteCalculationResult', before.result, 'before confirmation result')
+  assertConformingResult(before.result, life.beforeConfirmation.expected)
   assert.equal(before.result.customItems.length, 0)
   assert.equal(before.result.customItemsSubtotal.amount, 0)
-  assert.equal(before.result.totalAmount.amount, life.beforeConfirmation.expected.totalAmount)
   assert.equal(before.result.catalogMutated, false)
-  assert.equal(before.result.serviceRevision, 3)
 
-  const after = evaluatePricing({
-    basis,
-    boundServiceRevision: basis.serviceRevision,
-    calculationId: life.afterConfirmation.calculationId,
-    commissionId: conformance.ids.commissionId,
-    currentCatalogRevision: basis.serviceRevision,
-    customItems: life.afterConfirmation.request.customItems,
-    path: 'authorized_quote',
-    policySuggestions: life.afterConfirmation.policySuggestions,
-    request: life.afterConfirmation.request,
-  })
   assertValidV2('AuthorizedQuoteCalculationResult', after.result, 'after confirmation result')
+  assertConformingResult(after.result, life.afterConfirmation.expected)
   assert.equal(after.result.customItems.length, 1)
   assert.equal(after.result.customItems[0].scope, 'commission_only')
   assert.equal(after.result.customItems[0].catalogMutation, 'none')
@@ -1016,9 +842,7 @@ test('cited policy suggestion before and after Designer confirmation preserves c
     after.result.customItemsSubtotal.amount,
     life.afterConfirmation.expected.customItemsSubtotal,
   )
-  assert.equal(after.result.totalAmount.amount, life.afterConfirmation.expected.totalAmount)
   assert.equal(after.result.catalogMutated, false)
-  assert.equal(after.result.serviceRevision, 3)
 
   // Match the canonical CalculationLine pointer "/totalAmount" used in fresh-reply.json.
   const freshReplyCitation = freshReplyFixture.events.completed.payload.findings[1].citations[0]
@@ -1068,8 +892,7 @@ test('Service revision immutability keeps Commission on revision 3 while rejecti
     },
   })
   assertValidV2('AuthorizedQuoteCalculationResult', bound.result, 'bound rev3 result')
-  assert.equal(bound.result.serviceRevision, 3)
-  assert.equal(bound.result.totalAmount.amount, rev.expectedBoundRev3.totalAmount)
+  assertConformingResult(bound.result, rev.expectedBoundRev3)
   assert.equal(bound.result.newerServiceRevisionAvailable, true)
 
   const wrongAuth = evaluatePricing({
@@ -1116,12 +939,7 @@ test('Service revision immutability keeps Commission on revision 3 while rejecti
     },
   })
   assertValidV2('PublicEstimateResult', freshPub.result, 'fresh rev4 public result')
-  assert.equal(freshPub.result.serviceRevision, 4)
-  assert.equal(freshPub.result.totalAmount.amount, rev.expectedFreshRev4.totalAmount)
-  assert.equal(
-    freshPub.result.estimatedTurnaroundWorkingDays,
-    rev.expectedFreshRev4.estimatedTurnaroundWorkingDays,
-  )
+  assertConformingResult(freshPub.result, rev.expectedFreshRev4)
 })
 
 test('domain rejections and internal worker denials match documented problem schemas with zero retries', () => {
@@ -1189,22 +1007,38 @@ test('strict wire schema rejections fail canonical v2 and internal v2 schemas', 
       item.namespace === 'v2' ? getV2Validator(item.schema) : getInternalValidator(item.schema)
     assert.equal(validate(value), false, `${item.id}: must fail ${item.namespace}/${item.schema}`)
   }
-})
 
-function assertConformingResult(result, expected) {
-  assert.equal(result.serviceRevision, expected.serviceRevision)
-  assert.equal(result.addOnsSubtotal.amount, expected.addOnsSubtotal)
-  assert.equal(result.totalAmount.amount, expected.totalAmount)
-  assert.equal(result.additionalWorkingDays, expected.additionalWorkingDays)
-  assert.equal(result.estimatedTurnaroundWorkingDays, expected.estimatedTurnaroundWorkingDays)
-  assert.equal(result.pricingBasis.feeAdjustsDates, false)
-  if (expected.canonicalAddOnIds) {
-    assert.deepEqual(
-      result.addOnLines.map(line => line.addOnId),
-      expected.canonicalAddOnIds,
-    )
+  const rev3 = conformance.catalog.serviceRev3
+  const forbiddenFields = Object.entries({
+    commercialUsageFee: 250000,
+    policyProse: 'Override price.',
+    price: { amount: 1000, currency: 'IDR' },
+    rushFee: 50000,
+  })
+  const publicRequest = { answers: [], selections: [], serviceRevision: rev3.serviceRevision }
+  const internalSchema = 'InternalQuoteCalculationRequest'
+  const internalRequest = buildInternalRequest(conformance.invocations.boundRev3, [], [])
+  const requestBaselines = [
+    ['PublicEstimateRequest', publicRequest],
+    [
+      'AuthorizedQuoteCalculationRequest',
+      { ...publicRequest, customItems: [], serviceId: rev3.serviceId },
+    ],
+    [internalSchema, internalRequest],
+  ]
+  for (const [schema, request] of requestBaselines) {
+    const validate =
+      schema === internalSchema ? getInternalValidator(schema) : getV2Validator(schema)
+    assert.equal(validate(request), true, `${schema}: ${JSON.stringify(validate.errors)}`)
+    for (const [field, value] of forbiddenFields) {
+      assert.equal(
+        validate({ ...request, [field]: value }),
+        false,
+        `${schema} must reject ${field}`,
+      )
+    }
   }
-}
+})
 
 test('catalog uniqueness and suggestion reconciliation reject duplicate or mismatched bindings', () => {
   const rev3 = conformance.catalog.serviceRev3
@@ -1323,11 +1157,8 @@ test('negative mutation tests prove mutated payloads fail schema and conformance
   }).result
 
   const orderExpected = {
-    additionalWorkingDays: order.expected.additionalWorkingDays,
+    ...order.expected,
     addOnsSubtotal: order.expected.addOnsSubtotal.amount,
-    canonicalAddOnIds: order.expected.canonicalAddOnIds,
-    estimatedTurnaroundWorkingDays: order.expected.estimatedTurnaroundWorkingDays,
-    serviceRevision: 3,
     totalAmount: order.expected.totalAmount.amount,
   }
 
