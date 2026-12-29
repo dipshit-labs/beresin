@@ -114,7 +114,9 @@ func MigrateUpTo(t *testing.T, iso *IsolatedDB, version int64) {
 	defer func() { _ = conn.Close() }()
 	provider, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS(iso.MigrationsDir))
 	require.NoError(t, err)
-	_, err = provider.UpTo(t.Context(), version)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	_, err = provider.UpTo(ctx, version)
 	require.NoError(t, err)
 }
 
