@@ -316,7 +316,11 @@ Apply `better-motion` for animation intent, timing, easing, and reduced motion. 
 
 ## Voice & Content Strategy
 
-Apply `better-writing` for labels, errors, empty states, and confirmations. Write all product and marketing copy in casual everyday Bahasa Indonesia using the second-person `kamu` and a designer-first perspective. Use plain verbs (`bikin`, `cek`, `atur`, `terima`, `tutup`) and everyday contractions (`nggak`, `aja`, `buat`, `pas`).
+Write product and marketing copy in everyday Bahasa Indonesia. Address the reader as `kamu`. Use the words the person on this screen would use to describe their work. Keep a familiar English term when it reads more naturally than a translation. A term familiar to a creative professional may need a plain explanation for a first-time client.
+
+Use specs and the glossary to understand what the product does. Choose labels for the action or decision the reader faces. Explain a rule through its effect on their work, including any limit, cost or commitment that matters before they act. Leave out implementation details and text that only repeats the controls.
+
+Apply `better-writing` to labels, errors, empty states and confirmations.
 
 Follow these prose and copywriting rules across UI copy, headings, labels, and docs:
 
@@ -330,7 +334,7 @@ Follow these prose and copywriting rules across UI copy, headings, labels, and d
 - Separate clauses with periods or commas instead of em dashes, en dashes, or hyphens used as dashes.
 - Place colons only before a list or an example, never mid-sentence as a connector.
 - Avoid bold labels followed by a colon that restate the line. A bold lead-in ending in a period that adds new detail works when needed.
-- Replace awkward standalone "admin" phrasing with direct Indonesian copy such as "urusan klien" or "detail pesanan".
+- When a broad label hides what the reader needs to do, name the specific task.
 - Keep live surfaces free of prototype chrome, debug notes, or scroll-instruction labels.
 - Describe every commission, file, and quote using varied, grounded Indonesian creative work:
   - `Poster Konser A3 · 300 DPI`, `Ilustrasi Chibi 3 Pose · PNG 2048px`, `Sampul Zine Musik Indie · PDF cetak`, `Paket Stiker Ekspresi 12 Pose`, `Kemasan Keramik Lokal · Dieline AI`, `moodboard.pdf`, `aset-brand.zip`, `sketsa-awal.png`.

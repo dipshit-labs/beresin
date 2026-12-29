@@ -28,12 +28,18 @@ Test dynamic interactions in motion rather than relying on static CSS guesses.
 
 ## Copywriting and placeholder hygiene
 
-Apply `better-writing` and the prose rules in `DESIGN.md` on every screen, label, error message, and sample card.
+Follow the voice, language, and prose policy in [../DESIGN.md#voice--content-strategy](../DESIGN.md#voice--content-strategy) for every screen, label, error message, and sample card.
 
-- Write in active voice with one idea per sentence, one consistent name per concept, concrete mechanisms or numbers, and plain words.
-- Cut filler, AI vocabulary (`crucial`, `delve`, `enhance`, `foster`, `landscape`, `pivotal`, `showcase`, `underscore`, `vibrant`), abstract metaphor nouns (`substrate`, `wedge`, `vector`, `nexus`, `primitive`, `harness`, `scaffolding`, `paradigm`, `ratchet`, `north star`, `flywheel`), decorative emojis, and "not just X, but Y" phrasing.
-- Use sentence case headings, straight quotes, and periods or commas instead of em dashes, en dashes, or hyphens used as dashes. Keep colons strictly before lists or examples, and drop bold labels that restate their line.
-- Pair those rules with Beresin's casual Bahasa Indonesia voice (`kamu`, `nggak`, `bikin`, `cek`, `slot`, `harga`, `revisi`) and replace awkward standalone "admin" wording with natural Indonesian copy like "urusan klien" or "detail pesanan".
+Before handoff, review the rendered copy of changed UI in context with `better-writing` across every relevant state, including default, loading, empty, error, confirmation, and success:
+
+- Use language familiar to the reader on that screen.
+- Make the next action and its consequence clear without reading a spec.
+- Keep one consistent term for each concept across the flow.
+- Show how to recover from every error.
+- Trim redundant text, and preserve meaningful limits.
+
+For placeholders, attachments, and currency:
+
 - Never use recycled LLM fixture names: `Kopi Senja`, `Kedai Kopi`, `Kedai Rani`, `Toko Roti Pagi`, `Kebun Kota`, `Teh Sore`, `Acme`, `John Doe`.
 - Rotate realistic commission categories and specs:
   - Poster and print: `Poster Konser A3 · 300 DPI`, `Sampul Zine Musik Indie · PDF cetak`.
