@@ -16,9 +16,8 @@ import { buildV2AnalysisResult } from './worker-test-harness.ts'
 interface Scenario {
   command: AnalyzeCommissionV2Command
   deployment: string
-  status: number
   workerCode: string
-  reads: { Request: BriefEvidenceReadRequest; Response: unknown }[]
+  reads: { Request: BriefEvidenceReadRequest; Response: unknown; Status: number }[]
 }
 
 const scenario: Scenario | undefined = process.env.BRIEF_EVIDENCE_E2E_SCENARIO
@@ -29,7 +28,7 @@ const scenario: Scenario | undefined = process.env.BRIEF_EVIDENCE_E2E_SCENARIO
 // and disposable, fully migrated PostgreSQL database.
 it.skipIf(!scenario)('reads Brief evidence through the private Go listener', async () => {
   if (!scenario) throw new Error('Go integration scenario is required')
-  const { command, deployment, reads, status, workerCode } = scenario
+  const { command, deployment, reads, workerCode } = scenario
   const { commandId, input } = command
   const { runId } = input
   const pool = createAgentPool(process.env.BRIEF_EVIDENCE_E2E_DB!)
@@ -48,7 +47,10 @@ it.skipIf(!scenario)('reads Brief evidence through the private Go listener', asy
 
     const incoming = new Array<Parameters<Model['doGenerate']>[0]>()
     const bearer = process.env.BRIEF_EVIDENCE_E2E_BEARER!
+    const invalidBearer = process.env.BRIEF_EVIDENCE_E2E_INVALID_BEARER!
     const origin = process.env.BRIEF_EVIDENCE_E2E_ORIGIN!
+    const firstSuccess = Promise.withResolvers<void>()
+    const mixed = reads.some(read => read.Status === 200) && reads.some(read => read.Status === 401)
     let requests = 0
     const exchanges: {
       after: unknown
@@ -63,10 +65,15 @@ it.skipIf(!scenario)('reads Brief evidence through the private Go listener', asy
       status: number
     }[] = []
     const client = createBriefEvidenceClient({
-      bearerToken: bearer,
       internalOrigin: origin,
+      bearerToken: () => (reads[requests]?.Status === 401 ? invalidBearer : bearer),
       async fetch(url, init) {
+        const expectedStatus = reads[requests]?.Status
         requests += 1
+        // Let the successful tool finish before Go rejects its sibling. Both
+        // calls come from the same provider step and use the real HTTPS client.
+        if (mixed && expectedStatus === 401) await firstSuccess.promise
+        const sentBearer = expectedStatus === 401 ? invalidBearer : bearer
         // Observe the real transport without changing requests or responses.
         const before = (await readLedger())?.ledger
         const response = await fetch(url, init)
@@ -82,8 +89,9 @@ it.skipIf(!scenario)('reads Brief evidence through the private Go listener', asy
           response: (await response.clone().json()) as unknown,
           status: response.status,
           authorizedHeaderOnly:
-            new Headers(init?.headers).get('authorization') === `Bearer ${bearer}` &&
-            !requestBody.includes(bearer),
+            new Headers(init?.headers).get('authorization') === `Bearer ${sentBearer}` &&
+            !requestBody.includes(bearer) &&
+            !requestBody.includes(invalidBearer),
         })
         return response
       },
@@ -129,17 +137,22 @@ it.skipIf(!scenario)('reads Brief evidence through the private Go listener', asy
       requestContextSchema: v2CommissionRequestContextSchema,
     })
     const worker = new V2CommissionWorker({
-      briefEvidenceTool: createReadBriefEvidenceTool({ client }),
       deployment,
       modelAdapter: createV2MastraModelAdapter(agent),
       pool,
       retryBaseDelayMs: 0,
       workerId: 'private-evidence-test',
+      briefEvidenceTool: createReadBriefEvidenceTool({
+        client,
+        onToolCall: record => {
+          if (record.status === 'Succeeded') firstSuccess.resolve()
+        },
+      }),
     })
 
     const disposition = await worker.processNextCommand()
-    const rejected = status === 0
-    const allowed = status === 200
+    const rejected = reads.length === 0
+    const allowed = workerCode === 'Completed'
     expect(disposition).toMatchObject({
       claimed: true,
       commandId,
@@ -163,15 +176,16 @@ it.skipIf(!scenario)('reads Brief evidence through the private Go listener', asy
     ).rows
     assertWorkerEvents(events, scenario)
 
-    assertModelExposure(incoming, scenario, bearer)
+    const privateMarkers = privateFixtureMarkers(bearer, invalidBearer)
+    assertModelExposure(incoming, scenario, privateMarkers)
     const eventWire = JSON.stringify(events)
-    for (const marker of privateFixtureMarkers(bearer)) {
+    for (const marker of privateMarkers) {
       expect(eventWire.includes(marker)).toBe(false)
     }
 
     expect(requests).toBe(reads.length)
     expect(exchanges).toHaveLength(reads.length)
-    for (const { Request, Response } of reads) {
+    for (const { Request, Response, Status: status } of reads) {
       const exchange = exchanges.find(entry => entry.request.locator.kind === Request.locator.kind)
       expect(exchange).toEqual({
         after: expectedLedger,
@@ -215,15 +229,15 @@ it.skipIf(!scenario)('reads Brief evidence through the private Go listener', asy
 function assertModelExposure(
   incoming: Parameters<Model['doGenerate']>[0][],
   scenario: Scenario,
-  bearer: string,
+  privateMarkers: string[],
 ) {
-  const { reads, status } = scenario
+  const { reads, workerCode } = scenario
   const exposedTool = incoming[0]?.tools?.find(
     tool => tool.type === 'function' && tool.name === 'readBriefEvidence',
   )
   const toolInputKeys =
     exposedTool?.type === 'function' ? Object.keys(exposedTool.inputSchema.properties ?? {}) : []
-  expect(toolInputKeys).toEqual(status === 0 ? [] : ['locator'])
+  expect(toolInputKeys).toEqual(reads.length === 0 ? [] : ['locator'])
   const modelReadResults = incoming[1]?.prompt
     .filter(message => message.role === 'tool')
     .flatMap(message => message.content)
@@ -231,13 +245,13 @@ function assertModelExposure(
     .filter(part => part.toolName === 'readBriefEvidence')
     .map(part => part.output)
   expect(modelReadResults ?? []).toEqual(
-    status === 200 ? reads.map(read => ({ type: 'json', value: read.Response })) : [],
+    workerCode === 'Completed' ? reads.map(read => ({ type: 'json', value: read.Response })) : [],
   )
 
   const modelWire = JSON.stringify(incoming)
   const { command, deployment } = scenario
   for (const marker of [
-    ...privateFixtureMarkers(bearer),
+    ...privateMarkers,
     command.commandId,
     command.input.runId,
     command.input.commissionId,
@@ -248,9 +262,10 @@ function assertModelExposure(
   }
 }
 
-function privateFixtureMarkers(bearer: string) {
+function privateFixtureMarkers(bearer: string, invalidBearer: string) {
   return [
     bearer,
+    invalidBearer,
     'Fictional Brief for a different Commission.',
     'Fictional replacement passage.',
     'fixture@example.test',
@@ -259,10 +274,10 @@ function privateFixtureMarkers(bearer: string) {
 
 function assertWorkerEvents(
   events: { event_type: string; payload: { payload: unknown } }[],
-  { reads, status, workerCode }: Scenario,
+  { reads, workerCode }: Scenario,
 ) {
-  const rejected = status === 0
-  const allowed = status === 200
+  const rejected = reads.length === 0
+  const allowed = workerCode === 'Completed'
   const outcomeEvent = allowed ? 'CommissionAnalysisCompleted' : 'CommissionAnalysisFailed'
   expect(events.map(event => event.event_type).toSorted()).toEqual(
     rejected
@@ -275,14 +290,17 @@ function assertWorkerEvents(
   )
   const toolEvents = events.filter(event => event.event_type === 'CommissionToolCallRecorded')
   expect(toolEvents.map(event => event.payload.payload)).toEqual(
-    reads.map(() => ({
-      durationMs: expect.any(Number),
-      origin: 'Model',
-      status: allowed ? 'Succeeded' : 'Failed',
-      summary: allowed ? { kind: 'SourceRead', recordCount: 1 } : { kind: 'NoResult' },
-      tool: 'readBriefEvidence',
-      warnings: [],
-    })),
+    expect.arrayContaining(
+      reads.map(read => ({
+        durationMs: expect.any(Number),
+        origin: 'Model',
+        status: read.Status === 200 ? 'Succeeded' : 'Failed',
+        tool: 'readBriefEvidence',
+        warnings: [],
+        summary:
+          read.Status === 200 ? { kind: 'SourceRead', recordCount: 1 } : { kind: 'NoResult' },
+      })),
+    ),
   )
   const failure = events.find(event => event.event_type === 'CommissionAnalysisFailed')
   expect(failure?.payload.payload).toEqual(
@@ -292,7 +310,7 @@ function assertWorkerEvents(
           code: workerCode,
           retryable: false,
           safeMessage:
-            status === 409
+            workerCode === 'StaleInput'
               ? 'The Commission changed before analysis finished.'
               : 'Analysis could not access its inputs.',
         },

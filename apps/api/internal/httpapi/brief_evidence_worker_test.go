@@ -26,14 +26,14 @@ func TestPrivateBriefEvidenceWorker(t *testing.T) {
 
 	for _, tc := range []struct {
 		name       string
-		status     int
-		code       string
+		reads      []int
 		workerCode string
 	}{
-		{name: "bound Field and Block", status: http.StatusOK, workerCode: "Completed"},
-		{name: "invalid worker credential", status: http.StatusUnauthorized, code: "worker_authentication_required", workerCode: "AuthorizationDenied"},
-		{name: "foreign Commission Brief", status: http.StatusForbidden, code: "evidence_access_denied", workerCode: "AuthorizationDenied"},
-		{name: "superseded Brief revision", status: http.StatusConflict, code: "stale_run_input", workerCode: "StaleInput"},
+		{name: "bound Field and Block", reads: []int{http.StatusOK, http.StatusOK}, workerCode: "Completed"},
+		{name: "successful and denied reads in one step", reads: []int{http.StatusOK, http.StatusUnauthorized}, workerCode: "AuthorizationDenied"},
+		{name: "invalid worker credential", reads: []int{http.StatusUnauthorized}, workerCode: "AuthorizationDenied"},
+		{name: "foreign Commission Brief", reads: []int{http.StatusForbidden}, workerCode: "AuthorizationDenied"},
+		{name: "superseded Brief revision", reads: []int{http.StatusConflict}, workerCode: "StaleInput"},
 		{name: "worker rejects missing Brief binding", workerCode: "RejectedInvalidBriefBinding"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,46 +54,45 @@ func TestPrivateBriefEvidenceWorker(t *testing.T) {
 			input := fixture.Command["input"].(map[string]any)
 			brief := fixture.Reads[0].Request["source"].(map[string]any)["id"]
 			commandID := fixture.Command["commandId"]
-			switch tc.status {
-			case http.StatusForbidden:
+			switch {
+			case len(tc.reads) == 0:
+				input["selectedSources"] = input["selectedSources"].([]any)[1:]
+			case tc.reads[0] == http.StatusForbidden:
 				// Structurally valid invocation, with a selected Brief owned by the other Workspace.
 				sources := input["selectedSources"].([]any)
 				sources[0] = foreign.Reads[0].Request["source"]
-			case 0:
-				input["selectedSources"] = input["selectedSources"].([]any)[1:]
 			}
 			seedEvidenceInvocation(t, db, fixture, "first-workspace", evidencePassage)
 			execEvidenceFixture(t, db, `INSERT INTO drafts (commission_id, terms)
 				VALUES ($1, '{"summary":"Existing fictional Designer Draft"}')`, input["commissionId"])
-			if tc.status == http.StatusConflict {
+			if tc.workerCode == "StaleInput" {
 				execEvidenceFixture(t, db, `UPDATE briefs SET version = 2, preferred_deadline = '2027-03-20',
 					description = 'Fictional replacement passage.' WHERE id = $1`, brief)
 			}
 
-			readCount := 1
-			switch tc.status {
-			case http.StatusOK:
-				readCount = 2
+			if len(tc.reads) == 2 {
 				var blockID string
 				require.NoError(t, db.Pool.QueryRow(t.Context(), `SELECT description_block_id::text
 					FROM brief_evidence_revisions WHERE brief_id = $1 AND revision = 1`, brief).Scan(&blockID))
 				fixture.Reads[1].Request["locator"].(map[string]any)["blockId"] = blockID
 				fixture.Reads[1].Response["locator"].(map[string]any)["blockId"] = blockID
-			case 0:
-				readCount = 0
 			}
-			reads := fixture.Reads[:readCount]
-			for i := range reads {
-				reads[i].Request["input"] = input
-				if tc.status == http.StatusForbidden {
-					reads[i].Request["source"] = foreign.Reads[0].Request["source"]
+			reads := make([]map[string]any, 0, len(tc.reads))
+			for i, status := range tc.reads {
+				read := fixture.Reads[i]
+				read.Request["input"] = input
+				if status == http.StatusForbidden {
+					read.Request["source"] = foreign.Reads[0].Request["source"]
 				}
-				if tc.code != "" {
-					reads[i].Response = map[string]any{
-						"type": "https://beresin.app/problems/" + tc.code, "title": http.StatusText(tc.status),
-						"status": tc.status, "code": tc.code,
+				response := read.Response
+				code := evidenceProblemCode(status)
+				if code != "" {
+					response = map[string]any{
+						"type": "https://beresin.app/problems/" + code, "title": http.StatusText(status),
+						"status": status, "code": code,
 					}
 				}
+				reads = append(reads, map[string]any{"Request": read.Request, "Response": response, "Status": status})
 			}
 
 			server := startEvidenceServer(t, db.Pool, contracts, fixture.Deployment)
@@ -104,12 +103,10 @@ func TestPrivateBriefEvidenceWorker(t *testing.T) {
 			}), 0600))
 			agentPool := testutil.OpenAgentPool(t, db.DatabaseURL)
 			bearer := strings.TrimPrefix(workerBearer, "Bearer ")
-			if tc.status == http.StatusUnauthorized {
-				bearer = "different-synthetic-worker-fixture"
-			}
+			const invalidBearer = "different-synthetic-worker-fixture"
 			scenario := map[string]any{
 				"deployment": fixture.Deployment, "command": fixture.Command,
-				"status": tc.status, "workerCode": tc.workerCode, "reads": reads,
+				"workerCode": tc.workerCode, "reads": reads,
 			}
 
 			before := evidenceBusinessState(t, db)
@@ -128,21 +125,35 @@ func TestPrivateBriefEvidenceWorker(t *testing.T) {
 				"BRIEF_EVIDENCE_E2E_SCENARIO=" + string(evidenceJSON(t, scenario)),
 				"BRIEF_EVIDENCE_E2E_ORIGIN=" + server.URL,
 				"BRIEF_EVIDENCE_E2E_BEARER=" + bearer,
+				"BRIEF_EVIDENCE_E2E_INVALID_BEARER=" + invalidBearer,
 				"BRIEF_EVIDENCE_E2E_DB=" + agentPool.Config().ConnString(),
 			}
 			output, err := cmd.CombinedOutput()
-			require.NoError(t, err, "the Agent integration case must pass")
-			require.True(t, strings.Contains(string(output), "private-brief-evidence:verified"), "the Agent case must have run")
 			sanitized := strings.NewReplacer(
+				invalidBearer, "[test credential redacted]",
 				bearer, "[test credential redacted]",
-				strings.TrimPrefix(workerBearer, "Bearer "), "[test credential redacted]",
 				agentPool.Config().ConnString(), "[test database URL redacted]",
 			).Replace(string(output))
+			require.NoError(t, err, "the Agent integration case must pass:\n%s", sanitized)
+			require.True(t, strings.Contains(sanitized, "private-brief-evidence:verified"), "the Agent case must have run:\n%s", sanitized)
 			t.Logf("\n%s", sanitized)
 			require.True(t, before == evidenceBusinessState(t, db), "business state changed")
 
 			t.Logf("migration %05d, command %s: business state unchanged in both Workspaces", migration, commandID)
 		})
+	}
+}
+
+func evidenceProblemCode(status int) string {
+	switch status {
+	case http.StatusUnauthorized:
+		return "worker_authentication_required"
+	case http.StatusForbidden:
+		return "evidence_access_denied"
+	case http.StatusConflict:
+		return "stale_run_input"
+	default:
+		return ""
 	}
 }
 

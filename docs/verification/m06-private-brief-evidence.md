@@ -6,15 +6,16 @@ Against the starting runtime, the integration test exited with status 1. Mastra 
 
 ## Results
 
-| Case                                                     | Private HTTPS result                                                 | Worker result                                               | Extra inference attempts           |
-| -------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------- |
-| Bound Field and Block                                    | Two `200` responses with exact values from Brief revision 1          | Two successful Model tool events, then `Completed`          | `0 → 0` for each read              |
-| Invalid worker credential                                | `401 worker_authentication_required` with `WWW-Authenticate: Bearer` | `Failed` with non-retryable `AuthorizationDenied`           | `0 → 0`                            |
-| Selected Brief owned by the other Commission             | `403 evidence_access_denied`                                         | `Failed` with non-retryable `AuthorizationDenied`           | `0 → 0`                            |
-| Revision 1 invocation after Brief advanced to revision 2 | `409 stale_run_input` on the original revision                       | `Failed` with non-retryable `StaleInput`                    | `0 → 0`                            |
-| Missing Brief binding                                    | Zero HTTPS requests                                                  | Worker validator dead-lettered the command before inference | Zero model calls and no ledger row |
+| Case                                                     | Private HTTPS result                                                 | Worker result                                                                                | Extra inference attempts           |
+| -------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Bound Field and Block                                    | Two `200` responses with exact values from Brief revision 1          | Two successful Model tool events, then `Completed`                                           | `0 → 0` for each read              |
+| Successful and denied reads in one model step            | Field `200`, then Block `401 worker_authentication_required`         | One succeeded tool event and one failed tool event, then `Failed` with `AuthorizationDenied` | `0 → 0` for each read              |
+| Invalid worker credential                                | `401 worker_authentication_required` with `WWW-Authenticate: Bearer` | `Failed` with non-retryable `AuthorizationDenied`                                            | `0 → 0`                            |
+| Selected Brief owned by the other Commission             | `403 evidence_access_denied`                                         | `Failed` with non-retryable `AuthorizationDenied`                                            | `0 → 0`                            |
+| Revision 1 invocation after Brief advanced to revision 2 | `409 stale_run_input` on the original revision                       | `Failed` with non-retryable `StaleInput`                                                     | `0 → 0`                            |
+| Missing Brief binding                                    | Zero HTTPS requests                                                  | Worker validator dead-lettered the command before inference                                  | Zero model calls and no ledger row |
 
-Every HTTP response carried `Cache-Control: no-store`. Each Go denial returned only the contract problem fields and incurred exactly one HTTPS request and one initial model call. Mastra exposed only `locator` in the tool's model input schema. The outbound POST matched the committed command, full input binding, exact source revision, and typed locator. The successful model continuation received only the requested evidence. The denial cases produced no completed analysis outcome or fallback request.
+Every HTTP response carried `Cache-Control: no-store`. Each Go denial returned only the contract problem fields, and each denied run made exactly one initial model call. Mastra exposed only `locator` in the tool's model input schema. The outbound POST matched the committed command, full input binding, exact source revision, and typed locator. The successful model continuation received only the requested evidence. The denial cases produced no completed analysis outcome or fallback request.
 
 ## Sanitized evidence
 
@@ -24,9 +25,15 @@ Every HTTP response carried `Cache-Control: no-store`. Each Go denial returned o
 - Before and after the worker claim, PostgreSQL returned equal business snapshots. The two Commissions, their Briefs, evidence revisions and runs, and the existing Designer Draft were unchanged. Applied events, recorded business tool calls, Clarifications, Proposals, Holds, Agreements and Projects stayed at zero. The worker emitted its expected queue events.
 - The suite used the private HTTPS listener and the controlled provider. Module acceptance on integrated `dev`, worker deployment entry-point wiring, the live provider, production API database-role wiring, and business event application remain outside this evidence.
 
+## CodeRabbit follow-up
+
+The mixed-outcome case returns both tool calls from one provider step. The first read finishes before the second request reaches Go with an invalid synthetic credential. The Field returns `2027-02-10`; the Block returns the `401` problem. PostgreSQL records both tool outcomes and a terminal `AuthorizationDenied` with an empty retry ledger. The run never accepts a model decision and leaves business state unchanged.
+
+On child-process failure, the Go test includes sanitized Vitest output with its exit status. To verify that path, a temporary test executable emitted an intentionally failing diagnostic and the disposable environment values. The parent retained the diagnostic and exit status, and redacted both test credentials and the test database URL.
+
 ## Tested revision
 
-Local worktree `test/130-private-brief-worker` based on `f2855550cf9793c84248f12554ab2c4ce2989954`. Tool versions were Go 1.27.4, Node 26.8.2, Vitest 5.1.2 and PostgreSQL 17.12. The four changed runtime and test files had these SHA-256 digests.
+The initial five scenarios were captured in the worktree based on `f2855550cf9793c84248f12554ab2c4ce2989954` and published in PR head `43a536dd5ba295d6ed12b3d741ab847afd5d6f46`. Tool versions were Go 1.27.4, Node 26.8.2, Vitest 5.1.2 and PostgreSQL 17.12. The four changed runtime and test files had these SHA-256 digests.
 
 ```text
 521f0284dc97790075aa375835efedd0de1b7b4ac0374e9bd3eca5f8805b433a  apps/agent/src/v2/brief-evidence-tool.ts
@@ -45,7 +52,7 @@ BERESIN_BRIEF_EVIDENCE_E2E=1 go -C apps/api test -race -count=1 -v \
   -run '^TestPrivateBriefEvidenceWorker$' ./internal/httpapi
 ```
 
-The Go harness starts the private listener and selects one Vitest case per scenario. The cross-runtime command exited with status 0. All five subtests and their Agent cases ran and passed. The normal Agent suite exited with status 0 with 346 tests passed and the opt-in test skipped. The 27 handoff, internal HTTP and v2 messaging contract tests also exited with status 0. The full Go suite with the race detector, Go lint, scoped TypeScript lint, and the Agent type check each exited with status 0.
+The Go harness starts the private listener and selects one Vitest case per scenario. The cross-runtime command exited with status 0. All six subtests and their Agent cases ran and passed during the CodeRabbit follow-up. The normal Agent suite exited with status 0 with 346 tests passed and the opt-in test skipped. The 27 handoff, internal HTTP and v2 messaging contract tests also exited with status 0. The full Go suite with the race detector, Go lint, scoped TypeScript lint, and the Agent type check each exited with status 0.
 
 ```sh
 go -C apps/api test -race -count=1 ./...
