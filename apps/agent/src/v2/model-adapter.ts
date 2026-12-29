@@ -14,6 +14,7 @@ import { InvalidRecommendationError } from '../errors/stage-errors.ts'
 import { UUID_PATTERN } from '../lib/clarification.ts'
 import { generateStructuredObject } from '../mastra/agents/model-adapter/budgeted-generation.ts'
 import { NON_EMPTY_JSON_POINTER_PATTERN } from './brief-evidence-client.ts'
+import { READ_BRIEF_EVIDENCE_TOOL_ID } from './brief-evidence-tool.ts'
 import { validateV2AnalysisResult } from './events.ts'
 import { CALCULATION_SOURCE_KINDS, VERSIONED_SOURCE_KINDS } from './types.ts'
 
@@ -330,12 +331,16 @@ export function createV2MastraModelAdapter(
     managesRetryBudget: true,
     async analyze(context: AnalyzeV2CommissionContext): Promise<V2CommissionAnalysisOutcome> {
       const prompt = buildV2AnalysisPrompt(context.invocation, context.referenceTime)
+      const readBriefEvidence = context.tools?.readBriefEvidence
       const decision = await generateStructuredObject(agent, prompt, v2ModelDecisionSchema, {
         abortSignal: context.abortSignal,
         requestContext: context.requestContext,
         retryBaseDelayMs: context.retryBaseDelayMs,
         retryBudget: context.retryBudget,
         runId: context.invocation.input.runId,
+        ...(readBriefEvidence
+          ? { toolsets: { v2BriefEvidence: { [READ_BRIEF_EVIDENCE_TOOL_ID]: readBriefEvidence } } }
+          : {}),
       })
       return parseV2Decision(decision, context.invocation)
     },

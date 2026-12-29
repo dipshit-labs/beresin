@@ -1,4 +1,4 @@
-import type { FailureStage, RetryableFailureCode } from '../contracts/messages.ts'
+import type { FailureStage } from '../contracts/messages.ts'
 import type {
   InferenceFailureClassification,
   WorkerErrorClassification,
@@ -55,28 +55,15 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function toNonRetryablePayload(code: V2NonRetryableFailureCode): V2FailurePayload {
-  return toV2FailureOutcome(createV2NonRetryableFailure(code))
-}
-
-function toRetryablePayload(code: RetryableFailureCode): V2FailurePayload {
+function toNonRetryableClassified(
+  code: V2NonRetryableFailureCode,
+  stage: FailureStage,
+): ClassifiedV2Failure {
   return {
-    code,
-    retryable: true,
-    safeMessage: V2_RETRYABLE_SAFE_MESSAGES[code],
+    failure: toV2FailureOutcome(createV2NonRetryableFailure(code)),
+    retryBudgetCode: code,
+    stage,
   }
-}
-
-function mapWorkerCodeToV2NonRetryable(
-  classification: WorkerErrorClassification,
-): V2NonRetryableFailureCode {
-  if (classification.code === 'InputUnavailable' || classification.code === 'DataUnavailable') {
-    return 'InputUnavailable'
-  }
-  if (classification.code === 'ToolFailed') {
-    return 'ToolFailed'
-  }
-  return 'WorkflowFailed'
 }
 
 export function parseStoredV2AnalysisOutcome(value: unknown): V2CommissionAnalysisOutcome | null {
@@ -176,82 +163,50 @@ export function classifyV2Failure(
 } {
   const workerClassification = classifyWorkerError(err)
   const inferenceFailure = classifyInferenceFailure(err)
-
+  let classified: ClassifiedV2Failure
   if (
     budgetSnapshot?.status === 'Exhausted' ||
     err instanceof RetryExhaustedError ||
     inferenceFailure.kind === 'Exhausted'
   ) {
-    return {
-      inferenceFailure,
-      workerClassification,
-      classified: {
-        failure: toNonRetryablePayload('RetryExhausted'),
-        retryBudgetCode: 'RetryExhausted',
-        stage: inferenceFailure.stage,
+    classified = toNonRetryableClassified('RetryExhausted', inferenceFailure.stage)
+  } else if (isV2NonRetryableError(err)) {
+    classified = {
+      failure: toV2FailureOutcome(err.failure),
+      retryBudgetCode: err.failureCode,
+      stage: err.stage,
+    }
+  } else if (inferenceFailure.kind === 'Blocked') {
+    classified = toNonRetryableClassified(inferenceFailure.reason, inferenceFailure.stage)
+  } else if (budgetSnapshot?.status === 'Blocked') {
+    classified = toNonRetryableClassified(
+      toBlockedFailureCode(budgetSnapshot.terminalFailureCode),
+      workerClassification.stage,
+    )
+  } else if (inferenceFailure.kind === 'Retryable') {
+    classified = {
+      retryBudgetCode: inferenceFailure.reason,
+      stage: inferenceFailure.stage,
+      failure: {
+        code: inferenceFailure.reason,
+        retryable: true,
+        safeMessage: V2_RETRYABLE_SAFE_MESSAGES[inferenceFailure.reason],
       },
     }
-  }
-
-  if (isV2NonRetryableError(err)) {
-    return {
-      inferenceFailure,
-      workerClassification,
-      classified: {
-        failure: toV2FailureOutcome(err.failure),
-        retryBudgetCode: err.failureCode,
-        stage: err.stage,
-      },
+  } else {
+    let code: V2NonRetryableFailureCode = 'WorkflowFailed'
+    if (
+      workerClassification.code === 'InputUnavailable' ||
+      workerClassification.code === 'DataUnavailable'
+    ) {
+      code = 'InputUnavailable'
+    } else if (workerClassification.code === 'ToolFailed') {
+      code = 'ToolFailed'
     }
+    classified = toNonRetryableClassified(code, workerClassification.stage)
   }
 
-  if (inferenceFailure.kind === 'Blocked') {
-    return {
-      inferenceFailure,
-      workerClassification,
-      classified: {
-        failure: toNonRetryablePayload(inferenceFailure.reason),
-        retryBudgetCode: inferenceFailure.reason,
-        stage: inferenceFailure.stage,
-      },
-    }
-  }
-
-  if (budgetSnapshot?.status === 'Blocked') {
-    const blockedCode = toBlockedFailureCode(budgetSnapshot.terminalFailureCode)
-    return {
-      inferenceFailure,
-      workerClassification,
-      classified: {
-        failure: toNonRetryablePayload(blockedCode),
-        retryBudgetCode: blockedCode,
-        stage: workerClassification.stage,
-      },
-    }
-  }
-
-  if (inferenceFailure.kind === 'Retryable') {
-    return {
-      inferenceFailure,
-      workerClassification,
-      classified: {
-        failure: toRetryablePayload(inferenceFailure.reason),
-        retryBudgetCode: inferenceFailure.reason,
-        stage: inferenceFailure.stage,
-      },
-    }
-  }
-
-  const code = mapWorkerCodeToV2NonRetryable(workerClassification)
-  return {
-    inferenceFailure,
-    workerClassification,
-    classified: {
-      failure: toNonRetryablePayload(code),
-      retryBudgetCode: code,
-      stage: workerClassification.stage,
-    },
-  }
+  return { classified, inferenceFailure, workerClassification }
 }
 
 export function buildV2RetryCheckpointState(params: {
@@ -292,12 +247,13 @@ export function buildV2FailureOutcome(params: {
   const { budgetSnapshot, classified, collector, command, now, preserveCheckpoint = false } = params
   const errorSummary = `${classified.stage}: ${classified.failure.code}`
   const budgetMeta = buildV2FailureBudgetMeta(budgetSnapshot, classified.retryBudgetCode)
+  const frozenInput = cloneAndFreezeRunInput(command.input)
   const events: V2AgentEvent[] = buildV2ToolEvents(collector, command)
   const failedEvent: V2CommissionAnalysisFailedEvent = {
     type: 'CommissionAnalysisFailed',
     commandId: command.commandId,
     eventId: randomUUID(),
-    input: cloneAndFreezeRunInput(command.input),
+    input: frozenInput,
     occurredAt: now().toISOString(),
     payload: classified.failure,
     schemaVersion: V2_SCHEMA_VERSION,
@@ -313,7 +269,7 @@ export function buildV2FailureOutcome(params: {
       error: errorSummary,
       failureCode: classified.failure.code,
       failureStage: classified.stage,
-      input: cloneAndFreezeRunInput(command.input),
+      input: frozenInput,
       retryable: classified.failure.retryable,
       schemaVersion: V2_SCHEMA_VERSION,
       startedCommandId: command.commandId,
@@ -334,18 +290,9 @@ export function buildV2RecoveredFailureOutcome(params: {
   now: () => Date
 }): V2TerminalOutcome {
   const { budget, command, now } = params
-  let classified: ClassifiedV2Failure = {
-    failure: toNonRetryablePayload('WorkflowFailed'),
-    retryBudgetCode: 'WorkflowFailed',
-    stage: 'Workflow',
-  }
-
+  let classified: ClassifiedV2Failure
   if (budget?.status === 'Exhausted') {
-    classified = {
-      failure: toNonRetryablePayload('RetryExhausted'),
-      retryBudgetCode: 'RetryExhausted',
-      stage: 'Model',
-    }
+    classified = toNonRetryableClassified('RetryExhausted', 'Model')
   } else if (budget?.status === 'Blocked') {
     const blockedCode = toBlockedFailureCode(budget.terminalFailureCode)
     const stage: FailureStage =
@@ -354,11 +301,9 @@ export function buildV2RecoveredFailureOutcome(params: {
         : blockedCode === 'HardSafetyBlock'
           ? 'Recommendation'
           : 'Model'
-    classified = {
-      failure: toNonRetryablePayload(blockedCode),
-      retryBudgetCode: blockedCode,
-      stage,
-    }
+    classified = toNonRetryableClassified(blockedCode, stage)
+  } else {
+    classified = toNonRetryableClassified('WorkflowFailed', 'Workflow')
   }
 
   return buildV2FailureOutcome({

@@ -166,7 +166,10 @@ async function markTerminalIfExists(
   client: pg.PoolClient,
   runId: string,
   code?: string,
+  commandId?: string,
 ): Promise<RetryBudgetRow | undefined> {
+  const whereCommand = commandId !== undefined ? '\n      AND command_id = $3' : ''
+  const params = commandId !== undefined ? [runId, code ?? null, commandId] : [runId, code ?? null]
   const result = await client.query<RetryBudgetRow>(
     `
     UPDATE agent_workflow.inference_retry_budgets
@@ -181,12 +184,33 @@ async function markTerminalIfExists(
         recorded_outcome = NULL,
         updated_at = clock_timestamp()
     WHERE run_id = $1
-      AND status = 'Active'
+      AND status = 'Active'${whereCommand}
     RETURNING ${RETRY_BUDGET_COLUMNS}
     `,
-    [runId, code ?? null],
+    params,
   )
   return result.rows[0]
+}
+
+async function recoverAndMarkTerminalIfExists(
+  client: pg.PoolClient,
+  runId: string,
+  fallbackCode: string,
+  commandId?: string,
+): Promise<RetryBudgetSnapshot | null> {
+  const whereCommand = commandId !== undefined ? '  AND command_id = $2\n' : ''
+  const params = commandId !== undefined ? [runId, commandId] : [runId]
+  const locked = await client.query<RetryBudgetRow>(
+    `${RETRY_BUDGET_SELECT}${whereCommand}FOR UPDATE`,
+    params,
+  )
+  const row = locked.rows[0]
+  if (!row) return null
+  if (row.status === 'Active') {
+    const updated = await markTerminalIfExists(client, runId, fallbackCode, commandId)
+    return toSnapshot(updated ?? row, commandId)
+  }
+  return toSnapshot(row, commandId)
 }
 
 export async function markV2RetryBudgetTerminalIfExists(
@@ -195,27 +219,7 @@ export async function markV2RetryBudgetTerminalIfExists(
   commandId: string,
   code?: string,
 ): Promise<RetryBudgetRow | undefined> {
-  const result = await client.query<RetryBudgetRow>(
-    `
-    UPDATE agent_workflow.inference_retry_budgets
-    SET status = CASE
-          WHEN $3 = 'RetryExhausted' THEN 'Exhausted'
-          ELSE 'Terminal'
-        END,
-        terminal_failure_code = COALESCE($3, terminal_failure_code),
-        active_operation_id = NULL,
-        active_attempt_id = NULL,
-        recorded_outcome_command_id = NULL,
-        recorded_outcome = NULL,
-        updated_at = clock_timestamp()
-    WHERE run_id = $1
-      AND command_id = $2
-      AND status = 'Active'
-    RETURNING ${RETRY_BUDGET_COLUMNS}
-    `,
-    [runId, commandId, code ?? null],
-  )
-  return result.rows[0]
+  return markTerminalIfExists(client, runId, code, commandId)
 }
 
 export async function recoverAndMarkV2BudgetTerminalIfExists(
@@ -224,23 +228,7 @@ export async function recoverAndMarkV2BudgetTerminalIfExists(
   commandId: string,
   fallbackCode: string,
 ): Promise<RetryBudgetSnapshot | null> {
-  const locked = await client.query<RetryBudgetRow>(
-    `
-    SELECT ${RETRY_BUDGET_COLUMNS}
-    FROM agent_workflow.inference_retry_budgets
-    WHERE run_id = $1
-      AND command_id = $2
-    FOR UPDATE
-    `,
-    [runId, commandId],
-  )
-  const row = locked.rows[0]
-  if (!row) return null
-  if (row.status === 'Active') {
-    const updated = await markV2RetryBudgetTerminalIfExists(client, runId, commandId, fallbackCode)
-    return toSnapshot(updated ?? row, commandId)
-  }
-  return toSnapshot(row, commandId)
+  return recoverAndMarkTerminalIfExists(client, runId, fallbackCode, commandId)
 }
 
 interface LockedRunBudgetHooks {
@@ -365,16 +353,7 @@ export function createPgRetryBudgetStore(pool: pg.Pool) {
       runId: string,
       fallbackCode: string,
     ): Promise<RetryBudgetSnapshot | null> {
-      const locked = await client.query<RetryBudgetRow>(`${RETRY_BUDGET_SELECT} FOR UPDATE`, [
-        runId,
-      ])
-      const row = locked.rows[0]
-      if (!row) return null
-      if (row.status === 'Active') {
-        const updated = await markTerminalIfExists(client, runId, fallbackCode)
-        return toSnapshot(updated ?? row)
-      }
-      return toSnapshot(row)
+      return recoverAndMarkTerminalIfExists(client, runId, fallbackCode)
     },
   }
 }

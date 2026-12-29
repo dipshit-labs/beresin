@@ -183,7 +183,7 @@ const v2SchemaDir = fileURLToPath(
 const v2EventsAjv = new Ajv2020({ allErrors: true, strict: true })
 addFormats(v2EventsAjv)
 
-const V2_EVENT_TYPES = new Set<string>()
+const discoveredEventTypes: string[] = []
 const schemaFiles = globSync('*.json', { cwd: v2SchemaDir }).toSorted()
 for (const file of schemaFiles) {
   const schema = JSON.parse(readFileSync(join(v2SchemaDir, file), 'utf8')) as {
@@ -192,7 +192,7 @@ for (const file of schemaFiles) {
   v2EventsAjv.addSchema(schema, file)
   const eventType = schema.properties?.type?.const
   if (typeof eventType === 'string' && file === `${eventType}.schema.json`) {
-    V2_EVENT_TYPES.add(eventType)
+    discoveredEventTypes.push(eventType)
   }
 }
 
@@ -205,9 +205,10 @@ function getV2Validator(schemaName: string): ValidateFunction {
 }
 
 const analysisResultValidator = getV2Validator('analysis-result.schema.json')
-const eventValidators = new Map<string, ValidateFunction>(
-  Array.from(V2_EVENT_TYPES, eventType => [eventType, getV2Validator(`${eventType}.schema.json`)]),
-)
+const eventValidators = new Map<string, ValidateFunction>()
+for (const eventType of discoveredEventTypes) {
+  eventValidators.set(eventType, getV2Validator(`${eventType}.schema.json`))
+}
 
 export function parseExactPositiveSafeBigInt(raw: unknown): number | null {
   if (typeof raw === 'number') {
@@ -224,33 +225,29 @@ export function parseExactPositiveSafeBigInt(raw: unknown): number | null {
   return null
 }
 
-function isStrictArrayEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
-  if (a.length !== b.length) return false
-  for (let index = 0; index < a.length; index += 1) {
-    if (!isStrictJsonEqual(a[index], b[index])) return false
-  }
-  return true
-}
-
-function isStrictObjectEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  const aKeys = Object.keys(a)
-  const bKeys = Object.keys(b)
-  if (aKeys.length !== bKeys.length) return false
-  for (const key of aKeys) {
-    if (!Object.hasOwn(b, key) || !isStrictJsonEqual(a[key], b[key])) return false
-  }
-  return true
-}
-
 function isStrictJsonEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
     return false
   }
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && isStrictArrayEqual(a, b)
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    for (let index = 0; index < a.length; index += 1) {
+      if (!isStrictJsonEqual(a[index], b[index])) return false
+    }
+    return true
   }
-  return isStrictObjectEqual(a as Record<string, unknown>, b as Record<string, unknown>)
+  if (Array.isArray(b)) return false
+  const aRecord = a as Record<string, unknown>
+  const bRecord = b as Record<string, unknown>
+  const aKeys = Object.keys(aRecord)
+  if (aKeys.length !== Object.keys(bRecord).length) return false
+  for (const key of aKeys) {
+    if (!Object.hasOwn(bRecord, key) || !isStrictJsonEqual(aRecord[key], bRecord[key])) {
+      return false
+    }
+  }
+  return true
 }
 
 export function areV2RunInputsEqual(a: unknown, b: unknown): boolean {
@@ -304,12 +301,9 @@ export function validateV2Event(event: unknown): V2AgentEvent {
     throw new ContractValidationError('v2/Event', 'Expected object with string type property')
   }
   const typeValue = (event as { type?: unknown }).type
-  if (typeof typeValue !== 'string' || !V2_EVENT_TYPES.has(typeValue)) {
+  const validator = typeof typeValue === 'string' ? eventValidators.get(typeValue) : undefined
+  if (typeof typeValue !== 'string' || !validator) {
     throw new ContractValidationError('v2/Event', `Unknown v2 event type: ${String(typeValue)}`)
-  }
-  const validator = eventValidators.get(typeValue)
-  if (!validator) {
-    throw new Error(`Missing canonical v2 messaging schema: ${typeValue}.schema.json`)
   }
   assertValidV2Payload(`${typeValue}.schema.json`, validator, event)
   return event as V2AgentEvent

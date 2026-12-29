@@ -1,6 +1,6 @@
 import type pg from 'pg'
 
-import type { V2AgentEvent, V2AnalysisResult } from '../../src/v2/events.ts'
+import type { V2AnalysisResult } from '../../src/v2/events.ts'
 import type { AnalyzeCommissionV2Command, RunInput } from '../../src/v2/types.ts'
 import type { CommissionWorkerOptions } from '../../src/worker/types.ts'
 import type { V2CommissionWorkerOptions } from '../../src/worker/v2-commission-worker.ts'
@@ -82,7 +82,7 @@ export function buildV2RunInput(overrides: Partial<RunInput> = {}): RunInput {
   }
 }
 
-export function buildV2AnalysisResult(overrides: Partial<V2AnalysisResult> = {}): V2AnalysisResult {
+export function buildV2AnalysisResult(): V2AnalysisResult {
   return {
     suggestedQuestions: [],
     unknowns: [],
@@ -117,7 +117,6 @@ export function buildV2AnalysisResult(overrides: Partial<V2AnalysisResult> = {})
         ],
       },
     ],
-    ...overrides,
   }
 }
 
@@ -237,16 +236,15 @@ export function setupWorkerHarness() {
     return rows[0]
   }
 
-  const makeAvailable = () =>
-    getEnv().adminPool.query(
-      'UPDATE agent_commands SET available_at = now() WHERE id = $1',
-      clearId,
-    )
+  const makeAvailable = (commandId: string = clear.commandId) =>
+    getEnv().adminPool.query('UPDATE agent_commands SET available_at = now() WHERE id = $1', [
+      commandId,
+    ])
 
-  const expireClaim = () =>
+  const expireClaim = (commandId: string = clear.commandId) =>
     getEnv().adminPool.query(
       'UPDATE agent_commands SET lease_expires_at = clock_timestamp() WHERE id = $1',
-      clearId,
+      [commandId],
     )
 
   async function whileLocked<T>(
@@ -270,14 +268,14 @@ export function setupWorkerHarness() {
 
   async function withV2ResetLock<T>(
     run: (client: pg.PoolClient) => Promise<T>,
-    options: { commit?: boolean; deployment?: string } = {},
+    options: { commit?: boolean } = {},
   ): Promise<T> {
     const client = await getEnv().adminPool.connect()
     try {
       await client.query('BEGIN')
       await client.query(
         'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
-        [options.deployment ?? V2_TEST_DEPLOYMENT],
+        [V2_TEST_DEPLOYMENT],
       )
       const result = await run(client)
       await client.query(options.commit ? 'COMMIT' : 'ROLLBACK')
@@ -396,16 +394,13 @@ export function setupWorkerHarness() {
     })
   }
 
-  async function setV2Generation(
-    generation: number | string,
-    deployment: string = V2_TEST_DEPLOYMENT,
-  ) {
+  async function setV2Generation(generation: number, deployment: string = V2_TEST_DEPLOYMENT) {
     await getEnv().adminPool.query(
       `INSERT INTO public.analysis_queue_generations (deployment, fixture_generation)
        VALUES ($1, $2::bigint)
        ON CONFLICT (deployment) DO UPDATE
        SET fixture_generation = EXCLUDED.fixture_generation`,
-      [deployment, String(generation)],
+      [deployment, generation],
     )
   }
 
@@ -450,10 +445,10 @@ export function setupWorkerHarness() {
         maxAttempts,
       ],
     )
-    return { commandId, deployment, fixtureGeneration, input }
+    return { commandId, input }
   }
 
-  async function readV2EventRows(commandId?: string) {
+  async function readV2EventRows(commandId: string) {
     const { rows } = await getEnv().adminPool.query<{
       id: string
       command_id: string
@@ -466,24 +461,18 @@ export function setupWorkerHarness() {
       schema_version: number
       workspace_id: string
     }>(
-      commandId === undefined
-        ? `SELECT id, event_type, schema_version, command_id, run_id, commission_id, workspace_id,
-                  deployment, fixture_generation::text AS fixture_generation, payload
-           FROM public.agent_events
-           WHERE schema_version = 2
-           ORDER BY created_at ASC, id ASC`
-        : `SELECT id, event_type, schema_version, command_id, run_id, commission_id, workspace_id,
-                  deployment, fixture_generation::text AS fixture_generation, payload
-           FROM public.agent_events
-           WHERE schema_version = 2 AND command_id = $1
-           ORDER BY created_at ASC, id ASC`,
-      commandId === undefined ? [] : [commandId],
+      `SELECT id, event_type, schema_version, command_id, run_id, commission_id, workspace_id,
+              deployment, fixture_generation::text AS fixture_generation, payload
+       FROM public.agent_events
+       WHERE schema_version = 2 AND command_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [commandId],
     )
     return rows.map(row => {
       expect(hasPrivateQueueMetadata(row.payload)).toBe(false)
       return {
         ...row,
-        event: validateV2Event(row.payload) as V2AgentEvent,
+        event: validateV2Event(row.payload),
       }
     })
   }
@@ -511,18 +500,6 @@ export function setupWorkerHarness() {
     return rows[0]
   }
 
-  const expireCommandClaim = (commandId: string) =>
-    getEnv().adminPool.query(
-      'UPDATE public.agent_commands SET lease_expires_at = clock_timestamp() WHERE id = $1',
-      [commandId],
-    )
-
-  const makeCommandAvailable = (commandId: string) =>
-    getEnv().adminPool.query(
-      'UPDATE public.agent_commands SET available_at = now() WHERE id = $1',
-      [commandId],
-    )
-
   const replayV2Command = (commandId: string) =>
     getEnv().adminPool.query(
       `UPDATE public.agent_commands
@@ -536,17 +513,15 @@ export function setupWorkerHarness() {
       [commandId],
     )
 
-  async function readProcessedCommands(commandId?: string) {
+  async function readProcessedCommands(commandId: string) {
     const { rows } = await getEnv().adminPool.query<{
       command_id: string
       command_type: string
       disposition: string
       run_id: string
     }>(
-      commandId === undefined
-        ? 'SELECT command_id, command_type, run_id, disposition FROM agent_workflow.processed_commands'
-        : 'SELECT command_id, command_type, run_id, disposition FROM agent_workflow.processed_commands WHERE command_id = $1',
-      commandId === undefined ? [] : [commandId],
+      'SELECT command_id, command_type, run_id, disposition FROM agent_workflow.processed_commands WHERE command_id = $1',
+      [commandId],
     )
     return rows
   }
@@ -559,9 +534,7 @@ export function setupWorkerHarness() {
     createWorker,
     enqueueV2Command,
     expireClaim,
-    expireCommandClaim,
     makeAvailable,
-    makeCommandAvailable,
     readCheckpoint,
     readCommand,
     readCommandById,

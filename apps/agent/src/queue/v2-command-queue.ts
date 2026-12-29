@@ -1,8 +1,8 @@
 import type pg from 'pg'
 
 import type { V2AgentEvent, V2CommissionAnalysisStartedEvent } from '../v2/events.ts'
-import type { LeasedV2CommandRow, RunInput } from '../v2/types.ts'
-import type { CommandClaim, CommandDisposition } from './command-queue.ts'
+import type { LeasedV2CommandRow, RunInput, TrustedV2Invocation } from '../v2/types.ts'
+import type { CheckpointStatus, CommandClaim, CommandDisposition } from './command-queue.ts'
 import type { RetryBudgetSnapshot } from './retry-budget/types.ts'
 
 import { ContractValidationError } from '../contracts/messages.ts'
@@ -95,8 +95,6 @@ export type V2RecoveryOutcomeBuilder = (
   budgetSnapshot: RetryBudgetSnapshot | null,
 ) => Promise<V2TerminalOutcome> | V2TerminalOutcome
 
-type CheckpointStatus = 'Running' | 'WaitingClarification' | 'Completed' | 'Failed'
-
 // Test expiry after acquiring the row lock, since the lock wait can outlast the lease.
 const LOCK_V2_CLAIM = `
   WITH locked AS MATERIALIZED (
@@ -119,22 +117,9 @@ function leaseSeconds(leaseDurationMs: number): number {
   return Math.max(1, Math.ceil(leaseDurationMs / 1000))
 }
 
-function checkpointStatusFor(disposition: CommandDisposition): CheckpointStatus {
-  return disposition === 'ClarificationNeeded' ? 'WaitingClarification' : disposition
-}
-
 function assertV2ClaimOwner(result: pg.QueryResult, claim: V2CommandClaim): void {
   if (result.rowCount !== 1) {
     throw new LeaseLostError(claim.commandId, claim.claimedBy)
-  }
-}
-
-function assertSanitizedCheckpointState(state: Record<string, unknown>): void {
-  if (hasPrivateQueueMetadata(state)) {
-    throw new ContractValidationError(
-      'v2/WorkflowCheckpoint',
-      'Checkpoint state must not contain private queue metadata keys',
-    )
   }
 }
 
@@ -160,6 +145,16 @@ export function parseV2ClaimedCommandRow(
   }
 }
 
+function assertValidV2Scope(deployment: string, fixtureGeneration: number): void {
+  if (
+    deployment.trim().length === 0 ||
+    !Number.isSafeInteger(fixtureGeneration) ||
+    fixtureGeneration < 1
+  ) {
+    throw new StaleGenerationError(deployment, fixtureGeneration)
+  }
+}
+
 /**
  * Acquires the PostgreSQL FOR KEY SHARE generation lock via SECURITY DEFINER function
  * `public.lock_analysis_queue_generation`. MUST be called first inside every v2 transaction before
@@ -170,13 +165,7 @@ export async function assertActiveV2Generation(
   deployment: string,
   fixtureGeneration: number,
 ): Promise<void> {
-  if (
-    deployment.trim().length === 0 ||
-    !Number.isSafeInteger(fixtureGeneration) ||
-    fixtureGeneration < 1
-  ) {
-    throw new StaleGenerationError(deployment, fixtureGeneration)
-  }
+  assertValidV2Scope(deployment, fixtureGeneration)
   const result = await client.query<{ active: boolean }>(
     `SELECT public.lock_analysis_queue_generation($1::text, $2::bigint) AS active`,
     [deployment, String(fixtureGeneration)],
@@ -201,20 +190,8 @@ export async function lockLiveV2Claim(client: pg.PoolClient, claim: V2CommandCla
   assertV2ClaimOwner(result, claim)
 }
 
-/**
- * Validates an event strictly against canonical v2 JSON Schemas (rejecting any private metadata
- * inside the JSON payload) and writes private `deployment` and `fixture_generation` columns copied
- * from `queueMetadata`.
- */
 function formatInputError(reason: string): string {
   return reason.startsWith('Input: ') ? reason : `Input: ${reason}`
-}
-
-function toQueueMetadata(source: V2QueueMetadata): V2QueueMetadata {
-  return {
-    deployment: source.deployment,
-    fixtureGeneration: source.fixtureGeneration,
-  }
 }
 
 function buildV2CheckpointPayload(
@@ -272,7 +249,17 @@ export async function claimNextV2Command(
   pool: pg.Pool,
   workerId: string,
   leaseDurationMs: number,
+  expectedScope?: V2QueueMetadata,
 ): Promise<ClaimedV2CommandRow | null> {
+  if (expectedScope !== undefined) {
+    assertValidV2Scope(expectedScope.deployment, expectedScope.fixtureGeneration)
+  }
+  const params: unknown[] = [workerId, leaseSeconds(leaseDurationMs)]
+  let expectedFilter = ''
+  if (expectedScope !== undefined) {
+    params.push(expectedScope.deployment, String(expectedScope.fixtureGeneration))
+    expectedFilter = 'AND deployment = $3 AND fixture_generation = $4::bigint'
+  }
   const result = await pool.query<ClaimedV2CommandRow>(
     `
     WITH candidate AS (
@@ -285,6 +272,7 @@ export async function claimNextV2Command(
           (status = 'Pending' AND available_at <= now())
           OR (status = 'Claimed' AND lease_expires_at <= clock_timestamp())
         )
+        ${expectedFilter}
       ORDER BY available_at ASC, created_at ASC, id ASC
       FOR UPDATE SKIP LOCKED
       LIMIT 1
@@ -314,7 +302,7 @@ export async function claimNextV2Command(
       c.lease_expires_at,
       clock_timestamp() AS db_now
     `,
-    [workerId, leaseSeconds(leaseDurationMs)],
+    params,
   )
   return result.rows[0] ?? null
 }
@@ -355,11 +343,24 @@ async function saveV2Checkpoint(
   command: Pick<V2QueueCommand, 'commissionId' | 'runId' | 'workspaceId'>,
   status: CheckpointStatus,
   state: Record<string, unknown>,
+  onlyIfOwnerMatches = false,
 ): Promise<void> {
-  assertSanitizedCheckpointState(state)
+  if (hasPrivateQueueMetadata(state)) {
+    throw new ContractValidationError(
+      'v2/WorkflowCheckpoint',
+      'Checkpoint state must not contain private queue metadata keys',
+    )
+  }
+  const ownerGuard = onlyIfOwnerMatches
+    ? `WHERE wc.commission_id = EXCLUDED.commission_id
+      AND wc.workspace_id = EXCLUDED.workspace_id
+      AND wc.state -> 'schemaVersion' = '2'::jsonb
+      AND wc.state -> 'commandId' = EXCLUDED.state -> 'commandId'
+      AND wc.state -> 'input' = EXCLUDED.state -> 'input'`
+    : ''
   await client.query(
     `
-    INSERT INTO agent_workflow.workflow_checkpoints (
+    INSERT INTO agent_workflow.workflow_checkpoints AS wc (
       run_id, commission_id, workspace_id, status, state, updated_at
     )
     VALUES ($1, $2, $3, $4, $5::jsonb, now())
@@ -367,8 +368,21 @@ async function saveV2Checkpoint(
     SET status = EXCLUDED.status,
         state = EXCLUDED.state,
         updated_at = now()
+    ${ownerGuard}
     `,
     [command.runId, command.commissionId, command.workspaceId, status, JSON.stringify(state)],
+  )
+}
+
+function doesCheckpointMatchCommand(
+  previousState: Record<string, unknown> | null,
+  command: V2QueueCommand,
+): boolean {
+  return (
+    previousState !== null &&
+    previousState.schemaVersion === 2 &&
+    previousState.commandId === command.commandId &&
+    areV2RunInputsEqual(previousState.input, command.input)
   )
 }
 
@@ -376,12 +390,7 @@ function assertExistingCheckpointBinding(
   previousState: Record<string, unknown> | null,
   command: V2QueueCommand,
 ): void {
-  if (
-    previousState === null ||
-    previousState.schemaVersion !== 2 ||
-    previousState.commandId !== command.commandId ||
-    !areV2RunInputsEqual(previousState.input, command.input)
-  ) {
+  if (!doesCheckpointMatchCommand(previousState, command)) {
     throw new V2AuthorizationDeniedError()
   }
 }
@@ -434,20 +443,54 @@ async function lockV2Checkpoint(
   return checkpoint.rows[0]
 }
 
-async function insertV2ProcessedCommand(
+async function finishLockedV2Command(
   client: pg.PoolClient,
-  command: Pick<V2QueueCommand, 'commandId' | 'commandType' | 'runId'>,
-  disposition: CommandDisposition,
+  command: V2QueueCommand,
+  status: CommandDisposition,
+  outcome: V2TerminalOutcome | undefined,
+  errorSummary: string | null,
+  retryBudgetCode?: string,
+  onlyIfCheckpointOwnerMatches = false,
 ): Promise<boolean> {
+  await finalizeV2CommandStatus(client, command, status, errorSummary)
+  if (!outcome) return true
+
   const processed = await client.query(
     `
     INSERT INTO agent_workflow.processed_commands (command_id, command_type, run_id, disposition)
     VALUES ($1, $2, $3, $4)
     ON CONFLICT (command_id) DO NOTHING
     `,
-    [command.commandId, command.commandType, command.runId, disposition],
+    [command.commandId, command.commandType, command.runId, status],
   )
-  return (processed.rowCount ?? 0) > 0
+  if ((processed.rowCount ?? 0) === 0) return true
+
+  if (outcome.preserveCheckpoint !== true) {
+    await saveV2Checkpoint(
+      client,
+      command,
+      status === 'ClarificationNeeded' ? 'WaitingClarification' : status,
+      buildV2CheckpointPayload(command, outcome.checkpointState),
+      onlyIfCheckpointOwnerMatches,
+    )
+  }
+
+  const defaultTerminalCode =
+    status === 'Completed' || status === 'ClarificationNeeded' ? status : undefined
+  const budgetTerminalCode = retryBudgetCode ?? defaultTerminalCode
+  if (budgetTerminalCode !== undefined) {
+    await markV2RetryBudgetTerminalIfExists(
+      client,
+      command.runId,
+      command.commandId,
+      budgetTerminalCode,
+    )
+  }
+
+  for (const event of outcome.events) {
+    await insertV2AgentEvent(client, event, command)
+  }
+  return false
 }
 
 function startV2Command(
@@ -473,7 +516,7 @@ function startV2Command(
       command,
       'Running',
       buildV2CheckpointPayload(command, {
-        ...(previousState ?? {}),
+        ...previousState,
         attempt: command.attempt,
         startedCommandId: command.commandId,
       }),
@@ -486,7 +529,7 @@ function startV2Command(
       ) {
         throw new V2AuthorizationDeniedError()
       }
-      await insertV2AgentEvent(client, startedEvent, toQueueMetadata(command))
+      await insertV2AgentEvent(client, startedEvent, command)
     }
 
     return { kind: 'Started' }
@@ -567,7 +610,7 @@ function retryV2Command(
       command,
       'Running',
       buildV2CheckpointPayload(command, {
-        ...(previousState ?? {}),
+        ...previousState,
         ...checkpointState,
         attempt: command.attempt,
         ...(previousState?.startedCommandId !== undefined
@@ -588,37 +631,14 @@ function finishV2Command(
   return inTransaction(pool, async client => {
     await assertActiveV2Generation(client, command.deployment, command.fixtureGeneration)
     await lockLiveV2Claim(client, command)
-    await finalizeV2CommandStatus(client, command, status, outcome?.errorSummary ?? null)
-    if (!outcome) return
-
-    const inserted = await insertV2ProcessedCommand(client, command, status)
-    if (!inserted) return
-
-    if (outcome.preserveCheckpoint !== true) {
-      await saveV2Checkpoint(
-        client,
-        command,
-        checkpointStatusFor(status),
-        buildV2CheckpointPayload(command, outcome.checkpointState),
-      )
-    }
-
-    const defaultTerminalCode =
-      status === 'Completed' || status === 'ClarificationNeeded' ? status : undefined
-    const budgetTerminalCode = retryBudgetCode ?? defaultTerminalCode
-    if (budgetTerminalCode !== undefined) {
-      await markV2RetryBudgetTerminalIfExists(
-        client,
-        command.runId,
-        command.commandId,
-        budgetTerminalCode,
-      )
-    }
-
-    const queueMetadata = toQueueMetadata(command)
-    for (const event of outcome.events) {
-      await insertV2AgentEvent(client, event, queueMetadata)
-    }
+    await finishLockedV2Command(
+      client,
+      command,
+      status,
+      outcome,
+      outcome?.errorSummary ?? null,
+      retryBudgetCode,
+    )
   })
 }
 
@@ -656,10 +676,26 @@ async function rejectClaimedV2Command(
   return (result.rowCount ?? 0) === 1
 }
 
+const MAX_EXPIRED_RECOVERY_CANDIDATES_PER_POLL = 16
+
 async function peekExpiredV2Candidate(
   pool: pg.Pool,
   activeDeployment: string,
+  expectedFixtureGeneration: number | undefined,
+  excludedIds: readonly string[],
 ): Promise<ClaimedV2CommandRow | null> {
+  const params: unknown[] = [activeDeployment]
+  const filters: string[] = []
+  if (expectedFixtureGeneration !== undefined) {
+    params.push(String(expectedFixtureGeneration))
+    filters.push(`AND deployment = $1 AND fixture_generation = $${params.length}::bigint`)
+  } else {
+    filters.push('AND (deployment IS NULL OR deployment = $1)')
+  }
+  if (excludedIds.length > 0) {
+    params.push(excludedIds)
+    filters.push(`AND NOT (id = ANY($${params.length}::uuid[]))`)
+  }
   const result = await pool.query<ClaimedV2CommandRow>(
     `
     SELECT
@@ -684,11 +720,11 @@ async function peekExpiredV2Candidate(
       AND status = 'Claimed'
       AND attempts >= max_attempts
       AND lease_expires_at <= clock_timestamp()
-      AND (deployment IS NULL OR deployment = $1)
+      ${filters.join('\n      ')}
     ORDER BY available_at ASC, created_at ASC, id ASC
     LIMIT 1
     `,
-    [activeDeployment],
+    params,
   )
   return result.rows[0] ?? null
 }
@@ -700,19 +736,26 @@ async function deadLetterExpiredV2Candidate(
 ): Promise<V2RecoveredExpiredResult | null> {
   const result = await pool.query(
     `
-    UPDATE public.agent_commands
+    WITH locked AS (
+      SELECT id
+      FROM public.agent_commands
+      WHERE id = $1
+        AND schema_version = 2
+        AND status = 'Claimed'
+        AND attempts >= max_attempts
+        AND lease_expires_at <= clock_timestamp()
+        AND deployment IS NOT DISTINCT FROM $2
+        AND fixture_generation IS NOT DISTINCT FROM $3::bigint
+      FOR UPDATE SKIP LOCKED
+    )
+    UPDATE public.agent_commands AS c
     SET status = 'DeadLettered',
         lease_expires_at = NULL,
         last_error = $4,
         updated_at = now(),
         completed_at = now()
-    WHERE id = $1
-      AND schema_version = 2
-      AND status = 'Claimed'
-      AND attempts >= max_attempts
-      AND lease_expires_at <= clock_timestamp()
-      AND deployment IS NOT DISTINCT FROM $2
-      AND fixture_generation IS NOT DISTINCT FROM $3::bigint
+    FROM locked
+    WHERE c.id = locked.id
     `,
     [candidate.id, candidate.deployment, candidate.fixture_generation, formatInputError(reason)],
   )
@@ -725,6 +768,7 @@ function validateExpiredCandidate(
   candidate: ClaimedV2CommandRow,
   workerId: string,
   activeDeployment: string,
+  expectedFixtureGeneration?: number,
 ) {
   const dbNow = candidate.db_now instanceof Date ? candidate.db_now : new Date(candidate.db_now)
   const parsed = parseV2ClaimedCommandRow(candidate, workerId)
@@ -741,7 +785,7 @@ function validateExpiredCandidate(
     candidate.payload,
     {
       deployment: activeDeployment,
-      fixtureGeneration: parsed.fixtureGeneration ?? 0,
+      fixtureGeneration: expectedFixtureGeneration ?? parsed.fixtureGeneration ?? 0,
       now: dbNow,
     },
   )
@@ -751,7 +795,7 @@ async function recoverLockedExpiredV2Command(
   client: pg.PoolClient,
   candidateId: string,
   workerId: string,
-  invocation: Extract<ReturnType<typeof validateExpiredCandidate>, { ok: true }>['invocation'],
+  invocation: TrustedV2Invocation,
   buildRecoveryOutcome: V2RecoveryOutcomeBuilder,
 ): Promise<V2RecoveredExpiredResult | null> {
   const { deployment, fixtureGeneration } = invocation.queueMetadata
@@ -802,7 +846,7 @@ async function recoverLockedExpiredV2Command(
   }
 
   // Lock workflow_checkpoints before inference_retry_budgets to preserve global lock order.
-  await lockV2Checkpoint(client, command.runId)
+  const existingCheckpoint = await lockV2Checkpoint(client, command.runId)
 
   const budgetSnapshot = await recoverAndMarkV2BudgetTerminalIfExists(
     client,
@@ -811,16 +855,25 @@ async function recoverLockedExpiredV2Command(
     'WorkflowFailed',
   )
   const outcome = await buildRecoveryOutcome(command, budgetSnapshot)
+  const preserveCheckpoint =
+    outcome.preserveCheckpoint === true ||
+    (existingCheckpoint !== undefined &&
+      !doesCheckpointMatchCommand(existingCheckpoint.state, command))
+  const finalOutcome =
+    preserveCheckpoint && outcome.preserveCheckpoint !== true
+      ? { ...outcome, preserveCheckpoint: true }
+      : outcome
 
-  await finalizeV2CommandStatus(
+  const alreadyProcessed = await finishLockedV2Command(
     client,
     command,
     'Failed',
+    finalOutcome,
     outcome.errorSummary ?? 'Workflow: WorkflowFailed',
+    undefined,
+    true,
   )
-
-  const inserted = await insertV2ProcessedCommand(client, command, 'Failed')
-  if (!inserted) {
+  if (alreadyProcessed) {
     const racedStatus = await getProcessedV2CommandStatus(client, command.commandId)
     return {
       alreadyProcessed: true,
@@ -829,33 +882,23 @@ async function recoverLockedExpiredV2Command(
     }
   }
 
-  if (outcome.preserveCheckpoint !== true) {
-    await saveV2Checkpoint(
-      client,
-      command,
-      'Failed',
-      buildV2CheckpointPayload(command, outcome.checkpointState),
-    )
-  }
-
-  const queueMetadata = toQueueMetadata(command)
-  for (const event of outcome.events) {
-    await insertV2AgentEvent(client, event, queueMetadata)
-  }
-
   return { alreadyProcessed: false, commandId: command.commandId, status: 'Failed' }
 }
 
-async function recoverExpiredV2Command(
+async function tryRecoverExpiredV2Candidate(
   pool: pg.Pool,
+  candidate: ClaimedV2CommandRow,
   workerId: string,
   activeDeployment: string,
   buildRecoveryOutcome: V2RecoveryOutcomeBuilder,
+  expectedFixtureGeneration?: number,
 ): Promise<V2RecoveredExpiredResult | null> {
-  const candidate = await peekExpiredV2Candidate(pool, activeDeployment)
-  if (!candidate) return null
-
-  const validation = validateExpiredCandidate(candidate, workerId, activeDeployment)
+  const validation = validateExpiredCandidate(
+    candidate,
+    workerId,
+    activeDeployment,
+    expectedFixtureGeneration,
+  )
   if (!validation.ok) {
     return deadLetterExpiredV2Candidate(pool, candidate, validation.reason)
   }
@@ -878,10 +921,47 @@ async function recoverExpiredV2Command(
   }
 }
 
+async function recoverExpiredV2Command(
+  pool: pg.Pool,
+  workerId: string,
+  activeDeployment: string,
+  buildRecoveryOutcome: V2RecoveryOutcomeBuilder,
+  expectedFixtureGeneration?: number,
+): Promise<V2RecoveredExpiredResult | null> {
+  if (expectedFixtureGeneration !== undefined) {
+    assertValidV2Scope(activeDeployment, expectedFixtureGeneration)
+  }
+  const attemptedIds: string[] = []
+  while (attemptedIds.length < MAX_EXPIRED_RECOVERY_CANDIDATES_PER_POLL) {
+    const candidate = await peekExpiredV2Candidate(
+      pool,
+      activeDeployment,
+      expectedFixtureGeneration,
+      attemptedIds,
+    )
+    if (!candidate) return null
+
+    const recovered = await tryRecoverExpiredV2Candidate(
+      pool,
+      candidate,
+      workerId,
+      activeDeployment,
+      buildRecoveryOutcome,
+      expectedFixtureGeneration,
+    )
+    if (recovered) return recovered
+    attemptedIds.push(candidate.id)
+  }
+  return null
+}
+
 export function createPgV2CommandQueue(pool: pg.Pool) {
   return {
-    claimNextCommand: (workerId: string, leaseDurationMs: number) =>
-      claimNextV2Command(pool, workerId, leaseDurationMs),
+    claimNextCommand: (
+      workerId: string,
+      leaseDurationMs: number,
+      expectedScope?: V2QueueMetadata,
+    ) => claimNextV2Command(pool, workerId, leaseDurationMs, expectedScope),
     finishCommand: (
       command: V2QueueCommand,
       status: CommandDisposition,
@@ -892,7 +972,15 @@ export function createPgV2CommandQueue(pool: pg.Pool) {
       workerId: string,
       activeDeployment: string,
       buildRecoveryOutcome: V2RecoveryOutcomeBuilder,
-    ) => recoverExpiredV2Command(pool, workerId, activeDeployment, buildRecoveryOutcome),
+      expectedFixtureGeneration?: number,
+    ) =>
+      recoverExpiredV2Command(
+        pool,
+        workerId,
+        activeDeployment,
+        buildRecoveryOutcome,
+        expectedFixtureGeneration,
+      ),
     rejectClaimedCommand: (row: V2RejectedClaimRow, reason: string) =>
       rejectClaimedV2Command(pool, row, reason),
     renewLease: (claim: V2CommandClaim, leaseDurationMs: number) =>

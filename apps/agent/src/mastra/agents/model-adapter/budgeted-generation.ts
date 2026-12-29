@@ -1,4 +1,4 @@
-import type { Agent } from '@mastra/core/agent'
+import type { Agent, ToolsetsInput } from '@mastra/core/agent'
 import type { z } from 'zod'
 
 import type { RetryableFailureCode } from '../../../contracts/messages.ts'
@@ -51,6 +51,7 @@ interface BaseGenerateOptions {
   abortSignal?: AbortSignal
   requestContext: CommissionRequestContext | V2CommissionRequestContext
   runId: string
+  toolsets?: ToolsetsInput
 }
 
 const PROVIDER_BACKOFF_REASONS = new Set<RetryableFailureCode>([
@@ -74,6 +75,7 @@ function buildBaseGenerateOptions<TSchema extends z.ZodTypeAny>(
       jsonPromptInjection: 'auto' as const,
       schema,
     },
+    ...(options.toolsets ? { toolsets: options.toolsets } : {}),
   }
 }
 
@@ -365,9 +367,14 @@ export async function generateStructuredObject<TSchema extends z.ZodTypeAny>(
     retryBudget?: RunRetryBudget
   },
 ): Promise<z.infer<TSchema>> {
-  const { abortSignal, requestContext, retryBaseDelayMs, retryBudget, runId } = options
+  const { abortSignal, requestContext, retryBaseDelayMs, retryBudget, runId, toolsets } = options
   if (!retryBudget) {
-    return generateWithoutBudget(agent, prompt, schema, { abortSignal, requestContext, runId })
+    return generateWithoutBudget(agent, prompt, schema, {
+      abortSignal,
+      requestContext,
+      runId,
+      toolsets,
+    })
   }
   const initialSnapshot = await retryBudget.inspect()
   assertRetryBudgetCanDispatch(initialSnapshot)
@@ -392,6 +399,7 @@ export async function generateStructuredObject<TSchema extends z.ZodTypeAny>(
     const value = await runBudgetedGenerateAttempt(agent, prompt, schema, session, {
       requestContext,
       runId,
+      toolsets,
     })
     if (session.terminalError !== null) throw session.terminalError
     abortSignal?.throwIfAborted()

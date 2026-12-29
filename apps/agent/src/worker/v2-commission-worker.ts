@@ -42,7 +42,6 @@ import { createV2ToolCallCollector, runWithV2ToolCallObserver } from '../v2/brie
 import { validateV2Invocation } from '../v2/invocation.ts'
 import { createV2CommissionRequestContext } from '../v2/request-context.ts'
 import {
-  isV2NonRetryableError,
   V2AuthorizationDeniedError,
   V2InputUnavailableError,
   V2StaleInputError,
@@ -266,20 +265,12 @@ export class V2CommissionWorker {
   #canRetryAttempt(
     command: V2QueueCommand,
     row: ClaimedV2CommandRow,
-    err: unknown,
     workerClassification: WorkerErrorClassification,
     inferenceFailure: InferenceFailureClassification,
     budgetSnapshot: RetryBudgetSnapshot | null,
   ): boolean {
     if (!workerClassification.retryable || command.attempt >= row.max_attempts) return false
-    if (isV2NonRetryableError(err)) return false
-    if (
-      budgetSnapshot?.status === 'Exhausted' ||
-      budgetSnapshot?.status === 'Blocked' ||
-      budgetSnapshot?.status === 'Terminal'
-    ) {
-      return false
-    }
+    if (budgetSnapshot !== null && budgetSnapshot.status !== 'Active') return false
     const isInferenceRetry =
       inferenceFailure.kind === 'Retryable' &&
       (workerClassification.stage === 'Model' || workerClassification.stage === 'Recommendation')
@@ -389,14 +380,7 @@ export class V2CommissionWorker {
     )
 
     if (
-      this.#canRetryAttempt(
-        command,
-        row,
-        err,
-        workerClassification,
-        inferenceFailure,
-        budgetSnapshot,
-      )
+      this.#canRetryAttempt(command, row, workerClassification, inferenceFailure, budgetSnapshot)
     ) {
       const retryDelayMs = computeRetryDelayMs(command.attempt, {
         baseDelayMs: this.#retryBaseDelayMs,
@@ -544,6 +528,7 @@ export class V2CommissionWorker {
           command,
           now: this.#now,
         }),
+      this.#expectedFixtureGeneration,
     )
     if (!recovered) return { claimed: false }
     return {
@@ -580,7 +565,16 @@ export class V2CommissionWorker {
   }
 
   async processNextCommand(): Promise<V2ProcessResult> {
-    const row = await this.#queue.claimNextCommand(this.#workerId, this.#leaseDurationMs)
+    const row = await this.#queue.claimNextCommand(
+      this.#workerId,
+      this.#leaseDurationMs,
+      this.#expectedFixtureGeneration !== undefined
+        ? {
+            deployment: this.#deployment,
+            fixtureGeneration: this.#expectedFixtureGeneration,
+          }
+        : undefined,
+    )
     if (!row) {
       return this.#recoverExpired()
     }

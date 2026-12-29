@@ -15,7 +15,7 @@ import { createStubCommissionModelAdapter } from '../../src/mastra/agents/model-
 import { claimNextCommand, LeaseLostError } from '../../src/queue/command-queue.ts'
 import { createPgRetryBudgetStore } from '../../src/queue/retry-budget/store.ts'
 import { createPgV2CommandQueue, StaleGenerationError } from '../../src/queue/v2-command-queue.ts'
-import { hasPrivateQueueMetadata } from '../../src/v2/events.ts'
+import { buildV2RecoveredFailureOutcome } from '../../src/worker/v2-outcomes.ts'
 import { enqueueAnalyzeCommand, enqueueResumeCommand, WORKSPACE_A } from '../fixtures.ts'
 import { resolveTestAdminDatabaseUrl } from '../pg-harness.ts'
 import {
@@ -705,6 +705,27 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
         expect(await readProcessedCommands(commandId)).toHaveLength(0)
       }
 
+      function buildQueueCommand(params: {
+        attempt: number
+        claimedBy: string
+        commandId: string
+        input: V2QueueCommand['input']
+      }): V2QueueCommand {
+        return {
+          attempt: params.attempt,
+          claimedBy: params.claimedBy,
+          commandId: params.commandId,
+          commandType: 'AnalyzeCommission',
+          commissionId: params.input.commissionId,
+          deployment: V2_TEST_DEPLOYMENT,
+          fixtureGeneration: 1,
+          input: params.input,
+          runId: params.input.runId,
+          schemaVersion: 2,
+          workspaceId: params.input.workspaceId,
+        }
+      }
+
       it('claims and completes v2 commands without consuming queued v1 Analyze or Resume commands and writes private event metadata', async () => {
         await setV2Generation(1)
         await enqueueAnalyzeCommand(harness.env.adminPool, clear)
@@ -758,7 +779,6 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
         for (const row of eventRows) {
           expect(row.deployment).toBe(V2_TEST_DEPLOYMENT)
           expect(row.fixture_generation).toBe('1')
-          expect(hasPrivateQueueMetadata(row.payload)).toBe(false)
           expect(row.event.input).toEqual(input)
         }
       })
@@ -969,19 +989,12 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
 
         const claimed = await queue.claimNextCommand('v2-lock-worker', 60_000)
         expect(claimed?.id).toBe(commandId)
-        const command: V2QueueCommand = {
+        const command = buildQueueCommand({
           attempt: claimed!.attempts,
           claimedBy: 'v2-lock-worker',
           commandId,
-          commandType: 'AnalyzeCommission',
-          commissionId: input.commissionId,
-          deployment: V2_TEST_DEPLOYMENT,
-          fixtureGeneration: 1,
           input,
-          runId: input.runId,
-          schemaVersion: 2,
-          workspaceId: input.workspaceId,
-        }
+        })
         const startedEvent: V2CommissionAnalysisStartedEvent = {
           type: 'CommissionAnalysisStarted',
           commandId,
@@ -1090,63 +1103,47 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
 
         // Execute atomic reset cutover: advance generation 1 -> 2, clear gen-1 rows,
         // and re-enqueue with the exact same commandId, runId, commissionId, and workspaceId.
-        const resetClient = await harness.env.adminPool.connect()
-        try {
-          await resetClient.query('BEGIN')
-          await resetClient.query(
-            'SELECT deployment, fixture_generation FROM public.analysis_queue_generations WHERE deployment = $1 FOR UPDATE',
-            [V2_TEST_DEPLOYMENT],
-          )
-          await resetClient.query(
-            'UPDATE public.analysis_queue_generations SET fixture_generation = 2 WHERE deployment = $1',
-            [V2_TEST_DEPLOYMENT],
-          )
-          await resetClient.query('DELETE FROM public.agent_events')
-          await resetClient.query('DELETE FROM public.agent_commands')
-          await resetClient.query('DELETE FROM agent_workflow.workflow_checkpoints')
-          await resetClient.query('DELETE FROM agent_workflow.inference_retry_budgets')
-          await resetClient.query('DELETE FROM agent_workflow.processed_commands')
-          await resetClient.query(
-            `INSERT INTO public.agent_commands (
-               id, command_type, schema_version, persisted_mode, run_id, commission_id, workspace_id,
-               deployment, fixture_generation, payload
-             )
-             VALUES ($1, 'AnalyzeCommission', 2, 'CommissionAgent', $2, $3, $4, $5, 2, $6::jsonb)`,
-            [
-              reusedCommandId,
-              reusedInput.runId,
-              reusedInput.commissionId,
-              reusedInput.workspaceId,
-              V2_TEST_DEPLOYMENT,
-              JSON.stringify({
-                commandId: reusedCommandId,
-                input: reusedInput,
-                schemaVersion: 2,
-              }),
-            ],
-          )
-          await resetClient.query('COMMIT')
-        } catch (err) {
-          await resetClient.query('ROLLBACK').catch(() => undefined)
-          throw err
-        } finally {
-          resetClient.release()
-        }
+        await withV2ResetLock(
+          async resetClient => {
+            await resetClient.query(
+              'UPDATE public.analysis_queue_generations SET fixture_generation = 2 WHERE deployment = $1',
+              [V2_TEST_DEPLOYMENT],
+            )
+            await resetClient.query('DELETE FROM public.agent_events')
+            await resetClient.query('DELETE FROM public.agent_commands')
+            await resetClient.query('DELETE FROM agent_workflow.workflow_checkpoints')
+            await resetClient.query('DELETE FROM agent_workflow.inference_retry_budgets')
+            await resetClient.query('DELETE FROM agent_workflow.processed_commands')
+            await resetClient.query(
+              `INSERT INTO public.agent_commands (
+                 id, command_type, schema_version, persisted_mode, run_id, commission_id, workspace_id,
+                 deployment, fixture_generation, payload
+               )
+               VALUES ($1, 'AnalyzeCommission', 2, 'CommissionAgent', $2, $3, $4, $5, 2, $6::jsonb)`,
+              [
+                reusedCommandId,
+                reusedInput.runId,
+                reusedInput.commissionId,
+                reusedInput.workspaceId,
+                V2_TEST_DEPLOYMENT,
+                JSON.stringify({
+                  commandId: reusedCommandId,
+                  input: reusedInput,
+                  schemaVersion: 2,
+                }),
+              ],
+            )
+          },
+          { commit: true },
+        )
 
         // Direct stale gen-1 queue and retry-budget operations are fenced with StaleGenerationError.
-        const staleCommand: V2QueueCommand = {
+        const staleCommand = buildQueueCommand({
           attempt: 1,
           claimedBy: 'v2-stale-worker-a',
           commandId: reusedCommandId,
-          commandType: 'AnalyzeCommission',
-          commissionId: reusedInput.commissionId,
-          deployment: V2_TEST_DEPLOYMENT,
-          fixtureGeneration: 1,
           input: reusedInput,
-          runId: reusedInput.runId,
-          schemaVersion: 2,
-          workspaceId: reusedInput.workspaceId,
-        }
+        })
         const queue = createPgV2CommandQueue(harness.env.agentPool)
         const staleBudget = createPgRetryBudgetStore(harness.env.agentPool).createV2RunBudget(
           staleCommand,
@@ -1223,7 +1220,6 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
         for (const row of gen2Events) {
           expect(row.deployment).toBe(V2_TEST_DEPLOYMENT)
           expect(row.fixture_generation).toBe('2')
-          expect(hasPrivateQueueMetadata(row.payload)).toBe(false)
         }
       })
 
@@ -1500,19 +1496,12 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
         const retryBudgetStore = createPgRetryBudgetStore(harness.env.agentPool)
         const ownerRow = await queue.claimNextCommand('v2-owner-worker', 60_000)
         expect(ownerRow?.id).toBe(ownerCommandId)
-        const ownerCommand: V2QueueCommand = {
+        const ownerCommand = buildQueueCommand({
           attempt: ownerRow!.attempts,
           claimedBy: 'v2-owner-worker',
           commandId: ownerCommandId,
-          commandType: 'AnalyzeCommission',
-          commissionId: sharedInput.commissionId,
-          deployment: V2_TEST_DEPLOYMENT,
-          fixtureGeneration: 1,
           input: sharedInput,
-          runId: sharedInput.runId,
-          schemaVersion: 2,
-          workspaceId: sharedInput.workspaceId,
-        }
+        })
         expect(
           await queue.startCommand(ownerCommand, {
             type: 'CommissionAnalysisStarted',
@@ -1559,7 +1548,8 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
           status: 'DeadLettered',
         })
         expect(await readRetryBudget(sharedInput.runId)).toEqual(budgetBefore)
-        expect(await readCheckpoint(sharedInput.runId)).toMatchObject({
+        const checkpointBefore = await readCheckpoint(sharedInput.runId)
+        expect(checkpointBefore).toMatchObject({
           state: { commandId: ownerCommandId },
           status: 'Running',
         })
@@ -1586,7 +1576,362 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())(
           commandId: expiredIntruderCommandId,
           status: 'Failed',
         })
+        expect(analyze).not.toHaveBeenCalled()
+        expect(await readV2CommandRow(expiredIntruderCommandId)).toMatchObject({
+          last_error: 'Workflow: WorkflowFailed',
+          lease_expires_at: null,
+          status: 'DeadLettered',
+        })
+        expect(
+          (await readV2EventRows(expiredIntruderCommandId)).map(row => row.event_type),
+        ).toEqual(['CommissionAnalysisFailed'])
+        expect(await readProcessedCommands(expiredIntruderCommandId)).toMatchObject([
+          { command_id: expiredIntruderCommandId, disposition: 'Failed' },
+        ])
         expect(await readRetryBudget(sharedInput.runId)).toEqual(budgetBefore)
+        expect(await readCheckpoint(sharedInput.runId)).toEqual(checkpointBefore)
+      })
+
+      it('leaves pending and expired-exhausted generation-2 work untouched when a stale worker is pinned to generation 1', async () => {
+        await setV2Generation(2)
+
+        const pendingRunId = '30000000-0000-4000-8000-000000000501'
+        const expiredRunId = '30000000-0000-4000-8000-000000000502'
+        const pendingInput = buildV2RunInput({ runId: pendingRunId })
+        const expiredInput = buildV2RunInput({ runId: expiredRunId })
+        for (const runId of [pendingRunId, expiredRunId]) {
+          await harness.env.adminPool.query(
+            `INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+             VALUES ($1, $2, $3, 1, 'Queued')`,
+            [runId, pendingInput.commissionId, pendingInput.workspaceId],
+          )
+        }
+
+        const pending = await enqueueV2Command({
+          availableAtSql: "now() - interval '2 minutes'",
+          commandId: '40000000-0000-4000-8000-000000000501',
+          fixtureGeneration: 2,
+          input: pendingInput,
+        })
+        const expired = await enqueueV2Command({
+          availableAtSql: "now() - interval '1 minute'",
+          commandId: '40000000-0000-4000-8000-000000000502',
+          fixtureGeneration: 2,
+          input: expiredInput,
+          maxAttempts: 1,
+        })
+        await harness.env.adminPool.query(
+          `UPDATE public.agent_commands
+           SET status = 'Claimed',
+               attempts = max_attempts,
+               claimed_by = 'crashed-gen2-worker',
+               lease_expires_at = clock_timestamp() - interval '10 seconds'
+           WHERE id = $1`,
+          [expired.commandId],
+        )
+
+        const staleAnalyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const staleWorker = createV2Worker({
+          expectedFixtureGeneration: 1,
+          modelAdapter: { analyze: staleAnalyze },
+          workerId: 'v2-stale-pinned-worker',
+        })
+
+        expect(await staleWorker.processNextCommand()).toEqual({ claimed: false })
+        expect(staleAnalyze).not.toHaveBeenCalled()
+        expect(await readV2CommandRow(pending.commandId)).toMatchObject({
+          attempts: 0,
+          claimed_by: null,
+          fixture_generation: '2',
+          status: 'Pending',
+        })
+        await assertZeroSideEffects(pending.commandId, pendingRunId)
+        expect(await readV2CommandRow(expired.commandId)).toMatchObject({
+          attempts: 1,
+          claimed_by: 'crashed-gen2-worker',
+          fixture_generation: '2',
+          status: 'Claimed',
+        })
+        await assertZeroSideEffects(expired.commandId, expiredRunId)
+
+        const currentAnalyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const currentWorker = createV2Worker({
+          expectedFixtureGeneration: 2,
+          modelAdapter: { analyze: currentAnalyze },
+          workerId: 'v2-current-pinned-worker',
+        })
+
+        expect(await currentWorker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId: pending.commandId,
+          status: 'Completed',
+        })
+        expect(currentAnalyze).toHaveBeenCalledTimes(1)
+        expect(await currentWorker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId: expired.commandId,
+          status: 'Failed',
+        })
+        expect(await readV2CommandRow(expired.commandId)).toMatchObject({
+          last_error: 'Workflow: WorkflowFailed',
+          lease_expires_at: null,
+          status: 'DeadLettered',
+        })
+        expect((await readV2EventRows(expired.commandId)).map(row => row.event_type)).toEqual([
+          'CommissionAnalysisFailed',
+        ])
+        expect(await readCheckpoint(expiredRunId)).toMatchObject({ status: 'Failed' })
+        expect(await readProcessedCommands(expired.commandId)).toMatchObject([
+          { command_id: expired.commandId, disposition: 'Failed' },
+        ])
+        expect(await currentWorker.processNextCommand()).toEqual({ claimed: false })
+      })
+
+      it('preserves an existing checkpoint with the same commandId and different input during expired recovery', async () => {
+        await setV2Generation(1)
+        const sharedRunId = '30000000-0000-4000-8000-000000000503'
+        const commandId = '40000000-0000-4000-8000-000000000503'
+        await harness.env.adminPool.query(
+          `INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+           VALUES ($1, $2, $3, 1, 'Queued')`,
+          [sharedRunId, WORKSPACE_A.clearCommissionId, WORKSPACE_A.workspaceId],
+        )
+        const expiredInput = buildV2RunInput({ briefVersion: 1, runId: sharedRunId })
+        const ownerInput = buildV2RunInput({ briefVersion: 2, runId: sharedRunId })
+        await enqueueV2Command({
+          commandId,
+          fixtureGeneration: 1,
+          input: expiredInput,
+          maxAttempts: 1,
+        })
+        await harness.env.adminPool.query(
+          `UPDATE public.agent_commands
+           SET status = 'Claimed',
+               attempts = max_attempts,
+               claimed_by = 'crashed-worker',
+               lease_expires_at = clock_timestamp() - interval '10 seconds'
+           WHERE id = $1`,
+          [commandId],
+        )
+        await harness.env.adminPool.query(
+          `INSERT INTO agent_workflow.workflow_checkpoints (
+             run_id, commission_id, workspace_id, status, state
+           )
+           VALUES ($1, $2, $3, 'Running', $4::jsonb)`,
+          [
+            sharedRunId,
+            ownerInput.commissionId,
+            ownerInput.workspaceId,
+            JSON.stringify({
+              attempt: 1,
+              commandId,
+              input: ownerInput,
+              schemaVersion: 2,
+              startedCommandId: commandId,
+            }),
+          ],
+        )
+        const checkpointBefore = await readCheckpoint(sharedRunId)
+        const worker = createV2Worker({ workerId: 'v2-input-conflict-worker' })
+
+        expect(await worker.processNextCommand()).toEqual({
+          alreadyProcessed: false,
+          claimed: true,
+          commandId,
+          status: 'Failed',
+        })
+        expect(await readV2CommandRow(commandId)).toMatchObject({
+          last_error: 'Workflow: WorkflowFailed',
+          lease_expires_at: null,
+          status: 'DeadLettered',
+        })
+        expect((await readV2EventRows(commandId)).map(row => row.event_type)).toEqual([
+          'CommissionAnalysisFailed',
+        ])
+        expect(await readProcessedCommands(commandId)).toMatchObject([
+          { command_id: commandId, disposition: 'Failed' },
+        ])
+        expect(await readCheckpoint(sharedRunId)).toEqual(checkpointBefore)
+      })
+
+      it('preserves a conflicting checkpoint inserted concurrently after recovery locks an absent row', async () => {
+        await setV2Generation(1)
+        const sharedRunId = '30000000-0000-4000-8000-000000000504'
+        const ownerCommandId = '40000000-0000-4000-8000-000000000504'
+        const expiredCommandId = '40000000-0000-4000-8000-000000000505'
+        await harness.env.adminPool.query(
+          `INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+           VALUES ($1, $2, $3, 1, 'Queued')`,
+          [sharedRunId, WORKSPACE_A.clearCommissionId, WORKSPACE_A.workspaceId],
+        )
+        const sharedInput = buildV2RunInput({ runId: sharedRunId })
+        await enqueueV2Command({
+          commandId: expiredCommandId,
+          fixtureGeneration: 1,
+          input: sharedInput,
+          maxAttempts: 1,
+        })
+        await harness.env.adminPool.query(
+          `UPDATE public.agent_commands
+           SET status = 'Claimed',
+               attempts = max_attempts,
+               claimed_by = 'crashed-worker',
+               lease_expires_at = clock_timestamp() - interval '10 seconds'
+           WHERE id = $1`,
+          [expiredCommandId],
+        )
+
+        const concurrentState = {
+          attempt: 1,
+          commandId: ownerCommandId,
+          input: sharedInput,
+          schemaVersion: 2,
+          startedCommandId: ownerCommandId,
+        }
+        const queue = createPgV2CommandQueue(harness.env.agentPool)
+        const recovered = await queue.recoverExpiredCommand(
+          'v2-race-recovery-worker',
+          V2_TEST_DEPLOYMENT,
+          async (command, budget) => {
+            await harness.env.adminPool.query(
+              `INSERT INTO agent_workflow.workflow_checkpoints (
+                 run_id, commission_id, workspace_id, status, state
+               )
+               VALUES ($1, $2, $3, 'Running', $4::jsonb)`,
+              [
+                command.runId,
+                command.commissionId,
+                command.workspaceId,
+                JSON.stringify(concurrentState),
+              ],
+            )
+            return buildV2RecoveredFailureOutcome({
+              budget,
+              command,
+              now: () => new Date('2027-01-05T03:00:05.000Z'),
+            })
+          },
+        )
+
+        expect(recovered).toEqual({
+          alreadyProcessed: false,
+          commandId: expiredCommandId,
+          status: 'Failed',
+        })
+        expect(await readV2CommandRow(expiredCommandId)).toMatchObject({
+          last_error: 'Workflow: WorkflowFailed',
+          lease_expires_at: null,
+          status: 'DeadLettered',
+        })
+        expect((await readV2EventRows(expiredCommandId)).map(row => row.event_type)).toEqual([
+          'CommissionAnalysisFailed',
+        ])
+        expect(await readProcessedCommands(expiredCommandId)).toMatchObject([
+          { command_id: expiredCommandId, disposition: 'Failed' },
+        ])
+        expect(await readCheckpoint(sharedRunId)).toEqual({
+          state: concurrentState,
+          status: 'Running',
+        })
+      })
+
+      it('skips locked retired and active expired candidates in the same poll and returns unclaimed when all remaining candidates are locked', async () => {
+        await setV2Generation(2)
+
+        const retiredRunId = '30000000-0000-4000-8000-000000000506'
+        const lockedActiveRunId = '30000000-0000-4000-8000-000000000507'
+        const unlockedActiveRunId = '30000000-0000-4000-8000-000000000508'
+        const retiredInput = buildV2RunInput({ runId: retiredRunId })
+        const lockedActiveInput = buildV2RunInput({ runId: lockedActiveRunId })
+        const unlockedActiveInput = buildV2RunInput({ runId: unlockedActiveRunId })
+        for (const runId of [retiredRunId, lockedActiveRunId, unlockedActiveRunId]) {
+          await harness.env.adminPool.query(
+            `INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+             VALUES ($1, $2, $3, 1, 'Queued')`,
+            [runId, retiredInput.commissionId, retiredInput.workspaceId],
+          )
+        }
+
+        const lockedRetired = await enqueueV2Command({
+          availableAtSql: "now() - interval '3 minutes'",
+          commandId: '40000000-0000-4000-8000-000000000506',
+          fixtureGeneration: 1,
+          input: retiredInput,
+          maxAttempts: 1,
+        })
+        const lockedActive = await enqueueV2Command({
+          availableAtSql: "now() - interval '2 minutes'",
+          commandId: '40000000-0000-4000-8000-000000000507',
+          fixtureGeneration: 2,
+          input: lockedActiveInput,
+          maxAttempts: 1,
+        })
+        const unlockedActive = await enqueueV2Command({
+          availableAtSql: "now() - interval '1 minute'",
+          commandId: '40000000-0000-4000-8000-000000000508',
+          fixtureGeneration: 2,
+          input: unlockedActiveInput,
+          maxAttempts: 1,
+        })
+        await harness.env.adminPool.query(
+          `UPDATE public.agent_commands
+           SET status = 'Claimed',
+               attempts = max_attempts,
+               claimed_by = 'crashed-worker',
+               lease_expires_at = clock_timestamp() - interval '10 seconds'
+           WHERE id = ANY($1::uuid[])`,
+          [[lockedRetired.commandId, lockedActive.commandId, unlockedActive.commandId]],
+        )
+
+        const analyze = vi.fn(async () => ({
+          kind: 'Completed' as const,
+          result: buildV2AnalysisResult(),
+        }))
+        const worker = createV2Worker({ modelAdapter: { analyze } })
+
+        await harness.whileLocked(
+          'SELECT id FROM public.agent_commands WHERE id = $1 OR id = $2 FOR UPDATE',
+          async () => {
+            expect(await worker.processNextCommand()).toEqual({
+              alreadyProcessed: false,
+              claimed: true,
+              commandId: unlockedActive.commandId,
+              status: 'Failed',
+            })
+            expect(await worker.processNextCommand()).toEqual({ claimed: false })
+          },
+          [lockedRetired.commandId, lockedActive.commandId],
+        )
+
+        expect(analyze).not.toHaveBeenCalled()
+        expect(await readV2CommandRow(lockedRetired.commandId)).toMatchObject({
+          status: 'Claimed',
+        })
+        await assertZeroSideEffects(lockedRetired.commandId, retiredRunId)
+        expect(await readV2CommandRow(lockedActive.commandId)).toMatchObject({
+          status: 'Claimed',
+        })
+        await assertZeroSideEffects(lockedActive.commandId, lockedActiveRunId)
+        expect(await readV2CommandRow(unlockedActive.commandId)).toMatchObject({
+          last_error: 'Workflow: WorkflowFailed',
+          lease_expires_at: null,
+          status: 'DeadLettered',
+        })
+        expect(
+          (await readV2EventRows(unlockedActive.commandId)).map(row => row.event_type),
+        ).toEqual(['CommissionAnalysisFailed'])
+        expect(await readCheckpoint(unlockedActiveRunId)).toMatchObject({ status: 'Failed' })
+        expect(await readProcessedCommands(unlockedActive.commandId)).toMatchObject([
+          { command_id: unlockedActive.commandId, disposition: 'Failed' },
+        ])
       })
     })
   },

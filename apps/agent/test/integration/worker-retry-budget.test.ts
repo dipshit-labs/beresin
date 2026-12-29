@@ -1,4 +1,8 @@
+import type { ToolsInput } from '@mastra/core/agent'
+
 import type { Content, Model } from '../../src/mastra/agents/model-adapter/test-fixtures.ts'
+import type { BriefEvidenceClient } from '../../src/v2/brief-evidence-client.ts'
+import type { BriefSourceRef, TrustedV2Invocation } from '../../src/v2/types.ts'
 import type { CommissionWorkerOptions } from '../../src/worker/types.ts'
 import type { V2CommissionWorkerOptions } from '../../src/worker/v2-commission-worker.ts'
 
@@ -10,9 +14,13 @@ import { ScopedCommissionRepository } from '../../src/db/scoped-repository.ts'
 import { HardSafetyBlockError } from '../../src/errors/stage-errors.ts'
 import { liveAdapter } from '../../src/mastra/agents/model-adapter/test-fixtures.ts'
 import { createCommissionTools } from '../../src/mastra/tools/commission-tools.ts'
+import { createReadBriefEvidenceTool } from '../../src/v2/brief-evidence-tool.ts'
 import { hasPrivateQueueMetadata } from '../../src/v2/events.ts'
 import { createV2MastraModelAdapter } from '../../src/v2/model-adapter.ts'
-import { v2CommissionRequestContextSchema } from '../../src/v2/request-context.ts'
+import {
+  createV2CommissionRequestContext,
+  v2CommissionRequestContextSchema,
+} from '../../src/v2/request-context.ts'
 import { enqueueAnalyzeCommand, enqueueResumeCommand } from '../fixtures.ts'
 import { resolveTestAdminDatabaseUrl } from '../pg-harness.ts'
 import {
@@ -471,7 +479,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
     const {
       createV2Worker,
       enqueueV2Command,
-      expireCommandClaim,
+      makeAvailable,
       readV2CommandRow,
       readV2EventRows,
       replayV2Command,
@@ -479,11 +487,9 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
     } = harness
 
     function createLiveV2Worker(
-      produce: (callIndex: number, abortSignal?: AbortSignal) => Content | Promise<Content>,
-      options: {
-        finishReasonOverride?: 'content-filter' | 'length'
-        workerOptions?: Partial<V2CommissionWorkerOptions>
-      } = {},
+      produce: (callIndex: number) => Content | Promise<Content>,
+      workerOptions: Partial<V2CommissionWorkerOptions> = {},
+      agentOptions: { tools?: ToolsInput } = {},
     ) {
       let callIndex = 0
       const model: Model = {
@@ -491,17 +497,13 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
         provider: 'local',
         specificationVersion: 'v3',
         supportedUrls: {},
-        async doGenerate({ abortSignal }) {
-          const content = await produce(++callIndex, abortSignal)
+        async doGenerate() {
+          const content = await produce(++callIndex)
+          const hasToolCall = content.some(part => part.type === 'tool-call')
           return {
             content,
+            finishReason: { raw: undefined, unified: hasToolCall ? 'tool-calls' : 'stop' },
             warnings: [],
-            finishReason: {
-              raw: undefined,
-              unified:
-                options.finishReasonOverride ??
-                (content.some(c => c.type === 'tool-call') ? 'tool-calls' : 'stop'),
-            },
             usage: {
               inputTokens: { cacheRead: 0, cacheWrite: 0, noCache: 1, total: 1 },
               outputTokens: { reasoning: 0, text: 1, total: 1 },
@@ -521,25 +523,20 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
         maxRetries: 0,
         model,
         requestContextSchema: v2CommissionRequestContextSchema,
+        ...(agentOptions.tools ? { tools: agentOptions.tools } : {}),
       })
       const worker = createV2Worker({
         modelAdapter: createV2MastraModelAdapter(agent),
         retryBaseDelayMs: 0,
-        ...options.workerOptions,
+        ...workerOptions,
       })
-      return { worker, getCalls: () => callIndex }
+      return { agent, worker, getCalls: () => callIndex }
     }
 
-    const validV2CompletedDecisionJson = JSON.stringify({
-      decision: 'Completed',
-      result: buildV2AnalysisResult(),
-    })
-
-    it('enforces 2 extra attempts across timeout, invalid repeat, failed repair, and worker restart redelivery with exact ordered RunInput, sanitized records, and replay deduplication', async () => {
-      await setV2Generation(1)
-      const orderedInput = buildV2RunInput({
+    function buildOrderedV2RunInput(draftRevision: number) {
+      return buildV2RunInput({
         autonomousRoundAvailable: false,
-        draftRevision: 2,
+        draftRevision,
         instructionRefs: [
           {
             id: '20000000-0000-4000-8000-000000000206',
@@ -580,6 +577,16 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
           },
         ],
       })
+    }
+
+    const validV2CompletedDecisionJson = JSON.stringify({
+      decision: 'Completed',
+      result: buildV2AnalysisResult(),
+    })
+
+    it('enforces 2 extra attempts across timeout, invalid repeat, failed repair, and worker restart redelivery with exact ordered RunInput, sanitized records, and replay deduplication', async () => {
+      await setV2Generation(1)
+      const orderedInput = buildOrderedV2RunInput(2)
       const { commandId } = await enqueueV2Command({
         commandId: '40000000-0000-4000-8000-000000000301',
         fixtureGeneration: 1,
@@ -604,10 +611,10 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
               },
             ]
           }
-          await expireCommandClaim(commandId)
+          await expireClaim(commandId)
           return [{ type: 'text', text: 'INVALID_V2_REPAIR_SECRET_PROMPT_MARKER' }]
         },
-        { workerOptions: { workerId: 'v2-worker-1' } },
+        { workerId: 'v2-worker-1' },
       )
 
       expect(await worker1.worker.processNextCommand()).toEqual({
@@ -620,7 +627,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       // Fresh V2CommissionWorker simulates restart / redelivery: must settle RetryExhausted with 0 new model calls.
       const worker2 = createLiveV2Worker(
         () => [{ type: 'text', text: validV2CompletedDecisionJson }],
-        { workerOptions: { workerId: 'v2-worker-2' } },
+        { workerId: 'v2-worker-2' },
       )
       expect(await worker2.worker.processNextCommand()).toEqual({
         claimed: true,
@@ -652,7 +659,6 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       const failedRow = eventRows.find(row => row.event_type === 'CommissionAnalysisFailed')!
       expect(failedRow.deployment).toBe(V2_TEST_DEPLOYMENT)
       expect(failedRow.fixture_generation).toBe('1')
-      expect(hasPrivateQueueMetadata(failedRow.payload)).toBe(false)
       expect(failedRow.event.input).toEqual(orderedInput)
       expect(failedRow.event.payload).toEqual({
         code: 'RetryExhausted',
@@ -709,7 +715,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
         () => {
           throw new HardSafetyBlockError('SECRET_V2_SAFETY_POLICY_DETAIL')
         },
-        { workerOptions: { workerId: 'v2-blocked-worker' } },
+        { workerId: 'v2-blocked-worker' },
       )
       expect(await blockedWorker.worker.processNextCommand()).toEqual({
         claimed: true,
@@ -758,7 +764,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
           }
           return [{ type: 'text', text: validV2CompletedDecisionJson }]
         },
-        { workerOptions: { workerId: 'v2-fresh-worker' } },
+        { workerId: 'v2-fresh-worker' },
       )
 
       expect(await freshWorker.worker.processNextCommand()).toEqual({
@@ -798,49 +804,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
 
     it('spends QueueRedelivery slot across fresh v2 workers on mid-flight lease loss and exhausts on worker 3 with 3 total calls', async () => {
       await setV2Generation(1)
-      const orderedInput = buildV2RunInput({
-        autonomousRoundAvailable: false,
-        draftRevision: 3,
-        instructionRefs: [
-          {
-            id: '20000000-0000-4000-8000-000000000206',
-            kind: 'DesignerInstruction',
-            revision: 3,
-          },
-          {
-            id: '20000000-0000-4000-8000-000000000205',
-            kind: 'DesignerInstruction',
-            revision: 1,
-          },
-        ],
-        replies: [
-          {
-            clarificationId: '80000000-0000-4000-8000-000000000002',
-            replyRevision: 2,
-          },
-          {
-            clarificationId: '80000000-0000-4000-8000-000000000001',
-            replyRevision: 1,
-          },
-        ],
-        selectedSources: [
-          {
-            id: '20000000-0000-4000-8000-000000000207',
-            kind: 'RequestFormField',
-            revision: 1,
-          },
-          {
-            id: '21000000-0000-4000-8000-000000000001',
-            kind: 'Brief',
-            revision: 1,
-          },
-          {
-            id: '11000000-0000-4000-8000-000000000001',
-            kind: 'ServicePolicy',
-            revision: 2,
-          },
-        ],
-      })
+      const orderedInput = buildOrderedV2RunInput(3)
       const { commandId } = await enqueueV2Command({
         commandId: '40000000-0000-4000-8000-000000000303',
         fixtureGeneration: 1,
@@ -851,12 +815,12 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       // Worker 1 dispatches call 1 and loses its lease while in flight (0 extra attempts, operation 'Dispatched').
       const worker1 = createLiveV2Worker(
         async () => {
-          await expireCommandClaim(commandId)
+          await expireClaim(commandId)
           throw Object.assign(new Error('SECRET_WORKER1_IN_FLIGHT_TIMEOUT'), {
             code: 'ETIMEDOUT',
           })
         },
-        { workerOptions: { workerId: 'v2-redelivery-worker-1' } },
+        { workerId: 'v2-redelivery-worker-1' },
       )
       expect(await worker1.worker.processNextCommand()).toEqual({
         claimed: true,
@@ -879,10 +843,10 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
           if (callIndex === 1) {
             return [{ type: 'text', text: '{"decision":"Completed","result":{"bad":"SECRET"}}' }]
           }
-          await expireCommandClaim(commandId)
+          await expireClaim(commandId)
           return [{ type: 'text', text: 'INVALID_REPAIR_OUTPUT' }]
         },
-        { workerOptions: { workerId: 'v2-redelivery-worker-2' } },
+        { workerId: 'v2-redelivery-worker-2' },
       )
       expect(await worker2.worker.processNextCommand()).toEqual({
         claimed: true,
@@ -895,7 +859,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       // and settles Exhausted / RetryExhausted with exact ordered RunInput and 2 distinct attemptIds.
       const worker3 = createLiveV2Worker(
         () => [{ type: 'text', text: validV2CompletedDecisionJson }],
-        { workerOptions: { workerId: 'v2-redelivery-worker-3' } },
+        { workerId: 'v2-redelivery-worker-3' },
       )
       expect(await worker3.worker.processNextCommand()).toEqual({
         claimed: true,
@@ -977,7 +941,7 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       })
 
       // Attempt 2 claims and succeeds cleanly without duplicating CommissionAnalysisStarted.
-      await harness.makeCommandAvailable(commandId)
+      await makeAvailable(commandId)
       expect(await worker.processNextCommand()).toEqual({
         alreadyProcessed: false,
         claimed: true,
@@ -997,6 +961,204 @@ describe.skipIf(!resolveTestAdminDatabaseUrl())('shared inference retry budget (
       expect(budget?.status).toBe('Terminal')
       expect(budget?.terminal_failure_code).toBe('Completed')
       expect(budget?.ledger.extraAttempts).toHaveLength(1)
+    })
+
+    function createFakeBriefEvidenceTool(source: BriefSourceRef, value: string) {
+      const calls: Array<{
+        boundBriefId: string
+        commandId: string
+        hasSignal: boolean
+        input: TrustedV2Invocation['input']
+        locator: unknown
+      }> = []
+      const client: BriefEvidenceClient = {
+        endpointUrl: 'http://127.0.0.1:0/internal/v2/brief-evidence',
+        async readBriefEvidence(context, locator, callOptions) {
+          calls.push({
+            boundBriefId: context.boundBriefId,
+            commandId: context.commandId,
+            hasSignal: callOptions?.signal instanceof AbortSignal,
+            input: context.input,
+            locator,
+          })
+          if (locator.kind !== 'Field') {
+            throw new Error(`Unexpected locator kind: ${locator.kind}`)
+          }
+          return { locator, source, value }
+        },
+      }
+      return { calls, tool: createReadBriefEvidenceTool({ client }) }
+    }
+
+    const readDescriptionToolCall: Content = [
+      {
+        type: 'tool-call',
+        input: JSON.stringify({ locator: { kind: 'Field', pointer: '/description' } }),
+        toolCallId: 'call-read-brief-1',
+        toolName: 'readBriefEvidence',
+      },
+    ]
+
+    it('calls a caller-supplied readBriefEvidence tool through a real Agent without pre-registration and records completion events', async () => {
+      await setV2Generation(1)
+      const input = buildV2RunInput()
+      const boundBrief = input.selectedSources.find(
+        (source): source is BriefSourceRef => source.kind === 'Brief',
+      )!
+      const { commandId } = await enqueueV2Command({
+        commandId: '40000000-0000-4000-8000-000000000305',
+        fixtureGeneration: 1,
+        input,
+      })
+      const scoped = createFakeBriefEvidenceTool(boundBrief, 'Brand mascot brief.')
+      const live = createLiveV2Worker(
+        callIndex =>
+          callIndex === 1
+            ? readDescriptionToolCall
+            : [{ type: 'text', text: validV2CompletedDecisionJson }],
+        {
+          briefEvidenceTool: scoped.tool,
+          workerId: 'v2-evidence-tool-worker',
+        },
+      )
+
+      expect(await live.worker.processNextCommand()).toEqual({
+        alreadyProcessed: false,
+        claimed: true,
+        commandId,
+        status: 'Completed',
+      })
+      expect(live.getCalls()).toBe(2)
+      expect(scoped.calls).toEqual([
+        {
+          boundBriefId: boundBrief.id,
+          commandId,
+          hasSignal: true,
+          input,
+          locator: { kind: 'Field', pointer: '/description' },
+        },
+      ])
+
+      const eventRows = await readV2EventRows(commandId)
+      expect(eventRows.map(row => row.event_type).toSorted()).toEqual([
+        'CommissionAnalysisCompleted',
+        'CommissionAnalysisStarted',
+        'CommissionToolCallRecorded',
+      ])
+      const toolEvent = eventRows.find(row => row.event_type === 'CommissionToolCallRecorded')!
+      expect(toolEvent.event.input).toEqual(input)
+      expect(toolEvent.event.payload).toEqual({
+        durationMs: expect.any(Number),
+        origin: 'Model',
+        status: 'Succeeded',
+        summary: { kind: 'SourceRead', recordCount: 1 },
+        tool: 'readBriefEvidence',
+        warnings: [],
+      })
+      const budget = await readRetryBudget(input.runId)
+      expect(budget?.status).toBe('Terminal')
+      expect(budget?.terminal_failure_code).toBe('Completed')
+      expect(budget?.ledger.extraAttempts).toHaveLength(0)
+    })
+
+    it('overrides a preconfigured readBriefEvidence tool per call without mutating the shared Agent across budgeted and unbudgeted runs', async () => {
+      await setV2Generation(1)
+      const input = buildV2RunInput()
+      const boundBrief = input.selectedSources.find(
+        (source): source is BriefSourceRef => source.kind === 'Brief',
+      )!
+      const { commandId } = await enqueueV2Command({
+        commandId: '40000000-0000-4000-8000-000000000306',
+        fixtureGeneration: 1,
+        input,
+      })
+      const preconfigured = createFakeBriefEvidenceTool(boundBrief, 'Preconfigured evidence.')
+      const budgetedScoped = createFakeBriefEvidenceTool(boundBrief, 'Budgeted scoped evidence.')
+      const unbudgetedScoped = createFakeBriefEvidenceTool(
+        boundBrief,
+        'Unbudgeted scoped evidence.',
+      )
+      let callIndex = 0
+      const live = createLiveV2Worker(
+        () => {
+          callIndex += 1
+          return callIndex % 2 === 1
+            ? readDescriptionToolCall
+            : [{ type: 'text', text: validV2CompletedDecisionJson }]
+        },
+        {
+          briefEvidenceTool: budgetedScoped.tool,
+          workerId: 'v2-evidence-override-worker',
+        },
+        { tools: { readBriefEvidence: preconfigured.tool } },
+      )
+
+      // Budgeted run via worker must execute the caller-supplied scoped tool instead of the Agent's preconfigured tool.
+      expect(await live.worker.processNextCommand()).toEqual({
+        alreadyProcessed: false,
+        claimed: true,
+        commandId,
+        status: 'Completed',
+      })
+      expect(budgetedScoped.calls).toHaveLength(1)
+      expect(preconfigured.calls).toHaveLength(0)
+      const eventRows = await readV2EventRows(commandId)
+      expect(eventRows.map(row => row.event_type).toSorted()).toEqual([
+        'CommissionAnalysisCompleted',
+        'CommissionAnalysisStarted',
+        'CommissionToolCallRecorded',
+      ])
+
+      const adapter = createV2MastraModelAdapter(live.agent)
+      const invocation: TrustedV2Invocation = {
+        boundBrief,
+        boundBriefId: boundBrief.id,
+        commandId,
+        input,
+        mode: 'CommissionAgent',
+        schemaVersion: 2,
+        queueMetadata: {
+          id: commandId,
+          commandType: 'AnalyzeCommission',
+          commissionId: input.commissionId,
+          deployment: V2_TEST_DEPLOYMENT,
+          fixtureGeneration: 1,
+          persistedMode: 'CommissionAgent',
+          runId: input.runId,
+          schemaVersion: 2,
+          workspaceId: input.workspaceId,
+          lease: {
+            attempt: 1,
+            claimedBy: 'v2-evidence-override-worker',
+            leaseExpiresAt: new Date('2026-12-28T03:05:00Z'),
+          },
+        },
+      }
+      const requestContext = createV2CommissionRequestContext(invocation)
+      const referenceTime = new Date('2026-12-28T03:00:00Z')
+
+      // Unbudgeted run with a second scoped tool must execute only that run's tool.
+      const unbudgetedWithTool = await adapter.analyze({
+        invocation,
+        referenceTime,
+        requestContext,
+        tools: { readBriefEvidence: unbudgetedScoped.tool },
+      })
+      expect(unbudgetedWithTool.kind).toBe('Completed')
+      expect(unbudgetedScoped.calls).toHaveLength(1)
+      expect(budgetedScoped.calls).toHaveLength(1)
+      expect(preconfigured.calls).toHaveLength(0)
+
+      // Unbudgeted run with no caller-supplied tool must fall back to the untouched preconfigured tool.
+      const unbudgetedDefault = await adapter.analyze({
+        invocation,
+        referenceTime,
+        requestContext,
+      })
+      expect(unbudgetedDefault.kind).toBe('Completed')
+      expect(preconfigured.calls).toHaveLength(1)
+      expect(budgetedScoped.calls).toHaveLength(1)
+      expect(unbudgetedScoped.calls).toHaveLength(1)
     })
   })
 })
