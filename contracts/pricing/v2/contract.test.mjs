@@ -182,7 +182,12 @@ function computeLine(baseAmountBig, unitRule, quantity, turnaround, currency) {
     }
     unitBig = BigInt(unitRule.unitAmount.amount)
   } else {
-    unitBig = (baseAmountBig * BigInt(unitRule.basisPoints) + 5000n) / 10000n
+    const productBig = baseAmountBig * BigInt(unitRule.basisPoints)
+    const numeratorBig = productBig + 5000n
+    if (productBig > MAX_SAFE || numeratorBig > MAX_SAFE) {
+      return { error: problemResult(422, 'pricing_calculation_overflow') }
+    }
+    unitBig = numeratorBig / 10000n
   }
 
   const qtyBig = BigInt(quantity)
@@ -295,7 +300,8 @@ function collectSelections(basis, path, answers, selections, index) {
   const explicitError = collectExplicitSelections(selections, index, isPublic, linkedIds, add)
   if (explicitError) return explicitError
 
-  for (const group of basis.addOnGroups) {
+  const constrainedGroups = isPublic ? projectPublicBasis(basis).addOnGroups : basis.addOnGroups
+  for (const group of constrainedGroups) {
     const count = countByGroup.get(group.groupId) ?? 0
     if (group.required && count === 0) {
       return { error: problemResult(422, 'missing_required_addon_group') }
@@ -624,6 +630,112 @@ test('public basis projection omits quote_only options, quote_only groups, agent
   }
 })
 
+test('public estimates ignore required quote_only groups while authorized Quotes enforce them', () => {
+  const basis = structuredClone(conformance.catalog.serviceRev3)
+  basis.addOnGroups[2].required = true
+  assertValidV2('AuthorizedServicePricingBasis', basis, 'required quote_only group basis')
+
+  const standardAnswer = conformance.orderInvariance.answers
+  const pubRequest = {
+    answers: standardAnswer,
+    selections: [],
+    serviceRevision: basis.serviceRevision,
+  }
+  assertValidV2('PublicEstimateRequest', pubRequest, 'public request with required quote_only')
+  const pubOut = evaluatePricing({
+    basis,
+    currentCatalogRevision: basis.serviceRevision,
+    path: 'public_estimate',
+    request: pubRequest,
+  })
+  assert.equal(pubOut.ok, true)
+  assert.equal(pubOut.status, 200)
+  assert.equal(pubOut.result.totalAmount.amount, 500000)
+  assert.equal(pubOut.result.addOnLines.length, 1)
+  assertValidV2('PublicEstimateResult', pubOut.result, 'public result with required quote_only')
+
+  const missingPrivate = evaluatePricing({
+    basis,
+    boundServiceRevision: basis.serviceRevision,
+    calculationId: '60000000-0000-4000-8000-000000000391',
+    commissionId: conformance.ids.commissionId,
+    currentCatalogRevision: basis.serviceRevision,
+    path: 'authorized_quote',
+    request: {
+      answers: standardAnswer,
+      customItems: [],
+      selections: [],
+      serviceId: basis.serviceId,
+      serviceRevision: basis.serviceRevision,
+    },
+  })
+  assert.equal(missingPrivate.ok, false)
+  assert.equal(missingPrivate.status, 422)
+  assert.equal(missingPrivate.problem.code, 'missing_required_addon_group')
+
+  const withPrivate = evaluatePricing({
+    basis,
+    boundServiceRevision: basis.serviceRevision,
+    calculationId: '60000000-0000-4000-8000-000000000392',
+    commissionId: conformance.ids.commissionId,
+    currentCatalogRevision: basis.serviceRevision,
+    path: 'authorized_quote',
+    request: {
+      answers: standardAnswer,
+      customItems: [],
+      selections: [{ addOnId: conformance.ids.quoteOnlyOptionId, quantity: 1 }],
+      serviceId: basis.serviceId,
+      serviceRevision: basis.serviceRevision,
+    },
+  })
+  assert.equal(withPrivate.ok, true)
+  assert.equal(withPrivate.status, 200)
+  assert.equal(withPrivate.result.totalAmount.amount, 700000)
+  assertValidV2(
+    'AuthorizedQuoteCalculationResult',
+    withPrivate.result,
+    'authorized result with required quote_only',
+  )
+})
+
+test('intermediate percentage product and rounding numerator overflows fail even when resolved unit stays safe', () => {
+  const cases = [
+    {
+      id: 'overflow_intermediate_product',
+      expectProductOverflow: true,
+    },
+    {
+      id: 'overflow_rounding_numerator',
+      expectProductOverflow: false,
+    },
+  ]
+  for (const spec of cases) {
+    const item = conformance.domainRejections.find(entry => entry.id === spec.id)
+    assert.ok(item, `Missing domainRejection ${spec.id}`)
+    const basis = conformance.catalog[item.catalog]
+    assertValidV2('AuthorizedServicePricingBasis', basis, `${spec.id} catalog`)
+    assertValidV2('PublicEstimateRequest', item.request, `${spec.id} request`)
+
+    const option = basis.addOnGroups[0].options[0]
+    const productBig = BigInt(basis.basePrice.amount) * BigInt(option.unitRule.basisPoints)
+    const numeratorBig = productBig + 5000n
+    const resolvedUnitBig = numeratorBig / 10000n
+    assert.equal(productBig > MAX_SAFE, spec.expectProductOverflow, `${spec.id} product bound`)
+    assert.equal(numeratorBig > MAX_SAFE, true, `${spec.id} numerator must exceed MAX_SAFE`)
+    assert.equal(resolvedUnitBig <= MAX_SAFE, true, `${spec.id} resolved unit must stay safe`)
+
+    const out = evaluatePricing({
+      basis,
+      currentCatalogRevision: basis.serviceRevision,
+      path: item.path,
+      request: item.request,
+    })
+    assert.equal(out.ok, false)
+    assert.equal(out.status, 422)
+    assert.equal(out.problem.code, 'pricing_calculation_overflow')
+  }
+})
+
 function assertConformingResult(result, expected) {
   assert.equal(result.serviceRevision, expected.serviceRevision)
   assert.equal(result.addOnsSubtotal.amount, expected.addOnsSubtotal)
@@ -728,6 +840,7 @@ test('fixed quantity, half-unit rounding, linked choice, fee no-date-change, and
       calculationId: item.calculationId,
       commissionId: conformance.ids.commissionId,
       currentCatalogRevision: basis.serviceRevision,
+      customItems: item.request.customItems ?? [],
       path: item.path,
       request: item.request,
     })

@@ -368,6 +368,62 @@
           ]
         }
       ]
+    },
+    "intermediateOverflowServiceRev1": {
+      "serviceId": "20000000-0000-4000-8000-000000000353",
+      "serviceRevision": 1,
+      "basePrice": { "currency": "IDR", "amount": 1000000000000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000351",
+          "label": "Intermediate product overflow probe",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000351",
+              "label": "Intermediate product overflow option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 10000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
+    },
+    "roundingNumeratorOverflowServiceRev1": {
+      "serviceId": "20000000-0000-4000-8000-000000000363",
+      "serviceRevision": 1,
+      "basePrice": { "currency": "IDR", "amount": 900719925474099 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000361",
+          "label": "Rounding numerator overflow probe",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000361",
+              "label": "Rounding numerator overflow option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 10
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
     }
   },
   "publicBasisProjection": {
@@ -1182,6 +1238,32 @@
         "serviceRevision": 1,
         "answers": [],
         "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000334", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "pricing_calculation_overflow"
+    },
+    {
+      "id": "overflow_intermediate_product",
+      "description": "Percentage product exceeding MAX_SAFE_INTEGER returns 422 pricing_calculation_overflow even when the resolved unit stays safe.",
+      "catalog": "intermediateOverflowServiceRev1",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000351", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "pricing_calculation_overflow"
+    },
+    {
+      "id": "overflow_rounding_numerator",
+      "description": "Rounding numerator exceeding MAX_SAFE_INTEGER returns 422 pricing_calculation_overflow even when the product and resolved unit stay safe.",
+      "catalog": "roundingNumeratorOverflowServiceRev1",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000361", "quantity": 1 }]
       },
       "expectedStatus": 422,
       "expectedCode": "pricing_calculation_overflow"

@@ -22,7 +22,7 @@ Every response across all three operations sends `Cache-Control: no-store`. The 
 
 ## Exact integer arithmetic
 
-All monetary and Working Day calculations use exact signed integer arithmetic with no IEEE 754 floating-point steps. The reference evaluator uses `BigInt`, and Go uses checked integer math. Every money amount and Working Day count must remain within `0` through `9007199254740991`, which is `Number.MAX_SAFE_INTEGER`. Any intermediate unit, line, subtotal, total, or Working Day overflow returns `422 pricing_calculation_overflow`.
+All monetary and Working Day calculations use exact signed integer arithmetic with no IEEE 754 floating-point steps. The reference evaluator uses `BigInt`, and Go uses checked integer math. Every intermediate and final integer must stay within `0` through `9007199254740991`, which is `Number.MAX_SAFE_INTEGER`. That limit covers the percentage product `basePrice.amount * basisPoints`, the rounding numerator `basePrice.amount * basisPoints + 5000`, the unit amount, the line amount, subtotals, the total, and Working Day counts. Any overflow returns `422 pricing_calculation_overflow`.
 
 Every calculation result publishes `pricingBasis` with fixed policy values:
 
@@ -92,23 +92,23 @@ The internal worker request, `InternalQuoteCalculationRequest`, forbids `customI
 
 ## Problem codes
 
-| Endpoint                         | Status | Code                               | Condition                                                                    |
-| -------------------------------- | ------ | ---------------------------------- | ---------------------------------------------------------------------------- |
-| Public estimate                  | `409`  | `service_changed`                  | Requested `serviceRevision` does not match the current public Service.       |
-| Authorized Quote                 | `409`  | `service_revision_mismatch`        | Requested `serviceRevision` does not match the Commission's bound revision.  |
-| Internal worker Quote            | `401`  | `worker_authentication_required`   | Missing, invalid, revoked, or cross-environment Bearer credential.           |
-| Internal worker Quote            | `403`  | `pricing_access_denied`            | Mismatched `commandId` or `RunInput`, wrong mode, or unauthorized scope.     |
-| Internal worker Quote            | `409`  | `stale_run_input`                  | Inactive run, superseded `RunInput`, or retired deployment or generation.    |
-| Internal worker Quote            | `400`  | `invalid_request`                  | Malformed JSON, `uniqueItems` failure, wrong `mode`, or `customItems` sent.  |
-| Internal worker Quote            | `503`  | `service_unavailable`              | Temporary backend or database outage. Zero retries spent or reset.           |
-| Public, authorized, and internal | `422`  | `missing_required_addon_group`     | Required Add-on group has no selected option.                                |
-| Public, authorized, and internal | `422`  | `addon_quantity_exceeds_maximum`   | Explicit selection `quantity` exceeds the option's `maxQuantity`.            |
-| Public, authorized, and internal | `422`  | `duplicate_addon_selection`        | Differing-quantity `addOnId` or `customItems[].itemId` repeats in a request. |
-| Public, authorized, and internal | `422`  | `duplicate_linked_addon_selection` | Selection or second linked choice repeats a linked Request Form Add-on.      |
-| Public, authorized, and internal | `422`  | `conflicting_addon_selection`      | Single-selection group receives more than one distinct option.               |
-| Public, authorized, and internal | `422`  | `invalid_addon_selection`          | Unknown ID, or private `quote_only` ID submitted on the public path.         |
-| Public, authorized, and internal | `422`  | `pricing_calculation_overflow`     | Unit, line, subtotal, total, or Working Day calculation exceeds safe bounds. |
-| Authorized and internal          | `422`  | `currency_mismatch`                | Money currency does not match the Service Workspace currency.                |
+| Endpoint                         | Status | Code                               | Condition                                                                                                            |
+| -------------------------------- | ------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Public estimate                  | `409`  | `service_changed`                  | Requested `serviceRevision` does not match the current public Service.                                               |
+| Authorized Quote                 | `409`  | `service_revision_mismatch`        | Requested `serviceRevision` does not match the Commission's bound revision.                                          |
+| Internal worker Quote            | `401`  | `worker_authentication_required`   | Missing, invalid, revoked, or cross-environment Bearer credential.                                                   |
+| Internal worker Quote            | `403`  | `pricing_access_denied`            | Mismatched `commandId` or `RunInput`, wrong mode, or unauthorized scope.                                             |
+| Internal worker Quote            | `409`  | `stale_run_input`                  | Inactive run, superseded `RunInput`, or retired deployment or generation.                                            |
+| Internal worker Quote            | `400`  | `invalid_request`                  | Malformed JSON, `uniqueItems` failure, wrong `mode`, or `customItems` sent.                                          |
+| Internal worker Quote            | `503`  | `service_unavailable`              | Temporary backend or database outage. Zero retries spent or reset.                                                   |
+| Public, authorized, and internal | `422`  | `missing_required_addon_group`     | Required Add-on group has no selected option.                                                                        |
+| Public, authorized, and internal | `422`  | `addon_quantity_exceeds_maximum`   | Explicit selection `quantity` exceeds the option's `maxQuantity`.                                                    |
+| Public, authorized, and internal | `422`  | `duplicate_addon_selection`        | Differing-quantity `addOnId` or `customItems[].itemId` repeats in a request.                                         |
+| Public, authorized, and internal | `422`  | `duplicate_linked_addon_selection` | Selection or second linked choice repeats a linked Request Form Add-on.                                              |
+| Public, authorized, and internal | `422`  | `conflicting_addon_selection`      | Single-selection group receives more than one distinct option.                                                       |
+| Public, authorized, and internal | `422`  | `invalid_addon_selection`          | Unknown ID, or private `quote_only` ID submitted on the public path.                                                 |
+| Public, authorized, and internal | `422`  | `pricing_calculation_overflow`     | Percentage product, rounding numerator, unit, line, subtotal, total, or Working Day calculation exceeds safe bounds. |
+| Authorized and internal          | `422`  | `currency_mismatch`                | Money currency does not match the Service Workspace currency.                                                        |
 
 All internal worker denials spend zero inference retries and return uniform, non-disclosing RFC 9457 problem bodies.
 
