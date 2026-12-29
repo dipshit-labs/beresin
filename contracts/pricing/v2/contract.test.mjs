@@ -203,7 +203,7 @@ function projectPublicBasis(serviceBasis) {
   }
 }
 
-function resolveUnitAmount(baseAmountBig, unitRule, currency, mutations) {
+function resolveUnitAmount(baseAmountBig, unitRule, currency) {
   if (unitRule.kind === 'fixed') {
     if (unitRule.unitAmount.currency !== currency) {
       return { error: problemResult(422, 'currency_mismatch') }
@@ -213,27 +213,17 @@ function resolveUnitAmount(baseAmountBig, unitRule, currency, mutations) {
     return { unitBig }
   }
   const bpsBig = BigInt(unitRule.basisPoints)
-  const effectiveBase = mutations.compounding ? mutations.runningTotal : baseAmountBig
-  const unitBig = (effectiveBase * bpsBig + 5000n) / 10000n
+  const unitBig = (baseAmountBig * bpsBig + 5000n) / 10000n
   if (unitBig > MAX_SAFE) return { error: problemResult(422, 'pricing_calculation_overflow') }
   return { unitBig }
 }
 
-function computeLine(baseAmountBig, unitRule, quantity, turnaround, currency, mutations) {
+function computeLine(baseAmountBig, unitRule, quantity, turnaround, currency) {
   const qtyBig = BigInt(quantity)
-  let unitBig
-  let lineBig
-
-  if (unitRule.kind === 'percentage' && mutations.lineTotalRounding) {
-    const bpsBig = BigInt(unitRule.basisPoints)
-    lineBig = (baseAmountBig * bpsBig * qtyBig + 5000n) / 10000n
-    unitBig = (baseAmountBig * bpsBig + 5000n) / 10000n
-  } else {
-    const resolved = resolveUnitAmount(baseAmountBig, unitRule, currency, mutations)
-    if (resolved.error) return resolved
-    unitBig = resolved.unitBig
-    lineBig = unitBig * qtyBig
-  }
+  const resolved = resolveUnitAmount(baseAmountBig, unitRule, currency)
+  if (resolved.error) return resolved
+  const unitBig = resolved.unitBig
+  const lineBig = unitBig * qtyBig
 
   if (unitBig > MAX_SAFE || lineBig > MAX_SAFE) {
     return { error: problemResult(422, 'pricing_calculation_overflow') }
@@ -244,9 +234,6 @@ function computeLine(baseAmountBig, unitRule, quantity, turnaround, currency, mu
   if (turnaround.enabled) {
     additionalWorkingDaysPerUnit = BigInt(turnaround.workingDaysPerUnit)
     additionalWorkingDays = additionalWorkingDaysPerUnit * qtyBig
-  } else if (mutations.addDaysWhenDisabled) {
-    additionalWorkingDaysPerUnit = 1n
-    additionalWorkingDays = qtyBig
   }
 
   if (additionalWorkingDaysPerUnit > MAX_SAFE || additionalWorkingDays > MAX_SAFE) {
@@ -265,16 +252,27 @@ function computeLine(baseAmountBig, unitRule, quantity, turnaround, currency, mu
 }
 
 function indexCatalogOptions(basis) {
+  const seenGroupIds = new Set()
   const byId = new Map()
   const byLinkedChoice = new Map()
   let order = 0
   for (const group of basis.addOnGroups) {
+    if (seenGroupIds.has(group.groupId)) {
+      throw new Error(`Duplicate groupId in catalog: ${group.groupId}`)
+    }
+    seenGroupIds.add(group.groupId)
     for (const option of group.options) {
+      if (byId.has(option.addOnId)) {
+        throw new Error(`Duplicate addOnId in catalog: ${option.addOnId}`)
+      }
       const entry = { group, option, order }
       order += 1
       byId.set(option.addOnId, entry)
       if (option.linkedFormChoice) {
         const key = `${option.linkedFormChoice.fieldId}:${option.linkedFormChoice.optionId}`
+        if (byLinkedChoice.has(key)) {
+          throw new Error(`Duplicate linkedFormChoice in catalog: ${key}`)
+        }
         byLinkedChoice.set(key, entry)
       }
     }
@@ -291,7 +289,9 @@ function collectLinkedSelections(answers, index, isPublic, state) {
       if (isPublic && entry.option.visibility !== 'client_selectable') {
         return problemResult(422, 'invalid_addon_selection')
       }
-      if (state.chosenIds.has(entry.option.addOnId)) continue
+      if (state.chosenIds.has(entry.option.addOnId)) {
+        return problemResult(422, 'duplicate_linked_addon_selection')
+      }
       state.linkedIds.add(entry.option.addOnId)
       state.chosenIds.add(entry.option.addOnId)
       state.ordered.push({
@@ -305,7 +305,7 @@ function collectLinkedSelections(answers, index, isPublic, state) {
   return null
 }
 
-function collectExplicitSelections(selections, index, isPublic, mutations, state) {
+function collectExplicitSelections(selections, index, isPublic, state) {
   const seenExplicit = new Set()
   for (const sel of selections) {
     if (seenExplicit.has(sel.addOnId)) {
@@ -314,8 +314,7 @@ function collectExplicitSelections(selections, index, isPublic, mutations, state
     seenExplicit.add(sel.addOnId)
     const entry = index.byId.get(sel.addOnId)
     if (!entry) return problemResult(422, 'invalid_addon_selection')
-    const hidePrivate = isPublic && entry.option.visibility !== 'client_selectable'
-    if (hidePrivate && !mutations.leakPrivateOption) {
+    if (isPublic && entry.option.visibility !== 'client_selectable') {
       return problemResult(422, 'invalid_addon_selection')
     }
     if (state.linkedIds.has(sel.addOnId)) {
@@ -344,7 +343,7 @@ function validateGroupConstraints(basis, countByGroup) {
   return null
 }
 
-function collectSelections(basis, path, answers, selections, index, mutations) {
+function collectSelections(basis, path, answers, selections, index) {
   const isPublic = path === 'public_estimate'
   const countByGroup = new Map()
   const state = {
@@ -357,27 +356,24 @@ function collectSelections(basis, path, answers, selections, index, mutations) {
   const linkedError = collectLinkedSelections(answers, index, isPublic, state)
   if (linkedError) return { error: linkedError }
 
-  const explicitError = collectExplicitSelections(selections, index, isPublic, mutations, state)
+  const explicitError = collectExplicitSelections(selections, index, isPublic, state)
   if (explicitError) return { error: explicitError }
 
   const groupError = validateGroupConstraints(basis, countByGroup)
   if (groupError) return { error: groupError }
 
-  if (!mutations.preserveRequestOrder) {
-    state.ordered.sort((left, right) => left.entry.order - right.entry.order)
-  }
+  state.ordered.sort((left, right) => left.entry.order - right.entry.order)
   return { ordered: state.ordered }
 }
 
-function checkRevisionGuard(path, requestRevision, boundRevision, currentRevision, mutations) {
-  if (mutations.silentRebase) return null
+function checkRevisionGuard(path, requestRevision, boundRevision, currentRevision) {
   if (path === 'public_estimate') {
     return requestRevision === currentRevision ? null : problemResult(409, 'service_changed')
   }
   return requestRevision === boundRevision ? null : problemResult(409, 'service_revision_mismatch')
 }
 
-function evaluateAddOnLines(ordered, baseBig, currency, runMutations) {
+function evaluateAddOnLines(ordered, baseBig, currency) {
   let subtotalBig = 0n
   let daysBig = 0n
   const lines = []
@@ -388,10 +384,8 @@ function evaluateAddOnLines(ordered, baseBig, currency, runMutations) {
       quantity,
       entry.option.additionalTurnaround,
       currency,
-      runMutations,
     )
     if (computed.error) return { error: computed.error }
-    runMutations.runningTotal += computed.lineBig
     subtotalBig += computed.lineBig
     daysBig += computed.daysBig
 
@@ -418,38 +412,82 @@ function evaluateAddOnLines(ordered, baseBig, currency, runMutations) {
   return { daysBig, lines, subtotalBig }
 }
 
-function sumUnconfirmedSuggestions(policySuggestions, baseBig, currency, runMutations) {
-  let subtotalBig = 0n
-  for (const suggestion of policySuggestions) {
-    if (suggestion.status !== 'pending_confirmation' || !suggestion.proposedUnitRule) continue
-    const computed = computeLine(
-      baseBig,
-      suggestion.proposedUnitRule,
-      suggestion.proposedQuantity ?? 1,
-      { enabled: false },
-      currency,
-      runMutations,
-    )
-    if (!computed.error) subtotalBig += computed.lineBig
+function mapCustomItemSources(customItems) {
+  const bySuggestionId = new Map()
+  for (const item of customItems) {
+    if (item.sourceSuggestionId === undefined) continue
+    if (bySuggestionId.has(item.sourceSuggestionId)) {
+      return { error: problemResult(422, 'duplicate_addon_selection') }
+    }
+    bySuggestionId.set(item.sourceSuggestionId, item)
   }
-  return subtotalBig
+  return { bySuggestionId }
 }
 
-function evaluateCustomLines(customItems, policySuggestions, baseBig, currency, runMutations) {
+function reconcileOneSuggestion(suggestion, bySuggestionId) {
+  const linkedItem = bySuggestionId.get(suggestion.suggestionId)
+  if (suggestion.status === 'dismissed') {
+    if (linkedItem || suggestion.confirmedItemId !== undefined) {
+      return { error: problemResult(422, 'invalid_addon_selection') }
+    }
+    return { suggestion: { ...structuredClone(suggestion), includedInTotal: false } }
+  }
+  if (suggestion.status === 'confirmed') {
+    if (!linkedItem || suggestion.confirmedItemId !== linkedItem.itemId) {
+      return { error: problemResult(422, 'invalid_addon_selection') }
+    }
+    return { suggestion: { ...structuredClone(suggestion), includedInTotal: false } }
+  }
+  if (suggestion.confirmedItemId !== undefined) {
+    return { error: problemResult(422, 'invalid_addon_selection') }
+  }
+  if (linkedItem) {
+    return {
+      suggestion: {
+        ...structuredClone(suggestion),
+        confirmedItemId: linkedItem.itemId,
+        includedInTotal: false,
+        status: 'confirmed',
+      },
+    }
+  }
+  return { suggestion: { ...structuredClone(suggestion), includedInTotal: false } }
+}
+
+function reconcilePolicySuggestions(policySuggestions, customItems) {
+  const mapped = mapCustomItemSources(customItems)
+  if (mapped.error) return mapped
+  const knownIds = new Set(policySuggestions.map(suggestion => suggestion.suggestionId))
+  for (const sourceId of mapped.bySuggestionId.keys()) {
+    if (!knownIds.has(sourceId)) return { error: problemResult(422, 'invalid_addon_selection') }
+  }
+  const reconciled = []
+  for (const suggestion of policySuggestions) {
+    const out = reconcileOneSuggestion(suggestion, mapped.bySuggestionId)
+    if (out.error) return out
+    reconciled.push(out.suggestion)
+  }
+  return { suggestions: reconciled }
+}
+
+function evaluateCustomLines(customItems, baseBig, currency) {
+  const seenItemIds = new Set()
   let subtotalBig = 0n
   let daysBig = 0n
   const lines = []
   for (const item of customItems) {
+    if (seenItemIds.has(item.itemId)) {
+      return { error: problemResult(422, 'duplicate_addon_selection') }
+    }
+    seenItemIds.add(item.itemId)
     const computed = computeLine(
       baseBig,
       item.unitRule,
       item.quantity,
       item.additionalTurnaround,
       currency,
-      runMutations,
     )
     if (computed.error) return { error: computed.error }
-    runMutations.runningTotal += computed.lineBig
     subtotalBig += computed.lineBig
     daysBig += computed.daysBig
 
@@ -471,9 +509,6 @@ function evaluateCustomLines(customItems, policySuggestions, baseBig, currency, 
     if (item.citations !== undefined) line.citations = structuredClone(item.citations)
     lines.push(line)
   }
-  if (runMutations.chargeUnconfirmedSuggestion) {
-    subtotalBig += sumUnconfirmedSuggestions(policySuggestions, baseBig, currency, runMutations)
-  }
   return { daysBig, lines, subtotalBig }
 }
 
@@ -489,33 +524,31 @@ function checkTotalsSafe(totals) {
 }
 
 function assemblePricingResult(params) {
-  const { checked, currency, effectiveBasis, mutations, path } = params
+  const { basis, checked, currency, path } = params
   const pricingBasis = structuredClone(conformance.policy)
   if (path === 'public_estimate') {
-    const result = {
+    return {
       additionalWorkingDays: checked.additionalWorkingDays,
       addOnLines: params.addOnLines,
       addOnsSubtotal: { amount: checked.addOnsSubtotal, currency },
-      baseEstimatedTurnaroundWorkingDays: effectiveBasis.baseEstimatedTurnaroundWorkingDays,
-      basePrice: structuredClone(effectiveBasis.basePrice),
+      baseEstimatedTurnaroundWorkingDays: basis.baseEstimatedTurnaroundWorkingDays,
+      basePrice: structuredClone(basis.basePrice),
       commitment: 'non_binding_estimate',
       estimatedTurnaroundWorkingDays: checked.estimatedTurnaroundWorkingDays,
       path: 'public_estimate',
       pricingBasis,
-      serviceId: effectiveBasis.serviceId,
-      serviceRevision: effectiveBasis.serviceRevision,
+      serviceId: basis.serviceId,
+      serviceRevision: basis.serviceRevision,
       totalAmount: { amount: checked.totalAmount, currency },
     }
-    if (mutations.leakAgentGuidance) result.agentGuidance = effectiveBasis.agentGuidance
-    return result
   }
 
   const result = {
     additionalWorkingDays: checked.additionalWorkingDays,
     addOnLines: params.addOnLines,
     addOnsSubtotal: { amount: checked.addOnsSubtotal, currency },
-    baseEstimatedTurnaroundWorkingDays: effectiveBasis.baseEstimatedTurnaroundWorkingDays,
-    basePrice: structuredClone(effectiveBasis.basePrice),
+    baseEstimatedTurnaroundWorkingDays: basis.baseEstimatedTurnaroundWorkingDays,
+    basePrice: structuredClone(basis.basePrice),
     calculationId: params.calculationId,
     catalogMutated: false,
     commissionId: params.commissionId,
@@ -523,18 +556,18 @@ function assemblePricingResult(params) {
     customItems: params.customLines,
     customItemsSubtotal: { amount: checked.customItemsSubtotal, currency },
     estimatedTurnaroundWorkingDays: checked.estimatedTurnaroundWorkingDays,
-    newerServiceRevisionAvailable: params.currentCatalogRevision > effectiveBasis.serviceRevision,
+    newerServiceRevisionAvailable: params.currentCatalogRevision > basis.serviceRevision,
     path: 'authorized_quote',
-    policySuggestions: structuredClone(params.policySuggestions),
+    policySuggestions: params.policySuggestions,
     pricingBasis,
     quoteRef: { id: params.calculationId, kind: 'QuoteCalculation' },
-    serviceId: effectiveBasis.serviceId,
-    serviceRevision: effectiveBasis.serviceRevision,
+    serviceId: basis.serviceId,
+    serviceRevision: basis.serviceRevision,
     totalAmount: { amount: checked.totalAmount, currency },
     undocumentedConditions: structuredClone(params.undocumentedConditions),
   }
-  if (effectiveBasis.effectivePolicyRef) {
-    result.effectivePolicyRef = structuredClone(effectiveBasis.effectivePolicyRef)
+  if (basis.effectivePolicyRef) {
+    result.effectivePolicyRef = structuredClone(basis.effectivePolicyRef)
   }
   return result
 }
@@ -547,56 +580,41 @@ function evaluatePricing({
   commissionId,
   currentCatalogRevision,
   customItems = [],
-  intendedUse,
-  mutations = {},
   path,
   policySuggestions = [],
   request,
   undocumentedConditions = [],
 }) {
-  const effectiveBasis = mutations.silentRebase ? conformance.catalog.serviceRev4 : basis
   const revisionError = checkRevisionGuard(
     path,
     request.serviceRevision,
     boundServiceRevision,
     currentCatalogRevision,
-    mutations,
   )
   if (revisionError) return revisionError
 
-  const currency = effectiveBasis.basePrice.currency
-  const baseBig = BigInt(effectiveBasis.basePrice.amount)
-  const index = indexCatalogOptions(effectiveBasis)
-  const selectionResult = collectSelections(
-    effectiveBasis,
-    path,
-    request.answers,
-    request.selections,
-    index,
-    mutations,
-  )
+  const currency = basis.basePrice.currency
+  const baseBig = BigInt(basis.basePrice.amount)
+  const index = indexCatalogOptions(basis)
+  const selectionResult = collectSelections(basis, path, request.answers, request.selections, index)
   if (selectionResult.error) return selectionResult.error
 
-  const runMutations = { ...mutations, runningTotal: baseBig }
-  const addOns = evaluateAddOnLines(selectionResult.ordered, baseBig, currency, runMutations)
+  const addOns = evaluateAddOnLines(selectionResult.ordered, baseBig, currency)
   if (addOns.error) return addOns.error
 
-  const custom =
-    path === 'public_estimate'
-      ? { daysBig: 0n, lines: [], subtotalBig: 0n }
-      : evaluateCustomLines(customItems, policySuggestions, baseBig, currency, runMutations)
-  if (custom.error) return custom.error
-
-  let totalBig = baseBig + addOns.subtotalBig + custom.subtotalBig
-  if (mutations.chargeFromIntendedUse && intendedUse) totalBig += 100000n
-
-  let additionalDaysBig = addOns.daysBig + custom.daysBig
-  let estimatedDaysBig =
-    BigInt(effectiveBasis.baseEstimatedTurnaroundWorkingDays) + additionalDaysBig
-  if (mutations.feeShortensDates && addOns.subtotalBig > 0n && estimatedDaysBig > 1n) {
-    estimatedDaysBig -= 1n
-    if (additionalDaysBig > 0n) additionalDaysBig -= 1n
+  let custom = { daysBig: 0n, lines: [], subtotalBig: 0n }
+  let reconciledSuggestions = []
+  if (path !== 'public_estimate') {
+    custom = evaluateCustomLines(customItems, baseBig, currency)
+    if (custom.error) return custom.error
+    const reconciled = reconcilePolicySuggestions(policySuggestions, customItems)
+    if (reconciled.error) return reconciled.error
+    reconciledSuggestions = reconciled.suggestions
   }
+
+  const totalBig = baseBig + addOns.subtotalBig + custom.subtotalBig
+  const additionalDaysBig = addOns.daysBig + custom.daysBig
+  const estimatedDaysBig = BigInt(basis.baseEstimatedTurnaroundWorkingDays) + additionalDaysBig
 
   const checked = checkTotalsSafe({
     additionalDaysBig,
@@ -609,16 +627,15 @@ function evaluatePricing({
 
   const result = assemblePricingResult({
     addOnLines: addOns.lines,
+    basis,
     calculationId,
     checked,
     commissionId,
     currency,
     currentCatalogRevision,
     customLines: custom.lines,
-    effectiveBasis,
-    mutations,
     path,
-    policySuggestions,
+    policySuggestions: reconciledSuggestions,
     undocumentedConditions,
   })
   return { ok: true, result, status: 200 }
@@ -1174,7 +1191,75 @@ test('strict wire schema rejections fail canonical v2 and internal v2 schemas', 
   }
 })
 
-test('negative mutation tests prove mutated evaluators fail conformance assertions', () => {
+function assertConformingResult(result, expected) {
+  assert.equal(result.serviceRevision, expected.serviceRevision)
+  assert.equal(result.addOnsSubtotal.amount, expected.addOnsSubtotal)
+  assert.equal(result.totalAmount.amount, expected.totalAmount)
+  assert.equal(result.additionalWorkingDays, expected.additionalWorkingDays)
+  assert.equal(result.estimatedTurnaroundWorkingDays, expected.estimatedTurnaroundWorkingDays)
+  assert.equal(result.pricingBasis.feeAdjustsDates, false)
+  if (expected.canonicalAddOnIds) {
+    assert.deepEqual(
+      result.addOnLines.map(line => line.addOnId),
+      expected.canonicalAddOnIds,
+    )
+  }
+}
+
+test('catalog uniqueness and suggestion reconciliation reject duplicate or mismatched bindings', () => {
+  const rev3 = conformance.catalog.serviceRev3
+
+  const dupGroup = structuredClone(rev3)
+  dupGroup.addOnGroups.push(structuredClone(dupGroup.addOnGroups[0]))
+  assert.throws(() => indexCatalogOptions(dupGroup), /Duplicate groupId/)
+
+  const dupAddOn = structuredClone(rev3)
+  dupAddOn.addOnGroups[1].options.push(structuredClone(dupAddOn.addOnGroups[0].options[0]))
+  assert.throws(() => indexCatalogOptions(dupAddOn), /Duplicate addOnId/)
+
+  const dupLinked = structuredClone(rev3)
+  dupLinked.addOnGroups[1].options[0].linkedFormChoice = structuredClone(
+    dupLinked.addOnGroups[0].options[0].linkedFormChoice,
+  )
+  assert.throws(() => indexCatalogOptions(dupLinked), /Duplicate linkedFormChoice/)
+
+  const life = conformance.policySuggestionLifecycle
+  const transitioned = evaluatePricing({
+    basis: rev3,
+    boundServiceRevision: 3,
+    calculationId: life.afterConfirmation.calculationId,
+    commissionId: conformance.ids.commissionId,
+    currentCatalogRevision: 3,
+    customItems: life.afterConfirmation.request.customItems,
+    path: 'authorized_quote',
+    policySuggestions: life.beforeConfirmation.policySuggestions,
+    request: life.afterConfirmation.request,
+  })
+  assert.equal(transitioned.ok, true)
+  assert.equal(transitioned.result.policySuggestions[0].status, 'confirmed')
+  assert.equal(transitioned.result.policySuggestions[0].includedInTotal, false)
+  assert.equal(
+    transitioned.result.policySuggestions[0].confirmedItemId,
+    life.afterConfirmation.request.customItems[0].itemId,
+  )
+
+  const mismatched = evaluatePricing({
+    basis: rev3,
+    boundServiceRevision: 3,
+    calculationId: life.afterConfirmation.calculationId,
+    commissionId: conformance.ids.commissionId,
+    currentCatalogRevision: 3,
+    customItems: [],
+    path: 'authorized_quote',
+    policySuggestions: life.afterConfirmation.policySuggestions,
+    request: life.beforeConfirmation.request,
+  })
+  assert.equal(mismatched.ok, false)
+  assert.equal(mismatched.status, 422)
+  assert.equal(mismatched.problem.code, 'invalid_addon_selection')
+})
+
+test('negative mutation tests prove mutated payloads fail schema and conformance checks', () => {
   const rev3 = conformance.catalog.serviceRev3
   const order = conformance.orderInvariance
   const round = conformance.calculationCases.find(c => c.id === 'half_unit_rounding_50005')
@@ -1186,136 +1271,47 @@ test('negative mutation tests prove mutated evaluators fail conformance assertio
   )
   const life = conformance.policySuggestionLifecycle
 
-  // 1. Compounding percentage mutant -> 605000 instead of 600000.
-  const compounded = evaluatePricing({
+  const baseOrder = evaluatePricing({
     basis: rev3,
     currentCatalogRevision: 3,
-    mutations: { compounding: true },
     path: 'public_estimate',
     request: { answers: order.answers, selections: order.orders.AB, serviceRevision: 3 },
-  })
-  assert.throws(() => assert.equal(compounded.result.totalAmount.amount, 600000))
-
-  // 2. Line-total rounding mutant -> 10001/60006 and 1/6 instead of 10002/60007 and 2/7.
-  const roundMutant = evaluatePricing({
+  }).result
+  const baseRound = evaluatePricing({
     basis: conformance.catalog[round.catalog],
     currentCatalogRevision: 1,
-    mutations: { lineTotalRounding: true },
     path: 'public_estimate',
     request: round.request,
-  })
-  assert.throws(() => assert.equal(roundMutant.result.totalAmount.amount, 60007))
-  const microMutant = evaluatePricing({
+  }).result
+  const baseMicro = evaluatePricing({
     basis: conformance.catalog[roundMicro.catalog],
     currentCatalogRevision: 1,
-    mutations: { lineTotalRounding: true },
     path: 'public_estimate',
     request: roundMicro.request,
-  })
-  assert.throws(() => assert.equal(microMutant.result.totalAmount.amount, 7))
-
-  // 3. Order sensitivity mutant -> [B, A] differs from [A, B].
-  const orderA = evaluatePricing({
+  }).result
+  const baseFeeNoDate = evaluatePricing({
     basis: rev3,
     currentCatalogRevision: 3,
-    mutations: { preserveRequestOrder: true },
-    path: 'public_estimate',
-    request: { answers: order.answers, selections: order.orders.AB, serviceRevision: 3 },
-  })
-  const orderB = evaluatePricing({
-    basis: rev3,
-    currentCatalogRevision: 3,
-    mutations: { preserveRequestOrder: true },
-    path: 'public_estimate',
-    request: { answers: order.answers, selections: order.orders.BA, serviceRevision: 3 },
-  })
-  assert.throws(() => assert.deepEqual(orderA.result, orderB.result))
-
-  // 4. Adding days when additional turnaround is disabled.
-  const disabledDaysMutant = evaluatePricing({
-    basis: rev3,
-    currentCatalogRevision: 3,
-    mutations: { addDaysWhenDisabled: true },
     path: 'public_estimate',
     request: feeNoDate.request,
-  })
-  assert.throws(() => assert.equal(disabledDaysMutant.result.additionalWorkingDays, 0))
-
-  // 5. Shortening Working Days when a fee is selected.
-  const shortenedDaysMutant = evaluatePricing({
-    basis: rev3,
-    currentCatalogRevision: 3,
-    mutations: { feeShortensDates: true },
-    path: 'public_estimate',
-    request: feeNoDate.request,
-  })
-  assert.throws(() => assert.equal(shortenedDaysMutant.result.estimatedTurnaroundWorkingDays, 5))
-
-  // 6. Charging from intendedUse prose.
-  const intendedUseMutant = evaluatePricing({
+  }).result
+  const baseBefore = evaluatePricing({
     basis: rev3,
     boundServiceRevision: 3,
-    calculationId: '60000000-0000-4000-8000-000000000391',
+    calculationId: life.beforeConfirmation.calculationId,
     commissionId: conformance.ids.commissionId,
     currentCatalogRevision: 3,
-    intendedUse: 'Unlisted broadcast screening',
-    mutations: { chargeFromIntendedUse: true },
-    path: 'authorized_quote',
-    request: {
-      answers: order.answers,
-      customItems: [],
-      intendedUse: 'Unlisted broadcast screening',
-      selections: [],
-      serviceId: rev3.serviceId,
-      serviceRevision: 3,
-    },
-  })
-  assert.throws(() => assert.equal(intendedUseMutant.result.totalAmount.amount, 500000))
-
-  // 7. Charging from an unconfirmed PolicyChargeSuggestion.
-  const suggestionMutant = evaluatePricing({
-    basis: rev3,
-    boundServiceRevision: 3,
-    calculationId: '60000000-0000-4000-8000-000000000392',
-    commissionId: conformance.ids.commissionId,
-    currentCatalogRevision: 3,
-    mutations: { chargeUnconfirmedSuggestion: true },
+    customItems: [],
     path: 'authorized_quote',
     policySuggestions: life.beforeConfirmation.policySuggestions,
     request: life.beforeConfirmation.request,
-  })
-  assert.throws(() => assert.equal(suggestionMutant.result.totalAmount.amount, 500000))
-
-  // 8. Leaking private quote_only option or agentGuidance into public estimate.
-  const leakOptionMutant = evaluatePricing({
-    basis: rev3,
-    currentCatalogRevision: 3,
-    mutations: { leakPrivateOption: true },
-    path: 'public_estimate',
-    request: {
-      answers: order.answers,
-      selections: [{ addOnId: conformance.ids.quoteOnlyOptionId, quantity: 1 }],
-      serviceRevision: 3,
-    },
-  })
-  assert.throws(() => assertValidV2('PublicEstimateResult', leakOptionMutant.result))
-  const leakGuidanceMutant = evaluatePricing({
-    basis: rev3,
-    currentCatalogRevision: 3,
-    mutations: { leakAgentGuidance: true },
-    path: 'public_estimate',
-    request: { answers: order.answers, selections: [], serviceRevision: 3 },
-  })
-  assert.throws(() => assertValidV2('PublicEstimateResult', leakGuidanceMutant.result))
-
-  // 9. Silent Service revision rebase to revision 4.
-  const rebaseMutant = evaluatePricing({
+  }).result
+  const baseBoundRev3 = evaluatePricing({
     basis: rev3,
     boundServiceRevision: 3,
-    calculationId: '60000000-0000-4000-8000-000000000393',
+    calculationId: conformance.revisionImmutability.boundQuoteCalculationId,
     commissionId: conformance.ids.commissionId,
     currentCatalogRevision: 4,
-    mutations: { silentRebase: true },
     path: 'authorized_quote',
     request: {
       answers: conformance.revisionImmutability.answers,
@@ -1324,7 +1320,89 @@ test('negative mutation tests prove mutated evaluators fail conformance assertio
       serviceId: rev3.serviceId,
       serviceRevision: 3,
     },
+  }).result
+
+  const orderExpected = {
+    additionalWorkingDays: order.expected.additionalWorkingDays,
+    addOnsSubtotal: order.expected.addOnsSubtotal.amount,
+    canonicalAddOnIds: order.expected.canonicalAddOnIds,
+    estimatedTurnaroundWorkingDays: order.expected.estimatedTurnaroundWorkingDays,
+    serviceRevision: 3,
+    totalAmount: order.expected.totalAmount.amount,
+  }
+
+  // 1. Compounded totalAmount of 605000 fails instead of 600000.
+  const compounded = structuredClone(baseOrder)
+  compounded.totalAmount.amount = order.expected.compoundedWrongTotal
+  assert.throws(() => assertConformingResult(compounded, orderExpected))
+
+  // 2. Line-total rounding of 10001 and 60006, and regression 1 and 6, fails.
+  const roundMutant = structuredClone(baseRound)
+  roundMutant.addOnsSubtotal.amount = round.forbiddenLineTotalAlternative.lineAmount
+  roundMutant.totalAmount.amount = round.forbiddenLineTotalAlternative.totalAmount
+  assert.throws(() => assertConformingResult(roundMutant, round.expected))
+  const microMutant = structuredClone(baseMicro)
+  microMutant.addOnsSubtotal.amount = roundMicro.forbiddenLineTotalAlternative.lineAmount
+  microMutant.totalAmount.amount = roundMicro.forbiddenLineTotalAlternative.totalAmount
+  assert.throws(() => assertConformingResult(microMutant, roundMicro.expected))
+
+  // 3. Reordered addOnLines fails canonical catalog ordering check.
+  const reordered = structuredClone(baseOrder)
+  reordered.addOnLines.reverse()
+  assert.throws(() => assertConformingResult(reordered, orderExpected))
+
+  // 4. Adding days when additional turnaround is disabled fails conformance and schema checks.
+  const disabledDaysMutant = structuredClone(baseFeeNoDate)
+  disabledDaysMutant.additionalWorkingDays = 1
+  disabledDaysMutant.estimatedTurnaroundWorkingDays = 6
+  disabledDaysMutant.addOnLines[1].additionalWorkingDays = 1
+  disabledDaysMutant.addOnLines[1].additionalWorkingDaysPerUnit = 1
+  assert.throws(() => assertConformingResult(disabledDaysMutant, feeNoDate.expected))
+  assert.throws(() => assertValidV2('PublicEstimateResult', disabledDaysMutant))
+
+  // 5. Shortening Working Days when a fee is selected fails.
+  const shortenedDaysMutant = structuredClone(baseFeeNoDate)
+  shortenedDaysMutant.estimatedTurnaroundWorkingDays = 4
+  assert.throws(() => assertConformingResult(shortenedDaysMutant, feeNoDate.expected))
+
+  // 6. Charging from intendedUse prose fails.
+  const intendedUseMutant = structuredClone(baseBefore)
+  intendedUseMutant.totalAmount.amount = 600000
+  assert.throws(() => assertConformingResult(intendedUseMutant, life.beforeConfirmation.expected))
+
+  // 7. Charging from an unconfirmed PolicyChargeSuggestion fails.
+  const suggestionMutant = structuredClone(baseBefore)
+  suggestionMutant.customItemsSubtotal.amount = 150000
+  suggestionMutant.totalAmount.amount = 650000
+  assert.throws(() => assertConformingResult(suggestionMutant, life.beforeConfirmation.expected))
+
+  // 8. Leaking private quote_only option or agentGuidance fails the bundled public schema.
+  const leakedOption = structuredClone(baseOrder)
+  leakedOption.addOnLines.push({
+    additionalTurnaroundEnabled: false,
+    additionalWorkingDays: 0,
+    additionalWorkingDaysPerUnit: 0,
+    addOnId: conformance.ids.quoteOnlyOptionId,
+    groupId: conformance.ids.internalGroupId,
+    groupLabel: 'Internal Quote options',
+    label: 'Prepress color calibration',
+    lineAmount: { amount: 200000, currency: 'IDR' },
+    quantity: 1,
+    resolvedUnitAmount: { amount: 200000, currency: 'IDR' },
+    selectionSource: 'standalone',
+    unitRule: { kind: 'fixed', unitAmount: { amount: 200000, currency: 'IDR' } },
+    visibility: 'quote_only',
   })
-  assert.throws(() => assert.equal(rebaseMutant.result.serviceRevision, 3))
-  assert.throws(() => assert.equal(rebaseMutant.result.totalAmount.amount, 550000))
+  assert.throws(() => assertValidV2('PublicEstimateResult', leakedOption))
+  const leakedGuidance = structuredClone(baseOrder)
+  leakedGuidance.agentGuidance = rev3.agentGuidance
+  assert.throws(() => assertValidV2('PublicEstimateResult', leakedGuidance))
+
+  // 9. Silent Service revision rebase to revision 4 fails.
+  const rebased = structuredClone(baseBoundRev3)
+  rebased.serviceRevision = 4
+  rebased.totalAmount.amount = 805000
+  assert.throws(() =>
+    assertConformingResult(rebased, conformance.revisionImmutability.expectedBoundRev3),
+  )
 })

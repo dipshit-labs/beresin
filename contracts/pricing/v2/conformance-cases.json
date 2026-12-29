@@ -1,5 +1,5 @@
 {
-  "description": "Conformance matrix for Issue #122 structured Service pricing and Quote calculations covering exact integer half-up per-unit rounding, order invariance, quantity bounds, linked-choice derivation and duplicate rejection (#76), public versus authorized privacy boundaries, Intended Use and policy prose invariance, cited policy suggestions before and after Designer confirmation, Service revision immutability, internal worker denials, and strict wire schema rejections.",
+  "description": "Conformance matrix for issue #122 structured Service pricing and Quote calculations. Covers exact integer half-up per-unit rounding, order invariance, quantity bounds, linked-choice derivation and issue #76 duplicate rejection, public versus authorized privacy boundaries, Intended Use and policy prose invariance, cited policy suggestions before and after Designer confirmation, Service revision immutability, internal worker denials, and strict wire schema rejections.",
   "policy": {
     "roundingMode": "half_up_per_unit",
     "percentageBase": "base_price_only",
@@ -153,7 +153,7 @@
             {
               "addOnId": "71000000-0000-4000-8000-000000000306",
               "label": "Handling fee",
-              "description": "Paid fee with disabled additional turnaround; does not change dates.",
+              "description": "Paid fee with disabled additional turnaround that does not change dates.",
               "visibility": "client_selectable",
               "unitRule": {
                 "kind": "fixed",
@@ -378,6 +378,34 @@
           ]
         }
       ]
+    },
+    "currencyMismatchServiceRev1": {
+      "serviceId": "20000000-0000-4000-8000-000000000343",
+      "serviceRevision": 1,
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "70000000-0000-4000-8000-000000000341",
+          "label": "Mismatched currency extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "71000000-0000-4000-8000-000000000341",
+              "label": "Foreign currency catalog option",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "USD", "amount": 10 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 2,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
     }
   },
   "publicBasisProjection": {
@@ -475,7 +503,7 @@
             {
               "addOnId": "71000000-0000-4000-8000-000000000306",
               "label": "Handling fee",
-              "description": "Paid fee with disabled additional turnaround; does not change dates.",
+              "description": "Paid fee with disabled additional turnaround that does not change dates.",
               "visibility": "client_selectable",
               "unitRule": {
                 "kind": "fixed",
@@ -578,7 +606,7 @@
     }
   },
   "orderInvariance": {
-    "description": "IDR 500000 basePrice (5 base Working Days) plus two 10% (1000 bps) extras each adding 2 Working Days in [A, B] and [B, A] order produces addOnsSubtotal IDR 100000, totalAmount IDR 600000 (not 605000), additionalWorkingDays 4, and estimatedTurnaroundWorkingDays 9 in canonical catalog order across public, authorized, and internal worker paths.",
+    "description": "An IDR 500000 basePrice with 5 base Working Days plus two 1000 bps extras adding 2 Working Days each in [A, B] and [B, A] order produces addOnsSubtotal IDR 100000, totalAmount IDR 600000 rather than 605000, additionalWorkingDays 4, and estimatedTurnaroundWorkingDays 9. Output uses canonical catalog order across public, authorized, and internal worker paths.",
     "catalog": "serviceRev3",
     "invocationRef": "boundRev3",
     "answers": [
@@ -618,7 +646,7 @@
   "calculationCases": [
     {
       "id": "fixed_addon_qty_2",
-      "description": "Fixed Add-on IDR 75000 (+1 Working Day per unit) at quantity 2 produces unit 75000, line 150000, and +2 Working Days.",
+      "description": "Fixed Add-on IDR 75000 with 1 additional Working Day per unit at quantity 2 produces unit 75000, line 150000, and 2 additional Working Days.",
       "catalog": "serviceRev3",
       "path": "public_estimate",
       "request": {
@@ -651,7 +679,7 @@
     },
     {
       "id": "half_unit_rounding_50005",
-      "description": "basePrice IDR 50005 with 1000 bps at quantity 2 rounds half up per unit to 5001, line 10002, and total 60007. Line-total rounding (10001 and 60006) must fail.",
+      "description": "basePrice IDR 50005 with 1000 bps at quantity 2 rounds half up per unit to 5001, line 10002, and total 60007. Line-total rounding of 10001 and 60006 must fail.",
       "catalog": "roundingServiceRev1",
       "path": "public_estimate",
       "request": {
@@ -682,7 +710,7 @@
     },
     {
       "id": "half_unit_rounding_regression_5",
-      "description": "Regression case: basePrice IDR 5 with 1000 bps at quantity 2 rounds half up per unit to 1, line 2, and total 7. Line-total rounding (1 and 6) must fail.",
+      "description": "Regression case where basePrice IDR 5 with 1000 bps at quantity 2 rounds half up per unit to 1, line 2, and total 7. Line-total rounding of 1 and 6 must fail.",
       "catalog": "microRoundingServiceRev1",
       "path": "public_estimate",
       "request": {
@@ -997,7 +1025,7 @@
     }
   },
   "revisionImmutability": {
-    "description": "After Service is edited from serviceRevision 3 (IDR 500000, 1000 bps -> 550000) to serviceRevision 4 (IDR 700000, 1500 bps -> 805000), existing Commission bound to revision 3 still calculates IDR 550000 with newerServiceRevisionAvailable true, wrong revision returns 409 service_revision_mismatch, stale public estimate returns 409 service_changed, and fresh public estimate at revision 4 returns IDR 805000.",
+    "description": "The Service is edited from serviceRevision 3, which totals IDR 550000 from base IDR 500000 and 1000 bps, to serviceRevision 4, which totals IDR 805000 from base IDR 700000 and 1500 bps. The Commission bound to revision 3 still calculates IDR 550000 with newerServiceRevisionAvailable set to true. A wrong authorized revision returns 409 service_revision_mismatch. A stale public estimate returns 409 service_changed. A fresh public estimate at revision 4 returns IDR 805000.",
     "boundRevision": 3,
     "currentCatalogRevision": 4,
     "answers": [
@@ -1091,7 +1119,7 @@
     },
     {
       "id": "addon_quantity_exceeds_maximum",
-      "description": "Quantity 5 on layered source export (maxQuantity 4) returns 422 addon_quantity_exceeds_maximum.",
+      "description": "Quantity 5 on layered source export with maxQuantity 4 returns 422 addon_quantity_exceeds_maximum.",
       "catalog": "serviceRev3",
       "path": "public_estimate",
       "request": {
@@ -1132,7 +1160,7 @@
     },
     {
       "id": "duplicate_linked_addon_selection",
-      "description": "Explicit standalone selection for an Add-on already derived from a Request Form choice returns 422 duplicate_linked_addon_selection (#76).",
+      "description": "Explicit standalone selection for an Add-on already derived from a Request Form choice returns 422 duplicate_linked_addon_selection for issue #76.",
       "catalog": "serviceRev3",
       "path": "public_estimate",
       "request": {
@@ -1202,7 +1230,7 @@
     },
     {
       "id": "overflow_line",
-      "description": "Line amount (unit * quantity) exceeding MAX_SAFE_INTEGER returns 422 pricing_calculation_overflow.",
+      "description": "Line amount of unit times quantity exceeding MAX_SAFE_INTEGER returns 422 pricing_calculation_overflow.",
       "catalog": "overflowServiceRev1",
       "path": "public_estimate",
       "request": {
@@ -1273,6 +1301,114 @@
       },
       "expectedStatus": 422,
       "expectedCode": "currency_mismatch"
+    },
+    {
+      "id": "currency_mismatch_catalog_option",
+      "description": "Catalog fixed Add-on option denominated in USD against an IDR Service returns 422 currency_mismatch on the authorized path.",
+      "catalog": "currencyMismatchServiceRev1",
+      "path": "authorized_quote",
+      "request": {
+        "serviceId": "20000000-0000-4000-8000-000000000343",
+        "serviceRevision": 1,
+        "answers": [],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000341", "quantity": 1 }],
+        "customItems": []
+      },
+      "expectedStatus": 422,
+      "expectedCode": "currency_mismatch"
+    },
+    {
+      "id": "conflicting_addon_selection_linked_and_standalone",
+      "description": "One linked Request Form choice and one standalone selection targeting distinct options in a single-selection group return 422 conflicting_addon_selection.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [{ "addOnId": "71000000-0000-4000-8000-000000000302", "quantity": 1 }]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "conflicting_addon_selection"
+    },
+    {
+      "id": "duplicate_linked_addon_selection_two_answers",
+      "description": "Two distinct Request Form answer items deriving the same linked Add-on return 422 duplicate_linked_addon_selection.",
+      "catalog": "serviceRev3",
+      "path": "public_estimate",
+      "request": {
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          },
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": [
+              "73000000-0000-4000-8000-000000000301",
+              "73000000-0000-4000-8000-000000000302"
+            ]
+          }
+        ],
+        "selections": []
+      },
+      "expectedStatus": 422,
+      "expectedCode": "duplicate_linked_addon_selection"
+    },
+    {
+      "id": "duplicate_custom_item_id",
+      "description": "Two confirmed custom items repeating the same itemId with differing quantities return 422 duplicate_addon_selection instead of double charging.",
+      "catalog": "serviceRev3",
+      "path": "authorized_quote",
+      "invocationRef": "boundRev3",
+      "request": {
+        "serviceId": "20000000-0000-4000-8000-000000000303",
+        "serviceRevision": 3,
+        "answers": [
+          {
+            "fieldId": "72000000-0000-4000-8000-000000000301",
+            "type": "choice",
+            "value": ["73000000-0000-4000-8000-000000000301"]
+          }
+        ],
+        "selections": [],
+        "customItems": [
+          {
+            "itemId": "75000000-0000-4000-8000-000000000301",
+            "label": "Extended delivery packaging",
+            "unitRule": {
+              "kind": "fixed",
+              "unitAmount": { "currency": "IDR", "amount": 150000 }
+            },
+            "quantity": 1,
+            "additionalTurnaround": { "enabled": false },
+            "confirmedByDesigner": true,
+            "catalogMutation": "none"
+          },
+          {
+            "itemId": "75000000-0000-4000-8000-000000000301",
+            "label": "Extended delivery packaging",
+            "unitRule": {
+              "kind": "fixed",
+              "unitAmount": { "currency": "IDR", "amount": 150000 }
+            },
+            "quantity": 2,
+            "additionalTurnaround": { "enabled": false },
+            "confirmedByDesigner": true,
+            "catalogMutation": "none"
+          }
+        ]
+      },
+      "expectedStatus": 422,
+      "expectedCode": "duplicate_addon_selection"
     }
   ],
   "internalWorkerDenials": [
@@ -1955,6 +2091,30 @@
       "value": {
         "kind": "ScheduleCalculation",
         "id": "60000000-0000-4000-8000-000000000301"
+      }
+    },
+    {
+      "id": "authorized_line_quote_only_linked_choice",
+      "namespace": "v2",
+      "schema": "AuthorizedCalculatedAddOnLine",
+      "value": {
+        "groupId": "70000000-0000-4000-8000-000000000303",
+        "groupLabel": "Internal Quote options",
+        "addOnId": "71000000-0000-4000-8000-000000000308",
+        "label": "Prepress color calibration",
+        "visibility": "quote_only",
+        "selectionSource": "linked_choice",
+        "linkedFormChoice": {
+          "fieldId": "72000000-0000-4000-8000-000000000301",
+          "optionId": "73000000-0000-4000-8000-000000000301"
+        },
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+        "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+        "quantity": 1,
+        "lineAmount": { "currency": "IDR", "amount": 200000 },
+        "additionalTurnaroundEnabled": false,
+        "additionalWorkingDaysPerUnit": 0,
+        "additionalWorkingDays": 0
       }
     }
   ]
