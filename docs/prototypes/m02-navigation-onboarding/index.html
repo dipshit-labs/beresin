@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kotak Masuk Desainer · Beresin</title>
+    <title>Inbox · Aksara Rupa · Beresin</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body data-surface="work">
@@ -11,7 +11,15 @@
 
     <div id="app-shell">
       <header class="site-header" id="site-header"></header>
-      <main id="main-content" class="main-stage" tabindex="-1"></main>
+      <div class="app-body" id="app-body">
+        <aside
+          class="workspace-sidebar"
+          id="workspace-sidebar"
+          aria-label="Navigasi workspace"
+          hidden
+        ></aside>
+        <main id="main-content" class="main-stage" tabindex="-1"></main>
+      </div>
     </div>
 
     <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -38,7 +46,7 @@
       <span aria-hidden="true">▾</span>
     </button>
 
-    <!-- Mobile Navigation Dialog (mapped 1:1 to @base-ui/react/dialog) -->
+    <!-- Mobile Navigation Drawer (mapped 1:1 to @base-ui/react/dialog) -->
     <div id="mobile-nav-backdrop" class="drawer-backdrop" hidden>
       <div
         id="mobile-nav-dialog"
@@ -88,11 +96,11 @@
         <div class="dialog-header">
           <div class="stack-xs">
             <h2 id="bypass-dialog-title" class="dialog-title">
-              Lewati klarifikasi dan susun draf sekarang?
+              Lewati klarifikasi dan bikin draft sekarang?
             </h2>
             <p id="bypass-dialog-desc" class="muted text-sm">
-              Permintaan klarifikasi yang sedang menunggu jawaban klien akan ditandai dilewati. Kamu
-              tetap bisa menyusun draf Proposal secara manual dari Brief yang sudah tersimpan.
+              Pertanyaan klarifikasi yang sedang menunggu balasan klien akan ditandai dilewati. Kamu
+              tetap bisa menyusun draft Proposal dari brief yang sudah masuk.
             </p>
           </div>
           <button type="button" class="dialog-close" data-close-modal aria-label="Tutup konfirmasi">
@@ -114,8 +122,8 @@
         </div>
         <div class="dialog-body">
           <p class="muted text-sm">
-            Tindakan ini tidak mengirim Proposal ke klien dan tidak memesan slot jadwal sebelum kamu
-            menyetujui dan mengirimnya.
+            Draft bersifat privat, belum dikirim ke klien, dan belum memesan slot jadwal sebelum
+            kamu mengirim Proposal.
           </p>
         </div>
         <div class="dialog-footer">
@@ -141,9 +149,9 @@
       >
         <div class="dialog-header">
           <div class="stack-xs">
-            <h2 id="inspector-drawer-title" class="dialog-title">Prototype Inspector · M02.1</h2>
+            <h2 id="inspector-drawer-title" class="dialog-title">Prototype Inspector</h2>
             <p class="muted text-xs">
-              Pemilih skenario A1–C9 untuk tinjauan. Tutup panel ini untuk melihat antarmuka produk
+              Pilih skenario untuk meninjau alur. Tutup panel ini untuk melihat antarmuka produk
               bersih.
             </p>
           </div>
