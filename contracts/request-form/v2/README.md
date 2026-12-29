@@ -1,20 +1,12 @@
 # Request Form configuration and Service revision compatibility specification
 
-This specification defines Request Form configuration and Service revision compatibility for GitHub issue #127 in Module #76. It covers integrated cases 1, 2, and 3 under Epic #70. It follows the Team Lead decision on issue #76, comment 8189443010, and preserves the M01.3 auth-return link in comment 8151658440.
+This specification covers [M05.1 #127](https://github.com/dipshit-labs/beresin/issues/127) and integrated cases 1, 2, and 3 in [Module #76](https://github.com/dipshit-labs/beresin/issues/76). It follows the [Team Lead decision](https://github.com/dipshit-labs/beresin/issues/76#issuecomment-8189443010) and preserves the [M01.3 auth-return contract](https://github.com/dipshit-labs/beresin/issues/76#issuecomment-8151658440).
 
 ## Scope and proof boundary
 
-This directory holds five specification artifacts:
+The schemas define [`RequestFormConfiguration`](schemas/request-form.schema.json) and [`RevisionCompatibilityResult`](schemas/revision-compatibility.schema.json). The [conformance suite](contract.test.mjs) checks both schemas, the preserved HTTP v2 contract, and the semantic rules against [fixtures](conformance-cases.json).
 
-1. `README.md` defines configuration rules, revision compatibility rules, linked Add-on derivation, idempotent replay rules, file limits, and problem codes.
-2. [`schemas/request-form.schema.json`](schemas/request-form.schema.json) defines `RequestFormConfiguration` with `$id` `https://schemas.beresin.example/request-form/v2/request-form.schema.json`.
-3. [`schemas/revision-compatibility.schema.json`](schemas/revision-compatibility.schema.json) defines `RevisionCompatibilityResult` with `$id` `https://schemas.beresin.example/request-form/v2/revision-compatibility.schema.json`.
-4. [`conformance-cases.json`](conformance-cases.json) defines baseline forms, pricing bases, reservations, and a valid five-file submission, plus `invalidRequestFormMutations`, `compatibilityCases`, `submissionCases`, and `materialChangeExpectedKinds`.
-5. [`contract.test.mjs`](contract.test.mjs) validates the schemas, the preserved HTTP v2 contract, and reference semantic evaluators against those fixtures.
-
-The schemas and conformance suite prove the specification only. They do not prove runtime enforcement in Go, PostgreSQL, R2 storage, the worker, or the web client.
-
-This task does not change the existing HTTP v2 upload reservation operation or Brief submission operation. It does not add frontend builder UI or storefront code. It does not cover abandoned-upload cleanup. Frontend involvement or review is not required for M05.1. Module #76 still requires integrated runtime evidence on `dev` before closure.
+These checks prove the specification, not runtime enforcement. This task changes no HTTP operations or application code. Module #76 still requires integrated runtime evidence on `dev` before closure.
 
 ## Preserved HTTP v2 and M01.3 contracts
 
@@ -38,7 +30,7 @@ A `RequestFormConfiguration` binds to one immutable Service revision through `sc
 - The `fields` array stores explicit presentation order. An empty `fields` array is valid when a Service defines no extra questions.
 - Every field and choice option sets `additionalProperties: false`.
 
-Shared definitions in [`schemas/request-form.schema.json`](schemas/request-form.schema.json) are `NonBlankLabel`, `NonBlankDescription`, `NonBlankHint`, `CalendarDate`, `AllowedAttachmentContentType`, `LinkedFormChoiceRef`, `RequestFormChoiceOption`, and `RequestFormField`. Text labels have length 1 through 200 and require at least one non-whitespace character. Descriptions have length 1 through 1000 and require at least one non-whitespace character. Placeholder and help hints have length 1 through 200 and require at least one non-whitespace character. Those bounds, text `minLength` and `maxLength` up to 10000, and multiple-choice `minSelections` and `maxSelections` up to 100 are M05.1 contract limits, not OpenAPI `BriefAnswerInput` limits.
+Labels and hints require a non-whitespace character and allow 1 through 200 characters. Descriptions require a non-whitespace character and allow 1 through 1000 characters. These bounds and the text and choice bounds below apply to Request Form configuration, not to OpenAPI `BriefAnswerInput`.
 
 ### Six field variants
 
@@ -57,9 +49,9 @@ Both `short_text` and `long_text` values for `presentation.textStyle` map to the
 
 ### Excluded core fields and pricing isolation
 
-Each configurable field inside `fields` allows optional `description` helper text. Core Brief identity and system fields **MUST** stay outside configurable `fields`. The schema rejects the core Brief `description`, `preferredDeadline`, `budget`, Client Account email or identity fields, `serviceRevision`, and general `attachments` claims inside `fields`. On `RequestFormConfiguration`, `serviceRevision` is a required root property, not a field inside `fields`.
+Core Brief identity and system fields **MUST** stay outside `fields`. This includes the core Brief `description`, `preferredDeadline`, `budget`, Client Account email and identity fields, `serviceRevision`, and general `attachments` claims. The optional description on a configurable field is helper text.
 
-Request Form fields and choice options **MUST NOT** copy prices, currency codes, amounts, basis points, unit rules, or turnaround increments. A choice option **MAY** set `linkedAddOnId` only. That ID **MUST** pair one-to-one with a `client_selectable` `PublicAddOnOption.linkedFormChoice` value whose `fieldId` and `optionId` match the choice option. A Request Form **MUST NOT** link to an unknown `addOnId` or to a private `quote_only` option.
+Request Form fields and choice options **MUST NOT** copy prices, currency codes, amounts, basis points, unit rules, or turnaround increments. Choice options link to pricing by `linkedAddOnId` only.
 
 ### Uniqueness and bounds rules
 
@@ -76,9 +68,7 @@ Validation of a `RequestFormConfiguration` paired with a `PublicServicePricingBa
 
 ## Service revision compatibility rules
 
-[`schemas/revision-compatibility.schema.json`](schemas/revision-compatibility.schema.json) defines `RevisionCompatibilityResult` with `schemaVersion: 2`, `serviceId`, `previousServiceRevision`, `currentServiceRevision`, `intakeOpen`, `materialChanges`, `answers`, `attachments`, `derivedLinkedAddOns`, `missingRequiredFieldIds`, and `reconfirmation`.
-
-Shared definitions are `IdempotencyKey`, `AttachmentReservationRecord`, `MaterialChangeKind`, `MaterialServiceChange`, `AnswerRetentionReason`, `RetainedAnswerValue`, `AnswerCompatibilityDecision`, `AttachmentRetentionReason`, `AttachmentCompatibilityDecision`, `DerivedLinkedAddOn`, and `ReconfirmationRequirement`.
+[`RevisionCompatibilityResult`](schemas/revision-compatibility.schema.json) records material changes, answer and attachment decisions, derived linked Add-ons, missing required fields, and reconfirmation for two Service revisions.
 
 Compatibility evaluation **MUST** match answers strictly by `fieldId` and choice options strictly by `optionId`. It **MUST NOT** remap a removed field or option by label or array position.
 
@@ -107,9 +97,9 @@ Each `AnswerCompatibilityDecision` records `fieldId`, `answerType`, `disposition
 
 ### Attachment claim retention matrix
 
-Evaluation checks each submitted claim against its `AttachmentReservationRecord` at timestamp `now`. `declaredSizeBytes` stays between 1 and 10,000,000 bytes, while `actualSizeBytes` accepts any non-negative integer so evaluation can represent zero-byte or over-limit observed uploads. Each `AttachmentCompatibilityDecision` records `fileId`, optional `fieldId`, `disposition`, `reason`, and `requiresReupload`. When `disposition` is `"retained"`, `reason` **MUST** be `"valid"` and `requiresReupload` **MUST** be `false`. When `disposition` is `"dropped"`, `reason` **MUST NOT** be `"valid"`. For dropped decisions, `AttachmentCompatibilityDecision` sets `requiresReupload` to `false` for `field_removed`, `field_type_changed`, and `total_limit_exceeded`. It sets `requiresReupload` to `true` for `claim_expired`, `invalid_claim_token`, `claim_already_used`, `upload_incomplete`, `metadata_mismatch`, `scope_mismatch`, and `constraint_incompatible`. It accepts either boolean value for `duplicate_file_id` so `requiresReupload` can mirror the first occurrence of that `fileId`.
+Evaluate each submitted claim against its `AttachmentReservationRecord` at `now`. The declared byte size must satisfy the file limits below. The observed byte size may be any non-negative integer so the evaluator can report zero-byte or oversized uploads. A retained decision has `reason: "valid"` and `requiresReupload: false`. A dropped decision follows the table below.
 
-A file ID alone is not proof and **MUST NOT** claim a file. Applications **MUST NOT** put `claimToken` or signed PUT URLs in application URLs or links, logs, public projections, Agent input, or `AttachmentCompatibilityDecision`. On `AttachmentCompatibilityDecision`, `additionalProperties: false` blocks extra fields at schema validation time.
+A file ID alone is not proof and **MUST NOT** claim a file. Applications **MUST NOT** put `claimToken` or signed PUT URLs in application URLs or links, logs, public projections, Agent input, or `AttachmentCompatibilityDecision`.
 
 | Check                                                                                              | Disposition when failing | `reason`                  | `requiresReupload` rule                                                             |
 | -------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------- | ----------------------------------------------------------------------------------- |
@@ -127,7 +117,7 @@ A file ID alone is not proof and **MUST NOT** claim a file. Applications **MUST 
 
 The 30-minute single-use claim window is independent of the signed PUT URL expiry. When `uploadCompleted === true` and `putUrlExpiresAt <= now < claimExpiresAt`, the attachment **MUST** stay `retained` with `reason: "valid"` and `requiresReupload: false`. An expired PUT URL prevents starting another PUT upload. It does not invalidate an already-completed upload whose claim window is still open.
 
-`field_removed` and `field_type_changed` take precedence over `claim_expired` and set `requiresReupload: false`, because the form no longer requests that file. Unaffected valid files **MUST** survive when another attachment claim expires with `claim_expired` and `requiresReupload: true`, or when the Designer removes another contextual file field and evaluation drops its attachment with `field_removed`.
+Unaffected valid files **MUST** survive when another attachment claim expires or the Designer removes another contextual file field.
 
 ### Reconfirmation and closed Intake
 
@@ -153,12 +143,7 @@ This specification preserves the pricing and duplicate rules in [`contracts/pric
 
 - Each validated choice option with `linkedAddOnId` derives one `DerivedLinkedAddOn` with `selectionSource: "linked_choice"`, `quantity: 1`, and `linkedFormChoice` set to `{ fieldId, optionId }`.
 - Exact duplicate array entries in `answers`, `selections`, or `attachments` fail `uniqueItems: true` wire validation and return `400 invalid_request`.
-- Repeating a standalone `addOnId` in `selections` with a differing `quantity` returns `422 duplicate_addon_selection`.
-- Two linked choices deriving the same `addOnId`, or an explicit standalone `selections` entry repeating a derived linked `addOnId`, return `422 duplicate_linked_addon_selection`.
-- Unknown or private `quote_only` Add-on IDs return the same non-disclosing `422 invalid_addon_selection`.
-- A standalone `quantity` above `maxQuantity` returns `422 addon_quantity_exceeds_maximum`.
-- A required public Add-on group with zero selected options, whether standalone or linked, returns `422 missing_required_addon_group`.
-- More than one distinct option in a `single` Add-on group returns `422 conflicting_addon_selection`.
+- The [problem codes](#problem-codes) distinguish duplicate standalone and linked Add-on selections. Unknown and private `quote_only` options return the same error without revealing which kind of ID the Client supplied.
 
 ## Preserved file limits and problem codes
 

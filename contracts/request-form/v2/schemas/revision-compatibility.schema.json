@@ -94,18 +94,8 @@
             }
           }
         }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "materialChanges": {
-            "type": "array",
-            "maxItems": 0
-          }
-        }
       },
-      "then": {
+      "else": {
         "properties": {
           "reconfirmation": {
             "type": "object",
@@ -115,6 +105,27 @@
               },
               "requiresFreshIdempotencyKey": {
                 "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "intakeOpen": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reconfirmation": {
+            "type": "object",
+            "properties": {
+              "blockedByClosedIntake": {
+                "const": true
               }
             }
           }
@@ -321,29 +332,22 @@
             "required": ["retainedValue"],
             "properties": {
               "reason": { "const": "compatible" },
-              "retainedValue": { "$ref": "#/$defs/RetainedAnswerValue" }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "disposition": { "const": "dropped" }
+              "retainedValue": true,
+              "removedOptionIds": false
             }
           },
-          "then": {
-            "not": { "required": ["retainedValue"] },
+          "else": {
             "properties": {
               "reason": {
                 "not": { "const": "compatible" }
-              }
+              },
+              "retainedValue": false
             }
           }
         },
         {
           "if": {
             "properties": {
-              "disposition": { "const": "retained" },
               "answerType": { "const": "text" }
             }
           },
@@ -359,7 +363,6 @@
         {
           "if": {
             "properties": {
-              "disposition": { "const": "retained" },
               "answerType": { "const": "choice" }
             }
           },
@@ -379,7 +382,6 @@
         {
           "if": {
             "properties": {
-              "disposition": { "const": "retained" },
               "answerType": { "const": "number" }
             }
           },
@@ -394,7 +396,6 @@
         {
           "if": {
             "properties": {
-              "disposition": { "const": "retained" },
               "answerType": { "const": "date" }
             }
           },
@@ -409,7 +410,6 @@
         {
           "if": {
             "properties": {
-              "disposition": { "const": "retained" },
               "answerType": { "const": "files" }
             }
           },
@@ -424,18 +424,6 @@
                   "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
                 }
               }
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "disposition": { "const": "retained" }
-            }
-          },
-          "then": {
-            "properties": {
-              "removedOptionIds": false
             }
           }
         },
@@ -462,14 +450,7 @@
           "then": {
             "required": ["removedOptionIds"],
             "properties": {
-              "removedOptionIds": {
-                "type": "array",
-                "minItems": 1,
-                "uniqueItems": true,
-                "items": {
-                  "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-                }
-              }
+              "removedOptionIds": true
             }
           }
         },
@@ -553,15 +534,8 @@
               "reason": { "const": "valid" },
               "requiresReupload": { "const": false }
             }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "disposition": { "const": "dropped" }
-            }
           },
-          "then": {
+          "else": {
             "properties": {
               "reason": {
                 "not": { "const": "valid" }
@@ -572,7 +546,6 @@
         {
           "if": {
             "properties": {
-              "disposition": { "const": "dropped" },
               "reason": {
                 "enum": ["field_removed", "field_type_changed", "total_limit_exceeded"]
               }
@@ -587,7 +560,6 @@
         {
           "if": {
             "properties": {
-              "disposition": { "const": "dropped" },
               "reason": {
                 "enum": [
                   "claim_expired",

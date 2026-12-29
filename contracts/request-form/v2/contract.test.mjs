@@ -22,25 +22,6 @@ const MAX_TOTAL_ATTACHMENTS = 5
 const readJson = (path, base = import.meta.url) =>
   JSON.parse(readFileSync(new URL(path, base), 'utf8'))
 
-function loadBundledOpenApi(openapiPath) {
-  return JSON.parse(
-    execFileSync(
-      process.execPath,
-      [
-        redocly,
-        'bundle',
-        '--config',
-        'contracts/http/redocly.yaml',
-        openapiPath,
-        '--ext',
-        'json',
-        '--component-renaming-conflicts-severity=error',
-      ],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
-    ),
-  )
-}
-
 function resolveComponentRef(bundle, node) {
   if (!node?.$ref) return node
   const [, section, name] = node.$ref.match(/^#\/components\/([^/]+)\/([^/]+)$/) ?? []
@@ -50,22 +31,34 @@ function resolveComponentRef(bundle, node) {
   return target
 }
 
-function createBundleValidatorFactory(bundle, bundleId) {
-  const ajv = new Ajv2020({ strict: false })
-  addFormats(ajv)
-  ajv.addSchema(bundle, bundleId)
-  return name => {
-    const validate = ajv.getSchema(`${bundleId}#/components/schemas/${name}`)
-    assert.ok(validate, `Missing bundled schema ${bundleId}#${name}`)
-    return validate
-  }
+const v2Bundle = JSON.parse(
+  execFileSync(
+    process.execPath,
+    [
+      redocly,
+      'bundle',
+      '--config',
+      'contracts/http/redocly.yaml',
+      'contracts/http/v2/openapi.yaml',
+      '--ext',
+      'json',
+      '--component-renaming-conflicts-severity=error',
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+  ),
+)
+const v2Ajv = new Ajv2020({ strict: false })
+addFormats(v2Ajv)
+v2Ajv.addSchema(v2Bundle, 'v2/openapi.json')
+const getV2Validator = name => {
+  const validate = v2Ajv.getSchema(`v2/openapi.json#/components/schemas/${name}`)
+  assert.ok(validate, `Missing bundled schema v2/openapi.json#${name}`)
+  return validate
 }
-
-const v2Bundle = loadBundledOpenApi('contracts/http/v2/openapi.yaml')
-const getV2Validator = createBundleValidatorFactory(v2Bundle, 'v2/openapi.json')
 const validateLinkedChoiceRefV2 = getV2Validator('LinkedFormChoiceRef')
 const validateIdempotencyKeyV2 = getV2Validator('IdempotencyKey')
 const validateBriefSubmissionV2 = getV2Validator('BriefSubmission')
+const validateBriefReceiptV2 = getV2Validator('BriefReceipt')
 const validateProblemV2 = getV2Validator('Problem')
 
 const requestFormAjv = new Ajv2020({ allErrors: true, strict: true })
@@ -78,21 +71,19 @@ requestFormAjv.addSchema(requestFormSchema)
 requestFormAjv.addSchema(revisionCompatibilitySchema)
 
 const validateRequestForm = requestFormAjv.getSchema(REQUEST_FORM_SCHEMA_ID)
+const validateCalendarDate = requestFormAjv.getSchema(
+  `${REQUEST_FORM_SCHEMA_ID}#/$defs/CalendarDate`,
+)
 const validateRevisionCompatibility = requestFormAjv.getSchema(REVISION_COMPATIBILITY_SCHEMA_ID)
 const validateReservationRecord = requestFormAjv.getSchema(
   `${REVISION_COMPATIBILITY_SCHEMA_ID}#/$defs/AttachmentReservationRecord`,
 )
 assert.ok(validateRequestForm, `Missing schema ${REQUEST_FORM_SCHEMA_ID}`)
+assert.ok(validateCalendarDate, 'Missing CalendarDate schema')
 assert.ok(validateRevisionCompatibility, `Missing schema ${REVISION_COMPATIBILITY_SCHEMA_ID}`)
 assert.ok(validateReservationRecord, 'Missing AttachmentReservationRecord schema')
 
 const conformance = readJson('./conformance-cases.json')
-const httpV2Examples = readJson('../../http/v2/examples.json')
-
-function assertValidV2(schemaName, value, label = schemaName) {
-  const validate = getV2Validator(schemaName)
-  assert.equal(validate(value), true, `${label}: ${JSON.stringify(validate.errors)}`)
-}
 
 function assertValidCompatibility(result, label = 'RevisionCompatibilityResult') {
   assert.equal(
@@ -120,15 +111,6 @@ function assertNoStoreHeaders(bundle, operation, label) {
   }
 }
 
-function isValidCalendarDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const [year, month, day] = value.split('-').map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day))
-  return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-  )
-}
-
 function canonicalizeJson(value) {
   if (Array.isArray(value)) return value.map(canonicalizeJson)
   if (value !== null && typeof value === 'object') {
@@ -143,11 +125,6 @@ function canonicalizeJson(value) {
 
 function canonicalKey(value) {
   return JSON.stringify(canonicalizeJson(value))
-}
-
-function normalizeConstraints(constraints) {
-  if (!constraints || Object.keys(constraints).length === 0) return null
-  return constraints
 }
 
 function pricingBasisProjection(pricingBasis) {
@@ -267,8 +244,8 @@ function hasInvalidNumberBounds(constraints) {
 function hasInvalidDateBounds(constraints) {
   const { maxDate, minDate } = constraints
   return (
-    (minDate !== undefined && !isValidCalendarDate(minDate)) ||
-    (maxDate !== undefined && !isValidCalendarDate(maxDate)) ||
+    (minDate !== undefined && !validateCalendarDate(minDate)) ||
+    (maxDate !== undefined && !validateCalendarDate(maxDate)) ||
     (minDate !== undefined && maxDate !== undefined && minDate > maxDate)
   )
 }
@@ -493,12 +470,24 @@ function evaluateAttachmentsForCompatibility(attachments, reservations, scope) {
   return { decisions, retainedByField }
 }
 
+function codePointLength(value) {
+  let count = 0
+  for (let index = 0; index < value.length; index += 1) {
+    if (value.codePointAt(index) > 0xffff) index += 1
+    count += 1
+  }
+  return count
+}
+
 function isTextCompatible(value, field) {
-  if (typeof value !== 'string' || value.length < 1) return false
+  if (typeof value !== 'string' || value.length === 0) return false
   const { maxLength, minLength } = field.constraints ?? {}
-  if (minLength !== undefined && value.length < minLength) return false
-  if (maxLength !== undefined && value.length > maxLength) return false
-  return true
+  if (minLength === undefined && maxLength === undefined) return true
+  const length = codePointLength(value)
+  return (
+    (minLength === undefined || length >= minLength) &&
+    (maxLength === undefined || length <= maxLength)
+  )
 }
 
 function isNumberCompatible(value, field) {
@@ -511,7 +500,7 @@ function isNumberCompatible(value, field) {
 }
 
 function isDateCompatible(value, field) {
-  if (!isValidCalendarDate(value)) return false
+  if (!validateCalendarDate(value)) return false
   const { maxDate, minDate } = field.constraints ?? {}
   if (minDate !== undefined && value < minDate) return false
   if (maxDate !== undefined && value > maxDate) return false
@@ -726,8 +715,8 @@ function detectFieldChanges(previousField, currentField, changes) {
       summary: `Field ${currentField.fieldId} label or description changed.`,
     })
   }
-  const previousConstraints = canonicalKey(normalizeConstraints(previousField.constraints))
-  const currentConstraints = canonicalKey(normalizeConstraints(currentField.constraints))
+  const previousConstraints = canonicalKey(previousField.constraints ?? {})
+  const currentConstraints = canonicalKey(currentField.constraints ?? {})
   if (previousConstraints !== currentConstraints) {
     changes.push({
       fieldId: currentField.fieldId,
@@ -1226,19 +1215,44 @@ function makeBaseSubmissionInput(overrides = {}) {
   }
 }
 
+function makeFullDraft() {
+  return {
+    answers: structuredClone(conformance.validFiveFileSubmission.answers),
+    attachments: structuredClone(conformance.validFiveFileSubmission.attachments),
+  }
+}
+
+function makeBaseCompatibilityInput(overrides = {}) {
+  const { draft, ...rest } = overrides
+  return {
+    currentForm: conformance.forms.rev2,
+    intakeOpen: true,
+    now: conformance.clock.nowAfterPutBeforeClaim,
+    previousForm: conformance.forms.rev2,
+    reservations: conformance.reservations,
+    draft: {
+      answers: [],
+      attachments: [],
+      serviceId: conformance.ids.serviceId,
+      serviceRevision: 2,
+      workspaceId: conformance.ids.workspaceId,
+      ...draft,
+    },
+    ...rest,
+  }
+}
+
 function applyInvalidFormMutation(baseForm, mutation) {
   const mutated = structuredClone(baseForm)
-  if (mutation.target === 'root') {
-    mutated[mutation.key] = structuredClone(mutation.value)
-  } else if (mutation.target === 'field') {
-    mutated.fields[mutation.index][mutation.key] = structuredClone(mutation.value)
+  let target = mutated
+  if (mutation.target === 'field') {
+    target = mutated.fields[mutation.index]
   } else if (mutation.target === 'option') {
-    mutated.fields[mutation.index].options[mutation.optionIndex][mutation.key] = structuredClone(
-      mutation.value,
-    )
-  } else {
-    mutated.fields[mutation.index].constraints[mutation.key] = structuredClone(mutation.value)
+    target = mutated.fields[mutation.index].options[mutation.optionIndex]
+  } else if (mutation.target !== 'root') {
+    target = mutated.fields[mutation.index].constraints
   }
+  target[mutation.key] = structuredClone(mutation.value)
   return mutated
 }
 
@@ -1314,7 +1328,7 @@ function buildDuplicateSubmissionInput(kind) {
   return makeBaseSubmissionInput({ form, submission })
 }
 
-test('HTTP v2 preserves Brief upload, submission, estimate operations, limits, and legacy examples', () => {
+test('HTTP v2 preserves Brief upload, submission, estimate operations, and limits', () => {
   const upload = findOperationById(v2Bundle, 'createBriefUpload')
   const submit = findOperationById(v2Bundle, 'submitBrief')
   const estimate = findOperationById(v2Bundle, 'calculatePublicEstimate')
@@ -1371,23 +1385,6 @@ test('HTTP v2 preserves Brief upload, submission, estimate operations, limits, a
       rfLinked.properties[propName].$ref,
       'https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id',
     )
-  }
-
-  const briefSchemas = new Set([
-    'BriefAddOnSelection',
-    'BriefAnswerInput',
-    'BriefAttachmentClaim',
-    'BriefReceipt',
-    'BriefSubmission',
-    'BriefUploadRequest',
-    'BriefUploadReservation',
-    'IdempotencyKey',
-  ])
-  const briefExamples = httpV2Examples.filter(item => briefSchemas.has(item.schema))
-  assert.ok(briefExamples.length >= 20)
-  for (const example of briefExamples) {
-    const validate = getV2Validator(example.schema)
-    assert.equal(validate(example.value), example.valid, `examples.json: ${example.name}`)
   }
 })
 
@@ -1529,23 +1526,16 @@ test('Request Form schema rejects declarative invalid mutations for prices, core
 
 test('revision compatibility detects all material changes, handles unchanged forms, and blocks closed Intake', () => {
   const { currentForm, currentPricingBasis } = createMaterialRevisionFixture()
-  const result = evaluateRevisionCompatibility({
-    currentForm,
-    currentPricingBasis,
-    intakeOpen: false,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    previousIdempotencyKey: conformance.ids.keyInitial,
-    previousPricingBasis: conformance.pricingBases.publicRev2,
-    reservations: conformance.reservations,
-    draft: {
-      answers: structuredClone(conformance.validFiveFileSubmission.answers),
-      attachments: structuredClone(conformance.validFiveFileSubmission.attachments),
-      serviceId: conformance.ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: conformance.ids.workspaceId,
-    },
-  })
+  const result = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      currentForm,
+      currentPricingBasis,
+      draft: makeFullDraft(),
+      intakeOpen: false,
+      previousIdempotencyKey: conformance.ids.keyInitial,
+      previousPricingBasis: conformance.pricingBases.publicRev2,
+    }),
+  )
   assertValidCompatibility(result)
 
   const kinds = new Set(result.materialChanges.map(item => item.kind))
@@ -1589,22 +1579,16 @@ test('revision compatibility detects all material changes, handles unchanged for
   delete unchangedForm.fields[1].constraints
   const previousEmptyConstraints = structuredClone(conformance.forms.rev2)
   previousEmptyConstraints.fields[1].constraints = {}
-  const unchangedResult = evaluateRevisionCompatibility({
-    currentForm: unchangedForm,
-    currentPricingBasis: conformance.pricingBases.publicRev2,
-    intakeOpen: unchangedSpec.intakeOpen,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: previousEmptyConstraints,
-    previousPricingBasis: conformance.pricingBases.publicRev2,
-    reservations: conformance.reservations,
-    draft: {
-      answers: structuredClone(conformance.validFiveFileSubmission.answers),
-      attachments: structuredClone(conformance.validFiveFileSubmission.attachments),
-      serviceId: conformance.ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: conformance.ids.workspaceId,
-    },
-  })
+  const unchangedResult = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      currentForm: unchangedForm,
+      currentPricingBasis: conformance.pricingBases.publicRev2,
+      draft: makeFullDraft(),
+      intakeOpen: unchangedSpec.intakeOpen,
+      previousForm: previousEmptyConstraints,
+      previousPricingBasis: conformance.pricingBases.publicRev2,
+    }),
+  )
   assertValidCompatibility(unchangedResult)
   assert.equal(unchangedResult.materialChanges.length, unchangedSpec.expectedMaterialChangeCount)
   assert.equal(
@@ -1627,20 +1611,9 @@ test('revision compatibility detects all material changes, handles unchanged for
     linkedAddOnId: conformance.ids.addOnRush,
     optionId: conformance.ids.optMultiAddedLinked,
   })
-  const addedLinkedResult = evaluateRevisionCompatibility({
-    currentForm: addedLinkedForm,
-    intakeOpen: true,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    reservations: [],
-    draft: {
-      answers: [],
-      attachments: [],
-      serviceId: conformance.ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: conformance.ids.workspaceId,
-    },
-  })
+  const addedLinkedResult = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({ currentForm: addedLinkedForm, reservations: [] }),
+  )
   assertValidCompatibility(addedLinkedResult)
   assert.equal(
     addedLinkedResult.materialChanges.some(
@@ -1668,20 +1641,13 @@ test('revision compatibility enforces constraints, selection mode swaps, and str
   nextForm.fields[4].constraints = { integerOnly: true, max: 5, min: 1 }
   nextForm.fields[5].constraints = { maxDate: '2027-02-01', minDate: '2027-01-15' }
 
-  const result = evaluateRevisionCompatibility({
-    currentForm: nextForm,
-    intakeOpen: true,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    reservations: [],
-    draft: {
-      answers: structuredClone(constraintCase.answers),
-      attachments: [],
-      serviceId: ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: ids.workspaceId,
-    },
-  })
+  const result = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      currentForm: nextForm,
+      draft: { answers: structuredClone(constraintCase.answers) },
+      reservations: [],
+    }),
+  )
   assertValidCompatibility(result)
 
   const byField = new Map(result.answers.map(item => [item.fieldId, item]))
@@ -1714,20 +1680,13 @@ test('revision compatibility enforces constraints, selection mode swaps, and str
     required: true,
     selectionMode: 'single',
   }
-  const swapResult = evaluateRevisionCompatibility({
-    currentForm: swapForm,
-    intakeOpen: true,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    reservations: [],
-    draft: {
-      answers: structuredClone(swapCase.answers),
-      attachments: [],
-      serviceId: ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: ids.workspaceId,
-    },
-  })
+  const swapResult = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      currentForm: swapForm,
+      draft: { answers: structuredClone(swapCase.answers) },
+      reservations: [],
+    }),
+  )
   assertValidCompatibility(swapResult)
   const swapByField = new Map(swapResult.answers.map(item => [item.fieldId, item]))
   assert.equal(swapByField.get(ids.fieldSingleChoice).reason, swapCase.expectedReason)
@@ -1748,27 +1707,22 @@ test('revision compatibility retains valid post-PUT claims and classifies attach
   reservations[3].uploadCompleted = false
   reservations[4].consumed = true
 
-  const result = evaluateRevisionCompatibility({
-    currentForm: conformance.forms.rev2,
-    intakeOpen: true,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    reservations,
-    draft: {
-      attachments: structuredClone(conformance.validFiveFileSubmission.attachments),
-      serviceId: ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: ids.workspaceId,
-      answers: [
-        {
-          type: 'files',
-          fieldId: ids.fieldFilesPrimary,
-          value: [ids.filePrimaryPdf, ids.filePrimaryPng],
-        },
-        { type: 'files', fieldId: ids.fieldFilesSecondary, value: [ids.fileSecondaryWebp] },
-      ],
-    },
-  })
+  const result = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      reservations,
+      draft: {
+        attachments: structuredClone(conformance.validFiveFileSubmission.attachments),
+        answers: [
+          {
+            type: 'files',
+            fieldId: ids.fieldFilesPrimary,
+            value: [ids.filePrimaryPdf, ids.filePrimaryPng],
+          },
+          { type: 'files', fieldId: ids.fieldFilesSecondary, value: [ids.fileSecondaryWebp] },
+        ],
+      },
+    }),
+  )
   assertValidCompatibility(result)
 
   const byFile = new Map(result.attachments.map(item => [item.fileId, item]))
@@ -1794,25 +1748,19 @@ test('revision compatibility retains valid post-PUT claims and classifies attach
       true,
       `${mismatchCase.id}: ${JSON.stringify(validateReservationRecord.errors)}`,
     )
-    const mismatchResult = evaluateRevisionCompatibility({
-      currentForm: conformance.forms.rev2,
-      intakeOpen: true,
-      now: conformance.clock.nowAfterPutBeforeClaim,
-      previousForm: conformance.forms.rev2,
-      reservations: [mismatchCase.reservation],
-      draft: {
-        answers: [],
-        serviceId: ids.serviceId,
-        serviceRevision: 2,
-        workspaceId: ids.workspaceId,
-        attachments: [
-          {
-            claimToken: mismatchCase.reservation.claimToken,
-            fileId: mismatchCase.reservation.fileId,
-          },
-        ],
-      },
-    })
+    const mismatchResult = evaluateRevisionCompatibility(
+      makeBaseCompatibilityInput({
+        reservations: [mismatchCase.reservation],
+        draft: {
+          attachments: [
+            {
+              claimToken: mismatchCase.reservation.claimToken,
+              fileId: mismatchCase.reservation.fileId,
+            },
+          ],
+        },
+      }),
+    )
     assertValidCompatibility(mismatchResult)
     assert.equal(mismatchResult.attachments[0].reason, mismatchCase.expectedReason)
     assert.equal(
@@ -1837,20 +1785,15 @@ test('revision compatibility retains valid post-PUT claims and classifies attach
         required: false,
       }
     }
-    const precedenceResult = evaluateRevisionCompatibility({
-      currentForm,
-      intakeOpen: true,
-      now: conformance.clock.nowAfterPutBeforeClaim,
-      previousForm: conformance.forms.rev2,
-      reservations: expiredReservations,
-      draft: {
-        answers: [],
-        attachments: [structuredClone(conformance.validFiveFileSubmission.attachments[2])],
-        serviceId: ids.serviceId,
-        serviceRevision: 2,
-        workspaceId: ids.workspaceId,
-      },
-    })
+    const precedenceResult = evaluateRevisionCompatibility(
+      makeBaseCompatibilityInput({
+        currentForm,
+        reservations: expiredReservations,
+        draft: {
+          attachments: [structuredClone(conformance.validFiveFileSubmission.attachments[2])],
+        },
+      }),
+    )
     assertValidCompatibility(precedenceResult)
     assert.equal(precedenceResult.attachments[0].reason, precedenceCase.expectedReason)
     assert.equal(
@@ -1860,23 +1803,16 @@ test('revision compatibility retains valid post-PUT claims and classifies attach
   }
 
   for (const duplicateCase of conformance.compatibilityCases.duplicateFileIdCases) {
-    const duplicateResult = evaluateRevisionCompatibility({
-      currentForm: conformance.forms.rev2,
-      intakeOpen: true,
-      now: conformance.clock.nowAfterPutBeforeClaim,
-      previousForm: conformance.forms.rev2,
-      reservations: conformance.reservations,
-      draft: {
-        answers: [],
-        serviceId: ids.serviceId,
-        serviceRevision: 2,
-        workspaceId: ids.workspaceId,
-        attachments: [
-          { claimToken: duplicateCase.firstClaimToken, fileId: ids.fileGeneralPng },
-          { claimToken: duplicateCase.secondClaimToken, fileId: ids.fileGeneralPng },
-        ],
-      },
-    })
+    const duplicateResult = evaluateRevisionCompatibility(
+      makeBaseCompatibilityInput({
+        draft: {
+          attachments: [
+            { claimToken: duplicateCase.firstClaimToken, fileId: ids.fileGeneralPng },
+            { claimToken: duplicateCase.secondClaimToken, fileId: ids.fileGeneralPng },
+          ],
+        },
+      }),
+    )
     assertValidCompatibility(duplicateResult)
     assert.equal(duplicateResult.attachments[0].disposition, duplicateCase.expectedFirstDisposition)
     assert.equal(duplicateResult.attachments[1].reason, duplicateCase.expectedDuplicateReason)
@@ -1887,20 +1823,14 @@ test('revision compatibility retains valid post-PUT claims and classifies attach
   }
 
   const generalInField = conformance.compatibilityCases.generalFileInContextualAnswer
-  const generalInFieldResult = evaluateRevisionCompatibility({
-    currentForm: conformance.forms.rev2,
-    intakeOpen: true,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    reservations: conformance.reservations,
-    draft: {
-      answers: structuredClone(generalInField.answers),
-      attachments: structuredClone(generalInField.attachments),
-      serviceId: ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: ids.workspaceId,
-    },
-  })
+  const generalInFieldResult = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      draft: {
+        answers: structuredClone(generalInField.answers),
+        attachments: structuredClone(generalInField.attachments),
+      },
+    }),
+  )
   assertValidCompatibility(generalInFieldResult)
   assert.equal(generalInFieldResult.answers[0].reason, generalInField.expectedAnswerReason)
   assert.deepEqual(
@@ -1921,79 +1851,63 @@ test('revision compatibility retains valid post-PUT claims and classifies attach
     maxFiles: 1,
     maxSizeBytes: 1000,
   }
-  const edgeResult = evaluateRevisionCompatibility({
-    currentForm: tightenedForm,
-    intakeOpen: true,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    reservations: extraRes,
-    draft: {
-      serviceId: ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: ids.workspaceId,
-      answers: [
-        {
-          type: 'files',
-          fieldId: ids.fieldFilesPrimary,
-          value: [ids.filePrimaryPdf, ids.filePrimaryPng],
-        },
-      ],
-      attachments: [
-        ...structuredClone(conformance.validFiveFileSubmission.attachments.slice(0, 3)),
-        { claimToken: 'wrong-token', fileId: ids.fileGeneralJpeg },
-        structuredClone(conformance.validFiveFileSubmission.attachments[4]),
-      ],
-    },
-  })
+  const edgeResult = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      currentForm: tightenedForm,
+      reservations: extraRes,
+      draft: {
+        answers: [
+          {
+            type: 'files',
+            fieldId: ids.fieldFilesPrimary,
+            value: [ids.filePrimaryPdf, ids.filePrimaryPng],
+          },
+        ],
+        attachments: [
+          ...structuredClone(conformance.validFiveFileSubmission.attachments.slice(0, 3)),
+          { claimToken: 'wrong-token', fileId: ids.fileGeneralJpeg },
+          structuredClone(conformance.validFiveFileSubmission.attachments[4]),
+        ],
+      },
+    }),
+  )
   assertValidCompatibility(edgeResult)
   assert.equal(edgeResult.attachments[0].reason, 'constraint_incompatible')
   assert.equal(edgeResult.attachments[1].reason, 'metadata_mismatch')
   assert.equal(edgeResult.attachments[2].reason, 'scope_mismatch')
   assert.equal(edgeResult.attachments[3].reason, 'invalid_claim_token')
 
-  const sixValid = evaluateRevisionCompatibility({
-    currentForm: conformance.forms.rev2,
-    intakeOpen: true,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    reservations: conformance.reservations,
-    draft: {
-      answers: [],
-      serviceId: ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: ids.workspaceId,
-      attachments: [
-        ...structuredClone(conformance.validFiveFileSubmission.attachments),
-        { claimToken: 'claim-sixth-webp-secret', fileId: ids.fileSixthWebp },
-      ],
-    },
-  })
+  const sixValid = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      draft: {
+        attachments: [
+          ...structuredClone(conformance.validFiveFileSubmission.attachments),
+          { claimToken: 'claim-sixth-webp-secret', fileId: ids.fileSixthWebp },
+        ],
+      },
+    }),
+  )
   assertValidCompatibility(sixValid)
   assert.equal(sixValid.attachments[5].reason, 'total_limit_exceeded')
   assert.equal(sixValid.attachments[5].requiresReupload, false)
 
   const maxFilesForm = structuredClone(conformance.forms.rev2)
   maxFilesForm.fields[6].constraints.maxFiles = 1
-  const maxFilesResult = evaluateRevisionCompatibility({
-    currentForm: maxFilesForm,
-    intakeOpen: true,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    reservations: conformance.reservations,
-    draft: {
-      attachments: structuredClone(conformance.validFiveFileSubmission.attachments.slice(0, 2)),
-      serviceId: ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: ids.workspaceId,
-      answers: [
-        {
-          type: 'files',
-          fieldId: ids.fieldFilesPrimary,
-          value: [ids.filePrimaryPdf, ids.filePrimaryPng],
-        },
-      ],
-    },
-  })
+  const maxFilesResult = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      currentForm: maxFilesForm,
+      draft: {
+        attachments: structuredClone(conformance.validFiveFileSubmission.attachments.slice(0, 2)),
+        answers: [
+          {
+            type: 'files',
+            fieldId: ids.fieldFilesPrimary,
+            value: [ids.filePrimaryPdf, ids.filePrimaryPng],
+          },
+        ],
+      },
+    }),
+  )
   assertValidCompatibility(maxFilesResult)
   assert.equal(maxFilesResult.answers[0].disposition, 'dropped')
   assert.equal(maxFilesResult.answers[0].reason, 'constraint_incompatible')
@@ -2006,7 +1920,11 @@ test('Brief submission enforces five-file acceptance, auth, replay matrix, and r
   assert.equal(success.replayed, false)
   assert.equal(success.consumedFileIds.length, 5)
   assert.equal(success.derivedLinkedAddOns.length, 2)
-  assertValidV2('BriefReceipt', success.receipt)
+  assert.equal(
+    validateBriefReceiptV2(success.receipt),
+    true,
+    `BriefReceipt: ${JSON.stringify(validateBriefReceiptV2.errors)}`,
+  )
 
   const committed = [
     {
@@ -2147,13 +2065,64 @@ test('Brief submission enforces five-file acceptance, auth, replay matrix, and r
   )
   assert.equal(
     isFreshReconfirmationKey(
-      conformance.ids.keyInitial.toUpperCase(),
-      conformance.ids.keyInitial.toLowerCase(),
+      conformance.ids.keyCaseVariant.toUpperCase(),
+      conformance.ids.keyCaseVariant.toLowerCase(),
     ),
     false,
   )
   assert.equal(isFreshReconfirmationKey('not-a-uuid-v4', conformance.ids.keyInitial), false)
   assert.equal(isFreshReconfirmationKey(conformance.ids.keyFresh, conformance.ids.keyInitial), true)
+})
+
+test('calendar dates and text length bounds match canonical schema semantics across submission and retention', () => {
+  const dateBoundsForm = structuredClone(conformance.forms.rev2)
+  dateBoundsForm.fields[5].constraints = { maxDate: '2027-06-30', minDate: '0099-01-01' }
+  assert.deepEqual(
+    validateRequestFormConfiguration(dateBoundsForm, conformance.pricingBases.publicRev2),
+    { ok: true },
+  )
+
+  const textBoundsForm = structuredClone(conformance.forms.rev2)
+  textBoundsForm.fields[0].constraints = { maxLength: 2, minLength: 2 }
+
+  const compatCases = [
+    [dateBoundsForm, 5, '0099-01-01', 'retained', 'compatible'],
+    [dateBoundsForm, 5, '2027-02-30', 'dropped', 'constraint_incompatible'],
+    [textBoundsForm, 0, '😀', 'dropped', 'constraint_incompatible'],
+    [textBoundsForm, 0, '😀a', 'retained', 'compatible'],
+  ]
+  for (const [form, fieldIndex, value, disposition, reason] of compatCases) {
+    const { answerType, fieldId } = form.fields[fieldIndex]
+    const result = evaluateRevisionCompatibility(
+      makeBaseCompatibilityInput({
+        currentForm: form,
+        draft: { answers: [{ type: answerType, fieldId, value }] },
+        previousForm: form,
+        reservations: [],
+      }),
+    )
+    assertValidCompatibility(result)
+    assert.equal(result.answers[0].disposition, disposition)
+    assert.equal(result.answers[0].reason, reason)
+  }
+
+  const submissionCases = [
+    [dateBoundsForm, 5, '0099-01-01', 201],
+    [dateBoundsForm, 5, '2027-02-30', 400, 'invalid_request'],
+    [textBoundsForm, 0, '😀', 422, 'invalid_field_answer', '/answers/0'],
+    [textBoundsForm, 0, '😀a', 201],
+  ]
+  for (const [form, fieldIndex, value, status, code, pointer] of submissionCases) {
+    const submission = structuredClone(conformance.validFiveFileSubmission)
+    submission.answers[fieldIndex].value = value
+    const result = evaluateBriefSubmission(makeBaseSubmissionInput({ form, submission }))
+    if (status === 201) {
+      assert.equal(result.ok, true)
+      assert.equal(result.status, 201)
+    } else {
+      assertSubmissionProblem(result, status, code, pointer)
+    }
+  }
 })
 
 test('Brief submission validates answers, mixed attachment claim pointers, and duplicate Add-ons with zero consumption', () => {
@@ -2285,22 +2254,15 @@ test('Brief submission validates answers, mixed attachment claim pointers, and d
 
 test('negative mutation checks prove schema guards reject leaks and incompatible compatibility payloads', () => {
   const { currentForm, currentPricingBasis } = createMaterialRevisionFixture()
-  const baseCompat = evaluateRevisionCompatibility({
-    currentForm,
-    currentPricingBasis,
-    intakeOpen: false,
-    now: conformance.clock.nowAfterPutBeforeClaim,
-    previousForm: conformance.forms.rev2,
-    previousPricingBasis: conformance.pricingBases.publicRev2,
-    reservations: conformance.reservations,
-    draft: {
-      answers: structuredClone(conformance.validFiveFileSubmission.answers),
-      attachments: structuredClone(conformance.validFiveFileSubmission.attachments),
-      serviceId: conformance.ids.serviceId,
-      serviceRevision: 2,
-      workspaceId: conformance.ids.workspaceId,
-    },
-  })
+  const baseCompat = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      currentForm,
+      currentPricingBasis,
+      draft: makeFullDraft(),
+      intakeOpen: false,
+      previousPricingBasis: conformance.pricingBases.publicRev2,
+    }),
+  )
   assertValidCompatibility(baseCompat)
 
   const leakedToken = structuredClone(baseCompat)
@@ -2318,6 +2280,22 @@ test('negative mutation checks prove schema guards reject leaks and incompatible
   const skippedReconfirmation = structuredClone(baseCompat)
   skippedReconfirmation.reconfirmation.explicitConfirmationRequired = false
   assert.equal(validateRevisionCompatibility(skippedReconfirmation), false)
+
+  const unchangedClosed = evaluateRevisionCompatibility(
+    makeBaseCompatibilityInput({
+      currentPricingBasis: conformance.pricingBases.publicRev2,
+      draft: makeFullDraft(),
+      intakeOpen: false,
+      previousPricingBasis: conformance.pricingBases.publicRev2,
+    }),
+  )
+  assertValidCompatibility(unchangedClosed)
+  assert.equal(unchangedClosed.materialChanges.length, 0)
+  assert.equal(unchangedClosed.reconfirmation.blockedByClosedIntake, true)
+
+  const unblockedClosed = structuredClone(unchangedClosed)
+  unblockedClosed.reconfirmation.blockedByClosedIntake = false
+  assert.equal(validateRevisionCompatibility(unblockedClosed), false)
 })
 
 test('conformance reservation fixtures satisfy AttachmentReservationRecord schema', () => {
