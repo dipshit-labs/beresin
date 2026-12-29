@@ -170,7 +170,8 @@ it.skipIf(!scenario)('reads Brief evidence through the private Go listener', asy
 
     const events = (
       await pool.query<{ event_type: string; payload: { payload: unknown } }>(
-        'SELECT event_type, payload FROM agent_events WHERE command_id = $1',
+        `SELECT event_type, payload FROM agent_events WHERE command_id = $1
+         ORDER BY payload #>> '{payload,status}'`,
         [commandId],
       )
     ).rows
@@ -289,19 +290,17 @@ function assertWorkerEvents(
         ],
   )
   const toolEvents = events.filter(event => event.event_type === 'CommissionToolCallRecorded')
-  expect(toolEvents.map(event => event.payload.payload)).toEqual(
-    expect.arrayContaining(
-      reads.map(read => ({
-        durationMs: expect.any(Number),
-        origin: 'Model',
-        status: read.Status === 200 ? 'Succeeded' : 'Failed',
-        tool: 'readBriefEvidence',
-        warnings: [],
-        summary:
-          read.Status === 200 ? { kind: 'SourceRead', recordCount: 1 } : { kind: 'NoResult' },
-      })),
-    ),
-  )
+  const expectedToolOutcomes = reads
+    .map(read => ({
+      durationMs: expect.any(Number),
+      origin: 'Model',
+      status: read.Status === 200 ? 'Succeeded' : 'Failed',
+      summary: read.Status === 200 ? { kind: 'SourceRead', recordCount: 1 } : { kind: 'NoResult' },
+      tool: 'readBriefEvidence',
+      warnings: [],
+    }))
+    .toSorted((left, right) => left.status.localeCompare(right.status))
+  expect(toolEvents.map(event => event.payload.payload)).toEqual(expectedToolOutcomes)
   const failure = events.find(event => event.event_type === 'CommissionAnalysisFailed')
   expect(failure?.payload.payload).toEqual(
     allowed || rejected
