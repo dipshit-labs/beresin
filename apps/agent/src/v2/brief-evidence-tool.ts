@@ -16,7 +16,7 @@ import {
   readV2CommissionRequestContext,
   v2CommissionRequestContextSchema,
 } from './request-context.ts'
-import { V2_SCHEMA_VERSION, V2AuthorizationDeniedError } from './types.ts'
+import { V2_SCHEMA_VERSION, V2AuthorizationDeniedError, V2StaleInputError } from './types.ts'
 
 export const READ_BRIEF_EVIDENCE_TOOL_ID = 'readBriefEvidence' as const
 
@@ -87,6 +87,23 @@ const v2ObserverStorage = new AsyncLocalStorage<{
   observer: V2ToolCallObserver
   pending: Set<Promise<unknown>>
 }>()
+
+const v2EvidenceDenial = new AsyncLocalStorage<AbortController>()
+
+export async function abortOnV2EvidenceDenial<T>(
+  signal: AbortSignal | undefined,
+  generate: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const denial = new AbortController()
+  const combined = signal ? AbortSignal.any([signal, denial.signal]) : denial.signal
+  try {
+    return await v2EvidenceDenial.run(denial, () => generate(combined))
+  } finally {
+    // Mastra can convert a tool exception into a tool result or an abort error.
+    // Return the original typed denial to the worker in either case.
+    denial.signal.throwIfAborted()
+  }
+}
 
 export function runWithV2ToolCallObserver<T>(
   observer: V2ToolCallObserver,
@@ -224,6 +241,9 @@ export function createReadBriefEvidenceTool(options: CreateReadBriefEvidenceTool
         result = await baseExecute(input, context)
       } catch (error) {
         record('Failed')
+        if (error instanceof V2AuthorizationDeniedError || error instanceof V2StaleInputError) {
+          v2EvidenceDenial.getStore()?.abort(error)
+        }
         throw error
       }
 
