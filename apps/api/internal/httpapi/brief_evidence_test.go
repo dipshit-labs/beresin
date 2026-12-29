@@ -161,6 +161,20 @@ func TestPrivateBriefEvidenceAfterMigrationWithAPIRole(t *testing.T) {
 	t.Parallel()
 	database := testutil.NewMigratedDB(t)
 	ctx := t.Context()
+	// Exercise both sides of migration 00013 even as newer migrations land.
+	rollbackAfterEvidence := func() {
+		for {
+			var version int64
+			require.NoError(t, database.Pool.QueryRow(ctx,
+				"SELECT max(version_id) FROM goose_db_version WHERE is_applied").Scan(&version))
+			if version <= 13 {
+				require.Equal(t, int64(13), version)
+				return
+			}
+			require.NoError(t, db.MigrateDown(ctx, database.DatabaseURL, database.MigrationsDir))
+		}
+	}
+	rollbackAfterEvidence()
 	require.NoError(t, db.MigrateDown(ctx, database.DatabaseURL, database.MigrationsDir))
 	contracts := filepath.Join(database.MigrationsDir, "..", "..", "contracts")
 	fixture := loadEvidenceHandoff(t, contracts)
@@ -205,6 +219,7 @@ func TestPrivateBriefEvidenceAfterMigrationWithAPIRole(t *testing.T) {
 	var permissionErr *pgconn.PgError
 	require.ErrorAs(t, err, &permissionErr)
 	require.Equal(t, "42501", permissionErr.Code)
+	rollbackAfterEvidence()
 	err = db.MigrateDown(ctx, database.DatabaseURL, database.MigrationsDir)
 	var downgradeErr *pgconn.PgError
 	require.ErrorAs(t, err, &downgradeErr)

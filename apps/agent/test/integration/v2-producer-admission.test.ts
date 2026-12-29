@@ -178,7 +178,9 @@ it.skipIf(!scenario)(
         `SELECT event_type, schema_version, command_id, run_id, deployment, fixture_generation::text, payload
          FROM public.agent_events
          WHERE command_id = $1
-         ORDER BY occurred_at, id`,
+         ORDER BY occurred_at,
+                  CASE event_type WHEN 'CommissionAnalysisStarted' THEN 0 ELSE 1 END,
+                  id`,
         [scenario.command.commandId],
       )
       expect(events.rows.map(event => event.event_type)).toEqual([

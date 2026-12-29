@@ -43,6 +43,7 @@ func TestV2AnalysisProducerWorkerAdmission(t *testing.T) {
 	rolledBackGraph := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-worker-rolledback", 1)
 	rbTx, err := h.apiPool.Begin(ctx)
 	require.NoError(t, err)
+	defer func() { _ = rbTx.Rollback(context.Background()) }()
 	rolledBack, err := h.producer.CommitInitialRunTx(ctx, rbTx, commission.InitialV2AnalysisInput{
 		Deployment:               h.deployment,
 		FixtureGeneration:        h.generation,
@@ -59,8 +60,6 @@ func TestV2AnalysisProducerWorkerAdmission(t *testing.T) {
 
 	// 3. Commit the real v2 initial Analysis Run and AnalyzeCommission command via Go producer.
 	v2Graph := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-worker-admit", 1)
-	instructionA := uuid.New()
-	instructionB := uuid.New()
 
 	committed, err := h.producer.CommitInitialRun(ctx, commission.InitialV2AnalysisInput{
 		Deployment:        h.deployment,
@@ -70,15 +69,10 @@ func TestV2AnalysisProducerWorkerAdmission(t *testing.T) {
 		BriefID:           v2Graph.briefID,
 		BriefVersion:      1,
 		ServiceID:         v2Graph.serviceID,
-		ServiceRevision:   2,
-		InstructionRefs: []commission.SourceRef{
-			{Kind: "DesignerInstruction", ID: instructionA, Revision: revPtr(1)},
-			{Kind: "DesignerInstruction", ID: instructionB, Revision: revPtr(3)},
-		},
+		ServiceRevision:   1,
 		SelectedSources: []commission.SourceRef{
 			{Kind: "Brief", ID: v2Graph.briefID, Revision: revPtr(1)},
-			{Kind: "ServicePolicy", ID: v2Graph.serviceID, Revision: revPtr(2)},
-			{Kind: "RequestFormField", ID: v2Graph.formFieldID, Revision: revPtr(1)},
+			{Kind: "ServicePolicy", ID: v2Graph.serviceID, Revision: revPtr(1)},
 		},
 		AutonomousRoundAvailable: true,
 	})

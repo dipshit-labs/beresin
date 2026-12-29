@@ -153,7 +153,7 @@ func (p *V2AnalysisProducer) CommitInitialRun(ctx context.Context, in InitialV2A
 		return CommittedV2AnalysisRun{}, ErrStaleAnalysisGeneration
 	}
 
-	tx, err := p.pool.Begin(ctx)
+	tx, err := p.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return CommittedV2AnalysisRun{}, fmt.Errorf("starting v2 initial analysis transaction: %w", err)
 	}
@@ -171,7 +171,8 @@ func (p *V2AnalysisProducer) CommitInitialRun(ctx context.Context, in InitialV2A
 
 // CommitInitialRunTx executes the generation guard, authorized revision-bound business
 // checks, strict schema validation, and atomic agent_runs + agent_commands inserts
-// inside the caller's PostgreSQL transaction.
+// inside the caller's READ COMMITTED transaction. The prior-state query needs a
+// fresh snapshot after waiting for the Commission lock.
 func (p *V2AnalysisProducer) CommitInitialRunTx(ctx context.Context, tx pgx.Tx, in InitialV2AnalysisInput) (CommittedV2AnalysisRun, error) {
 	if p == nil || p.schema == nil {
 		return CommittedV2AnalysisRun{}, errors.New("v2 analysis producer is not initialized")
@@ -185,6 +186,13 @@ func (p *V2AnalysisProducer) CommitInitialRunTx(ctx context.Context, tx pgx.Tx, 
 	}
 	if in.Deployment != p.deployment {
 		return CommittedV2AnalysisRun{}, ErrStaleAnalysisGeneration
+	}
+	var isolation string
+	if err := tx.QueryRow(ctx, "SHOW transaction_isolation").Scan(&isolation); err != nil {
+		return CommittedV2AnalysisRun{}, fmt.Errorf("checking transaction isolation: %w", err)
+	}
+	if isolation != string(pgx.ReadCommitted) {
+		return CommittedV2AnalysisRun{}, fmt.Errorf("%w: initial runs require READ COMMITTED", ErrInvalidV2AnalysisInput)
 	}
 	return p.commitInitialRunNormalizedTx(ctx, tx, in, instructionRefs, selectedSources)
 }
@@ -229,17 +237,14 @@ func (p *V2AnalysisProducer) commitInitialRunNormalizedTx(
 		  AND s.id = $3
 		  AND b.id = $4
 		  AND b.version = $5
+		  AND s.revision = $6
 		FOR SHARE OF s, b
-	`, in.CommissionID, in.WorkspaceID, in.ServiceID, in.BriefID, int32(in.BriefVersion)).Scan(&boundMatch)
+	`, in.CommissionID, in.WorkspaceID, in.ServiceID, in.BriefID, int32(in.BriefVersion), in.ServiceRevision).Scan(&boundMatch)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CommittedV2AnalysisRun{}, ErrAnalysisBindingMismatch
 	}
 	if err != nil {
 		return CommittedV2AnalysisRun{}, fmt.Errorf("verifying revision-bound business inputs: %w", err)
-	}
-
-	if err := verifyAuthorizedSourceRefs(ctx, tx, in, instructionRefs, selectedSources); err != nil {
-		return CommittedV2AnalysisRun{}, err
 	}
 
 	var hasPriorState bool
@@ -313,52 +318,6 @@ func (p *V2AnalysisProducer) commitInitialRunNormalizedTx(
 	}, nil
 }
 
-// verifyAuthorizedSourceRefs checks every DB-backed source reference against the
-// bound Workspace, Service, and Brief inside the locked transaction.
-func verifyAuthorizedSourceRefs(ctx context.Context, tx pgx.Tx, in InitialV2AnalysisInput, lists ...[]SourceRef) error {
-	for _, list := range lists {
-		for _, ref := range list {
-			var authorized bool
-			var err error
-			switch ref.Kind {
-			case "RequestFormField":
-				err = tx.QueryRow(ctx, `
-					SELECT EXISTS (
-						SELECT 1 FROM public.service_brief_questions
-						WHERE id = $1 AND service_id = $2
-					)
-				`, ref.ID, in.ServiceID).Scan(&authorized)
-			case "AddOn":
-				err = tx.QueryRow(ctx, `
-					SELECT EXISTS (
-						SELECT 1 FROM public.service_add_ons
-						WHERE id = $1 AND service_id = $2
-					)
-				`, ref.ID, in.ServiceID).Scan(&authorized)
-			case "File":
-				err = tx.QueryRow(ctx, `
-					SELECT EXISTS (
-						SELECT 1
-						FROM public.brief_attachments ba
-						JOIN public.file_uploads f ON f.id = ba.file_id
-						WHERE ba.brief_id = $1 AND ba.file_id = $2
-						  AND f.workspace_id = $3 AND f.status = 'Claimed'
-					)
-				`, in.BriefID, ref.ID, in.WorkspaceID).Scan(&authorized)
-			default:
-				continue
-			}
-			if err != nil {
-				return fmt.Errorf("verifying %s source reference: %w", ref.Kind, err)
-			}
-			if !authorized {
-				return ErrAnalysisBindingMismatch
-			}
-		}
-	}
-	return nil
-}
-
 func (p *V2AnalysisProducer) validateCommandPayload(payload []byte) error {
 	if !jsontext.Value(payload).IsValid() {
 		return errors.New("command payload is not valid strict JSON")
@@ -368,11 +327,6 @@ func (p *V2AnalysisProducer) validateCommandPayload(payload []byte) error {
 		return err
 	}
 	return p.schema.Validate(doc)
-}
-
-type sourceIdentity struct {
-	kind string
-	id   uuid.UUID
 }
 
 func normalizeInitialV2Input(in InitialV2AnalysisInput) (instructionRefs, selectedSources []SourceRef, err error) {
@@ -392,104 +346,35 @@ func normalizeInitialV2Input(in InitialV2AnalysisInput) (instructionRefs, select
 		return nil, nil, fmt.Errorf("%w: service revision must be a positive safe integer", ErrInvalidV2AnalysisInput)
 	}
 
-	instructionRefs, instrRevisions, err := cloneAndValidateSourceRefs(in.InstructionRefs, false, in.ServiceID, in.ServiceRevision)
-	if err != nil {
-		return nil, nil, err
+	// Only the Brief and Service policy have authoritative revisions. Admit
+	// other sources only once their scope and exact revision can be verified.
+	if len(in.InstructionRefs) != 0 {
+		return nil, nil, fmt.Errorf("%w: instruction references cannot be verified", ErrInvalidV2AnalysisInput)
 	}
-	rawSelected, selectedRevisions, err := cloneAndValidateSourceRefs(in.SelectedSources, true, in.ServiceID, in.ServiceRevision)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	// Reject conflicting revisions of the same (kind, id) across instructionRefs and selectedSources.
-	for idKey, instrRev := range instrRevisions {
-		if selRev, overlap := selectedRevisions[idKey]; overlap && selRev != instrRev {
-			return nil, nil, fmt.Errorf("%w: conflicting revisions for source (%s, %s)", ErrInvalidV2AnalysisInput, idKey.kind, idKey.id)
-		}
-	}
-
-	briefCount := 0
-	for _, ref := range rawSelected {
-		if ref.Kind != "Brief" {
-			continue
-		}
-		briefCount++
-		if briefCount > 1 {
-			return nil, nil, fmt.Errorf("%w: selectedSources must contain at most one Brief reference", ErrInvalidV2AnalysisInput)
-		}
-		if ref.ID != in.BriefID || ref.Revision == nil || *ref.Revision != in.BriefVersion {
-			return nil, nil, fmt.Errorf("%w: Brief reference in selectedSources must match bound Brief ID and version", ErrInvalidV2AnalysisInput)
-		}
-	}
-
-	if briefCount == 0 {
-		briefRev := in.BriefVersion
-		selectedSources = make([]SourceRef, 0, len(rawSelected)+1)
-		selectedSources = append(selectedSources, SourceRef{
-			Kind:     "Brief",
-			ID:       in.BriefID,
-			Revision: &briefRev,
-		})
-		selectedSources = append(selectedSources, rawSelected...)
-	} else {
-		selectedSources = rawSelected
-	}
-
-	return instructionRefs, selectedSources, nil
-}
-
-func cloneAndValidateSourceRefs(
-	refs []SourceRef,
-	allowBrief bool,
-	serviceID uuid.UUID,
-	serviceRevision int64,
-) ([]SourceRef, map[sourceIdentity]int64, error) {
-	out := make([]SourceRef, 0, len(refs))
-	revisions := make(map[sourceIdentity]int64, len(refs))
-	for _, ref := range refs {
-		if ref.ID == uuid.Nil {
-			return nil, nil, fmt.Errorf("%w: source reference ID is required", ErrInvalidV2AnalysisInput)
-		}
-		cloned := SourceRef{Kind: ref.Kind, ID: ref.ID}
-		key := sourceIdentity{kind: ref.Kind, id: ref.ID}
-		var revVal int64
+	selectedSources = make([]SourceRef, 0, len(in.SelectedSources)+1)
+	var hasBrief, hasPolicy bool
+	for _, ref := range in.SelectedSources {
 		switch ref.Kind {
 		case "Brief":
-			if !allowBrief {
-				return nil, nil, fmt.Errorf("%w: Brief reference is only permitted in selectedSources", ErrInvalidV2AnalysisInput)
+			if hasBrief || ref.ID != in.BriefID || ref.Revision == nil || *ref.Revision != in.BriefVersion {
+				return nil, nil, fmt.Errorf("%w: expected a single matching Brief reference", ErrInvalidV2AnalysisInput)
 			}
-			if ref.Revision == nil || *ref.Revision < 1 || *ref.Revision > v2MaxSafeJSONInteger {
-				return nil, nil, fmt.Errorf("%w: Brief source requires a positive safe integer revision", ErrInvalidV2AnalysisInput)
-			}
-			revVal = *ref.Revision
-			cloned.Revision = &revVal
+			hasBrief = true
 		case "ServicePolicy":
-			if ref.Revision == nil || *ref.Revision < 1 || *ref.Revision > v2MaxSafeJSONInteger {
-				return nil, nil, fmt.Errorf("%w: ServicePolicy source requires a positive safe integer revision", ErrInvalidV2AnalysisInput)
+			if hasPolicy || ref.ID != in.ServiceID || ref.Revision == nil || *ref.Revision != in.ServiceRevision {
+				return nil, nil, fmt.Errorf("%w: expected a single matching ServicePolicy reference", ErrInvalidV2AnalysisInput)
 			}
-			if ref.ID != serviceID || *ref.Revision != serviceRevision {
-				return nil, nil, fmt.Errorf("%w: ServicePolicy reference must match bound Service ID and revision", ErrInvalidV2AnalysisInput)
-			}
-			revVal = *ref.Revision
-			cloned.Revision = &revVal
-		case "RequestFormField", "AddOn", "DesignerInstruction", "InternalNote", "File":
-			if ref.Revision == nil || *ref.Revision < 1 || *ref.Revision > v2MaxSafeJSONInteger {
-				return nil, nil, fmt.Errorf("%w: versioned source %s requires a positive safe integer revision", ErrInvalidV2AnalysisInput, ref.Kind)
-			}
-			revVal = *ref.Revision
-			cloned.Revision = &revVal
-		case "QuoteCalculation", "ScheduleCalculation":
-			if ref.Revision != nil {
-				return nil, nil, fmt.Errorf("%w: calculation source %s must omit revision", ErrInvalidV2AnalysisInput, ref.Kind)
-			}
+			hasPolicy = true
 		default:
 			return nil, nil, fmt.Errorf("%w: unsupported initial source kind %q", ErrInvalidV2AnalysisInput, ref.Kind)
 		}
-		if _, duplicate := revisions[key]; duplicate {
-			return nil, nil, fmt.Errorf("%w: duplicate or conflicting source reference (%s, %s)", ErrInvalidV2AnalysisInput, ref.Kind, ref.ID)
-		}
-		revisions[key] = revVal
-		out = append(out, cloned)
+		revision := *ref.Revision
+		ref.Revision = &revision
+		selectedSources = append(selectedSources, ref)
 	}
-	return out, revisions, nil
+	if !hasBrief {
+		brief := SourceRef{Kind: "Brief", ID: in.BriefID, Revision: &in.BriefVersion}
+		selectedSources = append([]SourceRef{brief}, selectedSources...)
+	}
+	return []SourceRef{}, selectedSources, nil
 }

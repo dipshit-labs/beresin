@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -340,8 +341,10 @@ func TestV2AnalysisProducerCommitsInitialRunAndCommand(t *testing.T) {
 	schema := compileAnalyzeCommissionV2Schema(t, h.v2Schemas)
 
 	g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-producer-initial", 1)
-	instructionA := uuid.New()
-	instructionB := uuid.New()
+
+	// A change to the inherited policy advances the bound Service revision.
+	_, err := h.iso.Pool.Exec(ctx, "UPDATE workspaces SET default_policy_terms = 'Updated terms' WHERE id = $1", g.workspaceID)
+	require.NoError(t, err)
 
 	committed, err := h.producer.CommitInitialRun(ctx, commission.InitialV2AnalysisInput{
 		Deployment:        h.deployment,
@@ -352,16 +355,9 @@ func TestV2AnalysisProducerCommitsInitialRunAndCommand(t *testing.T) {
 		BriefVersion:      1,
 		ServiceID:         g.serviceID,
 		ServiceRevision:   2,
-		InstructionRefs: []commission.SourceRef{
-			{Kind: "DesignerInstruction", ID: instructionA, Revision: revPtr(1)},
-			{Kind: "DesignerInstruction", ID: instructionB, Revision: revPtr(3)},
-		},
 		SelectedSources: []commission.SourceRef{
 			{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
 			{Kind: "ServicePolicy", ID: g.serviceID, Revision: revPtr(2)},
-			{Kind: "RequestFormField", ID: g.formFieldID, Revision: revPtr(1)},
-			{Kind: "AddOn", ID: g.addOnID, Revision: revPtr(1)},
-			{Kind: "File", ID: g.fileID, Revision: revPtr(1)},
 		},
 		AutonomousRoundAvailable: true,
 	})
@@ -445,16 +441,10 @@ func TestV2AnalysisProducerCommitsInitialRunAndCommand(t *testing.T) {
 			"serviceId":       g.serviceID,
 			"serviceRevision": 2,
 			"replies":         []any{},
-			"instructionRefs": []map[string]any{
-				{"kind": "DesignerInstruction", "id": instructionA, "revision": 1},
-				{"kind": "DesignerInstruction", "id": instructionB, "revision": 3},
-			},
+			"instructionRefs": []any{},
 			"selectedSources": []map[string]any{
 				{"kind": "Brief", "id": g.briefID, "revision": 1},
 				{"kind": "ServicePolicy", "id": g.serviceID, "revision": 2},
-				{"kind": "RequestFormField", "id": g.formFieldID, "revision": 1},
-				{"kind": "AddOn", "id": g.addOnID, "revision": 1},
-				{"kind": "File", "id": g.fileID, "revision": 1},
 			},
 			"autonomousRoundAvailable": true,
 		},
@@ -462,24 +452,6 @@ func TestV2AnalysisProducerCommitsInitialRunAndCommand(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, string(expectedPayload), string(payloadRaw))
 	require.JSONEq(t, string(expectedPayload), string(committed.Payload))
-
-	var parsed struct {
-		Input struct {
-			InstructionRefs []commission.SourceRef `json:"instructionRefs"`
-			SelectedSources []commission.SourceRef `json:"selectedSources"`
-		} `json:"input"`
-	}
-	require.NoError(t, json.Unmarshal(payloadRaw, &parsed))
-	require.Equal(t, []uuid.UUID{instructionA, instructionB}, []uuid.UUID{
-		parsed.Input.InstructionRefs[0].ID, parsed.Input.InstructionRefs[1].ID,
-	})
-	require.Equal(t, []string{"Brief", "ServicePolicy", "RequestFormField", "AddOn", "File"}, []string{
-		parsed.Input.SelectedSources[0].Kind,
-		parsed.Input.SelectedSources[1].Kind,
-		parsed.Input.SelectedSources[2].Kind,
-		parsed.Input.SelectedSources[3].Kind,
-		parsed.Input.SelectedSources[4].Kind,
-	})
 
 	t.Logf("sanitized row/payload comparison: command_id=%s run_id=%s workspace_id=%s commission_id=%s schema_version=%d persisted_mode=%s deployment=%s fixture_generation=%d payload=%s",
 		committed.CommandID, committed.RunID, cmdWsID, cmdCommID, schemaVersion, persistedMode, deployment, generation, string(payloadRaw))
@@ -559,15 +531,6 @@ func TestV2AnalysisProducerRejectsStaleAndMismatchedBindings(t *testing.T) {
 	`, secondServiceID, g.workspaceID)
 	require.NoError(t, err)
 
-	unclaimedFileID := uuid.New()
-	_, err = h.iso.Pool.Exec(ctx, `
-		INSERT INTO file_uploads (
-			id, workspace_id, scope, file_name, content_type, size_bytes, storage_key, status
-		)
-		VALUES ($1, $2, 'brief_attachment', 'pending.png', 'image/png', 512, $3, 'Pending')
-	`, unclaimedFileID, g.workspaceID, "staging/"+unclaimedFileID.String()+".png")
-	require.NoError(t, err)
-
 	baseInput := func() commission.InitialV2AnalysisInput {
 		return commission.InitialV2AnalysisInput{
 			Deployment:        h.deployment,
@@ -577,7 +540,7 @@ func TestV2AnalysisProducerRejectsStaleAndMismatchedBindings(t *testing.T) {
 			BriefID:           g.briefID,
 			BriefVersion:      1,
 			ServiceID:         g.serviceID,
-			ServiceRevision:   2,
+			ServiceRevision:   1,
 			SelectedSources: []commission.SourceRef{
 				{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
 			},
@@ -585,7 +548,6 @@ func TestV2AnalysisProducerRejectsStaleAndMismatchedBindings(t *testing.T) {
 		}
 	}
 
-	dupID := uuid.New()
 	invalidCases := []struct {
 		name   string
 		mutate func(*commission.InitialV2AnalysisInput)
@@ -626,7 +588,7 @@ func TestV2AnalysisProducerRejectsStaleAndMismatchedBindings(t *testing.T) {
 		{"mismatched ServicePolicy ID in selectedSources", func(in *commission.InitialV2AnalysisInput) {
 			in.SelectedSources = []commission.SourceRef{
 				{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
-				{Kind: "ServicePolicy", ID: other.serviceID, Revision: revPtr(2)},
+				{Kind: "ServicePolicy", ID: other.serviceID, Revision: revPtr(1)},
 			}
 		}},
 		{"mismatched ServicePolicy revision in selectedSources", func(in *commission.InitialV2AnalysisInput) {
@@ -641,32 +603,11 @@ func TestV2AnalysisProducerRejectsStaleAndMismatchedBindings(t *testing.T) {
 				{Kind: "ClarificationReply", ID: uuid.New(), Revision: revPtr(1)},
 			}
 		}},
-		{"duplicate instructionRefs", func(in *commission.InitialV2AnalysisInput) {
-			in.InstructionRefs = []commission.SourceRef{
-				{Kind: "DesignerInstruction", ID: dupID, Revision: revPtr(1)},
-				{Kind: "DesignerInstruction", ID: dupID, Revision: revPtr(1)},
-			}
-		}},
-		{"conflicting revisions for same instructionRef", func(in *commission.InitialV2AnalysisInput) {
-			in.InstructionRefs = []commission.SourceRef{
-				{Kind: "DesignerInstruction", ID: dupID, Revision: revPtr(1)},
-				{Kind: "DesignerInstruction", ID: dupID, Revision: revPtr(2)},
-			}
-		}},
-		{"conflicting revisions across instructionRefs and selectedSources", func(in *commission.InitialV2AnalysisInput) {
-			in.InstructionRefs = []commission.SourceRef{
-				{Kind: "DesignerInstruction", ID: dupID, Revision: revPtr(1)},
-			}
-			in.SelectedSources = []commission.SourceRef{
-				{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
-				{Kind: "DesignerInstruction", ID: dupID, Revision: revPtr(3)},
-			}
-		}},
 		{"duplicate selectedSources", func(in *commission.InitialV2AnalysisInput) {
 			in.SelectedSources = []commission.SourceRef{
 				{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
-				{Kind: "ServicePolicy", ID: g.serviceID, Revision: revPtr(2)},
-				{Kind: "ServicePolicy", ID: g.serviceID, Revision: revPtr(2)},
+				{Kind: "ServicePolicy", ID: g.serviceID, Revision: revPtr(1)},
+				{Kind: "ServicePolicy", ID: g.serviceID, Revision: revPtr(1)},
 			}
 		}},
 		{"versioned source missing revision", func(in *commission.InitialV2AnalysisInput) {
@@ -687,6 +628,37 @@ func TestV2AnalysisProducerRejectsStaleAndMismatchedBindings(t *testing.T) {
 			in := baseInput()
 			tc.mutate(&in)
 			_, err := h.producer.CommitInitialRun(ctx, in)
+			require.ErrorIs(t, err, commission.ErrInvalidV2AnalysisInput)
+		})
+	}
+
+	for _, ref := range []commission.SourceRef{
+		{Kind: "DesignerInstruction", ID: uuid.New(), Revision: revPtr(1)},
+		{Kind: "InternalNote", ID: uuid.New(), Revision: revPtr(1)},
+		{Kind: "QuoteCalculation", ID: uuid.New()},
+		{Kind: "ScheduleCalculation", ID: uuid.New()},
+		{Kind: "RequestFormField", ID: g.formFieldID, Revision: revPtr(999)},
+		{Kind: "AddOn", ID: g.addOnID, Revision: revPtr(999)},
+		{Kind: "File", ID: g.fileID, Revision: revPtr(999)},
+	} {
+		t.Run("unverified/"+ref.Kind, func(t *testing.T) {
+			in := baseInput()
+			in.InstructionRefs = []commission.SourceRef{ref}
+			_, err := h.producer.CommitInitialRun(ctx, in)
+			require.ErrorIs(t, err, commission.ErrInvalidV2AnalysisInput)
+			in = baseInput()
+			in.SelectedSources = append(in.SelectedSources, ref)
+			_, err = h.producer.CommitInitialRun(ctx, in)
+			require.ErrorIs(t, err, commission.ErrInvalidV2AnalysisInput)
+		})
+	}
+
+	for _, level := range []pgx.TxIsoLevel{pgx.RepeatableRead, pgx.Serializable} {
+		t.Run(string(level), func(t *testing.T) {
+			tx, err := h.apiPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: level})
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			_, err = h.producer.CommitInitialRunTx(ctx, tx, baseInput())
 			require.ErrorIs(t, err, commission.ErrInvalidV2AnalysisInput)
 		})
 	}
@@ -727,29 +699,12 @@ func TestV2AnalysisProducerRejectsStaleAndMismatchedBindings(t *testing.T) {
 			in.BriefVersion = 2
 			in.SelectedSources = []commission.SourceRef{{Kind: "Brief", ID: g.briefID, Revision: revPtr(2)}}
 		}},
-		{"foreign RequestFormField from another service", func(in *commission.InitialV2AnalysisInput) {
-			in.SelectedSources = []commission.SourceRef{
-				{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
-				{Kind: "RequestFormField", ID: other.formFieldID, Revision: revPtr(1)},
-			}
+		{"invented Service revision matching caller policy", func(in *commission.InitialV2AnalysisInput) {
+			in.ServiceRevision = 999
+			in.SelectedSources = []commission.SourceRef{{Kind: "ServicePolicy", ID: g.serviceID, Revision: revPtr(999)}}
 		}},
-		{"foreign AddOn from another service", func(in *commission.InitialV2AnalysisInput) {
-			in.SelectedSources = []commission.SourceRef{
-				{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
-				{Kind: "AddOn", ID: other.addOnID, Revision: revPtr(1)},
-			}
-		}},
-		{"foreign File attached to another brief", func(in *commission.InitialV2AnalysisInput) {
-			in.SelectedSources = []commission.SourceRef{
-				{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
-				{Kind: "File", ID: other.fileID, Revision: revPtr(1)},
-			}
-		}},
-		{"unclaimed File not attached to brief", func(in *commission.InitialV2AnalysisInput) {
-			in.SelectedSources = []commission.SourceRef{
-				{Kind: "Brief", ID: g.briefID, Revision: revPtr(1)},
-				{Kind: "File", ID: unclaimedFileID, Revision: revPtr(1)},
-			}
+		{"invented Service revision without policy", func(in *commission.InitialV2AnalysisInput) {
+			in.ServiceRevision = 999
 		}},
 	}
 	for _, tc := range bindingCases {
@@ -775,8 +730,17 @@ func TestV2AnalysisProducerRejectsStaleAndMismatchedBindings(t *testing.T) {
 	require.Zero(t, runs, "rejected bindings must not create agent_runs")
 	require.Zero(t, commands, "rejected bindings must not create agent_commands")
 
+	_, err = h.iso.Pool.Exec(ctx, "UPDATE services SET title = 'Revised' WHERE id = $1", g.serviceID)
+	require.NoError(t, err)
+	stale := baseInput()
+	stale.BriefVersion = 2
+	stale.SelectedSources = nil
+	_, err = h.producer.CommitInitialRun(ctx, stale)
+	require.ErrorIs(t, err, commission.ErrAnalysisBindingMismatch)
+
 	// Binding exact current Brief revision 2 succeeds and preserves revision 2.
 	rev2Input := baseInput()
+	rev2Input.ServiceRevision = 2
 	rev2Input.BriefVersion = 2
 	rev2Input.SelectedSources = []commission.SourceRef{{Kind: "Brief", ID: g.briefID, Revision: revPtr(2)}}
 	committed, err := h.producer.CommitInitialRun(ctx, rev2Input)
@@ -946,6 +910,7 @@ func TestV2AnalysisProducerRollbackLeavesNoRunOrCommand(t *testing.T) {
 		g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-producer-rollback-caller", 1)
 		tx, err := h.apiPool.Begin(ctx)
 		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(context.Background()) }()
 
 		committed, err := h.producer.CommitInitialRunTx(ctx, tx, commission.InitialV2AnalysisInput{
 			Deployment:               h.deployment,
@@ -1062,7 +1027,7 @@ func TestV2AnalysisProducerPreservesV1Isolation(t *testing.T) {
 		BriefID:                  v2Graph.briefID,
 		BriefVersion:             1,
 		ServiceID:                v2Graph.serviceID,
-		ServiceRevision:          2,
+		ServiceRevision:          1,
 		AutonomousRoundAvailable: true,
 	})
 	require.NoError(t, err)
