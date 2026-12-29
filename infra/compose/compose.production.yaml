@@ -1,7 +1,7 @@
 # docker compose -f infra/compose/compose.production.yaml up -d --build --wait
 # Supply POSTGRES_PASSWORD, API_DB_PASSWORD and AGENT_DB_PASSWORD for PostgreSQL.
 # Set ANTHROPIC_API_KEY for the Agent and WEB_BASE_URL for the public web origin.
-# To rotate a runtime password on an existing volume, update it and run "up -d --wait".
+# To rotate a runtime password on an existing volume, update it and run "up -d --wait" with the same Compose files.
 name: beresin-production
 
 x-postgres-client: &postgres-client
