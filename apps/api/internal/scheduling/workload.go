@@ -133,11 +133,6 @@ func countDistinctByDate(datesByID map[uuid.UUID]map[calendarDate]struct{}) map[
 	return counts
 }
 
-type cachedDayInterval struct {
-	interval epochInterval
-	exists   bool
-}
-
 func buildEffectiveWorkloadIndex(
 	items []parsedWorkloadItem,
 	commissionID uuid.UUID,
@@ -164,15 +159,24 @@ func buildEffectiveWorkloadIndex(
 	projectsByID := make(map[uuid.UUID]map[calendarDate]struct{})
 	holdsByID := make(map[uuid.UUID]map[calendarDate]struct{})
 	externalByID := make(map[uuid.UUID]map[calendarDate]struct{})
-	dayCache := make(map[calendarDate]cachedDayInterval)
+	dayCache := make(map[calendarDate][]epochInterval)
 
-	getDayInterval := func(d calendarDate) (epochInterval, bool) {
+	getDayIntervals := func(d calendarDate) []epochInterval {
 		if cached, ok := dayCache[d]; ok {
-			return cached.interval, cached.exists
+			return cached
 		}
-		iv, exists := localDayInterval(d, loc)
-		dayCache[d] = cachedDayInterval{interval: iv, exists: exists}
-		return iv, exists
+		spans := localDayIntervals(d, loc)
+		dayCache[d] = spans
+		return spans
+	}
+
+	overlapsDay := func(timed epochInterval, d calendarDate) bool {
+		for _, dayBounds := range getDayIntervals(d) {
+			if timed.start.Before(dayBounds.end) && timed.end.After(dayBounds.start) {
+				return true
+			}
+		}
+		return false
 	}
 
 	addSpans := func(byID map[uuid.UUID]map[calendarDate]struct{}, itemID uuid.UUID, spans []workloadSpan) {
@@ -189,11 +193,8 @@ func buildEffectiveWorkloadIndex(
 					byID[itemID] = dateSet
 				}
 				for d := start; d <= end; d++ {
-					if span.timed != nil {
-						dayBounds, exists := getDayInterval(d)
-						if !exists || !span.timed.start.Before(dayBounds.end) || !span.timed.end.After(dayBounds.start) {
-							continue
-						}
+					if span.timed != nil && !overlapsDay(*span.timed, d) {
+						continue
 					}
 					dateSet[d] = struct{}{}
 				}

@@ -2179,4 +2179,127 @@ func TestCalculateSchedule_ExtremeDatesAndDateLineTransitions(t *testing.T) {
 		assert.Equal(t, scheduling.WorkingDayFull, dec31.WorkingDayState)
 		assert.Equal(t, int64(1), dec31.ExternalWorkCount)
 	})
+
+	// 7. America/Toronto 1919-03-31: midnight falls inside 30m gap (actual day starts at 00:30 EDT)
+	t.Run("toronto_1919_midnight_gap_uses_actual_date_start", func(t *testing.T) {
+		t.Parallel()
+		basis := scheduling.WorkspaceBasis{
+			WorkspaceID: fx.IDs.WorkspaceID,
+			TimeZone:    "America/Toronto",
+			WorkingHours: []scheduling.WorkingPeriod{
+				{DayOfWeek: scheduling.DayMonday, StartTime: "00:30", EndTime: "00:45"},
+			},
+			CapacitySoftLimit: ptr(int64(2)),
+			WorkloadItems: []scheduling.WorkloadItem{
+				{
+					ItemKind: scheduling.WorkloadKindExternalWork,
+					ItemID:   uuid.New(),
+					Periods: []scheduling.Interval{
+						{
+							Kind:     scheduling.IntervalKindTimed,
+							StartsAt: "1919-03-31T00:30:00-04:00",
+							EndsAt:   "1919-03-31T01:00:00-04:00",
+						},
+					},
+				},
+			},
+		}
+		now := time.Date(1919, 3, 30, 12, 0, 0, 0, time.UTC)
+		res, err := scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: uuid.New(),
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginProposedStart,
+				ProposedStartDate:              ptr("1919-03-31"),
+				EstimatedTurnaroundWorkingDays: 1,
+			},
+		}, now)
+		require.NoError(t, err)
+		assert.True(t, res.Turnaround.StartDateCountedAsDayOne)
+		assert.Equal(t, "1919-03-31", res.Dates.ProjectedDeliveryDate)
+		mar31 := findDailySummary(t, res.Capacity.DailyBreakdown, "1919-03-31")
+		assert.Equal(t, scheduling.WorkingDayFull, mar31.WorkingDayState)
+		assert.Equal(t, int64(1), mar31.ExternalWorkCount)
+	})
+
+	// 8. America/Goose_Bay 1988-10-29: later occurrence of Oct 29 after Oct 30 00:01 falls back
+	t.Run("goose_bay_1988_preserves_later_occurrence_workload", func(t *testing.T) {
+		t.Parallel()
+		basis := scheduling.WorkspaceBasis{
+			WorkspaceID:       fx.IDs.WorkspaceID,
+			TimeZone:          "America/Goose_Bay",
+			WorkingHours:      allDaysHours,
+			CapacitySoftLimit: ptr(int64(1)),
+			WorkloadItems: []scheduling.WorkloadItem{
+				{
+					ItemKind: scheduling.WorkloadKindExternalWork,
+					ItemID:   uuid.New(),
+					Periods: []scheduling.Interval{
+						{
+							Kind:     scheduling.IntervalKindTimed,
+							StartsAt: "1988-10-29T23:15:00-04:00",
+							EndsAt:   "1988-10-29T23:45:00-04:00",
+						},
+					},
+				},
+			},
+		}
+		now := time.Date(1988, 10, 29, 12, 0, 0, 0, time.UTC)
+		res, err := scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: uuid.New(),
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginProposedStart,
+				ProposedStartDate:              ptr("1988-10-29"),
+				ProposedDeliveryDate:           ptr("1988-10-30"),
+				EstimatedTurnaroundWorkingDays: 2,
+			},
+		}, now)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), res.Capacity.PeakCount)
+		assert.Equal(t, scheduling.RiskStateOverCapacity, res.Capacity.RiskState)
+		assert.True(t, res.Capacity.ConfirmationRequired)
+		assert.Equal(t, int64(1), findDailySummary(t, res.Capacity.DailyBreakdown, "1988-10-29").ExternalWorkCount)
+		assert.Equal(t, int64(0), findDailySummary(t, res.Capacity.DailyBreakdown, "1988-10-30").ExternalWorkCount)
+	})
+
+	// 9. America/Goose_Bay 1987-10-25: timed interval crossing backward midnight jump (00:01 -> 23:01 prev day)
+	t.Run("goose_bay_1987_backward_midnight_jump_accepted_and_counted_on_both_dates", func(t *testing.T) {
+		t.Parallel()
+		basis := scheduling.WorkspaceBasis{
+			WorkspaceID:       fx.IDs.WorkspaceID,
+			TimeZone:          "America/Goose_Bay",
+			WorkingHours:      allDaysHours,
+			CapacitySoftLimit: ptr(int64(2)),
+			WorkloadItems: []scheduling.WorkloadItem{
+				{
+					ItemKind: scheduling.WorkloadKindExternalWork,
+					ItemID:   uuid.New(),
+					Periods: []scheduling.Interval{
+						{
+							Kind:     scheduling.IntervalKindTimed,
+							StartsAt: "1987-10-25T03:00:00Z",
+							EndsAt:   "1987-10-25T03:30:00Z",
+						},
+					},
+				},
+			},
+		}
+		now := time.Date(1987, 10, 23, 12, 0, 0, 0, time.UTC)
+		res, err := scheduling.CalculateAuthorizedSchedule(basis, scheduling.AuthorizedScheduleInput{
+			CalculationID: uuid.New(),
+			Commission:    scheduling.CommissionContext{CommissionID: fx.IDs.CommissionID, Status: scheduling.CommissionStatusOpen},
+			Request: scheduling.AuthorizedScheduleRequest{
+				ProjectionOrigin:               scheduling.ProjectionOriginProposedStart,
+				ProposedStartDate:              ptr("1987-10-23"),
+				ProposedDeliveryDate:           ptr("1987-10-26"),
+				EstimatedTurnaroundWorkingDays: 4,
+			},
+		}, now)
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), findDailySummary(t, res.Capacity.DailyBreakdown, "1987-10-23").ExternalWorkCount)
+		assert.Equal(t, int64(1), findDailySummary(t, res.Capacity.DailyBreakdown, "1987-10-24").ExternalWorkCount)
+		assert.Equal(t, int64(1), findDailySummary(t, res.Capacity.DailyBreakdown, "1987-10-25").ExternalWorkCount)
+		assert.Equal(t, int64(0), findDailySummary(t, res.Capacity.DailyBreakdown, "1987-10-26").ExternalWorkCount)
+	})
 }

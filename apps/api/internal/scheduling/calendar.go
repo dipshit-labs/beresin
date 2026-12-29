@@ -203,16 +203,70 @@ func localMinutesToTime(d calendarDate, totalMinutes int, loc *time.Location) ti
 	return localWallToTime(d, totalMinutes/60, totalMinutes%60, 0, loc)
 }
 
-// localDayInterval returns the actual UTC interval [start, end) during which local
-// clocks in loc display calendar date d. Returns false for calendar dates skipped
-// completely by an offset jump (for example 2011-12-30 in Pacific/Apia).
-func localDayInterval(d calendarDate, loc *time.Location) (epochInterval, bool) {
-	dayStart := localWallToTime(d, 0, 0, 0, loc)
-	dayEnd := localMinutesToTime(d, 24*60, loc)
-	if !dayEnd.After(dayStart) || localDateOf(dayStart, loc) != d {
-		return epochInterval{}, false
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
 	}
-	return epochInterval{start: dayStart, end: dayEnd}, true
+	return b
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+// localDayIntervals returns all disjoint UTC intervals [start, end) during which
+// local clocks in loc display calendar date d, sorted ascending. It uses
+// time.Time.ZoneBounds so gap-shifted midnights (e.g. America/Toronto 1919-03-31),
+// backward midnight jumps (e.g. America/Goose_Bay 1987-10-25 / 1988-10-29), and
+// skipped dates (e.g. Pacific/Apia 2011-12-30) are resolved exactly.
+func localDayIntervals(d calendarDate, loc *time.Location) []epochInterval {
+	y, m, day := d.dateParts()
+	dMidnightUTC := time.Date(y, m, day, 0, 0, 0, 0, time.UTC)
+	dNextMidnightUTC := dMidnightUTC.Add(24 * time.Hour)
+
+	// Every historical IANA offset sits strictly within [-24h, +24h], so all instants
+	// that could display local date d fall inside [dMidnightUTC - 24h, dNextMidnightUTC + 24h).
+	windowStart := dMidnightUTC.Add(-24 * time.Hour)
+	windowEnd := dNextMidnightUTC.Add(24 * time.Hour)
+
+	var intervals []epochInterval
+	cursor := windowStart
+	for cursor.Before(windowEnd) {
+		z := cursor.In(loc)
+		_, off := z.Zone()
+		segStart, segEnd := z.ZoneBounds()
+		if segStart.IsZero() || segStart.Before(windowStart) {
+			segStart = windowStart
+		}
+		if segEnd.IsZero() || segEnd.After(windowEnd) {
+			segEnd = windowEnd
+		}
+
+		offDur := time.Duration(off) * time.Second
+		dayStart := dMidnightUTC.Add(-offDur)
+		dayEnd := dNextMidnightUTC.Add(-offDur)
+
+		lo := maxTime(segStart, dayStart)
+		hi := minTime(segEnd, dayEnd)
+		if hi.After(lo) {
+			if n := len(intervals); n > 0 && !lo.After(intervals[n-1].end) {
+				if hi.After(intervals[n-1].end) {
+					intervals[n-1].end = hi
+				}
+			} else {
+				intervals = append(intervals, epochInterval{start: lo, end: hi})
+			}
+		}
+
+		if !segEnd.After(cursor) {
+			break
+		}
+		cursor = segEnd
+	}
+	return intervals
 }
 
 func parseTimeToMinutes(s string, allow24Hour bool) (int, bool) {
@@ -350,30 +404,51 @@ func parseInterval(iv Interval) (parsedInterval, bool) {
 	}
 }
 
-func parseIntervalToEpoch(iv Interval, loc *time.Location) (epochInterval, bool) {
+func parseIntervalToEpochs(iv Interval, loc *time.Location) ([]epochInterval, bool) {
 	parsed, ok := parseInterval(iv)
 	if !ok {
-		return epochInterval{}, false
+		return nil, false
 	}
 	if parsed.kind == IntervalKindTimed {
-		return parsed.timed, true
+		return []epochInterval{parsed.timed}, true
 	}
-	return epochInterval{
-		start: localWallToTime(parsed.allDay.start, 0, 0, 0, loc),
-		end:   localMinutesToTime(parsed.allDay.end, 24*60, loc),
-	}, true
+	if parsed.allDay.start == parsed.allDay.end {
+		return localDayIntervals(parsed.allDay.start, loc), true
+	}
+	startSpans := localDayIntervals(parsed.allDay.start, loc)
+	endSpans := localDayIntervals(parsed.allDay.end, loc)
+	var startTime time.Time
+	if len(startSpans) > 0 {
+		startTime = startSpans[0].start
+	} else {
+		startTime = localWallToTime(parsed.allDay.start, 0, 0, 0, loc)
+	}
+	var out []epochInterval
+	if len(endSpans) > 0 {
+		if endSpans[0].end.After(startTime) {
+			out = append(out, epochInterval{start: startTime, end: endSpans[0].end})
+		}
+		out = append(out, endSpans[1:]...)
+		return out, true
+	}
+	endTime := localMinutesToTime(parsed.allDay.end, 24*60, loc)
+	if !endTime.After(startTime) {
+		return nil, true
+	}
+	return []epochInterval{{start: startTime, end: endTime}}, true
 }
 
 // workloadSpan represents a validated all-day or timed coverage interval projected
 // onto local calendar dates in loc. Timed spans preserve their exact UTC interval so
-// skipped local dates (such as 2011-12-30 in Pacific/Apia) are never counted.
+// exact per-date coverage (including skipped dates and backward midnight jumps) is
+// evaluated against localDayIntervals(d, loc).
 type workloadSpan struct {
 	bounds dateRange
 	timed  *epochInterval
 }
 
 // projectIntervalToWorkloadSpan validates an all_day or timed interval and computes
-// its inclusive local bounding dates (plus exact timed bounds for timed intervals).
+// bounding local calendar dates (plus exact UTC bounds for timed intervals).
 func projectIntervalToWorkloadSpan(iv Interval, loc *time.Location) (workloadSpan, bool) {
 	parsed, ok := parseInterval(iv)
 	if !ok {
@@ -382,23 +457,21 @@ func projectIntervalToWorkloadSpan(iv Interval, loc *time.Location) (workloadSpa
 	if parsed.kind == IntervalKindAllDay {
 		return workloadSpan{bounds: parsed.allDay}, true
 	}
-	firstDate := localDateOf(parsed.timed.start, loc)
+	startLocalDate := localDateOf(parsed.timed.start, loc)
 	endLocalDate := localDateOf(parsed.timed.end, loc)
-	endMidnight := localWallToTime(endLocalDate, 0, 0, 0, loc)
-	lastDate := endLocalDate
-	if parsed.timed.end.Equal(endMidnight) {
-		prev, ok := endLocalDate.addDays(-1)
-		if !ok {
-			return workloadSpan{}, false
-		}
-		lastDate = prev
+	lo := min(startLocalDate, endLocalDate)
+	hi := max(startLocalDate, endLocalDate)
+	// Pad bounds by 1 day on each side so any date dipped into during a backward
+	// or forward midnight transition is always tested against localDayIntervals.
+	if prev, ok := lo.addDays(-1); ok {
+		lo = prev
 	}
-	if lastDate < firstDate {
-		return workloadSpan{}, false
+	if next, ok := hi.addDays(1); ok {
+		hi = next
 	}
 	timedCopy := parsed.timed
 	return workloadSpan{
-		bounds: dateRange{start: firstDate, end: lastDate},
+		bounds: dateRange{start: lo, end: hi},
 		timed:  &timedCopy,
 	}, true
 }
@@ -482,8 +555,8 @@ func (c *dayClassifier) classify(d calendarDate) WorkingDayState {
 		c.cache[d] = WorkingDayNone
 		return WorkingDayNone
 	}
-	dayBounds, ok := localDayInterval(d, c.loc)
-	if !ok {
+	daySpans := localDayIntervals(d, c.loc)
+	if len(daySpans) == 0 {
 		c.cache[d] = WorkingDayNone
 		return WorkingDayNone
 	}
@@ -492,17 +565,18 @@ func (c *dayClassifier) classify(d calendarDate) WorkingDayState {
 	for _, p := range periods {
 		startTime := localMinutesToTime(d, p.startMin, c.loc)
 		endTime := localMinutesToTime(d, p.endMin, c.loc)
-		if startTime.Before(dayBounds.start) {
-			startTime = dayBounds.start
-		}
-		if endTime.After(dayBounds.end) {
-			endTime = dayBounds.end
-		}
 		if !endTime.After(startTime) {
 			continue
 		}
-		scheduled += endTime.Sub(startTime)
-		available += remainingUnblockedDuration(epochInterval{start: startTime, end: endTime}, c.exceptions)
+		for _, dayBounds := range daySpans {
+			lo := maxTime(startTime, dayBounds.start)
+			hi := minTime(endTime, dayBounds.end)
+			if !hi.After(lo) {
+				continue
+			}
+			scheduled += hi.Sub(lo)
+			available += remainingUnblockedDuration(epochInterval{start: lo, end: hi}, c.exceptions)
+		}
 	}
 	var state WorkingDayState
 	switch {

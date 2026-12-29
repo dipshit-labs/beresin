@@ -97,11 +97,11 @@ func calculateCore(
 
 	exceptionIntervals := make([]epochInterval, 0, len(basis.CalendarExceptions))
 	for _, ex := range basis.CalendarExceptions {
-		parsed, ok := parseIntervalToEpoch(ex, loc)
+		parsed, ok := parseIntervalToEpochs(ex, loc)
 		if !ok {
 			return AuthorizedScheduleResult{}, newProblemError(http.StatusUnprocessableEntity, CodeInvalidCalendarException)
 		}
-		exceptionIntervals = append(exceptionIntervals, parsed)
+		exceptionIntervals = append(exceptionIntervals, parsed...)
 	}
 	mergedExceptions := mergeEpochIntervals(exceptionIntervals)
 
