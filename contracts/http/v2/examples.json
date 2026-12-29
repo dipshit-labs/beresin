@@ -1751,5 +1751,1798 @@
       "status": 409,
       "code": "method_link_conflict"
     }
+  },
+  {
+    "name": "Valid PositiveQuantity of 1",
+    "schema": "PositiveQuantity",
+    "valid": true,
+    "value": 1
+  },
+  {
+    "name": "Reject PositiveQuantity of 0",
+    "schema": "PositiveQuantity",
+    "valid": false,
+    "value": 0
+  },
+  {
+    "name": "Reject PositiveQuantity above MAX_SAFE_INTEGER",
+    "schema": "PositiveQuantity",
+    "valid": false,
+    "value": 9007199254740992
+  },
+  {
+    "name": "Valid WorkingDaysCount of 0",
+    "schema": "WorkingDaysCount",
+    "valid": true,
+    "value": 0
+  },
+  {
+    "name": "Reject negative WorkingDaysCount",
+    "schema": "WorkingDaysCount",
+    "valid": false,
+    "value": -1
+  },
+  {
+    "name": "Valid BaseTurnaroundWorkingDays of 5",
+    "schema": "BaseTurnaroundWorkingDays",
+    "valid": true,
+    "value": 5
+  },
+  {
+    "name": "Reject BaseTurnaroundWorkingDays of 0",
+    "schema": "BaseTurnaroundWorkingDays",
+    "valid": false,
+    "value": 0
+  },
+  {
+    "name": "Valid BasisPoints for 10 percent",
+    "schema": "BasisPoints",
+    "valid": true,
+    "value": 1000
+  },
+  {
+    "name": "Reject negative BasisPoints",
+    "schema": "BasisPoints",
+    "valid": false,
+    "value": -1
+  },
+  {
+    "name": "Reject BasisPoints above MAX_SAFE_INTEGER",
+    "schema": "BasisPoints",
+    "valid": false,
+    "value": 9007199254740992
+  },
+  {
+    "name": "Valid client_selectable AddOnVisibility",
+    "schema": "AddOnVisibility",
+    "valid": true,
+    "value": "client_selectable"
+  },
+  {
+    "name": "Valid quote_only AddOnVisibility",
+    "schema": "AddOnVisibility",
+    "valid": true,
+    "value": "quote_only"
+  },
+  {
+    "name": "Reject unknown AddOnVisibility",
+    "schema": "AddOnVisibility",
+    "valid": false,
+    "value": "public"
+  },
+  {
+    "name": "Valid single AddOnSelectionMode",
+    "schema": "AddOnSelectionMode",
+    "valid": true,
+    "value": "single"
+  },
+  {
+    "name": "Valid multiple AddOnSelectionMode",
+    "schema": "AddOnSelectionMode",
+    "valid": true,
+    "value": "multiple"
+  },
+  {
+    "name": "Reject unknown AddOnSelectionMode",
+    "schema": "AddOnSelectionMode",
+    "valid": false,
+    "value": "all"
+  },
+  {
+    "name": "Valid LinkedFormChoiceRef",
+    "schema": "LinkedFormChoiceRef",
+    "valid": true,
+    "value": {
+      "fieldId": "82000000-0000-4000-8000-000000000001",
+      "optionId": "82000000-0000-4000-8000-000000000101"
+    }
+  },
+  {
+    "name": "Reject LinkedFormChoiceRef missing optionId",
+    "schema": "LinkedFormChoiceRef",
+    "valid": false,
+    "value": {
+      "fieldId": "82000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "Valid FixedPricingUnitRule in IDR",
+    "schema": "FixedPricingUnitRule",
+    "valid": true,
+    "value": {
+      "kind": "fixed",
+      "unitAmount": { "currency": "IDR", "amount": 75000 }
+    }
+  },
+  {
+    "name": "Reject FixedPricingUnitRule with percentage kind",
+    "schema": "FixedPricingUnitRule",
+    "valid": false,
+    "value": {
+      "kind": "percentage",
+      "unitAmount": { "currency": "IDR", "amount": 75000 }
+    }
+  },
+  {
+    "name": "Valid PercentagePricingUnitRule at 1000 bps",
+    "schema": "PercentagePricingUnitRule",
+    "valid": true,
+    "value": {
+      "kind": "percentage",
+      "basisPoints": 1000
+    }
+  },
+  {
+    "name": "Reject PercentagePricingUnitRule carrying unitAmount",
+    "schema": "PercentagePricingUnitRule",
+    "valid": false,
+    "value": {
+      "kind": "percentage",
+      "basisPoints": 1000,
+      "unitAmount": { "currency": "IDR", "amount": 50000 }
+    }
+  },
+  {
+    "name": "Valid PricingUnitRule fixed branch",
+    "schema": "PricingUnitRule",
+    "valid": true,
+    "value": {
+      "kind": "fixed",
+      "unitAmount": { "currency": "IDR", "amount": 150000 }
+    }
+  },
+  {
+    "name": "Valid PricingUnitRule percentage branch",
+    "schema": "PricingUnitRule",
+    "valid": true,
+    "value": {
+      "kind": "percentage",
+      "basisPoints": 1000
+    }
+  },
+  {
+    "name": "Reject PricingUnitRule mixing fixed and percentage fields",
+    "schema": "PricingUnitRule",
+    "valid": false,
+    "value": {
+      "kind": "fixed",
+      "unitAmount": { "currency": "IDR", "amount": 75000 },
+      "basisPoints": 1000
+    }
+  },
+  {
+    "name": "Valid DisabledAdditionalTurnaroundRule",
+    "schema": "DisabledAdditionalTurnaroundRule",
+    "valid": true,
+    "value": { "enabled": false }
+  },
+  {
+    "name": "Reject DisabledAdditionalTurnaroundRule with workingDaysPerUnit",
+    "schema": "DisabledAdditionalTurnaroundRule",
+    "valid": false,
+    "value": { "enabled": false, "workingDaysPerUnit": 1 }
+  },
+  {
+    "name": "Valid EnabledAdditionalTurnaroundRule",
+    "schema": "EnabledAdditionalTurnaroundRule",
+    "valid": true,
+    "value": { "enabled": true, "workingDaysPerUnit": 2 }
+  },
+  {
+    "name": "Reject EnabledAdditionalTurnaroundRule with zero days",
+    "schema": "EnabledAdditionalTurnaroundRule",
+    "valid": false,
+    "value": { "enabled": true, "workingDaysPerUnit": 0 }
+  },
+  {
+    "name": "Valid AdditionalTurnaroundRule disabled",
+    "schema": "AdditionalTurnaroundRule",
+    "valid": true,
+    "value": { "enabled": false }
+  },
+  {
+    "name": "Valid AdditionalTurnaroundRule enabled",
+    "schema": "AdditionalTurnaroundRule",
+    "valid": true,
+    "value": { "enabled": true, "workingDaysPerUnit": 1 }
+  },
+  {
+    "name": "Reject AdditionalTurnaroundRule disabled with workingDaysPerUnit",
+    "schema": "AdditionalTurnaroundRule",
+    "valid": false,
+    "value": { "enabled": false, "workingDaysPerUnit": 0 }
+  },
+  {
+    "name": "Valid PricingCalculationPolicy",
+    "schema": "PricingCalculationPolicy",
+    "valid": true,
+    "value": {
+      "roundingMode": "half_up_per_unit",
+      "percentageBase": "base_price_only",
+      "compounding": false,
+      "feeAdjustsDates": false
+    }
+  },
+  {
+    "name": "Reject PricingCalculationPolicy allowing compounding",
+    "schema": "PricingCalculationPolicy",
+    "valid": false,
+    "value": {
+      "roundingMode": "half_up_per_unit",
+      "percentageBase": "base_price_only",
+      "compounding": true,
+      "feeAdjustsDates": false
+    }
+  },
+  {
+    "name": "Reject PricingCalculationPolicy letting fees adjust dates",
+    "schema": "PricingCalculationPolicy",
+    "valid": false,
+    "value": {
+      "roundingMode": "half_up_per_unit",
+      "percentageBase": "base_price_only",
+      "compounding": false,
+      "feeAdjustsDates": true
+    }
+  },
+  {
+    "name": "Valid ServicePolicySourceRef",
+    "schema": "ServicePolicySourceRef",
+    "valid": true,
+    "value": {
+      "kind": "ServicePolicy",
+      "id": "83000000-0000-4000-8000-000000000001",
+      "revision": 3
+    }
+  },
+  {
+    "name": "Reject ServicePolicySourceRef with Brief kind",
+    "schema": "ServicePolicySourceRef",
+    "valid": false,
+    "value": {
+      "kind": "Brief",
+      "id": "20000000-0000-4000-8000-000000000104",
+      "revision": 1
+    }
+  },
+  {
+    "name": "Valid QuoteCalculationRef",
+    "schema": "QuoteCalculationRef",
+    "valid": true,
+    "value": {
+      "kind": "QuoteCalculation",
+      "id": "84000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "Reject QuoteCalculationRef with ScheduleCalculation kind",
+    "schema": "QuoteCalculationRef",
+    "valid": false,
+    "value": {
+      "kind": "ScheduleCalculation",
+      "id": "84000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "Valid PublicAddOnOption standalone percentage",
+    "schema": "PublicAddOnOption",
+    "valid": true,
+    "value": {
+      "addOnId": "81000000-0000-4000-8000-000000000001",
+      "label": "Source file package",
+      "description": "Layered editable source files.",
+      "visibility": "client_selectable",
+      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "defaultQuantity": 1,
+      "maxQuantity": 1,
+      "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+    }
+  },
+  {
+    "name": "Valid PublicAddOnOption linked to a Request Form choice",
+    "schema": "PublicAddOnOption",
+    "valid": true,
+    "value": {
+      "addOnId": "81000000-0000-4000-8000-000000000002",
+      "label": "Print layout export",
+      "visibility": "client_selectable",
+      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "defaultQuantity": 1,
+      "maxQuantity": 1,
+      "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 },
+      "linkedFormChoice": {
+        "fieldId": "82000000-0000-4000-8000-000000000001",
+        "optionId": "82000000-0000-4000-8000-000000000101"
+      }
+    }
+  },
+  {
+    "name": "Reject PublicAddOnOption with quote_only visibility",
+    "schema": "PublicAddOnOption",
+    "valid": false,
+    "value": {
+      "addOnId": "81000000-0000-4000-8000-000000000004",
+      "label": "Archival print proof",
+      "visibility": "quote_only",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "defaultQuantity": 1,
+      "maxQuantity": 1,
+      "additionalTurnaround": { "enabled": false }
+    }
+  },
+  {
+    "name": "Reject PublicAddOnOption leaking agentGuidance",
+    "schema": "PublicAddOnOption",
+    "valid": false,
+    "value": {
+      "addOnId": "81000000-0000-4000-8000-000000000001",
+      "label": "Source file package",
+      "visibility": "client_selectable",
+      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "defaultQuantity": 1,
+      "maxQuantity": 1,
+      "additionalTurnaround": { "enabled": false },
+      "agentGuidance": "Suggest only when the Brief mentions internal editing."
+    }
+  },
+  {
+    "name": "Valid AuthorizedAddOnOption quote_only with agentGuidance",
+    "schema": "AuthorizedAddOnOption",
+    "valid": true,
+    "value": {
+      "addOnId": "81000000-0000-4000-8000-000000000004",
+      "label": "Archival print proof",
+      "visibility": "quote_only",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "defaultQuantity": 1,
+      "maxQuantity": 3,
+      "additionalTurnaround": { "enabled": false },
+      "agentGuidance": "Include only when the Designer approves physical proofing."
+    }
+  },
+  {
+    "name": "Reject AuthorizedAddOnOption with quote_only linked to a form choice",
+    "schema": "AuthorizedAddOnOption",
+    "valid": false,
+    "value": {
+      "addOnId": "81000000-0000-4000-8000-000000000004",
+      "label": "Archival print proof",
+      "visibility": "quote_only",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "defaultQuantity": 1,
+      "maxQuantity": 1,
+      "additionalTurnaround": { "enabled": false },
+      "linkedFormChoice": {
+        "fieldId": "82000000-0000-4000-8000-000000000001",
+        "optionId": "82000000-0000-4000-8000-000000000101"
+      }
+    }
+  },
+  {
+    "name": "Valid PublicAddOnGroup",
+    "schema": "PublicAddOnGroup",
+    "valid": true,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000001",
+      "label": "Delivery extras",
+      "required": false,
+      "selectionMode": "multiple",
+      "options": [
+        {
+          "addOnId": "81000000-0000-4000-8000-000000000001",
+          "label": "Source file package",
+          "visibility": "client_selectable",
+          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "defaultQuantity": 1,
+          "maxQuantity": 1,
+          "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PublicAddOnGroup with empty options",
+    "schema": "PublicAddOnGroup",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000001",
+      "label": "Delivery extras",
+      "required": false,
+      "selectionMode": "multiple",
+      "options": []
+    }
+  },
+  {
+    "name": "Reject PublicAddOnGroup containing a quote_only option",
+    "schema": "PublicAddOnGroup",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000003",
+      "label": "Custom studio options",
+      "required": false,
+      "selectionMode": "single",
+      "options": [
+        {
+          "addOnId": "81000000-0000-4000-8000-000000000004",
+          "label": "Archival print proof",
+          "visibility": "quote_only",
+          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+          "defaultQuantity": 1,
+          "maxQuantity": 1,
+          "additionalTurnaround": { "enabled": false }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid AuthorizedAddOnGroup containing quote_only option",
+    "schema": "AuthorizedAddOnGroup",
+    "valid": true,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000003",
+      "label": "Custom studio options",
+      "required": false,
+      "selectionMode": "single",
+      "options": [
+        {
+          "addOnId": "81000000-0000-4000-8000-000000000004",
+          "label": "Archival print proof",
+          "visibility": "quote_only",
+          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+          "defaultQuantity": 1,
+          "maxQuantity": 1,
+          "additionalTurnaround": { "enabled": false }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject AuthorizedAddOnGroup with empty options",
+    "schema": "AuthorizedAddOnGroup",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000003",
+      "label": "Custom studio options",
+      "required": false,
+      "selectionMode": "single",
+      "options": []
+    }
+  },
+  {
+    "name": "Valid PublicServicePricingBasis at newer revision 4 without private fields",
+    "schema": "PublicServicePricingBasis",
+    "valid": true,
+    "value": {
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 4,
+      "basePrice": { "currency": "IDR", "amount": 550000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "80000000-0000-4000-8000-000000000001",
+          "label": "Delivery extras",
+          "required": false,
+          "selectionMode": "multiple",
+          "options": [
+            {
+              "addOnId": "81000000-0000-4000-8000-000000000001",
+              "label": "Source file package",
+              "visibility": "client_selectable",
+              "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PublicServicePricingBasis leaking agentGuidance",
+    "schema": "PublicServicePricingBasis",
+    "valid": false,
+    "value": {
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 4,
+      "basePrice": { "currency": "IDR", "amount": 550000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [],
+      "agentGuidance": "Private studio pricing guidance."
+    }
+  },
+  {
+    "name": "Reject PublicServicePricingBasis leaking effectivePolicyRef",
+    "schema": "PublicServicePricingBasis",
+    "valid": false,
+    "value": {
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 4,
+      "basePrice": { "currency": "IDR", "amount": 550000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [],
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "83000000-0000-4000-8000-000000000001",
+        "revision": 4
+      }
+    }
+  },
+  {
+    "name": "Reject PublicServicePricingBasis containing a quote_only group",
+    "schema": "PublicServicePricingBasis",
+    "valid": false,
+    "value": {
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 4,
+      "basePrice": { "currency": "IDR", "amount": 550000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "80000000-0000-4000-8000-000000000003",
+          "label": "Custom studio options",
+          "required": false,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "81000000-0000-4000-8000-000000000004",
+              "label": "Archival print proof",
+              "visibility": "quote_only",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 150000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid AuthorizedServicePricingBasis at bound revision 3 with policy ref and guidance",
+    "schema": "AuthorizedServicePricingBasis",
+    "valid": true,
+    "value": {
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 3,
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "83000000-0000-4000-8000-000000000001",
+        "revision": 3
+      },
+      "agentGuidance": "Check distribution terms in the bound ServicePolicy before proposing custom items.",
+      "addOnGroups": [
+        {
+          "groupId": "80000000-0000-4000-8000-000000000003",
+          "label": "Custom studio options",
+          "required": false,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "81000000-0000-4000-8000-000000000004",
+              "label": "Archival print proof",
+              "visibility": "quote_only",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": { "currency": "IDR", "amount": 150000 }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": { "enabled": false }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject AuthorizedServicePricingBasis missing basePrice",
+    "schema": "AuthorizedServicePricingBasis",
+    "valid": false,
+    "value": {
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 3,
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": []
+    }
+  },
+  {
+    "name": "Valid PublicCalculatedAddOnLine derived from linked choice",
+    "schema": "PublicCalculatedAddOnLine",
+    "valid": true,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000002",
+      "groupLabel": "Format options",
+      "addOnId": "81000000-0000-4000-8000-000000000002",
+      "label": "Print layout export",
+      "visibility": "client_selectable",
+      "selectionSource": "linked_choice",
+      "linkedFormChoice": {
+        "fieldId": "82000000-0000-4000-8000-000000000001",
+        "optionId": "82000000-0000-4000-8000-000000000101"
+      },
+      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "additionalTurnaroundEnabled": true,
+      "additionalWorkingDaysPerUnit": 2,
+      "additionalWorkingDays": 2
+    }
+  },
+  {
+    "name": "Valid PublicCalculatedAddOnLine with fixed price and quantity 2",
+    "schema": "PublicCalculatedAddOnLine",
+    "valid": true,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000001",
+      "groupLabel": "Delivery extras",
+      "addOnId": "81000000-0000-4000-8000-000000000003",
+      "label": "Alternate colorway",
+      "visibility": "client_selectable",
+      "selectionSource": "standalone",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 75000 } },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 75000 },
+      "quantity": 2,
+      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "additionalTurnaroundEnabled": true,
+      "additionalWorkingDaysPerUnit": 1,
+      "additionalWorkingDays": 2
+    }
+  },
+  {
+    "name": "Reject PublicCalculatedAddOnLine linked_choice without linkedFormChoice",
+    "schema": "PublicCalculatedAddOnLine",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000002",
+      "groupLabel": "Format options",
+      "addOnId": "81000000-0000-4000-8000-000000000002",
+      "label": "Print layout export",
+      "visibility": "client_selectable",
+      "selectionSource": "linked_choice",
+      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "additionalTurnaroundEnabled": true,
+      "additionalWorkingDaysPerUnit": 2,
+      "additionalWorkingDays": 2
+    }
+  },
+  {
+    "name": "Reject PublicCalculatedAddOnLine standalone carrying linkedFormChoice",
+    "schema": "PublicCalculatedAddOnLine",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000001",
+      "groupLabel": "Delivery extras",
+      "addOnId": "81000000-0000-4000-8000-000000000001",
+      "label": "Source file package",
+      "visibility": "client_selectable",
+      "selectionSource": "standalone",
+      "linkedFormChoice": {
+        "fieldId": "82000000-0000-4000-8000-000000000001",
+        "optionId": "82000000-0000-4000-8000-000000000101"
+      },
+      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
+  },
+  {
+    "name": "Reject PublicCalculatedAddOnLine with disabled turnaround and nonzero days",
+    "schema": "PublicCalculatedAddOnLine",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000001",
+      "groupLabel": "Delivery extras",
+      "addOnId": "81000000-0000-4000-8000-000000000001",
+      "label": "Source file package",
+      "visibility": "client_selectable",
+      "selectionSource": "standalone",
+      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 1,
+      "additionalWorkingDays": 1
+    }
+  },
+  {
+    "name": "Reject PublicCalculatedAddOnLine with enabled turnaround and zero days",
+    "schema": "PublicCalculatedAddOnLine",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000001",
+      "groupLabel": "Delivery extras",
+      "addOnId": "81000000-0000-4000-8000-000000000001",
+      "label": "Source file package",
+      "visibility": "client_selectable",
+      "selectionSource": "standalone",
+      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "additionalTurnaroundEnabled": true,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
+  },
+  {
+    "name": "Reject PublicCalculatedAddOnLine exposing quote_only option",
+    "schema": "PublicCalculatedAddOnLine",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000003",
+      "groupLabel": "Custom studio options",
+      "addOnId": "81000000-0000-4000-8000-000000000004",
+      "label": "Archival print proof",
+      "visibility": "quote_only",
+      "selectionSource": "standalone",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
+  },
+  {
+    "name": "Valid AuthorizedCalculatedAddOnLine for quote_only option",
+    "schema": "AuthorizedCalculatedAddOnLine",
+    "valid": true,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000003",
+      "groupLabel": "Custom studio options",
+      "addOnId": "81000000-0000-4000-8000-000000000004",
+      "label": "Archival print proof",
+      "visibility": "quote_only",
+      "selectionSource": "standalone",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
+  },
+  {
+    "name": "Reject AuthorizedCalculatedAddOnLine with enabled turnaround and zero days",
+    "schema": "AuthorizedCalculatedAddOnLine",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000003",
+      "groupLabel": "Custom studio options",
+      "addOnId": "81000000-0000-4000-8000-000000000004",
+      "label": "Archival print proof",
+      "visibility": "quote_only",
+      "selectionSource": "standalone",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "additionalTurnaroundEnabled": true,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
+  },
+  {
+    "name": "Valid PolicyChargeSuggestion pending confirmation",
+    "schema": "PolicyChargeSuggestion",
+    "valid": true,
+    "value": {
+      "suggestionId": "85000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license from Service Policy",
+      "status": "pending_confirmation",
+      "includedInTotal": false,
+      "proposedUnitRule": {
+        "kind": "fixed",
+        "unitAmount": { "currency": "IDR", "amount": 200000 }
+      },
+      "proposedQuantity": 1,
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "83000000-0000-4000-8000-000000000001",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/distributionTerms"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid PolicyChargeSuggestion after Designer confirmation",
+    "schema": "PolicyChargeSuggestion",
+    "valid": true,
+    "value": {
+      "suggestionId": "85000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license from Service Policy",
+      "status": "confirmed",
+      "includedInTotal": false,
+      "confirmedItemId": "87000000-0000-4000-8000-000000000001",
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "83000000-0000-4000-8000-000000000001",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/distributionTerms"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid PolicyChargeSuggestion dismissed without confirmedItemId",
+    "schema": "PolicyChargeSuggestion",
+    "valid": true,
+    "value": {
+      "suggestionId": "85000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license from Service Policy",
+      "status": "dismissed",
+      "includedInTotal": false,
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "83000000-0000-4000-8000-000000000001",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/distributionTerms"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PolicyChargeSuggestion confirmed without confirmedItemId",
+    "schema": "PolicyChargeSuggestion",
+    "valid": false,
+    "value": {
+      "suggestionId": "85000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license from Service Policy",
+      "status": "confirmed",
+      "includedInTotal": false,
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "83000000-0000-4000-8000-000000000001",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/distributionTerms"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PolicyChargeSuggestion pending with confirmedItemId",
+    "schema": "PolicyChargeSuggestion",
+    "valid": false,
+    "value": {
+      "suggestionId": "85000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license from Service Policy",
+      "status": "pending_confirmation",
+      "includedInTotal": false,
+      "confirmedItemId": "87000000-0000-4000-8000-000000000001",
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "83000000-0000-4000-8000-000000000001",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/distributionTerms"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PolicyChargeSuggestion with includedInTotal true",
+    "schema": "PolicyChargeSuggestion",
+    "valid": false,
+    "value": {
+      "suggestionId": "85000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license from Service Policy",
+      "status": "pending_confirmation",
+      "includedInTotal": true,
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "83000000-0000-4000-8000-000000000001",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/distributionTerms"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PolicyChargeSuggestion without a ServicePolicy citation",
+    "schema": "PolicyChargeSuggestion",
+    "valid": false,
+    "value": {
+      "suggestionId": "85000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license from Service Policy",
+      "status": "pending_confirmation",
+      "includedInTotal": false,
+      "citations": [
+        {
+          "source": {
+            "kind": "Brief",
+            "id": "20000000-0000-4000-8000-000000000104",
+            "revision": 1
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/description"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid UndocumentedPricingCondition without fee fields",
+    "schema": "UndocumentedPricingCondition",
+    "valid": true,
+    "value": {
+      "conditionId": "86000000-0000-4000-8000-000000000001",
+      "summary": "Request mentions multi-language typesetting across four booklets without a matching add-on rule.",
+      "citations": [
+        {
+          "source": {
+            "kind": "Brief",
+            "id": "20000000-0000-4000-8000-000000000104",
+            "revision": 1
+          },
+          "locator": {
+            "kind": "Block",
+            "blockId": "60000000-0000-4000-8000-000000000101",
+            "quote": "Typesetting in four languages is needed for the booklet series."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject UndocumentedPricingCondition containing a fee amount",
+    "schema": "UndocumentedPricingCondition",
+    "valid": false,
+    "value": {
+      "conditionId": "86000000-0000-4000-8000-000000000001",
+      "summary": "Request mentions multi-language typesetting across four booklets without a matching add-on rule.",
+      "amount": { "currency": "IDR", "amount": 100000 },
+      "citations": [
+        {
+          "source": {
+            "kind": "Brief",
+            "id": "20000000-0000-4000-8000-000000000104",
+            "revision": 1
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/description"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid ConfirmedCustomQuoteItemInput from ServicePolicy suggestion",
+    "schema": "ConfirmedCustomQuoteItemInput",
+    "valid": true,
+    "value": {
+      "itemId": "87000000-0000-4000-8000-000000000001",
+      "sourceSuggestionId": "85000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "quantity": 1,
+      "additionalTurnaround": { "enabled": false },
+      "confirmedByDesigner": true,
+      "catalogMutation": "none",
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "83000000-0000-4000-8000-000000000001",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/distributionTerms"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject ConfirmedCustomQuoteItemInput with confirmedByDesigner false",
+    "schema": "ConfirmedCustomQuoteItemInput",
+    "valid": false,
+    "value": {
+      "itemId": "87000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "quantity": 1,
+      "additionalTurnaround": { "enabled": false },
+      "confirmedByDesigner": false,
+      "catalogMutation": "none"
+    }
+  },
+  {
+    "name": "Reject ConfirmedCustomQuoteItemInput attempting catalog mutation",
+    "schema": "ConfirmedCustomQuoteItemInput",
+    "valid": false,
+    "value": {
+      "itemId": "87000000-0000-4000-8000-000000000001",
+      "label": "Extended distribution license",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "quantity": 1,
+      "additionalTurnaround": { "enabled": false },
+      "confirmedByDesigner": true,
+      "catalogMutation": "update_service"
+    }
+  },
+  {
+    "name": "Valid ConfirmedCustomQuoteItemLine with disabled turnaround",
+    "schema": "ConfirmedCustomQuoteItemLine",
+    "valid": true,
+    "value": {
+      "itemId": "87000000-0000-4000-8000-000000000001",
+      "sourceSuggestionId": "85000000-0000-4000-8000-000000000001",
+      "scope": "commission_only",
+      "catalogMutation": "none",
+      "confirmedByDesigner": true,
+      "label": "Extended distribution license",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 200000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0,
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "83000000-0000-4000-8000-000000000001",
+            "revision": 3
+          },
+          "locator": {
+            "kind": "Field",
+            "pointer": "/distributionTerms"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject ConfirmedCustomQuoteItemLine with catalog scope",
+    "schema": "ConfirmedCustomQuoteItemLine",
+    "valid": false,
+    "value": {
+      "itemId": "87000000-0000-4000-8000-000000000001",
+      "scope": "catalog",
+      "catalogMutation": "none",
+      "confirmedByDesigner": true,
+      "label": "Extended distribution license",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 200000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
+  },
+  {
+    "name": "Reject ConfirmedCustomQuoteItemLine with enabled turnaround and zero days",
+    "schema": "ConfirmedCustomQuoteItemLine",
+    "valid": false,
+    "value": {
+      "itemId": "87000000-0000-4000-8000-000000000001",
+      "scope": "commission_only",
+      "catalogMutation": "none",
+      "confirmedByDesigner": true,
+      "label": "Extended distribution license",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 200000 },
+      "additionalTurnaroundEnabled": true,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
+  },
+  {
+    "name": "Reject ConfirmedCustomQuoteItemLine with disabled turnaround and nonzero days",
+    "schema": "ConfirmedCustomQuoteItemLine",
+    "valid": false,
+    "value": {
+      "itemId": "87000000-0000-4000-8000-000000000001",
+      "scope": "commission_only",
+      "catalogMutation": "none",
+      "confirmedByDesigner": true,
+      "label": "Extended distribution license",
+      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 200000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 1,
+      "additionalWorkingDays": 1
+    }
+  },
+  {
+    "name": "Valid PublicEstimateRequest with linked answer and standalone selection",
+    "schema": "PublicEstimateRequest",
+    "valid": true,
+    "value": {
+      "serviceRevision": 4,
+      "intendedUse": "Editorial campaign website and social media posts",
+      "answers": [
+        {
+          "fieldId": "82000000-0000-4000-8000-000000000001",
+          "type": "choice",
+          "value": ["82000000-0000-4000-8000-000000000101"]
+        }
+      ],
+      "selections": [
+        {
+          "addOnId": "81000000-0000-4000-8000-000000000001",
+          "quantity": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PublicEstimateRequest with duplicate selection",
+    "schema": "PublicEstimateRequest",
+    "valid": false,
+    "value": {
+      "serviceRevision": 4,
+      "answers": [],
+      "selections": [
+        { "addOnId": "81000000-0000-4000-8000-000000000001", "quantity": 1 },
+        { "addOnId": "81000000-0000-4000-8000-000000000001", "quantity": 1 }
+      ]
+    }
+  },
+  {
+    "name": "Reject PublicEstimateRequest carrying customItems",
+    "schema": "PublicEstimateRequest",
+    "valid": false,
+    "value": {
+      "serviceRevision": 4,
+      "answers": [],
+      "selections": [],
+      "customItems": []
+    }
+  },
+  {
+    "name": "Valid PublicEstimateResult for IDR 500000 plus two 10 percent extras totaling 600000 and plus 4 Working Days",
+    "schema": "PublicEstimateResult",
+    "valid": true,
+    "value": {
+      "path": "public_estimate",
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 4,
+      "commitment": "non_binding_estimate",
+      "pricingBasis": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": false,
+        "feeAdjustsDates": false
+      },
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnLines": [
+        {
+          "groupId": "80000000-0000-4000-8000-000000000001",
+          "groupLabel": "Delivery extras",
+          "addOnId": "81000000-0000-4000-8000-000000000001",
+          "label": "Source file package",
+          "visibility": "client_selectable",
+          "selectionSource": "standalone",
+          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "quantity": 1,
+          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "additionalTurnaroundEnabled": true,
+          "additionalWorkingDaysPerUnit": 2,
+          "additionalWorkingDays": 2
+        },
+        {
+          "groupId": "80000000-0000-4000-8000-000000000002",
+          "groupLabel": "Format options",
+          "addOnId": "81000000-0000-4000-8000-000000000002",
+          "label": "Print layout export",
+          "visibility": "client_selectable",
+          "selectionSource": "linked_choice",
+          "linkedFormChoice": {
+            "fieldId": "82000000-0000-4000-8000-000000000001",
+            "optionId": "82000000-0000-4000-8000-000000000101"
+          },
+          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "quantity": 1,
+          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "additionalTurnaroundEnabled": true,
+          "additionalWorkingDaysPerUnit": 2,
+          "additionalWorkingDays": 2
+        }
+      ],
+      "addOnsSubtotal": { "currency": "IDR", "amount": 100000 },
+      "totalAmount": { "currency": "IDR", "amount": 600000 },
+      "additionalWorkingDays": 4,
+      "estimatedTurnaroundWorkingDays": 9
+    }
+  },
+  {
+    "name": "Valid PublicEstimateResult half-unit rounding IDR 50005 at 1000 bps qty 2 to unit 5001 line 10002 total 60007",
+    "schema": "PublicEstimateResult",
+    "valid": true,
+    "value": {
+      "path": "public_estimate",
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 4,
+      "commitment": "non_binding_estimate",
+      "pricingBasis": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": false,
+        "feeAdjustsDates": false
+      },
+      "basePrice": { "currency": "IDR", "amount": 50005 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnLines": [
+        {
+          "groupId": "80000000-0000-4000-8000-000000000001",
+          "groupLabel": "Delivery extras",
+          "addOnId": "81000000-0000-4000-8000-000000000005",
+          "label": "High-resolution master",
+          "visibility": "client_selectable",
+          "selectionSource": "standalone",
+          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 5001 },
+          "quantity": 2,
+          "lineAmount": { "currency": "IDR", "amount": 10002 },
+          "additionalTurnaroundEnabled": false,
+          "additionalWorkingDaysPerUnit": 0,
+          "additionalWorkingDays": 0
+        }
+      ],
+      "addOnsSubtotal": { "currency": "IDR", "amount": 10002 },
+      "totalAmount": { "currency": "IDR", "amount": 60007 },
+      "additionalWorkingDays": 0,
+      "estimatedTurnaroundWorkingDays": 5
+    }
+  },
+  {
+    "name": "Reject PublicEstimateResult leaking policySuggestions",
+    "schema": "PublicEstimateResult",
+    "valid": false,
+    "value": {
+      "path": "public_estimate",
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 4,
+      "commitment": "non_binding_estimate",
+      "pricingBasis": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": false,
+        "feeAdjustsDates": false
+      },
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnLines": [],
+      "addOnsSubtotal": { "currency": "IDR", "amount": 0 },
+      "totalAmount": { "currency": "IDR", "amount": 500000 },
+      "additionalWorkingDays": 0,
+      "estimatedTurnaroundWorkingDays": 5,
+      "policySuggestions": []
+    }
+  },
+  {
+    "name": "Valid AuthorizedQuoteCalculationRequest with confirmed custom item on bound revision 3",
+    "schema": "AuthorizedQuoteCalculationRequest",
+    "valid": true,
+    "value": {
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 3,
+      "intendedUse": "Product catalog distribution across digital channels",
+      "answers": [
+        {
+          "fieldId": "82000000-0000-4000-8000-000000000001",
+          "type": "choice",
+          "value": ["82000000-0000-4000-8000-000000000101"]
+        }
+      ],
+      "selections": [{ "addOnId": "81000000-0000-4000-8000-000000000001", "quantity": 1 }],
+      "customItems": [
+        {
+          "itemId": "87000000-0000-4000-8000-000000000001",
+          "sourceSuggestionId": "85000000-0000-4000-8000-000000000001",
+          "label": "Extended distribution license",
+          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+          "quantity": 1,
+          "additionalTurnaround": { "enabled": false },
+          "confirmedByDesigner": true,
+          "catalogMutation": "none"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject AuthorizedQuoteCalculationRequest missing customItems",
+    "schema": "AuthorizedQuoteCalculationRequest",
+    "valid": false,
+    "value": {
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 3,
+      "answers": [],
+      "selections": []
+    }
+  },
+  {
+    "name": "Valid AuthorizedQuoteCalculationResult revision 3 before confirmation with quote_only option and newerServiceRevisionAvailable",
+    "schema": "AuthorizedQuoteCalculationResult",
+    "valid": true,
+    "value": {
+      "path": "authorized_quote",
+      "calculationId": "84000000-0000-4000-8000-000000000001",
+      "quoteRef": {
+        "kind": "QuoteCalculation",
+        "id": "84000000-0000-4000-8000-000000000001"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 3,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "83000000-0000-4000-8000-000000000001",
+        "revision": 3
+      },
+      "newerServiceRevisionAvailable": true,
+      "commitment": "quote_not_proposal",
+      "catalogMutated": false,
+      "pricingBasis": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": false,
+        "feeAdjustsDates": false
+      },
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnLines": [
+        {
+          "groupId": "80000000-0000-4000-8000-000000000001",
+          "groupLabel": "Delivery extras",
+          "addOnId": "81000000-0000-4000-8000-000000000001",
+          "label": "Source file package",
+          "visibility": "client_selectable",
+          "selectionSource": "standalone",
+          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "quantity": 1,
+          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "additionalTurnaroundEnabled": true,
+          "additionalWorkingDaysPerUnit": 2,
+          "additionalWorkingDays": 2
+        },
+        {
+          "groupId": "80000000-0000-4000-8000-000000000002",
+          "groupLabel": "Format options",
+          "addOnId": "81000000-0000-4000-8000-000000000002",
+          "label": "Print layout export",
+          "visibility": "client_selectable",
+          "selectionSource": "linked_choice",
+          "linkedFormChoice": {
+            "fieldId": "82000000-0000-4000-8000-000000000001",
+            "optionId": "82000000-0000-4000-8000-000000000101"
+          },
+          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "quantity": 1,
+          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "additionalTurnaroundEnabled": true,
+          "additionalWorkingDaysPerUnit": 2,
+          "additionalWorkingDays": 2
+        },
+        {
+          "groupId": "80000000-0000-4000-8000-000000000003",
+          "groupLabel": "Custom studio options",
+          "addOnId": "81000000-0000-4000-8000-000000000004",
+          "label": "Archival print proof",
+          "visibility": "quote_only",
+          "selectionSource": "standalone",
+          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+          "quantity": 1,
+          "lineAmount": { "currency": "IDR", "amount": 150000 },
+          "additionalTurnaroundEnabled": false,
+          "additionalWorkingDaysPerUnit": 0,
+          "additionalWorkingDays": 0
+        }
+      ],
+      "addOnsSubtotal": { "currency": "IDR", "amount": 250000 },
+      "customItems": [],
+      "customItemsSubtotal": { "currency": "IDR", "amount": 0 },
+      "totalAmount": { "currency": "IDR", "amount": 750000 },
+      "additionalWorkingDays": 4,
+      "estimatedTurnaroundWorkingDays": 9,
+      "policySuggestions": [
+        {
+          "suggestionId": "85000000-0000-4000-8000-000000000001",
+          "label": "Extended distribution license from Service Policy",
+          "status": "pending_confirmation",
+          "includedInTotal": false,
+          "proposedUnitRule": {
+            "kind": "fixed",
+            "unitAmount": { "currency": "IDR", "amount": 200000 }
+          },
+          "proposedQuantity": 1,
+          "citations": [
+            {
+              "source": {
+                "kind": "ServicePolicy",
+                "id": "83000000-0000-4000-8000-000000000001",
+                "revision": 3
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/distributionTerms"
+              }
+            }
+          ]
+        }
+      ],
+      "undocumentedConditions": [
+        {
+          "conditionId": "86000000-0000-4000-8000-000000000001",
+          "summary": "Request mentions multi-language typesetting across four booklets without a matching add-on rule.",
+          "citations": [
+            {
+              "source": {
+                "kind": "Brief",
+                "id": "20000000-0000-4000-8000-000000000104",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Block",
+                "blockId": "60000000-0000-4000-8000-000000000101",
+                "quote": "Typesetting in four languages is needed for the booklet series."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid AuthorizedQuoteCalculationResult revision 3 after Designer confirms custom item",
+    "schema": "AuthorizedQuoteCalculationResult",
+    "valid": true,
+    "value": {
+      "path": "authorized_quote",
+      "calculationId": "84000000-0000-4000-8000-000000000002",
+      "quoteRef": {
+        "kind": "QuoteCalculation",
+        "id": "84000000-0000-4000-8000-000000000002"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 3,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "83000000-0000-4000-8000-000000000001",
+        "revision": 3
+      },
+      "newerServiceRevisionAvailable": true,
+      "commitment": "quote_not_proposal",
+      "catalogMutated": false,
+      "pricingBasis": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": false,
+        "feeAdjustsDates": false
+      },
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnLines": [
+        {
+          "groupId": "80000000-0000-4000-8000-000000000001",
+          "groupLabel": "Delivery extras",
+          "addOnId": "81000000-0000-4000-8000-000000000001",
+          "label": "Source file package",
+          "visibility": "client_selectable",
+          "selectionSource": "standalone",
+          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "quantity": 1,
+          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "additionalTurnaroundEnabled": true,
+          "additionalWorkingDaysPerUnit": 2,
+          "additionalWorkingDays": 2
+        },
+        {
+          "groupId": "80000000-0000-4000-8000-000000000002",
+          "groupLabel": "Format options",
+          "addOnId": "81000000-0000-4000-8000-000000000002",
+          "label": "Print layout export",
+          "visibility": "client_selectable",
+          "selectionSource": "linked_choice",
+          "linkedFormChoice": {
+            "fieldId": "82000000-0000-4000-8000-000000000001",
+            "optionId": "82000000-0000-4000-8000-000000000101"
+          },
+          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "quantity": 1,
+          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "additionalTurnaroundEnabled": true,
+          "additionalWorkingDaysPerUnit": 2,
+          "additionalWorkingDays": 2
+        }
+      ],
+      "addOnsSubtotal": { "currency": "IDR", "amount": 100000 },
+      "customItems": [
+        {
+          "itemId": "87000000-0000-4000-8000-000000000001",
+          "sourceSuggestionId": "85000000-0000-4000-8000-000000000001",
+          "scope": "commission_only",
+          "catalogMutation": "none",
+          "confirmedByDesigner": true,
+          "label": "Extended distribution license",
+          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+          "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+          "quantity": 1,
+          "lineAmount": { "currency": "IDR", "amount": 200000 },
+          "additionalTurnaroundEnabled": false,
+          "additionalWorkingDaysPerUnit": 0,
+          "additionalWorkingDays": 0,
+          "citations": [
+            {
+              "source": {
+                "kind": "ServicePolicy",
+                "id": "83000000-0000-4000-8000-000000000001",
+                "revision": 3
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/distributionTerms"
+              }
+            }
+          ]
+        }
+      ],
+      "customItemsSubtotal": { "currency": "IDR", "amount": 200000 },
+      "totalAmount": { "currency": "IDR", "amount": 800000 },
+      "additionalWorkingDays": 4,
+      "estimatedTurnaroundWorkingDays": 9,
+      "policySuggestions": [
+        {
+          "suggestionId": "85000000-0000-4000-8000-000000000001",
+          "label": "Extended distribution license from Service Policy",
+          "status": "confirmed",
+          "includedInTotal": false,
+          "confirmedItemId": "87000000-0000-4000-8000-000000000001",
+          "citations": [
+            {
+              "source": {
+                "kind": "ServicePolicy",
+                "id": "83000000-0000-4000-8000-000000000001",
+                "revision": 3
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/distributionTerms"
+              }
+            }
+          ]
+        }
+      ],
+      "undocumentedConditions": []
+    }
+  },
+  {
+    "name": "Reject AuthorizedQuoteCalculationResult with catalogMutated true",
+    "schema": "AuthorizedQuoteCalculationResult",
+    "valid": false,
+    "value": {
+      "path": "authorized_quote",
+      "calculationId": "84000000-0000-4000-8000-000000000001",
+      "quoteRef": {
+        "kind": "QuoteCalculation",
+        "id": "84000000-0000-4000-8000-000000000001"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 3,
+      "commitment": "quote_not_proposal",
+      "catalogMutated": true,
+      "pricingBasis": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": false,
+        "feeAdjustsDates": false
+      },
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnLines": [],
+      "addOnsSubtotal": { "currency": "IDR", "amount": 0 },
+      "customItems": [],
+      "customItemsSubtotal": { "currency": "IDR", "amount": 0 },
+      "totalAmount": { "currency": "IDR", "amount": 500000 },
+      "additionalWorkingDays": 0,
+      "estimatedTurnaroundWorkingDays": 5,
+      "policySuggestions": [],
+      "undocumentedConditions": []
+    }
+  },
+  {
+    "name": "Reject AuthorizedQuoteCalculationResult claiming commitment proposal_sent",
+    "schema": "AuthorizedQuoteCalculationResult",
+    "valid": false,
+    "value": {
+      "path": "authorized_quote",
+      "calculationId": "84000000-0000-4000-8000-000000000001",
+      "quoteRef": {
+        "kind": "QuoteCalculation",
+        "id": "84000000-0000-4000-8000-000000000001"
+      },
+      "commissionId": "20000000-0000-4000-8000-000000000102",
+      "serviceId": "20000000-0000-4000-8000-000000000103",
+      "serviceRevision": 3,
+      "commitment": "proposal_sent",
+      "catalogMutated": false,
+      "pricingBasis": {
+        "roundingMode": "half_up_per_unit",
+        "percentageBase": "base_price_only",
+        "compounding": false,
+        "feeAdjustsDates": false
+      },
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnLines": [],
+      "addOnsSubtotal": { "currency": "IDR", "amount": 0 },
+      "customItems": [],
+      "customItemsSubtotal": { "currency": "IDR", "amount": 0 },
+      "totalAmount": { "currency": "IDR", "amount": 500000 },
+      "additionalWorkingDays": 0,
+      "estimatedTurnaroundWorkingDays": 5,
+      "policySuggestions": [],
+      "undocumentedConditions": []
+    }
+  },
+  {
+    "name": "Authorized quote mismatch returns service_revision_mismatch conflict without silent rebase",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "service_revision_mismatch"
+    }
+  },
+  {
+    "name": "Unknown or private quote_only add-on returns uniform invalid_addon_selection",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_addon_selection",
+      "errors": [
+        {
+          "pointer": "/selections/0/addOnId",
+          "message": "Selection is not available for this Service revision."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Overflow returns pricing_calculation_overflow",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "pricing_calculation_overflow"
+    }
+  },
+  {
+    "name": "Cross-currency Money returns currency_mismatch",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "currency_mismatch"
+    }
+  },
+  {
+    "name": "Reject AuthorizedCalculatedAddOnLine with quote_only visibility and linked_choice source",
+    "schema": "AuthorizedCalculatedAddOnLine",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000003",
+      "groupLabel": "Custom studio options",
+      "addOnId": "81000000-0000-4000-8000-000000000004",
+      "label": "Archival print proof",
+      "visibility": "quote_only",
+      "selectionSource": "linked_choice",
+      "linkedFormChoice": {
+        "fieldId": "82000000-0000-4000-8000-000000000001",
+        "optionId": "82000000-0000-4000-8000-000000000101"
+      },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": { "currency": "IDR", "amount": 150000 }
+      },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
   }
 ]

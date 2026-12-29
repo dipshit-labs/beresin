@@ -25,6 +25,8 @@ security:
 tags:
   - name: Evidence
     description: Scoped read-only Brief evidence access for one active Analysis Run.
+  - name: Pricing
+    description: Scoped read-only deterministic Quote calculations for one active Analysis Run.
 paths:
   /analysis-runs/brief-evidence:
     post:
@@ -75,6 +77,59 @@ paths:
           $ref: '#/components/responses/StaleRunInput'
         '422':
           $ref: '#/components/responses/InvalidEvidenceLocator'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /analysis-runs/quote-calculations:
+    post:
+      operationId: calculateRunQuote
+      summary: Calculate a deterministic Quote for an active Analysis Run
+      tags: [Pricing]
+      security:
+        - workerBearer: []
+      description: |
+        Compute a deterministic Quote against the exact Service revision bound to an active Commission Agent Analysis Run. This operation is private to the worker over private HTTPS and must stay off the public web proxy.
+
+        Go owns authorization, pricing rules, calculation authority, and immutable Quote snapshot storage. The worker derives `commandId`, `mode`, and `input` from the validated `AnalyzeCommission` command in trusted Mastra `RequestContext`, never from model arguments or thread IDs. The request body forbids `customItems` because only a Designer can confirm commission-only custom items.
+
+        Go enforces these checks in order on every calculation.
+
+        1. **Worker authentication.** Go validates the dedicated per-environment Bearer credential and returns `401 worker_authentication_required` with `WWW-Authenticate: Bearer` on failure.
+        2. **Wire shape.** Go validates `schemaVersion: 2`, required fields, `mode: CommissionAgent`, `input`, `answers`, and `selections`, and rejects `customItems`. Exact duplicate array entries in `answers` or `selections` fail `uniqueItems: true`. Go returns `400 invalid_request` on wire validation failure.
+        3. **Immutable invocation binding and authorization.** Go verifies that `commandId` and `input.runId` belong to the same committed `AnalyzeCommission` invocation with persisted mode `CommissionAgent`. Go verifies that `workspaceId`, `commissionId`, `serviceId`, `serviceRevision`, and the full ordered `RunInput` match that invocation. Go returns uniform non-disclosing `403 pricing_access_denied` for any mismatch, foreign Workspace or Commission, wrong mode, or wrong Service revision. Go never falls back or silently rebases to a newer Service revision.
+        4. **Active run and freshness.** Go verifies that `input.runId` is still active and that the committed `RunInput` and fixture generation have not been superseded, cancelled, completed, failed, or invalidated. Go returns non-disclosing `409 stale_run_input` when the bound run or input is stale.
+        5. **Deterministic Quote calculation.** Go derives linked Add-ons from validated choice `answers` with `selectionSource: "linked_choice"`. Go resolves standalone `selections` with `selectionSource: "standalone"`. Go enforces order invariance across `answers` and `selections`. Percentage rules apply strictly to `basePrice.amount`. Go computes each percentage unit amount as `floor((basePrice.amount * basisPoints + 5000) / 10000)` using exact half-up rounding, then multiplies by `quantity`. Go rejects overflow above `9007199254740991`. Enabled turnaround rules add `workingDaysPerUnit * quantity` Working Days. Disabled rules add `0` Working Days. Calculation never mutates the Service catalog or adjusts dates from a fee alone.
+
+        On `200`, Go returns `AuthorizedQuoteCalculationResult` from the public v2 contract. Its `quoteRef` aligns with messaging v2 `CalculationRef` where `kind` is `QuoteCalculation`, and a `CalculationLine` citation pointer such as `/totalAmount` cites the returned snapshot total.
+
+        Every denial across `400`, `401`, `403`, `409`, and `422` is non-disclosing and authorizes zero inference retries. Repeating an `addOnId` with a different `quantity`, or any semantic duplicate after decoding, returns `422 duplicate_addon_selection`. On `422`, Go returns one of `missing_required_addon_group`, `addon_quantity_exceeds_maximum`, `duplicate_addon_selection`, `duplicate_linked_addon_selection`, `conflicting_addon_selection`, `invalid_addon_selection`, `pricing_calculation_overflow`, or `currency_mismatch`. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InternalQuoteCalculationRequest'
+      responses:
+        '200':
+          description: Go returned the deterministic Quote calculation for the bound Analysis Run.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '../../v2/openapi.yaml#/components/schemas/AuthorizedQuoteCalculationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/WorkerUnauthorized'
+        '403':
+          $ref: '#/components/responses/PricingAccessDenied'
+        '409':
+          $ref: '#/components/responses/StaleRunInput'
+        '422':
+          $ref: '#/components/responses/PricingCalculationUnprocessable'
         '503':
           $ref: '#/components/responses/Unavailable'
         default:
@@ -150,6 +205,24 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/InvalidEvidenceLocatorProblem'
+    PricingAccessDenied:
+      description: Go returned a uniform non-disclosing denial for an out-of-scope, mismatched, wrong-mode, or unauthorized Quote calculation request. Go never falls back to a newer Service revision and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/PricingAccessDeniedProblem'
+    PricingCalculationUnprocessable:
+      description: The Quote calculation request violated deterministic pricing rules. This denial is non-disclosing and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/PricingCalculationUnprocessableProblem'
     Unavailable:
       description: The internal Go service or its database is temporarily unavailable. This failure does not spend or reset the Analysis Run inference retry budget.
       headers:
@@ -479,3 +552,112 @@ components:
           type: string
           minLength: 1
           description: Optional uniform non-disclosing summary. Never expose database errors or stack traces.
+    InternalQuoteCalculationRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, commandId, mode, input, answers, selections]
+      description: >-
+        Private worker request for a deterministic Quote calculation bound to one active Commission Agent Analysis Run.
+        The worker derives commandId, mode, and input from the validated AnalyzeCommission invocation in trusted Mastra RequestContext.
+        The schema forbids customItems because only a Designer can confirm commission-only custom items.
+      properties:
+        schemaVersion:
+          type: integer
+          const: 2
+          description: Wire contract version matching AnalyzeCommission and v2 events.
+        commandId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+          description: Immutable AnalyzeCommission command ID bound to the same committed invocation as input.runId.
+        mode:
+          $ref: '#/components/schemas/BriefEvidenceReadMode'
+        input:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput'
+          description: >-
+            Exact immutable RunInput from the leased AnalyzeCommission command.
+            Go validates workspaceId, commissionId, serviceId, serviceRevision, and ordered bindings against the committed invocation.
+        intendedUse:
+          type: string
+          minLength: 1
+        answers:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '../../v2/openapi.yaml#/components/schemas/BriefAnswerInput'
+        selections:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '../../v2/openapi.yaml#/components/schemas/BriefAddOnSelection'
+    PricingAccessDeniedProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Uniform non-disclosing 403 RFC 9457 problem returned for out-of-scope, mismatched, wrong-mode, or unauthorized Quote calculation requests.
+        Go never discloses which check failed and never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 403
+        code:
+          type: string
+          const: pricing_access_denied
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never disclose foreign IDs, Service revisions, or failed predicates.
+    PricingCalculationUnprocessableProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 422 RFC 9457 problem returned when Quote calculation inputs violate deterministic pricing rules.
+        This denial never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 422
+        code:
+          type: string
+          enum:
+            - missing_required_addon_group
+            - addon_quantity_exceeds_maximum
+            - duplicate_addon_selection
+            - duplicate_linked_addon_selection
+            - conflicting_addon_selection
+            - invalid_addon_selection
+            - pricing_calculation_overflow
+            - currency_mismatch
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never disclose private quote_only options or internal pricing rules.
+        errors:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                format: json-pointer
+                minLength: 1
+                pattern: '^/(?:answers|selections|intendedUse)(?:/[A-Za-z0-9_~-]+)*$'
+                description: JSON Pointer restricted to request fields under /answers, /selections, or /intendedUse so errors never disclose catalog or private option paths.
+              message:
+                type: string
+                minLength: 1
