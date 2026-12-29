@@ -3528,5 +3528,32 @@
       "status": 422,
       "code": "currency_mismatch"
     }
+  },
+  {
+    "name": "Reject AuthorizedCalculatedAddOnLine with quote_only visibility and linked_choice source",
+    "schema": "AuthorizedCalculatedAddOnLine",
+    "valid": false,
+    "value": {
+      "groupId": "80000000-0000-4000-8000-000000000003",
+      "groupLabel": "Custom studio options",
+      "addOnId": "81000000-0000-4000-8000-000000000004",
+      "label": "Archival print proof",
+      "visibility": "quote_only",
+      "selectionSource": "linked_choice",
+      "linkedFormChoice": {
+        "fieldId": "82000000-0000-4000-8000-000000000001",
+        "optionId": "82000000-0000-4000-8000-000000000101"
+      },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": { "currency": "IDR", "amount": 150000 }
+      },
+      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "quantity": 1,
+      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "additionalTurnaroundEnabled": false,
+      "additionalWorkingDaysPerUnit": 0,
+      "additionalWorkingDays": 0
+    }
   }
 ]

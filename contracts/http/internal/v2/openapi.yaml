@@ -96,14 +96,14 @@ paths:
         Go enforces these checks in order on every calculation.
 
         1. **Worker authentication.** Go validates the dedicated per-environment Bearer credential and returns `401 worker_authentication_required` with `WWW-Authenticate: Bearer` on failure.
-        2. **Wire shape.** Go validates `schemaVersion: 2`, required fields, `mode: CommissionAgent`, `input`, `answers`, and `selections`, and rejects `customItems`. Go returns `400 invalid_request` on wire validation failure.
-        3. **Immutable invocation binding and authorization.** Go verifies that `commandId` and `input.runId` belong to the same committed `AnalyzeCommission` invocation with persisted mode `CommissionAgent`, matching `workspaceId`, `commissionId`, `serviceId`, `serviceRevision`, and the full ordered `RunInput`. Go returns uniform non-disclosing `403 pricing_access_denied` for any mismatch, foreign Workspace or Commission, wrong mode, or wrong Service revision. Go never falls back or silently rebases to a newer Service revision.
+        2. **Wire shape.** Go validates `schemaVersion: 2`, required fields, `mode: CommissionAgent`, `input`, `answers`, and `selections`, and rejects `customItems`. Exact duplicate array entries in `answers` or `selections` fail `uniqueItems: true`. Go returns `400 invalid_request` on wire validation failure.
+        3. **Immutable invocation binding and authorization.** Go verifies that `commandId` and `input.runId` belong to the same committed `AnalyzeCommission` invocation with persisted mode `CommissionAgent`. Go verifies that `workspaceId`, `commissionId`, `serviceId`, `serviceRevision`, and the full ordered `RunInput` match that invocation. Go returns uniform non-disclosing `403 pricing_access_denied` for any mismatch, foreign Workspace or Commission, wrong mode, or wrong Service revision. Go never falls back or silently rebases to a newer Service revision.
         4. **Active run and freshness.** Go verifies that `input.runId` is still active and that the committed `RunInput` and fixture generation have not been superseded, cancelled, completed, failed, or invalidated. Go returns non-disclosing `409 stale_run_input` when the bound run or input is stale.
-        5. **Deterministic Quote calculation.** Go derives linked Add-ons from validated choice `answers` with `selectionSource: "linked_choice"`, resolves standalone `selections` with `selectionSource: "standalone"`, enforces order invariance, applies percentage rules strictly to `basePrice.amount` with exact half-up per-unit rounding (`floor((basePrice.amount * basisPoints + 5000) / 10000) * quantity`), rejects overflow above `9007199254740991`, adds `workingDaysPerUnit * quantity` only for enabled turnaround rules, and never mutates the Service catalog or adjusts dates from a fee alone.
+        5. **Deterministic Quote calculation.** Go derives linked Add-ons from validated choice `answers` with `selectionSource: "linked_choice"`. Go resolves standalone `selections` with `selectionSource: "standalone"`. Go enforces order invariance across `answers` and `selections`. Percentage rules apply strictly to `basePrice.amount`. Go computes each percentage unit amount as `floor((basePrice.amount * basisPoints + 5000) / 10000)` using exact half-up rounding, then multiplies by `quantity`. Go rejects overflow above `9007199254740991`. Enabled turnaround rules add `workingDaysPerUnit * quantity` Working Days. Disabled rules add `0` Working Days. Calculation never mutates the Service catalog or adjusts dates from a fee alone.
 
         On `200`, Go returns `AuthorizedQuoteCalculationResult` from the public v2 contract. Its `quoteRef` aligns with messaging v2 `CalculationRef` where `kind` is `QuoteCalculation`, and a `CalculationLine` citation pointer such as `/totalAmount` cites the returned snapshot total.
 
-        Every denial across `400`, `401`, `403`, `409`, and `422` is non-disclosing and authorizes zero inference retries. On `422`, Go returns one of `missing_required_addon_group`, `addon_quantity_exceeds_maximum`, `duplicate_addon_selection`, `duplicate_linked_addon_selection`, `conflicting_addon_selection`, `invalid_addon_selection`, `pricing_calculation_overflow`, or `currency_mismatch`. Every response sends `Cache-Control: no-store`.
+        Every denial across `400`, `401`, `403`, `409`, and `422` is non-disclosing and authorizes zero inference retries. Repeating an `addOnId` with a different `quantity`, or any semantic duplicate after decoding, returns `422 duplicate_addon_selection`. On `422`, Go returns one of `missing_required_addon_group`, `addon_quantity_exceeds_maximum`, `duplicate_addon_selection`, `duplicate_linked_addon_selection`, `conflicting_addon_selection`, `invalid_addon_selection`, `pricing_calculation_overflow`, or `currency_mismatch`. Every response sends `Cache-Control: no-store`.
       requestBody:
         required: true
         content:
@@ -656,6 +656,8 @@ components:
                 type: string
                 format: json-pointer
                 minLength: 1
+                pattern: '^/(?:answers|selections|intendedUse)(?:/[A-Za-z0-9_~-]+)*$'
+                description: JSON Pointer restricted to request fields under /answers, /selections, or /intendedUse so errors never disclose catalog or private option paths.
               message:
                 type: string
                 minLength: 1

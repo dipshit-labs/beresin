@@ -927,13 +927,15 @@ paths:
 
         Percentage rules apply strictly to `basePrice.amount` with no compounding. For each percentage rule, Go computes the per-unit amount as `floor((basePrice.amount * basisPoints + 5000) / 10000)` using exact half-up rounding, then multiplies by `quantity`. Any intermediate or final integer overflow above `9007199254740991` returns `422 pricing_calculation_overflow`.
 
-        Enabled additional turnaround rules add `workingDaysPerUnit * quantity` Working Days. Disabled rules add `0` Working Days. Fees alone never adjust dates (`feeAdjustsDates: false`). This endpoint never mutates the catalog, never creates a Request, Commission, Proposal, or Hold, and never discloses `quote_only` options or `agentGuidance`.
+        Enabled additional turnaround rules add `workingDaysPerUnit * quantity` Working Days. Disabled rules add `0` Working Days. Fees alone never adjust dates, and `feeAdjustsDates` is always `false`. This endpoint never mutates the catalog, never creates a Request, Commission, Proposal, or Hold, and never discloses `quote_only` options or `agentGuidance`.
+
+        Exact duplicate array entries in `answers` or `selections` fail `uniqueItems: true` and return `400 invalid_request`. Repeating an `addOnId` with a different `quantity`, or any semantic duplicate after decoding, returns `422 duplicate_addon_selection`.
 
         If `serviceRevision` does not match the current public Service revision, Go returns `409 service_changed`. Go returns `404` for a missing or unavailable Service. Domain validation failures return `422` with one of these problem codes.
 
         - `missing_required_addon_group` when a required public Add-on group has no valid selection.
         - `addon_quantity_exceeds_maximum` when a requested quantity exceeds the option's `maxQuantity`.
-        - `duplicate_addon_selection` when `selections` repeats an Add-on.
+        - `duplicate_addon_selection` when `selections` repeats an `addOnId` with a different `quantity` or creates a semantic duplicate after decoding.
         - `duplicate_linked_addon_selection` when `selections` names an Add-on already derived from `answers`.
         - `conflicting_addon_selection` when multiple options are selected in a `single` group or incompatible rules conflict.
         - `invalid_addon_selection` as a uniform non-disclosing denial for unknown IDs and private `quote_only` Add-on IDs.
@@ -984,19 +986,21 @@ paths:
 
         Require a valid `account_session` cookie and cross-site request forgery protection. Return `401` when authentication is missing or invalid. Return `403` when cross-site request forgery protection fails or the caller lacks Workspace authority. Return `404` when the Commission does not exist inside the caller's Workspace.
 
-        If `serviceRevision` does not match the Commission's bound Service revision, Go returns `409 service_revision_mismatch` without silently rebasing to a newer Service revision. When a newer Service revision exists in the catalog, Go may set `newerServiceRevisionAvailable: true` on `200` as an advisory flag only.
+        If `serviceRevision` does not match the Commission's bound Service revision, Go returns `409 service_revision_mismatch` without silently rebasing to a newer Service revision. When a newer Service revision exists in the catalog, Go sets `newerServiceRevisionAvailable` to `true` on `200`. This flag is advisory only.
 
-        Go derives linked Add-ons from validated choice `answers` with `selectionSource: "linked_choice"` and resolves standalone `selections` with `selectionSource: "standalone"`. Both `answers` and `selections` are order-invariant for totals and Working Days. Authorized quotes may include `quote_only` Add-ons chosen by the Designer and Designer-confirmed commission-only `customItems` with `catalogMutation: "none"`.
+        Go derives linked Add-ons from validated choice `answers` with `selectionSource: "linked_choice"` and resolves standalone `selections` with `selectionSource: "standalone"`. Both `answers` and `selections` are order-invariant for totals and Working Days. Authorized Quotes may include `quote_only` Add-ons chosen by the Designer and Designer-confirmed commission-only `customItems` with `catalogMutation: "none"`.
 
-        Percentage rules apply strictly to `basePrice.amount` with no compounding. For each percentage rule, Go computes the per-unit amount as `floor((basePrice.amount * basisPoints + 5000) / 10000)` using exact half-up rounding, then multiplies by `quantity`. Enabled additional turnaround rules add `workingDaysPerUnit * quantity` Working Days. Disabled rules add `0` Working Days. Fees alone never adjust dates (`feeAdjustsDates: false`).
+        Percentage rules apply strictly to `basePrice.amount` with no compounding. For each percentage rule, Go computes the per-unit amount as `floor((basePrice.amount * basisPoints + 5000) / 10000)` using exact half-up rounding, then multiplies by `quantity`. Enabled additional turnaround rules add `workingDaysPerUnit * quantity` Working Days. Disabled rules add `0` Working Days. Fees alone never adjust dates, and `feeAdjustsDates` is always `false`.
 
-        Policy suggestions appear in `policySuggestions` with `includedInTotal: false`. An unconfirmed suggestion never changes totals until the Designer explicitly confirms a corresponding item in `customItems` and records `confirmedItemId`. Undocumented conditions appear in `undocumentedConditions` with citations and no fee or amount fields. Calculating a Quote never mutates the Service catalog (`catalogMutated: false`), never sends a Proposal (`commitment: "quote_not_proposal"`), and never reserves Capacity.
+        Policy suggestions appear in `policySuggestions` with `includedInTotal: false`. An unconfirmed suggestion never changes totals until the Designer explicitly confirms a corresponding item in `customItems` and records `confirmedItemId`. Undocumented conditions appear in `undocumentedConditions` with citations and no fee or amount fields. Calculating a Quote never mutates the Service catalog, so `catalogMutated` is always `false`. It never sends a Proposal, so `commitment` is always `quote_not_proposal`. It never reserves Capacity.
+
+        Exact duplicate array entries in `answers`, `selections`, or `customItems` fail `uniqueItems: true` and return `400 invalid_request`. Repeating an `addOnId` with a different `quantity`, or any semantic duplicate after decoding, returns `422 duplicate_addon_selection`.
 
         Domain validation failures return `422` with one of these problem codes.
 
         - `missing_required_addon_group` when a required Add-on group has no valid selection.
         - `addon_quantity_exceeds_maximum` when a requested quantity exceeds the option's `maxQuantity`.
-        - `duplicate_addon_selection` when `selections` repeats an Add-on.
+        - `duplicate_addon_selection` when `selections` repeats an `addOnId` with a different `quantity` or creates a semantic duplicate after decoding.
         - `duplicate_linked_addon_selection` when `selections` names an Add-on already derived from `answers`.
         - `conflicting_addon_selection` when multiple options are selected in a `single` group or incompatible rules conflict.
         - `invalid_addon_selection` as a uniform non-disclosing denial for unknown or out-of-scope Add-on IDs.
@@ -1889,10 +1893,7 @@ components:
       maximum: 9007199254740991
       description: Positive safe integer quantity or Working Day increment per unit.
     WorkingDaysCount:
-      type: integer
-      minimum: 0
-      maximum: 9007199254740991
-      description: Nonnegative safe integer count of additional Working Days.
+      $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger'
     BaseTurnaroundWorkingDays:
       type: integer
       minimum: 1
@@ -2136,7 +2137,7 @@ components:
         - basePrice
         - baseEstimatedTurnaroundWorkingDays
         - addOnGroups
-      description: Public Service pricing snapshot. Excludes groups containing only quote_only options, private options, effectivePolicyRef, and agentGuidance.
+      description: Public Service pricing snapshot. Excludes groups containing only quote_only options, private options, effectivePolicyRef, and agentGuidance. Go enforces unique groupId values, unique addOnId values, and unique linkedFormChoice references across groups.
       properties:
         serviceId:
           $ref: '#/components/schemas/Id'
@@ -2159,7 +2160,7 @@ components:
         - basePrice
         - baseEstimatedTurnaroundWorkingDays
         - addOnGroups
-      description: Authorized Service pricing snapshot for the Commission's bound Service revision, including private quote_only options, optional effectivePolicyRef, and optional agentGuidance.
+      description: Authorized Service pricing snapshot for the Commission's bound Service revision. Includes private quote_only options, optional effectivePolicyRef, and optional agentGuidance. Go enforces unique groupId values, unique addOnId values, and unique linkedFormChoice references across groups.
       properties:
         serviceId:
           $ref: '#/components/schemas/Id'
@@ -2274,7 +2275,7 @@ components:
         - additionalTurnaroundEnabled
         - additionalWorkingDaysPerUnit
         - additionalWorkingDays
-      description: Calculated line item for an authorized Add-on, permitting client_selectable or quote_only visibility.
+      description: Calculated line item for an authorized Add-on, permitting client_selectable or quote_only visibility. Private quote_only options must use standalone selectionSource and omit linkedFormChoice.
       properties:
         groupId:
           $ref: '#/components/schemas/Id'
@@ -2309,6 +2310,15 @@ components:
           $ref: '#/components/schemas/WorkingDaysCount'
       allOf:
         - if:
+            required: [visibility]
+            properties:
+              visibility:
+                const: quote_only
+          then:
+            properties:
+              selectionSource:
+                const: standalone
+        - if:
             required: [selectionSource]
             properties:
               selectionSource:
@@ -2339,7 +2349,7 @@ components:
       type: object
       additionalProperties: false
       required: [suggestionId, label, status, includedInTotal, citations]
-      description: Non-authoritative charge suggestion cited to a ServicePolicy. Never changes Quote totals directly; confirmation requires an explicit commission-only custom item.
+      description: Non-authoritative charge suggestion cited to a ServicePolicy. It never changes Quote totals directly. Confirmation requires an explicit commission-only custom item.
       properties:
         suggestionId:
           $ref: '#/components/schemas/Id'

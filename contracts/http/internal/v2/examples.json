@@ -1869,5 +1869,22 @@
       "code": "missing_required_addon_group",
       "errors": []
     }
+  },
+  {
+    "name": "Reject PricingCalculationUnprocessableProblem with catalog pointer outside request fields",
+    "schema": "PricingCalculationUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_addon_selection",
+      "errors": [
+        {
+          "pointer": "/catalog/0/price",
+          "message": "Selection is not available for the bound Service revision."
+        }
+      ]
+    }
   }
 ]
