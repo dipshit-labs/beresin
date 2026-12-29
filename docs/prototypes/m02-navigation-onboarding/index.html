@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kotak Masuk Desainer · Beresin</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-surface="work">
+    <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+
+    <div id="app-shell">
+      <header class="site-header" id="site-header"></header>
+      <main id="main-content" class="main-stage" tabindex="-1"></main>
+    </div>
+
+    <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div
+      id="live-alert"
+      class="sr-only"
+      role="alert"
+      aria-live="assertive"
+      aria-atomic="true"
+    ></div>
+
+    <div id="toast-viewport" class="toast-viewport" aria-label="Notifikasi"></div>
+
+    <button
+      type="button"
+      id="inspector-trigger-btn"
+      class="inspector-trigger"
+      aria-haspopup="dialog"
+      aria-expanded="false"
+      aria-controls="inspector-drawer"
+      title="Buka Prototype Inspector (Alt+P)"
+    >
+      <span>Prototipe</span>
+      <span aria-hidden="true">▾</span>
+    </button>
+
+    <!-- Mobile Navigation Dialog (mapped 1:1 to @base-ui/react/dialog) -->
+    <div id="mobile-nav-backdrop" class="drawer-backdrop" hidden>
+      <div
+        id="mobile-nav-dialog"
+        class="mobile-nav-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-nav-title"
+        tabindex="-1"
+      >
+        <div class="dialog-header">
+          <div class="stack-xs">
+            <h2 id="mobile-nav-title" class="dialog-title">Navigasi</h2>
+            <p class="muted text-xs" id="mobile-nav-subtitle"></p>
+          </div>
+          <button type="button" class="dialog-close" data-close-modal aria-label="Tutup menu">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="18"
+              height="18"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="dialog-body" id="mobile-nav-body"></div>
+      </div>
+    </div>
+
+    <!-- Bypass Clarification AlertDialog (mapped 1:1 to @base-ui/react/alert-dialog) -->
+    <div id="bypass-dialog-backdrop" class="dialog-backdrop" hidden>
+      <div
+        id="bypass-dialog"
+        class="dialog-popup"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="bypass-dialog-title"
+        aria-describedby="bypass-dialog-desc"
+        tabindex="-1"
+      >
+        <div class="dialog-header">
+          <div class="stack-xs">
+            <h2 id="bypass-dialog-title" class="dialog-title">
+              Lewati klarifikasi dan susun draf sekarang?
+            </h2>
+            <p id="bypass-dialog-desc" class="muted text-sm">
+              Permintaan klarifikasi yang sedang menunggu jawaban klien akan ditandai dilewati. Kamu
+              tetap bisa menyusun draf Proposal secara manual dari Brief yang sudah tersimpan.
+            </p>
+          </div>
+          <button type="button" class="dialog-close" data-close-modal aria-label="Tutup konfirmasi">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="18"
+              height="18"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="dialog-body">
+          <p class="muted text-sm">
+            Tindakan ini tidak mengirim Proposal ke klien dan tidak memesan slot jadwal sebelum kamu
+            menyetujui dan mengirimnya.
+          </p>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-outline" id="bypass-cancel-btn" data-close-modal>
+            Tetap tunggu klien
+          </button>
+          <button type="button" class="btn btn-primary" id="bypass-confirm-btn">
+            Lewati klarifikasi
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype Inspector Drawer (collapsed by default, Alt+P) -->
+    <div id="inspector-drawer-backdrop" class="drawer-backdrop" hidden>
+      <aside
+        id="inspector-drawer"
+        class="inspector-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="inspector-drawer-title"
+        tabindex="-1"
+      >
+        <div class="dialog-header">
+          <div class="stack-xs">
+            <h2 id="inspector-drawer-title" class="dialog-title">Prototype Inspector · M02.1</h2>
+            <p class="muted text-xs">
+              Pemilih skenario A1–C9 untuk tinjauan. Tutup panel ini untuk melihat antarmuka produk
+              bersih.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="dialog-close"
+            data-close-modal
+            aria-label="Tutup Prototype Inspector"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="18"
+              height="18"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="dialog-body" id="inspector-drawer-body"></div>
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-outline btn-sm" id="inspector-reset-btn">
+            Atur ulang data
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-close-modal>Tutup</button>
+        </div>
+      </aside>
+    </div>
+
+    <script src="./prototype.js"></script>
+  </body>
+</html>

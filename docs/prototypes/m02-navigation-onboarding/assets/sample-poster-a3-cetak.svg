@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <rect width="640" height="480" fill="#f2efe7" />
+  <!-- Print registration & crop marks -->
+  <g stroke="#122e27" stroke-opacity="0.32" stroke-width="1">
+    <line x1="156" y1="22" x2="156" y2="34" />
+    <line x1="144" y1="36" x2="154" y2="36" />
+    <line x1="484" y1="22" x2="484" y2="34" />
+    <line x1="486" y1="36" x2="496" y2="36" />
+    <line x1="156" y1="446" x2="156" y2="458" />
+    <line x1="144" y1="444" x2="154" y2="444" />
+    <line x1="484" y1="446" x2="484" y2="458" />
+    <line x1="486" y1="444" x2="496" y2="444" />
+  </g>
+  <!-- A3 Poster sheet shadow & paper -->
+  <rect x="162" y="42" width="322" height="404" rx="4" fill="#122e27" fill-opacity="0.08" />
+  <rect x="156" y="36" width="328" height="408" rx="3" fill="#fcfbf7" stroke="#122e27" stroke-opacity="0.18" stroke-width="1.25" />
+  <!-- Top editorial header bar -->
+  <text x="180" y="66" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="1.4">RUANG SUARA BANDUNG</text>
+  <text x="460" y="66" fill="#14604b" font-family="Figtree, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="end">18 JAN · 19.30</text>
+  <line x1="180" y1="78" x2="460" y2="78" stroke="#122e27" stroke-width="1.5" />
+  <!-- Big Swiss poster headline -->
+  <text x="178" y="128" fill="#122e27" font-family="Nunito, system-ui, sans-serif" font-size="42" font-weight="800" letter-spacing="-1.5">GELOMBANG</text>
+  <text x="178" y="168" fill="#14604b" font-family="Nunito, system-ui, sans-serif" font-size="42" font-weight="800" letter-spacing="-1.5">MALAM</text>
+  <!-- Risograph acoustic artwork block -->
+  <rect x="180" y="186" width="280" height="162" rx="4" fill="#122e27" />
+  <circle cx="258" cy="267" r="56" fill="#14604b" />
+  <circle cx="320" cy="267" r="46" fill="#ee926c" fill-opacity="0.92" />
+  <circle cx="384" cy="267" r="32" fill="#ffe895" />
+  <path d="M180 296 Q240 242 308 286 T460 256" stroke="#fcfbf7" stroke-width="3" fill="none" />
+  <path d="M180 314 Q250 264 320 302 T460 278" stroke="#c2eed2" stroke-width="1.75" fill="none" />
+  <!-- Lineup & print metadata -->
+  <line x1="180" y1="364" x2="460" y2="364" stroke="#122e27" stroke-opacity="0.22" stroke-width="1" />
+  <text x="180" y="384" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-size="12" font-weight="700">Sesi Akustik Ruang Kecil</text>
+  <text x="180" y="402" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-size="10.5" font-weight="500">Kuartet Pagi · Nada Pesisir · Loka Bunyi</text>
+  <text x="180" y="424" fill="#556e66" font-family="Figtree, system-ui, sans-serif" font-size="9.5" font-weight="600" letter-spacing="0.6">A3 · 297×420 MM · 300 DPI · CMYK</text>
+  <!-- CMYK swatch dots -->
+  <g transform="translate(402, 414)">
+    <circle cx="0" cy="6" r="5" fill="#122e27" />
+    <circle cx="15" cy="6" r="5" fill="#14604b" />
+    <circle cx="30" cy="6" r="5" fill="#ee926c" />
+    <circle cx="45" cy="6" r="5" fill="#ffe895" stroke="#122e27" stroke-opacity="0.2" stroke-width="0.8" />
+  </g>
+</svg>

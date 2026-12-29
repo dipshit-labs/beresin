@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none">
+  <rect width="640" height="480" fill="#eef4f0" />
+  <!-- Left card: Vertical 9:16 social story adaptation -->
+  <rect x="64" y="42" width="214" height="396" rx="14" fill="#fcfbf7" stroke="#122e27" stroke-opacity="0.16" stroke-width="1.25" />
+  <rect x="78" y="58" width="186" height="364" rx="8" fill="#122e27" />
+  <text x="96" y="88" fill="#ffe895" font-family="Figtree, system-ui, sans-serif" font-size="10" font-weight="700" letter-spacing="1.2">ADAPTASI CERITA 9:16</text>
+  <text x="96" y="128" fill="#fcfbf7" font-family="Nunito, system-ui, sans-serif" font-size="23" font-weight="800" letter-spacing="-0.6">GELOMBANG</text>
+  <text x="96" y="154" fill="#c2eed2" font-family="Nunito, system-ui, sans-serif" font-size="23" font-weight="800" letter-spacing="-0.6">MALAM</text>
+  <circle cx="148" cy="248" r="46" fill="#14604b" />
+  <circle cx="196" cy="248" r="34" fill="#ee926c" />
+  <circle cx="220" cy="220" r="14" fill="#ffe895" />
+  <path d="M78 274 Q142 232 192 268 T264 246" stroke="#fcfbf7" stroke-width="2.5" fill="none" />
+  <line x1="96" y1="336" x2="246" y2="336" stroke="#fcfbf7" stroke-opacity="0.25" stroke-width="1" />
+  <text x="96" y="358" fill="#fcfbf7" font-family="Figtree, system-ui, sans-serif" font-size="11" font-weight="600">Sabtu, 18 Januari · 19.30 WIB</text>
+  <text x="96" y="376" fill="#c2eed2" font-family="Figtree, system-ui, sans-serif" font-size="10">Ruang Suara · Bandung</text>
+  <rect x="96" y="390" width="96" height="20" rx="4" fill="#ffe895" />
+  <text x="144" y="404" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">1080×1920 PX</text>
+
+  <!-- Right top: Print specification card -->
+  <rect x="314" y="42" width="262" height="190" rx="12" fill="#fcfbf7" stroke="#122e27" stroke-opacity="0.14" stroke-width="1.25" />
+  <text x="336" y="74" fill="#556e66" font-family="Figtree, system-ui, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.8">PAKET FILE FINAL</text>
+  <line x1="336" y1="88" x2="554" y2="88" stroke="#122e27" stroke-opacity="0.12" stroke-width="1" />
+  <text x="336" y="114" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-size="13.5" font-weight="700">Poster Cetak A3</text>
+  <text x="336" y="133" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-size="11">PDF/X-1a · 300 DPI · Bleed 3 mm</text>
+  <text x="336" y="166" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-size="13.5" font-weight="700">Adaptasi Digital 9:16</text>
+  <text x="336" y="185" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-size="11">PNG sRGB · 1080×1920 px siap unggah</text>
+  <rect x="336" y="200" width="84" height="18" rx="4" fill="#e1efe6" />
+  <text x="378" y="213" fill="#14604b" font-family="Figtree, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">SIAP CETAK</text>
+
+  <!-- Right bottom: Color separation & risograph swatch bar -->
+  <rect x="314" y="252" width="262" height="186" rx="12" fill="#fcfbf7" stroke="#122e27" stroke-opacity="0.14" stroke-width="1.25" />
+  <text x="336" y="284" fill="#556e66" font-family="Figtree, system-ui, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.8">PALET SEPARASI CETAK</text>
+  <g transform="translate(336, 302)">
+    <rect x="0" y="0" width="48" height="72" rx="6" fill="#122e27" />
+    <rect x="57" y="0" width="48" height="72" rx="6" fill="#14604b" />
+    <rect x="114" y="0" width="48" height="72" rx="6" fill="#ee926c" />
+    <rect x="171" y="0" width="48" height="72" rx="6" fill="#ffe895" stroke="#122e27" stroke-opacity="0.18" stroke-width="1" />
+    <text x="24" y="90" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">Ink</text>
+    <text x="81" y="90" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">Pine</text>
+    <text x="138" y="90" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">Coral</text>
+    <text x="195" y="90" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">Butter</text>
+  </g>
+  <text x="336" y="418" fill="#556e66" font-family="Figtree, system-ui, sans-serif" font-size="10">Uji warna CMYK &amp; kontras tipografi jarak baca 2 m</text>
+</svg>
