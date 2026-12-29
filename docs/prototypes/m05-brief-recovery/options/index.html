@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>M05.3 — Perbandingan Opsi A vs Opsi B Brief Klien | Beresin</title>
+    <link rel="stylesheet" href="./options.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Lewati ke isi brief</a>
+
+    <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div
+      id="live-alert"
+      class="sr-only"
+      role="alert"
+      aria-live="assertive"
+      aria-atomic="true"
+    ></div>
+
+    <!-- Bar perbandingan Tahap 1 (hanya untuk review struktur, bukan bagian UI produksi) -->
+    <nav class="compare-bar" aria-label="Pengalih opsi struktur dan simulasi kondisi brief">
+      <div class="compare-bar-inner">
+        <div class="compare-bar-brand">
+          <span class="compare-badge">Simulasi Tahap 1</span>
+          <span class="compare-title">Perbandingan struktur Brief</span>
+        </div>
+
+        <div class="compare-controls">
+          <div class="compare-group" role="group" aria-label="Pilih opsi struktur">
+            <button
+              type="button"
+              class="compare-btn"
+              id="switch-opt-a"
+              data-option="a"
+              aria-pressed="true"
+            >
+              Opsi A · 2 Kolom + Ringkasan
+            </button>
+            <button
+              type="button"
+              class="compare-btn"
+              id="switch-opt-b"
+              data-option="b"
+              aria-pressed="false"
+            >
+              Opsi B · 4 Langkah Terpandu
+            </button>
+          </div>
+
+          <div class="compare-divider" aria-hidden="true"></div>
+
+          <div class="compare-group" role="group" aria-label="Simulasi kondisi brief">
+            <button
+              type="button"
+              class="compare-btn"
+              id="scenario-normal"
+              data-scenario="normal"
+              aria-pressed="true"
+            >
+              Normal
+            </button>
+            <button
+              type="button"
+              class="compare-btn"
+              id="scenario-expired"
+              data-scenario="expired"
+              aria-pressed="false"
+            >
+              1 klaim kedaluwarsa
+            </button>
+            <button
+              type="button"
+              class="compare-btn"
+              id="scenario-changed"
+              data-scenario="changed"
+              aria-pressed="false"
+            >
+              Service berubah
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Header produk 1 baris bersih (selaras #93) -->
+    <header class="site-header" id="site-header">
+      <div class="site-header-inner">
+        <div class="header-left">
+          <a href="#main-content" class="brand-link" aria-label="Beresin, kembali ke atas">
+            <img
+              src="../assets/beresin-mark.svg"
+              alt=""
+              width="28"
+              height="28"
+              class="brand-mark"
+            />
+            <span class="brand-wordmark">beresin</span>
+          </a>
+          <span class="header-sep hide-narrow" aria-hidden="true">/</span>
+          <span class="header-crumb hide-narrow">Nadia Pratama</span>
+          <span class="header-sep" aria-hidden="true">/</span>
+          <span class="header-crumb-active">Tulis brief</span>
+        </div>
+
+        <div class="header-right">
+          <span class="header-account" id="header-account-label">
+            <span class="hide-narrow">Draft lokal · Login saat kirim</span>
+            <span class="show-narrow">Draft lokal</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="main-stage" tabindex="-1"></main>
+
+    <div id="toast-region" class="toast-region" aria-label="Notifikasi"></div>
+
+    <script src="./options.js"></script>
+  </body>
+</html>
