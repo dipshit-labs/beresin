@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Poster Konser A3 · 300 DPI | Beresin</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-surface="public">
+    <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+
+    <!-- Stable pre-mounted live regions for screen reader announcements -->
+    <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div
+      id="live-alert"
+      class="sr-only"
+      role="alert"
+      aria-live="assertive"
+      aria-atomic="true"
+    ></div>
+
+    <!-- Single-row flat Topbar (switches cleanly between Public editorial & Daily Work app bar) -->
+    <header class="site-header" id="site-header"></header>
+
+    <!-- Primary Landmark -->
+    <main id="main-content" class="main-stage" tabindex="-1"></main>
+
+    <!-- Toast Viewport (mapped 1:1 to @base-ui/react/toast) -->
+    <section
+      id="toast-viewport"
+      class="toast-viewport"
+      aria-label="Daftar notifikasi"
+      aria-live="polite"
+    ></section>
+
+    <!-- Collapsed Low-Profile Prototype Inspector Trigger (Alt+P) -->
+    <button
+      type="button"
+      id="inspector-trigger"
+      class="inspector-trigger"
+      aria-haspopup="dialog"
+      aria-controls="inspector-drawer"
+      aria-expanded="false"
+      title="Buka panel skenario prototipe (Alt+P)"
+    >
+      <span>Prototipe ▾</span>
+    </button>
+
+    <!-- Mobile Navigation Dialog (mapped 1:1 to @base-ui/react/dialog) -->
+    <div id="mobile-menu-backdrop" class="dialog-backdrop" hidden>
+      <div
+        id="mobile-menu-dialog"
+        class="dialog-popup"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-menu-title"
+        tabindex="-1"
+      >
+        <div class="dialog-header">
+          <h2 id="mobile-menu-title" class="dialog-title">Menu</h2>
+          <button type="button" class="dialog-close" data-close-modal aria-label="Tutup menu">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              width="16"
+              height="16"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <nav id="mobile-menu-body" class="dialog-body" aria-label="Navigasi seluler"></nav>
+      </div>
+    </div>
+
+    <!-- Sign-in Interruption Dialog (mapped 1:1 to @base-ui/react/dialog) -->
+    <div id="interrupt-dialog-backdrop" class="dialog-backdrop" hidden>
+      <div
+        id="interrupt-dialog"
+        class="dialog-popup"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="interrupt-dialog-title"
+        aria-describedby="interrupt-dialog-desc"
+        tabindex="-1"
+      >
+        <div class="dialog-header">
+          <div class="stack-xs">
+            <h2 id="interrupt-dialog-title" class="dialog-title">Masuk untuk mengirim Brief</h2>
+            <p id="interrupt-dialog-desc" class="muted text-sm">
+              Akun terverifikasi diperlukan agar kamu bisa memantau Proposal dan proyek ini di satu
+              tempat.
+            </p>
+          </div>
+          <button type="button" class="dialog-close" data-close-modal aria-label="Tutup dialog">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              width="16"
+              height="16"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="dialog-body" id="interrupt-dialog-body"></div>
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-outline" data-close-modal>Kembali edit Brief</button>
+          <button type="button" class="btn btn-primary" id="interrupt-continue-btn">
+            Lanjut masuk atau daftar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sign-out Confirmation AlertDialog (mapped 1:1 to @base-ui/react/alert-dialog) -->
+    <div id="signout-dialog-backdrop" class="dialog-backdrop" hidden>
+      <div
+        id="signout-dialog"
+        class="dialog-popup"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="signout-dialog-title"
+        aria-describedby="signout-dialog-desc"
+        tabindex="-1"
+      >
+        <div class="dialog-header">
+          <div class="stack-xs">
+            <h2 id="signout-dialog-title" class="dialog-title">Keluar dari Akun ini?</h2>
+            <p id="signout-dialog-desc" class="muted text-sm">
+              Sesi Akun di peramban ini akan dicabut. Kamu perlu masuk ulang untuk membuka halaman
+              privat.
+            </p>
+          </div>
+          <button type="button" class="dialog-close" data-close-modal aria-label="Tutup dialog">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              width="16"
+              height="16"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="dialog-body">
+          <p class="muted text-sm">
+            Draf Brief yang belum dikirim di tab ini tetap tersimpan sementara sampai kamu menutup
+            tab.
+          </p>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-outline" id="signout-cancel-btn" data-close-modal>
+            Tetap masuk
+          </button>
+          <button type="button" class="btn btn-danger" id="signout-confirm-btn">
+            Keluar dari Akun
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype Inspector Drawer (all A1-C9 scenarios & edge-case triggers live here) -->
+    <div id="inspector-drawer-backdrop" class="drawer-backdrop" hidden>
+      <aside
+        id="inspector-drawer"
+        class="inspector-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="inspector-drawer-title"
+        tabindex="-1"
+      >
+        <div class="dialog-header">
+          <div class="stack-xs">
+            <h2 id="inspector-drawer-title" class="dialog-title">Prototype Inspector · M01.1</h2>
+            <p class="muted text-xs">
+              Kontrol skenario A1–C9 dan simulasi kontrak HTTP v2 (PR #104). Tutup drawer ini untuk
+              meninjau UI produk bersih.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="dialog-close"
+            data-close-modal
+            aria-label="Tutup Prototype Inspector"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              width="16"
+              height="16"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="dialog-body" id="inspector-drawer-body"></div>
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-outline btn-sm" id="inspector-reset-btn">
+            Atur ulang simulasi
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-close-modal>Tutup</button>
+        </div>
+      </aside>
+    </div>
+
+    <script src="./prototype.js"></script>
+  </body>
+</html>
