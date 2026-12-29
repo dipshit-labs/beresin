@@ -192,6 +192,10 @@ func (s *Store) ReplyToClarification(ctx context.Context, guest GuestAccess, cla
 			SELECT cl.run_id, cl.questions FROM clarifications cl JOIN agent_runs run ON run.id = cl.run_id
 			WHERE cl.id = $1 AND cl.commission_id = $2 AND cl.status = 'Pending' AND NOT run.invalidated
 			  AND run.status = 'WaitingClarification'
+			  AND NOT EXISTS (
+				  SELECT 1 FROM public.agent_commands cmd
+				  WHERE cmd.run_id = run.id AND cmd.schema_version = 2
+			  )
 		`, clarificationID, id).Scan(&runID, &questions)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoPendingClarification

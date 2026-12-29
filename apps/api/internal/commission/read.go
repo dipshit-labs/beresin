@@ -175,6 +175,10 @@ func (s *Store) ReadDesignerCommission(ctx context.Context, workspaceID, id uuid
 		FROM commissions c JOIN briefs b ON b.commission_id = c.id
 	`+latestRunJoin+`
 		LEFT JOIN clarifications cl ON cl.commission_id = c.id
+		  AND NOT EXISTS (
+			  SELECT 1 FROM public.agent_commands cmd
+			  WHERE cmd.run_id = cl.run_id AND cmd.schema_version = 2
+		  )
 		LEFT JOIN drafts d ON d.commission_id = c.id
 		WHERE c.workspace_id = $1 AND c.id = $2
 	`, workspaceID, id).Scan(destinations...)

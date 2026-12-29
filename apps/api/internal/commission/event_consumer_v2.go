@@ -1286,20 +1286,23 @@ func validateAndBuildV2DraftTerms(
 					return DraftTerms{}, false, nil
 				}
 			}
+			exclusions := make([]string, 0, len(group.Terms.Scope.Exclusions))
 			for _, item := range group.Terms.Scope.Exclusions {
 				if !permittedEvidenceText(item) {
 					return DraftTerms{}, false, nil
 				}
+				exclusions = append(exclusions, strings.TrimSpace(item))
 			}
 			desc := strings.TrimSpace(group.Terms.Scope.Description)
-			terms.Scope = &desc
-			if len(group.Terms.Scope.Deliverables) > 0 {
-				deliverables := make([]string, len(group.Terms.Scope.Deliverables))
-				for i, d := range group.Terms.Scope.Deliverables {
-					deliverables[i] = strings.TrimSpace(d)
-				}
-				terms.Deliverables = &deliverables
+			if len(exclusions) > 0 {
+				desc += "\nExclusions: " + strings.Join(exclusions, "; ")
 			}
+			terms.Scope = &desc
+			deliverables := make([]string, len(group.Terms.Scope.Deliverables))
+			for i, d := range group.Terms.Scope.Deliverables {
+				deliverables[i] = strings.TrimSpace(d)
+			}
+			terms.Deliverables = &deliverables
 		}
 		if group.Terms.UsageRights != nil {
 			if group.Terms.UsageRights.Terms != nil && !permittedEvidenceText(*group.Terms.UsageRights.Terms) {
@@ -1314,6 +1317,8 @@ func validateAndBuildV2DraftTerms(
 			if group.Terms.UsageRights.Terms != nil {
 				urTerms := strings.TrimSpace(*group.Terms.UsageRights.Terms)
 				terms.UsageRightsTerms = &urTerms
+			} else {
+				terms.UsageRightsTerms = nil
 			}
 		}
 	}

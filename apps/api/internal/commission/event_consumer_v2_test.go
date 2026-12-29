@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
 )
 
@@ -382,6 +383,7 @@ func TestV2EventConsumerAppliesLifecycleAndSafeActivity(t *testing.T) {
 	require.Equal(t, []string{"Sketsa awal", "Pewarnaan final"}, *draftTerms.MilestoneLabels)
 	require.NotNil(t, draftTerms.Scope)
 	require.Contains(t, *draftTerms.Scope, "Cocoa motif illustration")
+	require.Contains(t, *draftTerms.Scope, "Physical printing and die-cut fabrication")
 	require.NotNil(t, draftTerms.UsageRights)
 	require.Equal(t, "Commercial", *draftTerms.UsageRights)
 	require.NotEmpty(t, aiSnapshot)
@@ -442,6 +444,45 @@ func TestV2EventConsumerClarificationAndTerminalProtection(t *testing.T) {
 	`, g.commissionID).Scan(&clarificationID, &clarStatus, &questionsJSON))
 	require.Equal(t, "Pending", clarStatus)
 	require.Contains(t, string(questionsJSON), qID.String())
+
+	// Legacy v1 readers and ReplyToClarification must isolate v2-owned Clarifications:
+	// - ReadDesignerCommission & ReadGuestCommission must omit v2 Clarifications.
+	// - ReplyToClarification must reject the v2 Clarification without reopening the run
+	//   or enqueueing a v1 ResumeCommissionAnalysis command.
+	guestSessionHash := auth.HashToken("v2-clarification-guest-session")
+	_, err = h.iso.Pool.Exec(ctx, `
+		INSERT INTO guest_sessions (id, commission_id, token_hash, expires_at)
+		VALUES ($1, $2, $3, now() + interval '1 hour')
+	`, uuid.New(), g.commissionID, guestSessionHash)
+	require.NoError(t, err)
+	guestAccess := commission.GuestAccess{CommissionID: g.commissionID, SessionHash: guestSessionHash}
+
+	guestView, err := h.store.ReadGuestCommission(ctx, guestAccess)
+	require.NoError(t, err)
+	require.Empty(t, guestView.Clarification, "legacy guest reader must isolate v2 Clarifications")
+
+	designerView, err := h.store.ReadDesignerCommission(ctx, g.workspaceID, g.commissionID)
+	require.NoError(t, err)
+	require.Empty(t, designerView.Clarification, "legacy designer reader must isolate v2 Clarifications")
+
+	_, err = h.store.ReplyToClarification(ctx, guestAccess, clarificationID, []commission.ClarificationAnswer{
+		{QuestionID: qID, Answer: "Should be rejected by legacy v1 reply handler."},
+	})
+	var conflict *commission.Conflict
+	require.ErrorAs(t, err, &conflict)
+	require.Equal(t, "clarification_not_pending", conflict.Code)
+
+	var v1ResumeCount int
+	var postRejectClarStatus string
+	require.NoError(t, h.iso.Pool.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM agent_commands WHERE commission_id = $1 AND command_type = 'ResumeCommissionAnalysis'),
+		       (SELECT status FROM clarifications WHERE id = $2)
+	`, g.commissionID, clarificationID).Scan(&v1ResumeCount, &postRejectClarStatus))
+	require.Zero(t, v1ResumeCount, "legacy reply on v2 Clarification must not enqueue v1 ResumeCommissionAnalysis")
+	require.Equal(t, "Pending", postRejectClarStatus)
+	run, err = h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+	require.NoError(t, err)
+	require.Equal(t, "WaitingClarification", run.Status)
 
 	// Late events arriving after terminal WaitingClarification (even with fresh eventIds)
 	// must NOT reopen the run, add tool calls, create a second Clarification, or create a Draft.
@@ -562,6 +603,54 @@ func TestV2EventConsumerClarificationAndTerminalProtection(t *testing.T) {
 	require.Equal(t, "Completed", run.Status)
 	require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT count(*) FROM drafts WHERE commission_id = $1`, g.commissionID).Scan(&draftCount))
 	require.Equal(t, 1, draftCount)
+
+	// Dependent changeGroups: a later scope with explicit empty deliverables [] and
+	// updated exclusions must replace prior deliverables and exclusions cleanly.
+	gDep := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-dep-scope-empty", 1)
+	cDep := h.commitInitial(t, gDep, true, true)
+	group1ID, group2ID := uuid.New(), uuid.New()
+	h.publishV2Event(t, cDep, "CommissionAnalysisCompleted", "2026-12-30T03:12:00Z", map[string]any{
+		"findings":           []any{},
+		"unknowns":           []any{},
+		"suggestedQuestions": []any{},
+		"changeGroups": []any{
+			map[string]any{
+				"changeGroupId": group2ID,
+				"dependsOn":     []any{group1ID},
+				"terms": map[string]any{
+					"scope": map[string]any{
+						"description":  "Refined packaging illustration scope.",
+						"deliverables": []string{},
+						"exclusions":   []string{"No physical printing"},
+					},
+					"usageRights": map[string]any{"kind": "Personal"},
+				},
+			},
+			map[string]any{
+				"changeGroupId": group1ID,
+				"dependsOn":     []any{},
+				"terms": map[string]any{
+					"scope": map[string]any{
+						"description":  "Initial scope.",
+						"deliverables": []string{"Old deliverable"},
+						"exclusions":   []string{"Old exclusion"},
+					},
+					"usageRights": map[string]any{"kind": "Commercial", "terms": "Old commercial terms"},
+				},
+			},
+		},
+	})
+	h.consumeExpectClaimed(t)
+
+	var depTerms commission.DraftTerms
+	require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT terms FROM drafts WHERE commission_id = $1`, gDep.commissionID).Scan(&depTerms))
+	require.NotNil(t, depTerms.Scope)
+	require.Equal(t, "Refined packaging illustration scope.\nExclusions: No physical printing", *depTerms.Scope)
+	require.NotNil(t, depTerms.Deliverables)
+	require.Empty(t, *depTerms.Deliverables, "explicit empty deliverables array must replace prior group deliverables")
+	require.NotNil(t, depTerms.UsageRights)
+	require.Equal(t, "Personal", *depTerms.UsageRights)
+	require.Nil(t, depTerms.UsageRightsTerms, "later usageRights without terms must clear prior group terms")
 }
 
 func TestV2EventConsumerRejectsUnverifiedCitationsUnsafeContentAndBadPayloads(t *testing.T) {
