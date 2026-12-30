@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui'
 import { ApiError, createMockApiTransport, MOCK_DESIGNER_SLUG } from '@/lib/api'
 
+import { markReturnedFromAuth, saveBriefDraft } from './brief-draft-storage'
 import { PublicBriefFormView } from './public-brief-form-view'
 
 function renderWithToast(ui: ReactNode) {
@@ -17,6 +18,7 @@ describe('PublicBriefFormView', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
+    window.sessionStorage.clear()
   })
 
   it('submits required/optional fields, custom questions, and reference uploads (copying FileList before clearing) and renders demo magic-link banner', async () => {
@@ -333,5 +335,158 @@ describe('PublicBriefFormView', () => {
     expect(await screen.findByText('Brief Anda telah diterima')).toBeInTheDocument()
     // File A (1st), File B (2nd, advances clock +25s), File A refreshed before submit (3rd)
     expect(createUploadSpy).toHaveBeenCalledTimes(3)
+  })
+
+  it('restores recoverable Brief data and valid attachment claims after auth return without auto-submitting or replacing unaffected files', async () => {
+    const user = userEvent.setup()
+    const now = Date.now()
+    const api = createMockApiTransport()
+
+    // Reserve a real mock attachment claim before auth interruption so the valid claim survives intact
+    const validFile = new File(['%PDF-1.7'], 'moodboard.pdf', { type: 'application/pdf' })
+    const validReservation = await api.createBriefUpload(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot', {
+      contentType: 'application/pdf',
+      fileName: 'moodboard.pdf',
+      sizeBytes: validFile.size,
+    })
+    await api.uploadFileToPresignedUrl(validReservation.upload, validFile)
+
+    const submitSpy = vi.spyOn(api, 'submitBrief')
+    const createUploadSpy = vi.spyOn(api, 'createBriefUpload')
+
+    saveBriefDraft(
+      MOCK_DESIGNER_SLUG,
+      'ilustrasi-maskot',
+      {
+        answers: {},
+        budgetInput: '450000',
+        clientEmail: 'raka@example.org',
+        clientName: 'Raka Mahendra',
+        description: 'Poster konser akustik ukuran A3 300 DPI dengan palet hangat.',
+        preferredDeadline: '2027-01-20',
+      },
+      [
+        {
+          claimExpiresAt: new Date(now + 20 * 60 * 1000).toISOString(),
+          claimToken: validReservation.claimToken,
+          contentType: 'application/pdf',
+          fileId: validReservation.upload.fileId,
+          fileName: 'moodboard.pdf',
+          sizeBytes: 180_000,
+        },
+        {
+          claimExpiresAt: new Date(now - 60 * 1000).toISOString(),
+          claimToken: 'expired-claim-to-replace',
+          contentType: 'image/png',
+          fileId: 'file-expired-only',
+          fileName: 'sketsa-awal.png',
+          sizeBytes: 90_000,
+        },
+      ],
+    )
+    markReturnedFromAuth(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    // Brief fields & saved attachments restored, ZERO auto-submit on return
+    expect(await screen.findByText('Draft brief dipulihkan')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Raka Mahendra')).toBeInTheDocument()
+    expect(
+      screen.getByDisplayValue('Poster konser akustik ukuran A3 300 DPI dengan palet hangat.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('moodboard.pdf')).toBeInTheDocument()
+    expect(screen.getByText('Siap dipakai')).toBeInTheDocument()
+    expect(screen.getByText('sketsa-awal.png')).toBeInTheDocument()
+    expect(screen.getByText('Kedaluwarsa')).toBeInTheDocument()
+    expect(submitSpy).not.toHaveBeenCalled()
+
+    // Replace ONLY the expired file; moodboard.pdf stays untouched
+    const replaceInput = screen.getByLabelText('Unggah ulang sketsa-awal.png')
+    const freshPng = new File(['fresh-png'], 'sketsa-baru.png', { type: 'image/png' })
+    await user.upload(replaceInput, freshPng)
+
+    expect(await screen.findByText('sketsa-baru.png')).toBeInTheDocument()
+    expect(createUploadSpy).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    expect(await screen.findByText('Brief Anda telah diterima')).toBeInTheDocument()
+
+    // Unaffected valid claim is forwarded as-is alongside the replaced claim
+    expect(submitSpy).toHaveBeenCalledWith(
+      MOCK_DESIGNER_SLUG,
+      'ilustrasi-maskot',
+      expect.objectContaining({
+        attachments: [
+          {
+            claimToken: validReservation.claimToken,
+            fileId: validReservation.upload.fileId,
+          },
+          expect.objectContaining({ claimToken: expect.any(String), fileId: expect.any(String) }),
+        ],
+      }),
+    )
+  })
+
+  it('persists newly uploaded attachment claims into sessionStorage when submission is interrupted (e.g. 401) so returning preserves them without re-uploading', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport()
+    const createUploadSpy = vi.spyOn(api, 'createBriefUpload')
+    const submitSpy = vi.spyOn(api, 'submitBrief').mockRejectedValueOnce(
+      new ApiError({
+        code: 'unauthorized',
+        detail: 'A valid Account session is required.',
+        status: 401,
+        title: 'Unauthorized',
+      }),
+    )
+
+    const firstRender = renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Nadia')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'nadia@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Maskot studio ilustrasi')
+
+    const fileInput = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    const pngFile = new File(['png-bytes'], 'referensi-utama.png', { type: 'image/png' })
+    await user.upload(fileInput, [pngFile])
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    expect(await screen.findByText('Siap dipakai')).toBeInTheDocument()
+    expect(createUploadSpy).toHaveBeenCalledTimes(1)
+    firstRender.unmount()
+
+    // Return after auth -> saved attachment is restored and submitted without re-uploading
+    markReturnedFromAuth(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByText('Draft brief dipulihkan')).toBeInTheDocument()
+    expect(screen.getByText('referensi-utama.png')).toBeInTheDocument()
+    expect(screen.getByText('Siap dipakai')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    expect(await screen.findByText('Brief Anda telah diterima')).toBeInTheDocument()
+    expect(createUploadSpy).toHaveBeenCalledTimes(1)
+    expect(submitSpy).toHaveBeenCalledTimes(2)
   })
 })

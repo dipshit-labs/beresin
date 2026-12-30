@@ -2,6 +2,7 @@
 
 import type { FormEvent } from 'react'
 
+import type { SavedBriefAttachmentClaim } from './brief-draft-storage'
 import type { BriefFormValues } from './brief-form-helpers'
 import type {
   ApiTransport,
@@ -54,6 +55,19 @@ import {
   resolveAttachmentContentType,
 } from '@/lib/file-validation'
 
+import { BriefReturnNotice, SavedBriefAttachmentsSection } from './brief-draft-recovery'
+import {
+  ATTACHMENT_CLAIM_EXPIRY_BUFFER_MS,
+  clearBriefDraft,
+  consumeReturnedFromAuth,
+  loadBriefDraft,
+  mergeRestoredBriefValues,
+  partitionAttachmentClaims,
+  replaceAttachmentClaim,
+  saveBriefDraft,
+  toBriefAttachmentClaims,
+  validateReplacementFile,
+} from './brief-draft-storage'
 import {
   createInitialBriefFormValues,
   formatBudgetHint,
@@ -80,6 +94,8 @@ type ServiceLoadState =
 
 interface CachedAttachmentClaim {
   readonly claim: BriefAttachmentClaim
+  readonly contentType: string
+  readonly expiresAtIso: string
   readonly expiresAtMs: number
 }
 
@@ -320,75 +336,17 @@ function BriefSubmissionConfirmation({
   )
 }
 
-export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBriefFormViewProps) {
-  const client = api ?? getApiClient()
-  const { toast } = useToast()
-
-  const [loadState, setLoadState] = useState<ServiceLoadState>({ status: 'loading' })
-  const [reloadCount, setReloadCount] = useState(0)
-  const [values, setValues] = useState<BriefFormValues>(() => createInitialBriefFormValues([]))
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [submitError, setSubmitError] = useState<{
-    readonly code: string
-    readonly message: string
-    readonly title: string
-  } | null>(null)
-  const [intakeClosedDuringSubmit, setIntakeClosedDuringSubmit] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [uploadProgressLabel, setUploadProgressLabel] = useState<string | null>(null)
-  const [receipt, setReceipt] = useState<BriefReceipt | null>(null)
-
-  const formRef = useRef<HTMLFormElement>(null)
-  const mountedRef = useRef(true)
-  const submitLockRef = useRef(false)
-  const uploadedClaimsRef = useRef<Map<File, CachedAttachmentClaim>>(new Map())
-
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function fetchService() {
-      try {
-        const data = await client.getPublicService(designerSlug, serviceSlug)
-        if (cancelled) {
-          return
-        }
-        setLoadState({ data, status: 'ready' })
-        setValues(createInitialBriefFormValues(data.briefQuestions))
-        setIntakeClosedDuringSubmit(false)
-      } catch (error) {
-        if (cancelled) {
-          return
-        }
-        if (isApiError(error) && error.status === 404) {
-          setLoadState({ status: 'not_found' })
-          return
-        }
-        const normalized = normalizeApiError(error, 'brief')
-        setLoadState({
-          code: normalized.code,
-          message: normalized.message,
-          status: 'error',
-          title: normalized.title,
-        })
-      }
-    }
-
-    void fetchService()
-    return () => {
-      cancelled = true
-    }
-  }, [client, designerSlug, reloadCount, serviceSlug])
-
-  const displayName = formatDesignerDisplayName(designerSlug)
-
+function BriefLoadFallbackView({
+  designerSlug,
+  displayName,
+  loadState,
+  onRetry,
+}: {
+  readonly designerSlug: string
+  readonly displayName: string
+  readonly loadState: Exclude<ServiceLoadState, { readonly status: 'ready' }>
+  readonly onRetry: () => void
+}) {
   if (loadState.status === 'loading') {
     return (
       <PublicServiceShell
@@ -436,23 +394,190 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     )
   }
 
-  if (loadState.status === 'error') {
-    return (
-      <PublicServiceShell
-        designerHandle={designerSlug}
-        designerName={displayName}
-        footerMeta={null}
+  return (
+    <PublicServiceShell designerHandle={designerSlug} designerName={displayName} footerMeta={null}>
+      <ErrorState
+        description={loadState.message}
+        errorCode={loadState.code}
+        title={loadState.title}
+        onRetry={onRetry}
+      />
+    </PublicServiceShell>
+  )
+}
+
+function BriefCustomQuestionsCard({
+  answers,
+  disabled,
+  fieldErrors,
+  onChangeAnswer,
+  questions,
+}: {
+  readonly answers: Readonly<Record<string, string>>
+  readonly disabled: boolean
+  readonly fieldErrors: Readonly<Record<string, string>>
+  readonly questions: readonly BriefQuestion[]
+  readonly onChangeAnswer: (questionKey: string, value: string) => void
+}) {
+  if (questions.length === 0) {
+    return null
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Pertanyaan Khusus Layanan</CardTitle>
+        <CardDescription>
+          Pertanyaan tambahan dari desainer untuk memperjelas cakupan layanan ini.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {questions.map((question, index) => (
+          <CustomBriefQuestionField
+            key={question.key}
+            disabled={disabled}
+            error={fieldErrors[`answers.${question.key}`]}
+            index={index}
+            question={question}
+            value={answers[question.key] ?? ''}
+            onChange={nextValue => onChangeAnswer(question.key, nextValue)}
+          />
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
+function BriefSubmitBar({
+  effectiveIntakeOpen,
+  submitting,
+  uploadProgressLabel,
+}: {
+  readonly effectiveIntakeOpen: boolean
+  readonly submitting: boolean
+  readonly uploadProgressLabel: string | null
+}) {
+  return (
+    <div className="border-border-subtle bg-surface-card flex flex-col gap-3 rounded-2xl border p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-ink-primary text-sm font-medium">
+          {uploadProgressLabel ?? 'Siap mengirim brief Anda?'}
+        </p>
+        <p className="text-ink-muted text-xs text-pretty">
+          Mengirim brief tidak langsung mengonfirmasi pemesanan atau mengenakan biaya.
+        </p>
+      </div>
+
+      <Button
+        className="shrink-0"
+        disabled={!effectiveIntakeOpen}
+        leftIcon={<Send aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />}
+        loading={submitting}
+        type="submit"
       >
-        <ErrorState
-          description={loadState.message}
-          errorCode={loadState.code}
-          title={loadState.title}
-          onRetry={() => {
-            setLoadState({ status: 'loading' })
-            setReloadCount(count => count + 1)
-          }}
-        />
-      </PublicServiceShell>
+        {effectiveIntakeOpen ? 'Kirim brief' : 'Penerimaan sedang ditutup'}
+      </Button>
+    </div>
+  )
+}
+
+export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBriefFormViewProps) {
+  const client = api ?? getApiClient()
+  const { toast } = useToast()
+
+  const [loadState, setLoadState] = useState<ServiceLoadState>({ status: 'loading' })
+  const [reloadCount, setReloadCount] = useState(0)
+  const [values, setValues] = useState<BriefFormValues>(() => createInitialBriefFormValues([]))
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  const [savedAttachments, setSavedAttachments] = useState<readonly SavedBriefAttachmentClaim[]>([])
+  const [returnedFromAuth, setReturnedFromAuth] = useState(false)
+  const [replacingFileId, setReplacingFileId] = useState<string | null>(null)
+  const [draftHydrated, setDraftHydrated] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [submitError, setSubmitError] = useState<{
+    readonly code: string
+    readonly message: string
+    readonly title: string
+  } | null>(null)
+  const [intakeClosedDuringSubmit, setIntakeClosedDuringSubmit] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [uploadProgressLabel, setUploadProgressLabel] = useState<string | null>(null)
+  const [receipt, setReceipt] = useState<BriefReceipt | null>(null)
+
+  const formRef = useRef<HTMLFormElement>(null)
+  const firstExpiredInputRef = useRef<HTMLInputElement>(null)
+  const mountedRef = useRef(true)
+  const submitLockRef = useRef(false)
+  const uploadedClaimsRef = useRef<Map<File, CachedAttachmentClaim>>(new Map())
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function fetchService() {
+      try {
+        const data = await client.getPublicService(designerSlug, serviceSlug)
+        if (cancelled) {
+          return
+        }
+        const restoredDraft = loadBriefDraft(designerSlug, serviceSlug)
+        setValues(mergeRestoredBriefValues(data.briefQuestions, restoredDraft?.values ?? null))
+        setSavedAttachments(restoredDraft?.attachments ?? [])
+        if (consumeReturnedFromAuth(designerSlug, serviceSlug)) {
+          setReturnedFromAuth(true)
+        }
+        setDraftHydrated(true)
+        setLoadState({ data, status: 'ready' })
+        setIntakeClosedDuringSubmit(false)
+      } catch (error) {
+        if (cancelled) {
+          return
+        }
+        if (isApiError(error) && error.status === 404) {
+          setLoadState({ status: 'not_found' })
+          return
+        }
+        const normalized = normalizeApiError(error, 'brief')
+        setLoadState({
+          code: normalized.code,
+          message: normalized.message,
+          status: 'error',
+          title: normalized.title,
+        })
+      }
+    }
+
+    void fetchService()
+    return () => {
+      cancelled = true
+    }
+  }, [client, designerSlug, reloadCount, serviceSlug])
+
+  useEffect(() => {
+    if (!draftHydrated || receipt) {
+      return
+    }
+    saveBriefDraft(designerSlug, serviceSlug, values, savedAttachments)
+  }, [designerSlug, draftHydrated, receipt, savedAttachments, serviceSlug, values])
+
+  const displayName = formatDesignerDisplayName(designerSlug)
+
+  if (loadState.status !== 'ready') {
+    return (
+      <BriefLoadFallbackView
+        designerSlug={designerSlug}
+        displayName={displayName}
+        loadState={loadState}
+        onRetry={() => {
+          setLoadState({ status: 'loading' })
+          setReloadCount(count => count + 1)
+        }}
+      />
     )
   }
 
@@ -508,21 +633,10 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     }
   }
 
-  const CLAIM_EXPIRY_BUFFER_MS = 15_000
-
-  async function reserveAndUploadReference(
+  async function uploadBriefFile(
     file: File,
-    index: number,
-  ): Promise<CachedAttachmentClaim> {
-    const contentType = resolveAttachmentContentType(file)
-    if (!contentType) {
-      throw new Error(`Format berkas "${file.name}" tidak didukung.`)
-    }
-
-    if (mountedRef.current) {
-      setUploadProgressLabel(`Mengunggah referensi ${index + 1} dari ${selectedFiles.length}…`)
-    }
-
+    contentType: NonNullable<ReturnType<typeof resolveAttachmentContentType>>,
+  ) {
     const reservation = await client.createBriefUpload(designerSlug, serviceSlug, {
       contentType,
       fileName: file.name,
@@ -532,15 +646,34 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     const uploadBody =
       normalizedFileType === contentType ? file : file.slice(0, file.size, contentType)
     await client.uploadFileToPresignedUrl(reservation.upload, uploadBody)
+    return reservation
+  }
 
+  async function reserveAndUploadReference(
+    file: File,
+    index: number,
+  ): Promise<CachedAttachmentClaim> {
+    const contentType = resolveAttachmentContentType(file)
+    if (!contentType) {
+      throw new Error(`Format lampiran "${file.name}" tidak didukung.`)
+    }
+
+    if (mountedRef.current) {
+      setUploadProgressLabel(`Mengunggah referensi ${index + 1} dari ${selectedFiles.length}…`)
+    }
+
+    const reservation = await uploadBriefFile(file, contentType)
     const claim: BriefAttachmentClaim = {
       claimToken: reservation.claimToken,
       fileId: reservation.upload.fileId,
     }
     const parsedExpiry = Date.parse(reservation.claimExpiresAt)
+    const expiresAtMs = Number.isNaN(parsedExpiry) ? Date.now() + 10 * 60 * 1000 : parsedExpiry
     const entry: CachedAttachmentClaim = {
       claim,
-      expiresAtMs: Number.isNaN(parsedExpiry) ? Date.now() + 10 * 60 * 1000 : parsedExpiry,
+      contentType,
+      expiresAtIso: reservation.claimExpiresAt,
+      expiresAtMs,
     }
     uploadedClaimsRef.current.set(file, entry)
     return entry
@@ -560,7 +693,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       }
 
       const cached = uploadedClaimsRef.current.get(file)
-      if (cached && cached.expiresAtMs - CLAIM_EXPIRY_BUFFER_MS > Date.now()) {
+      if (cached && cached.expiresAtMs - ATTACHMENT_CLAIM_EXPIRY_BUFFER_MS > Date.now()) {
         entries.push({ entry: cached, file, index })
         continue
       }
@@ -569,11 +702,9 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       entries.push({ entry: fresh, file, index })
     }
 
-    // Recheck all collected claims against current time before submission so claims that aged out
-    // while later files were uploading are refreshed rather than submitted expired.
     const claims: BriefAttachmentClaim[] = []
     for (const item of entries) {
-      if (item.entry.expiresAtMs - CLAIM_EXPIRY_BUFFER_MS <= Date.now()) {
+      if (item.entry.expiresAtMs - ATTACHMENT_CLAIM_EXPIRY_BUFFER_MS <= Date.now()) {
         const refreshed = await reserveAndUploadReference(item.file, item.index)
         claims.push(refreshed.claim)
       } else {
@@ -584,6 +715,60 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     return claims
   }
 
+  async function replaceExpiredSavedAttachment(targetFileId: string, file: File): Promise<void> {
+    const validation = validateReplacementFile(file)
+    if (!validation.contentType) {
+      setFieldErrors(prev => ({
+        ...prev,
+        attachments: validation.error ?? 'Lampiran tidak valid.',
+      }))
+      return
+    }
+    const { contentType } = validation
+
+    setReplacingFileId(targetFileId)
+    setFieldErrors(prev => {
+      const next = { ...prev }
+      delete next.attachments
+      return next
+    })
+    try {
+      const reservation = await uploadBriefFile(file, contentType)
+
+      if (!mountedRef.current) {
+        return
+      }
+      const replacement: SavedBriefAttachmentClaim = {
+        claimExpiresAt: reservation.claimExpiresAt,
+        claimToken: reservation.claimToken,
+        contentType,
+        fileId: reservation.upload.fileId,
+        fileName: file.name,
+        sizeBytes: file.size,
+      }
+      setSavedAttachments(prev => replaceAttachmentClaim(prev, targetFileId, replacement))
+      toast({
+        description: `Lampiran ${file.name} diperbarui tanpa mengganti lampiran valid lainnya.`,
+        title: 'Lampiran diperbarui',
+        variant: 'success',
+      })
+    } catch (error) {
+      if (!mountedRef.current) {
+        return
+      }
+      const normalized = normalizeApiError(error, 'upload')
+      setSubmitError({
+        code: normalized.code,
+        message: normalized.message,
+        title: normalized.title,
+      })
+    } finally {
+      if (mountedRef.current) {
+        setReplacingFileId(null)
+      }
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!effectiveIntakeOpen || submitLockRef.current) {
@@ -591,6 +776,17 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     }
 
     setSubmitError(null)
+    const { expired: expiredSaved, valid: validSaved } = partitionAttachmentClaims(savedAttachments)
+    if (expiredSaved.length > 0) {
+      setFieldErrors(prev => ({
+        ...prev,
+        attachments:
+          'Beberapa lampiran tersimpan sudah kedaluwarsa. Unggah ulang atau hapus lampiran yang kedaluwarsa tanpa mengganti lampiran valid lainnya.',
+      }))
+      firstExpiredInputRef.current?.focus()
+      return
+    }
+
     const validated = validateBriefFormValues(values, service.briefQuestions, currency)
     if (!validated.submission) {
       setFieldErrors({ ...validated.errors })
@@ -603,10 +799,14 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     setSubmitting(true)
 
     try {
-      const attachmentClaims = await uploadSelectedReferences()
+      const freshClaims = await uploadSelectedReferences()
       if (!mountedRef.current) {
         return
       }
+      const attachmentClaims: BriefAttachmentClaim[] = [
+        ...toBriefAttachmentClaims(validSaved),
+        ...freshClaims,
+      ]
 
       setUploadProgressLabel('Mengirim brief ke desainer…')
       const finalSubmission = validateBriefFormValues(
@@ -624,6 +824,9 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
         return
       }
 
+      clearBriefDraft(designerSlug, serviceSlug)
+      setSavedAttachments([])
+      setReturnedFromAuth(false)
       setReceipt(createdReceipt)
       toast({
         description: 'Brief berhasil dikirim. Periksa email Anda untuk tautan verifikasi portal.',
@@ -644,6 +847,36 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     }
   }
 
+  function persistUploadedClaimsOnInterrupt() {
+    if (uploadedClaimsRef.current.size === 0) {
+      return
+    }
+    const promoted: SavedBriefAttachmentClaim[] = []
+    const now = Date.now()
+    for (const [file, entry] of uploadedClaimsRef.current.entries()) {
+      if (entry.expiresAtMs - ATTACHMENT_CLAIM_EXPIRY_BUFFER_MS > now) {
+        promoted.push({
+          claimExpiresAt: entry.expiresAtIso,
+          claimToken: entry.claim.claimToken,
+          contentType: entry.contentType,
+          fileId: entry.claim.fileId,
+          fileName: file.name,
+          sizeBytes: file.size,
+        })
+      }
+    }
+    if (promoted.length === 0) {
+      return
+    }
+    setSavedAttachments(prev => {
+      const existingIds = new Set(prev.map(item => item.fileId))
+      const additions = promoted.filter(item => !existingIds.has(item.fileId))
+      return additions.length > 0 ? [...prev, ...additions] : prev
+    })
+    setSelectedFiles([])
+    uploadedClaimsRef.current.clear()
+  }
+
   function handleBriefSubmitError(error: unknown) {
     const normalized = normalizeApiError(error, 'brief')
     if (isIntakeClosedError(error)) {
@@ -651,6 +884,8 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     }
     if (shouldClearUploadClaims(error)) {
       uploadedClaimsRef.current.clear()
+    } else {
+      persistUploadedClaimsOnInterrupt()
     }
     if (Object.keys(normalized.fieldErrors).length > 0) {
       setFieldErrors(normalized.fieldErrors)
@@ -672,6 +907,11 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
   ) : undefined
 
   const aside = <BriefServiceAside service={service} />
+  const briefPath = `/designers/${designerSlug}/services/${service.slug}/brief`
+  const authReturnHref = `/auth?returnTo=${encodeURIComponent(briefPath)}`
+  const { expired: expiredSavedAttachments, valid: validSavedAttachments } =
+    partitionAttachmentClaims(savedAttachments)
+  const remainingDropzoneSlots = Math.max(0, MAX_ATTACHMENT_COUNT - savedAttachments.length)
 
   return (
     <PublicServiceShell
@@ -684,12 +924,20 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       subtitle="Ceritakan kebutuhan proyek Anda secara singkat. Anda tidak perlu membuat akun untuk mengajukan brief."
       title={`Ajukan brief · ${service.title}`}
       headerActions={
-        <Link
-          className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-9 items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-          href="/demo"
-        >
-          Peluncur Demo
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-9 items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+            href={authReturnHref}
+          >
+            Login akun
+          </Link>
+          <Link
+            className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-9 items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+            href="/demo"
+          >
+            Peluncur Demo
+          </Link>
+        </div>
       }
     >
       <div className="space-y-6">
@@ -712,6 +960,13 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
           />
         ) : (
           <form ref={formRef} noValidate className="space-y-6" onSubmit={e => void handleSubmit(e)}>
+            {returnedFromAuth ? (
+              <BriefReturnNotice
+                expiredCount={expiredSavedAttachments.length}
+                validCount={validSavedAttachments.length}
+              />
+            ) : null}
+
             <Alert
               description="Mengirim brief belum mengonfirmasi pemesanan dan belum mengunci jadwal kerja desainer. Kesepakatan baru berlaku setelah Anda menerima Proposal resmi."
               title="Mengirim brief belum mengonfirmasi pemesanan"
@@ -815,29 +1070,13 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
               </CardContent>
             </Card>
 
-            {service.briefQuestions.length > 0 ? (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Pertanyaan Khusus Layanan</CardTitle>
-                  <CardDescription>
-                    Pertanyaan tambahan dari desainer untuk memperjelas cakupan layanan ini.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {service.briefQuestions.map((question, index) => (
-                    <CustomBriefQuestionField
-                      key={question.key}
-                      disabled={!effectiveIntakeOpen || submitting}
-                      error={fieldErrors[`answers.${question.key}`]}
-                      index={index}
-                      question={question}
-                      value={values.answers[question.key] ?? ''}
-                      onChange={nextValue => updateAnswer(question.key, nextValue)}
-                    />
-                  ))}
-                </CardContent>
-              </Card>
-            ) : null}
+            <BriefCustomQuestionsCard
+              answers={values.answers}
+              disabled={!effectiveIntakeOpen || submitting}
+              fieldErrors={fieldErrors}
+              questions={service.briefQuestions}
+              onChangeAnswer={updateAnswer}
+            />
 
             <Card>
               <CardHeader>
@@ -847,49 +1086,49 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
                   dan hanya terlihat oleh Anda serta desainer.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
-                <FileDropzone
+              <CardContent className="space-y-4">
+                <SavedBriefAttachmentsSection
                   disabled={!effectiveIntakeOpen || submitting}
-                  error={fieldErrors.attachments}
-                  files={selectedFiles}
-                  label="Unggah referensi proyek"
-                  maxFiles={MAX_ATTACHMENT_COUNT}
-                  maxSizeBytes={MAX_ATTACHMENT_SIZE_BYTES}
-                  onFilesChange={nextFiles => {
-                    setSelectedFiles(nextFiles)
-                    const nextSet = new Set(nextFiles)
-                    for (const file of uploadedClaimsRef.current.keys()) {
-                      if (!nextSet.has(file)) {
-                        uploadedClaimsRef.current.delete(file)
-                      }
-                    }
-                  }}
+                  firstExpiredInputRef={firstExpiredInputRef}
+                  replacingFileId={replacingFileId}
+                  savedAttachments={savedAttachments}
+                  onRemove={fileId =>
+                    setSavedAttachments(prev => prev.filter(entry => entry.fileId !== fileId))
+                  }
+                  onReplace={(fileId, file) => void replaceExpiredSavedAttachment(fileId, file)}
                 />
+
+                {remainingDropzoneSlots > 0 ? (
+                  <FileDropzone
+                    disabled={!effectiveIntakeOpen || submitting}
+                    error={fieldErrors.attachments}
+                    files={selectedFiles}
+                    label="Unggah referensi proyek"
+                    maxFiles={remainingDropzoneSlots}
+                    maxSizeBytes={MAX_ATTACHMENT_SIZE_BYTES}
+                    onFilesChange={nextFiles => {
+                      setSelectedFiles(nextFiles)
+                      const nextSet = new Set(nextFiles)
+                      for (const file of uploadedClaimsRef.current.keys()) {
+                        if (!nextSet.has(file)) {
+                          uploadedClaimsRef.current.delete(file)
+                        }
+                      }
+                    }}
+                  />
+                ) : fieldErrors.attachments ? (
+                  <p className="text-feedback-danger-fg text-xs font-medium" role="alert">
+                    {fieldErrors.attachments}
+                  </p>
+                ) : null}
               </CardContent>
             </Card>
 
-            <div className="border-border-subtle bg-surface-card flex flex-col gap-3 rounded-2xl border p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-ink-primary text-sm font-medium">
-                  {uploadProgressLabel ?? 'Siap mengirim brief Anda?'}
-                </p>
-                <p className="text-ink-muted text-xs text-pretty">
-                  Mengirim brief tidak langsung mengonfirmasi pemesanan atau mengenakan biaya.
-                </p>
-              </div>
-
-              <Button
-                className="shrink-0"
-                disabled={!effectiveIntakeOpen}
-                loading={submitting}
-                type="submit"
-                leftIcon={
-                  <Send aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-                }
-              >
-                {effectiveIntakeOpen ? 'Kirim brief' : 'Penerimaan sedang ditutup'}
-              </Button>
-            </div>
+            <BriefSubmitBar
+              effectiveIntakeOpen={effectiveIntakeOpen}
+              submitting={submitting}
+              uploadProgressLabel={uploadProgressLabel}
+            />
           </form>
         )}
       </div>
