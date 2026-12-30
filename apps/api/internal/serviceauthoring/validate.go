@@ -37,6 +37,8 @@ const (
 	maxFilesPerField            = 5
 	maxFileSizeBytes            = 10000000
 	maxRequiredFileFields       = 5
+	maxJSONBIntDigits           = 131072 // PostgreSQL JSONB numeric max digits before decimal point
+	maxJSONBFracDigits          = 16383  // PostgreSQL JSONB numeric NUMERIC_MAX_DISPLAY_SCALE
 )
 
 var (
@@ -964,7 +966,7 @@ func isWireValidNumberField(f map[string]any) bool {
 				if !ok {
 					return false
 				}
-				if !brief.ValidNumberBounds(num.String(), "", true, false, false) {
+				if !isJSONBSafeNumberLiteral(num.String()) {
 					return false
 				}
 			}
@@ -1054,6 +1056,45 @@ func isValidCalendarDate(s string) bool {
 	}
 	_, err := time.Parse(time.DateOnly, s)
 	return err == nil
+}
+
+// isJSONBSafeNumberLiteral reports whether s is a valid JSON number literal whose
+// integer precision and fractional scale fit within PostgreSQL JSONB's numeric
+// representation (at most 131,072 digits before the decimal point and 16,383
+// fractional scale digits including raw trailing fractional zeros).
+func isJSONBSafeNumberLiteral(s string) bool {
+	if !brief.ValidNumberBounds(s, "", true, false, false) {
+		return false
+	}
+	raw := strings.TrimPrefix(s, "-")
+	mantissa, expStr, hasExp := strings.Cut(raw, "e")
+	if !hasExp {
+		mantissa, expStr, hasExp = strings.Cut(raw, "E")
+	}
+	intPart, fracPart, _ := strings.Cut(mantissa, ".")
+
+	var exp int64
+	if hasExp {
+		parsed, err := strconv.ParseInt(expStr, 10, 64)
+		if err != nil {
+			return false
+		}
+		exp = parsed
+	}
+
+	fracLen := int64(len(fracPart))
+	if exp < -maxJSONBFracDigits || exp > maxJSONBIntDigits+fracLen {
+		return false
+	}
+	if fracLen-exp > maxJSONBFracDigits {
+		return false
+	}
+
+	allDigits := strings.TrimLeft(intPart+fracPart, "0")
+	if allDigits == "" {
+		return exp <= maxJSONBIntDigits
+	}
+	return int64(len(allDigits))-fracLen+exp <= maxJSONBIntDigits
 }
 
 // ValidateServiceDomain validates catalog currency, policy configuration (including Lexical terms),
@@ -1264,14 +1305,14 @@ func hasInvalidFieldBounds(f map[string]any) bool {
 		var minStr, maxStr string
 		if hasMin {
 			num, ok := rawMin.(json.Number)
-			if !ok {
+			if !ok || !isJSONBSafeNumberLiteral(num.String()) {
 				return true
 			}
 			minStr = num.String()
 		}
 		if hasMax {
 			num, ok := rawMax.(json.Number)
-			if !ok {
+			if !ok || !isJSONBSafeNumberLiteral(num.String()) {
 				return true
 			}
 			maxStr = num.String()

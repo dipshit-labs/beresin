@@ -935,6 +935,22 @@ func (s *Store) BindCommissionServiceBasis(ctx context.Context, workspaceID, com
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Lock the Workspace row FOR KEY SHARE first to maintain workspaces-before-services
+	// lock ordering with UpdateWorkspaceDefaultPolicy before the FK check on INSERT.
+	var lockedWorkspaceID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		SELECT id
+		FROM public.workspaces
+		WHERE id = $1
+		FOR KEY SHARE
+	`, workspaceID).Scan(&lockedWorkspaceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CommissionServiceBasisRecord{}, newProblem(http.StatusNotFound, CodeNotFound, "Commission or Service revision was not found in this Workspace.")
+	}
+	if err != nil {
+		return CommissionServiceBasisRecord{}, fmt.Errorf("locking workspace for commission basis binding: %w", err)
+	}
+
 	var latestRev int64
 	err = tx.QueryRow(ctx, `
 		SELECT s.revision

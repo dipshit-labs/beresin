@@ -358,24 +358,27 @@ func TestStrictJSONParsingRejectsTrailingBytesNULAndHandlesHugeExponents(t *test
 		assert.Equal(t, serviceauthoring.CodeInvalidRequest, nestedErr.Code)
 	})
 
-	t.Run("validates huge scientific-notation number bounds without exponent expansion", func(t *testing.T) {
+	t.Run("enforces PostgreSQL JSONB numeric bounds and validates large safe exponents without expansion", func(t *testing.T) {
 		buildNumberFieldPayload := func(minRaw, maxRaw string, integerOnly bool) []byte {
 			var payload map[string]any
 			require.NoError(t, json.Unmarshal(baseServiceARaw, &payload))
 			payload["addOnGroups"] = []any{}
+			constraints := map[string]any{"integerOnly": integerOnly}
+			if minRaw != "" {
+				constraints["min"] = json.Number(minRaw)
+			}
+			if maxRaw != "" {
+				constraints["max"] = json.Number(maxRaw)
+			}
 			payload["requestFormConfig"] = map[string]any{
 				"schemaVersion": 2,
 				"fields": []any{
 					map[string]any{
-						"fieldId":    uuid.New().String(),
-						"answerType": "number",
-						"label":      "Scale",
-						"required":   false,
-						"constraints": map[string]any{
-							"min":         json.Number(minRaw),
-							"max":         json.Number(maxRaw),
-							"integerOnly": integerOnly,
-						},
+						"fieldId":     uuid.New().String(),
+						"answerType":  "number",
+						"label":       "Scale",
+						"required":    false,
+						"constraints": constraints,
 					},
 				},
 			}
@@ -384,16 +387,39 @@ func TestStrictJSONParsingRejectsTrailingBytesNULAndHandlesHugeExponents(t *test
 			return b
 		}
 
-		validCand, wireErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload("1e-1000000", "1", true))
+		// Boundary values within PostgreSQL JSONB numeric limits pass wire validation
+		// and evaluate integerOnly bounds without big.Rat exponent expansion.
+		validCand, wireErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload("1e-16383", "1", true))
 		require.Nil(t, wireErr)
 		require.Nil(t, serviceauthoring.ValidateServiceDomain(&validCand, "IDR"))
 
-		emptyIntCand, wireErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload("1e-1000000", "0.5", true))
+		maxIntCand, wireErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload("0", "1e131071", true))
+		require.Nil(t, wireErr)
+		require.Nil(t, serviceauthoring.ValidateServiceDomain(&maxIntCand, "IDR"))
+
+		emptyIntCand, wireErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload("1e-16383", "0.5", true))
 		require.Nil(t, wireErr)
 		domErr := serviceauthoring.ValidateServiceDomain(&emptyIntCand, "IDR")
 		require.NotNil(t, domErr)
 		assert.Equal(t, 422, domErr.Status)
 		assert.Equal(t, serviceauthoring.CodeInvalidLinkedFormChoice, domErr.Code)
+
+		// Literals exceeding PostgreSQL JSONB numeric precision/scale fail wire validation with 400 invalid_request.
+		for _, bad := range []string{
+			"1e1000000",
+			"1e-1000000",
+			"1e131072",
+			"0.00001e131077",
+			"1e-16384",
+			"1.0000e-16380",
+			"0e-1000000",
+			"0e1000000",
+		} {
+			_, badErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload(bad, "", false))
+			require.NotNil(t, badErr, "expected JSONB overflow rejection for %q", bad)
+			assert.Equal(t, 400, badErr.Status)
+			assert.Equal(t, serviceauthoring.CodeInvalidRequest, badErr.Code)
+		}
 	})
 }
 

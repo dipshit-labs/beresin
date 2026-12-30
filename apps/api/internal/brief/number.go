@@ -104,10 +104,10 @@ func addDecMag(a, b string) string {
 	if n > maxDecimalDigits {
 		panic("brief: decimal digit length exceeds bound")
 	}
-	out := make([]byte, n+1)
+	out := make([]byte, n)
 	carry := byte(0)
-	for i := range len(a) {
-		sum := (a[len(a)-1-i] - '0') + carry
+	for i := range n {
+		sum := (a[n-1-i] - '0') + carry
 		if i < len(b) {
 			sum += b[len(b)-1-i] - '0'
 		}
@@ -117,13 +117,12 @@ func addDecMag(a, b string) string {
 		} else {
 			carry = 0
 		}
-		out[len(out)-1-i] = sum + '0'
+		out[n-1-i] = sum + '0'
 	}
 	if carry > 0 {
-		out[0] = '1'
-		return string(out)
+		return "1" + string(out)
 	}
-	return string(out[1:])
+	return string(out)
 }
 
 // subDecMag computes a - b where a >= b (both normalized non-negative decimal strings).

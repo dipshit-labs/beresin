@@ -1369,6 +1369,121 @@ func TestServiceAuthoringCurrencySafetyAndArchivedV2Isolation(t *testing.T) {
 	assert.Equal(t, int64(500000), unchangedA.PricingBasis.BasePrice.Amount)
 }
 
+func TestServiceAuthoringJSONBNumericBoundsAndConcurrentBasisBinding(t *testing.T) {
+	t.Parallel()
+
+	env := testutil.NewTestEnv(t)
+	fx := loadAuthoringFixtures(t, env)
+	ws := seedFixtureWorkspace(t, env, fx, "jsonb-and-lock-studio")
+
+	briefValidator, err := brief.NewValidator(os.DirFS(filepath.Join(env.MigrationsDir, "..", "..", "contracts")))
+	require.NoError(t, err)
+	store := serviceauthoring.NewStore(env.Pool, briefValidator)
+
+	buildNumberBoundService := func(slug, minRaw, maxRaw string) []byte {
+		payload := expandFixtureTerms(t, fx.Services["serviceA"].Request, fx.TermsDocuments).(map[string]any)
+		payload["slug"] = slug
+		payload["addOnGroups"] = []any{}
+		constraints := map[string]any{"integerOnly": false}
+		if minRaw != "" {
+			constraints["min"] = json.Number(minRaw)
+		}
+		if maxRaw != "" {
+			constraints["max"] = json.Number(maxRaw)
+		}
+		payload["requestFormConfig"] = map[string]any{
+			"schemaVersion": 2,
+			"fields": []any{
+				map[string]any{
+					"fieldId":     uuid.New().String(),
+					"answerType":  "number",
+					"label":       "Scale",
+					"required":    false,
+					"constraints": constraints,
+				},
+			},
+		}
+		b, err := json.Marshal(payload)
+		require.NoError(t, err)
+		return b
+	}
+
+	// Oversized positive and negative exponents are rejected with 400 invalid_request before PostgreSQL JSONB persistence.
+	for _, tc := range []struct {
+		name   string
+		minRaw string
+		maxRaw string
+	}{
+		{"positive overflow 1e1000000", "1e1000000", ""},
+		{"positive overflow 1e131072", "", "1e131072"},
+		{"negative overflow 1e-1000000", "1e-1000000", "1"},
+		{"negative overflow 1e-16384", "1e-16384", "1"},
+		{"zero negative overflow 0e-1000000", "0e-1000000", "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.Server.URL+"/api/v2/workspace/services",
+				bytes.NewReader(buildNumberBoundService("bad-num-bound", tc.minRaw, tc.maxRaw)))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req.AddCookie(ws.cookie)
+			resp, err := env.Client.Do(req)
+			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
+			require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			assert.Equal(t, serviceauthoring.CodeInvalidRequest, decodeProblem(t, resp).Code)
+		})
+	}
+
+	// Boundary-safe scientific-notation bounds persist cleanly to PostgreSQL JSONB and reload cleanly.
+	okReq, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.Server.URL+"/api/v2/workspace/services",
+		bytes.NewReader(buildNumberBoundService("safe-num-bound", "1e-16383", "1")))
+	require.NoError(t, err)
+	okReq.Header.Set("Content-Type", "application/json")
+	okReq.AddCookie(ws.cookie)
+	okResp, err := env.Client.Do(okReq)
+	require.NoError(t, err)
+	defer func() { _ = okResp.Body.Close() }()
+	require.Equal(t, http.StatusCreated, okResp.StatusCode)
+	var persisted serviceauthoring.AuthorizedServiceAuthoringRecord
+	require.NoError(t, json.NewDecoder(okResp.Body).Decode(&persisted))
+	assert.Equal(t, int64(1), persisted.ServiceRevision)
+
+	// Concurrent BindCommissionServiceBasis and UpdateWorkspaceDefaultPolicy follow the same
+	// workspaces-before-services lock order and both complete without deadlocking.
+	commissionID := uuid.New()
+	_, err = env.Pool.Exec(t.Context(), `
+		INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot, status)
+		VALUES ($1, $2, $3, $4, 'Open')
+	`, commissionID, ws.workspaceID, persisted.ServiceID, persisted.Name)
+	require.NoError(t, err)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var bindErr, policyErr error
+	var bindRec serviceauthoring.CommissionServiceBasisRecord
+	var polRes serviceauthoring.WorkspaceDefaultPolicyUpdateResult
+
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		bindRec, bindErr = store.BindCommissionServiceBasis(t.Context(), ws.workspaceID, commissionID, persisted.ServiceID, 1)
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		polRes, policyErr = store.UpdateWorkspaceDefaultPolicy(t.Context(), ws.workspaceID, []byte(`{"expectedPolicyRevision":1,"includedRevisionCount":4}`))
+	}()
+	close(start)
+	wg.Wait()
+
+	require.NoError(t, bindErr)
+	require.NoError(t, policyErr)
+	assert.Equal(t, int64(1), bindRec.SubmittedBasis.ServiceRevision)
+	assert.Equal(t, int64(2), polRes.WorkspaceDefaultPolicy.PolicyRevision)
+	assert.Equal(t, []uuid.UUID{persisted.ServiceID}, polRes.AdvancedInheritingServiceIDs)
+}
+
 func collectKeysDeep(v any) map[string]struct{} {
 	out := make(map[string]struct{})
 	var walk func(any)
