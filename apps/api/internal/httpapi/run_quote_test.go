@@ -412,7 +412,22 @@ func TestPrivateRunQuoteDenials(t *testing.T) {
 	require.JSONEq(t, before, quoteBusinessState(t, database))
 
 	body := evidenceJSON(t, valid)
-	runID := fixture.Command["input"].(map[string]any)["runId"]
+	input := fixture.Command["input"].(map[string]any)
+	runID := input["runId"]
+	t.Run("pending clarification supersedes the no-replies input", func(t *testing.T) {
+		clarificationID := uuid.New()
+		execEvidenceFixture(t, database, `INSERT INTO clarifications (id, commission_id, run_id, status, questions)
+			VALUES ($1, $2, $3, 'Pending', jsonb_build_array(jsonb_build_object(
+				'questionId', $4::uuid, 'topic', 'Other', 'question', 'What print size is needed?'
+			)))`, clarificationID, input["commissionId"], runID, uuid.New())
+		defer execEvidenceFixture(t, database, `DELETE FROM clarifications WHERE id = $1`, clarificationID)
+
+		before := quoteBusinessState(t, database)
+		checkRunQuoteProblem(t, server, workerBearer, body, http.StatusConflict, "stale_run_input")
+		requireQuoteCount(t, database, 0)
+		require.JSONEq(t, before, quoteBusinessState(t, database))
+	})
+
 	execEvidenceFixture(t, database, `UPDATE agent_runs SET status = 'Completed' WHERE id = $1`, runID)
 	before = quoteBusinessState(t, database)
 	checkRunQuoteProblem(t, server, workerBearer, body, http.StatusConflict, "stale_run_input")
@@ -420,7 +435,6 @@ func TestPrivateRunQuoteDenials(t *testing.T) {
 	execEvidenceFixture(t, database, `UPDATE agent_runs SET status = 'Running', invalidated = true WHERE id = $1`, runID)
 	checkRunQuoteProblem(t, server, workerBearer, body, http.StatusConflict, "stale_run_input")
 	execEvidenceFixture(t, database, `UPDATE agent_runs SET invalidated = false WHERE id = $1`, runID)
-	input := fixture.Command["input"].(map[string]any)
 	execEvidenceFixture(t, database, `UPDATE briefs SET version = version + 1 WHERE commission_id = $1`, input["commissionId"])
 	checkRunQuoteProblem(t, server, workerBearer, body, http.StatusConflict, "stale_run_input")
 	execEvidenceFixture(t, database, `DELETE FROM agent_workflow.inference_retry_budgets WHERE run_id = $1`, runID)
