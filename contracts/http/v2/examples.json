@@ -10044,7 +10044,7 @@
     }
   },
   {
-    "name": "Disabled password registration validates against the POST /accounts 503 response schema",
+    "name": "Disabled password registration validates against the POST /api/v2/accounts 503 response schema",
     "schema": "RegistrationUnavailableProblem",
     "valid": true,
     "value": {
@@ -10067,7 +10067,7 @@
     }
   },
   {
-    "name": "Unrelated authentication service outage preserves 503 service_unavailable on POST /accounts",
+    "name": "Unrelated authentication service outage preserves 503 service_unavailable on POST /api/v2/accounts",
     "schema": "RegistrationUnavailableProblem",
     "valid": true,
     "value": {
@@ -10079,7 +10079,7 @@
     }
   },
   {
-    "name": "Unrelated verification email outage preserves 503 email_unavailable on POST /accounts",
+    "name": "Unrelated verification email outage preserves 503 email_unavailable on POST /api/v2/accounts",
     "schema": "RegistrationUnavailableProblem",
     "valid": true,
     "value": {
@@ -10124,7 +10124,7 @@
     }
   },
   {
-    "name": "POST /accounts 503 response cannot misclassify disabled registration as 503 registration_conflict",
+    "name": "POST /api/v2/accounts 503 response cannot misclassify disabled registration as 503 registration_conflict",
     "schema": "RegistrationUnavailableProblem",
     "valid": false,
     "value": {
@@ -10135,7 +10135,7 @@
     }
   },
   {
-    "name": "POST /accounts 503 response cannot return 409 registration_conflict",
+    "name": "POST /api/v2/accounts 503 response cannot return 409 registration_conflict",
     "schema": "RegistrationUnavailableProblem",
     "valid": false,
     "value": {
@@ -10245,7 +10245,7 @@
     }
   },
   {
-    "name": "POST /accounts 503 response rejects registration_disabled carrying field errors",
+    "name": "POST /api/v2/accounts 503 response rejects registration_disabled carrying field errors",
     "schema": "RegistrationUnavailableProblem",
     "valid": false,
     "value": {
@@ -10271,6 +10271,17 @@
       "status": 503,
       "code": "registration_disabled",
       "detail": ""
+    }
+  },
+  {
+    "name": "POST /api/v2/accounts 503 response rejects 403 cross_origin_forbidden",
+    "schema": "RegistrationUnavailableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "cross_origin_forbidden"
     }
   }
 ]

@@ -36,9 +36,9 @@ paths:
       description: |
         Enforce cross-site request forgery and same-origin protection first, before checking the registration gate or validating the request. Return `403 cross_origin_forbidden` with `Cache-Control: no-store` and no `Set-Cookie` header on violation.
 
-        Public password registration is disabled by default. While disabled, every same-origin request to `POST /api/v2/accounts` returns `503` using `RegistrationDisabledProblem` (code `registration_disabled`), `Cache-Control: no-store`, and no `Set-Cookie` header before checking email existence, validating password policy, or returning `409 registration_conflict`.
+        Public password registration is disabled by default. Otherwise, while disabled, `POST /api/v2/accounts` returns `503` with `RegistrationDisabledProblem` (code `registration_disabled`). Every response sends `Cache-Control: no-store` and omits `Set-Cookie`. The disabled gate runs before checking email existence, validating password policy, reserving verification email, or returning `409 registration_conflict`.
 
-        Return the exact same uniform, non-disclosing response for new and existing email addresses without Account IDs, email echoes, linked methods, verification status, field errors, or Account-dependent details. Do not create an Account, issue or rotate a session, send `Set-Cookie`, or send mail. Do not add a public bypass. Isolated tests enable password registration only through non-public test configuration.
+        Return the same non-disclosing response for new and existing email addresses. Omit Account IDs, email echoes, linked methods, verification status, field errors, and Account-dependent details. Do not create an Account, issue or rotate a session, send `Set-Cookie`, or send mail. Do not add a public bypass. Isolated tests enable password registration only through non-public test configuration.
 
         Keep `503 registration_disabled` distinct from unrelated availability errors such as `503 service_unavailable` and `503 email_unavailable`. Those unrelated errors remain valid `503` problem responses when an authentication or verification email dependency is unavailable.
 
@@ -1810,7 +1810,7 @@ components:
       required: [type, title, status, code]
       description: >-
         Uniform non-disclosing 503 RFC 9457 problem returned by POST /api/v2/accounts when public password registration is disabled.
-        Must be identical for new and existing email addresses and must omit field errors, Account IDs, email echoes, linked methods, verification status, and session cookies.
+        The response must match for new and existing email addresses and must omit field errors, Account IDs, email echoes, linked methods, verification status, and session cookies.
       properties:
         type:
           type: string
@@ -1829,12 +1829,13 @@ components:
         detail:
           type: string
           minLength: 1
-          description: Optional uniform non-disclosing summary. Must be identical for new and existing addresses and must not disclose Account-dependent state.
+          description: Optional non-disclosing summary. The summary must match for new and existing addresses and must not disclose Account-dependent state.
     RegistrationUnavailableProblem:
       description: >-
         RFC 9457 503 problem returned by POST /api/v2/accounts.
         Disabled public password registration returns RegistrationDisabledProblem (`503 registration_disabled`) without field errors or Account-dependent fields.
-        Unrelated dependency outages (`503 service_unavailable`, `503 email_unavailable`, `503 upstream_unavailable`) preserve the standard Problem shape with status 503 and a non-conflict availability code.
+        Unrelated availability errors (for example `503 service_unavailable` and `503 email_unavailable`) preserve the standard Problem shape with status 503.
+        The schema excludes `registration_disabled` (covered by RegistrationDisabledProblem) and the registration or request codes `registration_conflict`, `cross_origin_forbidden`, `invalid_password`, `bad_request`, and `rate_limited`.
       oneOf:
         - $ref: '#/components/schemas/RegistrationDisabledProblem'
         - allOf:

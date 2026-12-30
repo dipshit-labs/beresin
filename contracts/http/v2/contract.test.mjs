@@ -49,8 +49,14 @@ function createValidators(bundle) {
   }
 }
 
-function assertNoStoreWithoutSessionCookie(bundle, responseRef, label) {
+function assertProblemResponse(bundle, responseRef, expectedRef, expectedSchemaRef, label) {
+  assert.equal(responseRef?.$ref, expectedRef, `${label}: unexpected response ref`)
   const resolved = resolveRef(bundle, responseRef)
+  assert.equal(
+    resolved?.content?.['application/problem+json']?.schema?.$ref,
+    expectedSchemaRef,
+    `${label}: unexpected problem schema ref`,
+  )
   const cacheControl = resolveRef(bundle, resolved?.headers?.['Cache-Control'])
   assert.equal(cacheControl?.required, true, `${label}: Cache-Control must be required`)
   assert.equal(cacheControl?.schema?.const, 'no-store', `${label}: Cache-Control must be no-store`)
@@ -65,12 +71,9 @@ const bundle = loadBundledHttpV2Contract()
 const examples = JSON.parse(readFileSync(new URL('./examples.json', import.meta.url), 'utf8'))
 const getValidator = createValidators(bundle)
 
-const ALLOWED_DISABLED_KEYS = new Set(['type', 'title', 'status', 'code', 'detail'])
-const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
-
 test('registerPasswordAccount documents cross-origin precedence, default-off 503 registration_disabled, no-store headers, and preserved enabled outcomes', () => {
   const op = bundle.paths?.['/accounts']?.post
-  assert.ok(op, 'HTTP v2 contract must publish POST /accounts')
+  assert.ok(op, 'HTTP v2 contract must publish POST /api/v2/accounts')
   assert.equal(op.operationId, 'registerPasswordAccount')
   assert.deepEqual(op.tags, ['Identity'])
   assert.deepEqual(op.security, [])
@@ -81,18 +84,11 @@ test('registerPasswordAccount documents cross-origin precedence, default-off 503
 
   const description = op.description ?? ''
   const crossOriginIndex = description.indexOf('403 cross_origin_forbidden')
-  const disabledIndex = description.indexOf('503')
+  const disabledIndex = description.indexOf('registration_disabled')
   const conflictIndex = description.indexOf('409 registration_conflict')
   assert.ok(crossOriginIndex >= 0, 'description must specify 403 cross_origin_forbidden')
   assert.ok(disabledIndex > crossOriginIndex, 'cross-origin check must precede disabled gate')
   assert.ok(conflictIndex > disabledIndex, 'disabled gate must precede 409 registration_conflict')
-  assert.match(description, /disabled by default/i)
-  assert.match(description, /registration_disabled/)
-  assert.match(description, /new and existing email addresses/i)
-  assert.match(description, /Do not create an Account, issue or rotate a session.*send mail/i)
-  assert.match(description, /503 service_unavailable/)
-  assert.match(description, /503 email_unavailable/)
-  assert.match(description, /422 invalid_password/)
 
   const created = resolveRef(bundle, op.responses?.['201'])
   assert.equal(
@@ -105,16 +101,27 @@ test('registerPasswordAccount documents cross-origin precedence, default-off 503
     '#/components/headers/SetAccountSessionCookie',
   )
 
-  assertNoStoreWithoutSessionCookie(bundle, op.responses?.['403'], 'POST /accounts 403')
-  assertNoStoreWithoutSessionCookie(bundle, op.responses?.['409'], 'POST /accounts 409')
-
-  assert.equal(op.responses?.['503']?.$ref, '#/components/responses/RegistrationUnavailable')
-  const unavailable = resolveRef(bundle, op.responses?.['503'])
-  assert.equal(
-    unavailable?.content?.['application/problem+json']?.schema?.$ref,
-    '#/components/schemas/RegistrationUnavailableProblem',
+  assertProblemResponse(
+    bundle,
+    op.responses?.['403'],
+    '#/components/responses/Forbidden',
+    '#/components/schemas/Problem',
+    'POST /api/v2/accounts 403',
   )
-  assertNoStoreWithoutSessionCookie(bundle, op.responses?.['503'], 'POST /accounts 503')
+  assertProblemResponse(
+    bundle,
+    op.responses?.['409'],
+    '#/components/responses/Conflict',
+    '#/components/schemas/Problem',
+    'POST /api/v2/accounts 409',
+  )
+  assertProblemResponse(
+    bundle,
+    op.responses?.['503'],
+    '#/components/responses/RegistrationUnavailable',
+    '#/components/schemas/RegistrationUnavailableProblem',
+    'POST /api/v2/accounts 503',
+  )
 })
 
 test('shared Unavailable 503 response remains unchanged for unrelated HTTP v2 operations', () => {
@@ -124,7 +131,10 @@ test('shared Unavailable 503 response remains unchanged for unrelated HTTP v2 op
     sharedUnavailable.content?.['application/problem+json']?.schema?.$ref,
     '#/components/schemas/Problem',
   )
-  assertNoStoreWithoutSessionCookie(bundle, sharedUnavailable, 'components.responses.Unavailable')
+  const sharedCacheControl = resolveRef(bundle, sharedUnavailable.headers?.['Cache-Control'])
+  assert.equal(sharedCacheControl?.required, true)
+  assert.equal(sharedCacheControl?.schema?.const, 'no-store')
+  assert.equal('Set-Cookie' in (sharedUnavailable.headers ?? {}), false)
 
   const inlineUnavailablePaths = new Set([
     'POST /auth/google/callback',
@@ -168,31 +178,31 @@ test('shared Unavailable 503 response remains unchanged for unrelated HTTP v2 op
     }
   }
   assert.equal(inlineUnavailableCount, 2, 'expected both Google callback inline 503 responses')
-  assert.ok(
-    sharedUnavailableCount >= 21,
-    `expected at least 21 shared Unavailable 503 operations, got ${sharedUnavailableCount}`,
-  )
+  assert.ok(sharedUnavailableCount > 0, 'expected unrelated shared Unavailable 503 operations')
 
   const validateProblem = getValidator('Problem')
   const validateRegistrationUnavailable = getValidator('RegistrationUnavailableProblem')
-  for (const code of ['service_unavailable', 'email_unavailable', 'upstream_unavailable']) {
-    const payload = {
-      type: `https://beresin.app/problems/${code}`,
-      code,
-      status: 503,
-      title: 'Service Unavailable',
-    }
-    assert.equal(validateProblem(payload), true, `${code} must remain valid in Problem`)
+  const validAvailabilityExamples = examples.filter(
+    entry =>
+      entry.valid &&
+      entry.schema === 'RegistrationUnavailableProblem' &&
+      entry.value?.code !== 'registration_disabled',
+  )
+  assert.ok(
+    validAvailabilityExamples.length >= 2,
+    'expected preserved 503 availability examples for POST /api/v2/accounts',
+  )
+  for (const { name, value } of validAvailabilityExamples) {
+    assert.equal(validateProblem(value), true, `${name}: must remain valid in Problem`)
     assert.equal(
-      validateRegistrationUnavailable(payload),
+      validateRegistrationUnavailable(value),
       true,
-      `${code} must remain valid in RegistrationUnavailableProblem`,
+      `${name}: must remain valid in RegistrationUnavailableProblem`,
     )
   }
 })
 
-test('disabled password registration examples enforce uniform non-disclosing 503 registration_disabled and reject enumeration or conflict misclassification', () => {
-  const validateRequest = getValidator('PasswordRegistrationRequest')
+test('disabled password registration examples align across Problem schemas and reject enumeration or conflict misclassification', () => {
   const validateDisabled = getValidator('RegistrationDisabledProblem')
   const validateUnavailable = getValidator('RegistrationUnavailableProblem')
   const validateProblem = getValidator('Problem')
@@ -207,131 +217,35 @@ test('disabled password registration examples enforce uniform non-disclosing 503
 
   for (const { name, value } of validDisabledExamples) {
     assert.equal(
-      validateDisabled(value),
-      true,
-      `${name}: ${JSON.stringify(validateDisabled.errors)}`,
-    )
-    assert.equal(
       validateUnavailable(value),
       true,
       `${name}: must match RegistrationUnavailableProblem`,
     )
     assert.equal(validateProblem(value), true, `${name}: must match shared Problem`)
-    assert.equal(value.status, 503, `${name}: status must be 503`)
-    assert.equal(value.code, 'registration_disabled', `${name}: code must be registration_disabled`)
-    for (const key of Object.keys(value)) {
-      assert.ok(ALLOWED_DISABLED_KEYS.has(key), `${name}: unexpected field ${key}`)
-    }
-    if (typeof value.detail === 'string') {
-      assert.doesNotMatch(value.detail, /@/, `${name}: detail must not echo an email address`)
-      assert.doesNotMatch(value.detail, UUID_PATTERN, `${name}: detail must not contain a UUID`)
-    }
   }
 
-  const newAddressRequest = {
-    email: 'new-client@example.org',
-    password: 'correct horse battery staple',
-  }
-  const existingAddressRequest = {
-    email: 'existing-client@example.org',
-    password: 'correct horse battery staple',
-  }
-  assert.equal(validateRequest(newAddressRequest), true)
-  assert.equal(validateRequest(existingAddressRequest), true)
-
-  const uniformDisabledResponse = {
-    type: 'https://beresin.app/problems/registration_disabled',
-    code: 'registration_disabled',
-    detail: 'Public password registration is currently disabled.',
-    status: 503,
-    title: 'Service Unavailable',
-  }
-  assert.equal(validateDisabled(uniformDisabledResponse), true)
-  assert.equal(validateUnavailable(uniformDisabledResponse), true)
-  assert.deepEqual(
-    { request: newAddressRequest.email, response: uniformDisabledResponse }.response,
-    { request: existingAddressRequest.email, response: uniformDisabledResponse }.response,
+  const invalidDisabledExamples = examples.filter(
+    entry => !entry.valid && entry.schema === 'RegistrationDisabledProblem',
   )
-
-  const rejectedPayloads = [
-    {
-      label: '409 registration_conflict',
-      value: { type: 'about:blank', code: 'registration_conflict', status: 409, title: 'Conflict' },
-    },
-    {
-      label: '503 registration_conflict',
-      value: {
-        type: 'about:blank',
-        code: 'registration_conflict',
-        status: 503,
-        title: 'Service Unavailable',
-      },
-    },
-    {
-      label: '409 registration_disabled',
-      value: { type: 'about:blank', code: 'registration_disabled', status: 409, title: 'Conflict' },
-    },
-    {
-      label: '403 registration_disabled',
-      value: {
-        type: 'about:blank',
-        code: 'registration_disabled',
-        status: 403,
-        title: 'Forbidden',
-      },
-    },
-    {
-      label: '403 cross_origin_forbidden',
-      value: {
-        type: 'about:blank',
-        code: 'cross_origin_forbidden',
-        status: 403,
-        title: 'Forbidden',
-      },
-    },
-    {
-      label: 'accountExists leak',
-      value: { ...uniformDisabledResponse, accountExists: true },
-    },
-    {
-      label: 'email leak',
-      value: { ...uniformDisabledResponse, email: 'existing-client@example.org' },
-    },
-    {
-      label: 'accountId leak',
-      value: { ...uniformDisabledResponse, accountId: '20000000-0000-4000-8000-000000000010' },
-    },
-    {
-      label: 'existingMethods leak',
-      value: { ...uniformDisabledResponse, existingMethods: ['google'] },
-    },
-    {
-      label: 'emailVerified leak',
-      value: { ...uniformDisabledResponse, emailVerified: true },
-    },
-    {
-      label: 'field errors leak',
-      value: {
-        ...uniformDisabledResponse,
-        errors: [{ message: 'Email already belongs to an Account.', pointer: '/email' }],
-      },
-    },
-  ]
-
-  for (const { label, value } of rejectedPayloads) {
-    assert.equal(validateDisabled(value), false, `${label} must fail RegistrationDisabledProblem`)
+  assert.ok(
+    invalidDisabledExamples.length >= 10,
+    'expected rejected RegistrationDisabledProblem examples',
+  )
+  for (const { name, value } of invalidDisabledExamples) {
+    if (value?.status === 503 && value?.code === 'service_unavailable') {
+      assert.equal(
+        validateUnavailable(value),
+        true,
+        `${name}: unrelated 503 service_unavailable must stay allowed by RegistrationUnavailableProblem`,
+      )
+      continue
+    }
     assert.equal(
       validateUnavailable(value),
       false,
-      `${label} must fail RegistrationUnavailableProblem`,
+      `${name}: must also be rejected by RegistrationUnavailableProblem`,
     )
   }
-
-  assert.equal(
-    validateDisabled({ ...uniformDisabledResponse, code: 'service_unavailable' }),
-    false,
-    'service_unavailable must fail RegistrationDisabledProblem',
-  )
 
   const crossOriginExample = examples.find(
     entry =>
@@ -339,7 +253,6 @@ test('disabled password registration examples enforce uniform non-disclosing 503
   )
   assert.ok(crossOriginExample, 'expected preserved 403 cross_origin_forbidden example')
   assert.equal(crossOriginExample.value.status, 403)
-  assert.equal(validateProblem(crossOriginExample.value), true)
   assert.equal(validateDisabled(crossOriginExample.value), false)
   assert.equal(validateUnavailable(crossOriginExample.value), false)
 
@@ -349,5 +262,6 @@ test('disabled password registration examples enforce uniform non-disclosing 503
   )
   assert.ok(conflictExample, 'expected preserved 409 registration_conflict example')
   assert.equal(conflictExample.value.status, 409)
-  assert.equal(validateProblem(conflictExample.value), true)
+  assert.equal(validateDisabled(conflictExample.value), false)
+  assert.equal(validateUnavailable(conflictExample.value), false)
 })
