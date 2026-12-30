@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/brief"
 	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 	"github.com/dipshit-labs/beresin/apps/api/internal/serviceauthoring"
@@ -1257,6 +1258,115 @@ func TestServiceAuthoringOwnerAndClientSafeProjections(t *testing.T) {
 	require.NoError(t, json.NewDecoder(exResp.Body).Decode(&exRec))
 	assert.Equal(t, "brand-illustration-pack", exRec.Slug)
 	assert.Equal(t, int64(1), exRec.ServiceRevision)
+}
+
+func TestServiceAuthoringCurrencySafetyAndArchivedV2Isolation(t *testing.T) {
+	t.Parallel()
+
+	env := testutil.NewTestEnv(t)
+	fx := loadAuthoringFixtures(t, env)
+	ws := seedFixtureWorkspace(t, env, fx, "currency-guard-studio")
+
+	// Create two v2 Services in IDR (serviceA and serviceB).
+	createA := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v2/workspace/services",
+		expandFixtureTerms(t, fx.Services["serviceA"].Request, fx.TermsDocuments), ws.cookie)
+	defer func() { _ = createA.Body.Close() }()
+	require.Equal(t, http.StatusCreated, createA.StatusCode)
+	var svcA serviceauthoring.AuthorizedServiceAuthoringRecord
+	require.NoError(t, json.NewDecoder(createA.Body).Decode(&svcA))
+
+	createB := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v2/workspace/services",
+		expandFixtureTerms(t, fx.Services["serviceB"].Request, fx.TermsDocuments), ws.cookie)
+	defer func() { _ = createB.Body.Close() }()
+	require.Equal(t, http.StatusCreated, createB.StatusCode)
+	var svcB serviceauthoring.AuthorizedServiceAuthoringRecord
+	require.NoError(t, json.NewDecoder(createB.Body).Decode(&svcB))
+
+	// Archive serviceB: archiving keeps revision=1, and a subsequent v2 Workspace default edit
+	// advances only active serviceA while leaving archived serviceB on revision=1.
+	var archivedRev int64
+	require.NoError(t, env.Pool.QueryRow(t.Context(), `
+		UPDATE services SET archived_at = now(), updated_at = now()
+		WHERE id = $1
+		RETURNING revision
+	`, svcB.ServiceID).Scan(&archivedRev))
+	assert.Equal(t, int64(1), archivedRev)
+
+	defUpdateResp := doJSONRequest(t, env.Client, http.MethodPatch, env.Server.URL+"/api/v2/workspace/default-policy", map[string]any{
+		"expectedPolicyRevision": 1,
+		"includedRevisionCount":  3,
+	}, ws.cookie)
+	defer func() { _ = defUpdateResp.Body.Close() }()
+	require.Equal(t, http.StatusOK, defUpdateResp.StatusCode)
+	var defRes serviceauthoring.WorkspaceDefaultPolicyUpdateResult
+	require.NoError(t, json.NewDecoder(defUpdateResp.Body).Decode(&defRes))
+	assert.Equal(t, []uuid.UUID{svcA.ServiceID}, defRes.AdvancedInheritingServiceIDs)
+
+	getBResp := doJSONRequest(t, env.Client, http.MethodGet, env.Server.URL+"/api/v2/workspace/services/"+svcB.ServiceID.String(), nil, ws.cookie)
+	defer func() { _ = getBResp.Body.Close() }()
+	require.Equal(t, http.StatusOK, getBResp.StatusCode)
+	var reloadedB serviceauthoring.AuthorizedServiceAuthoringRecord
+	require.NoError(t, json.NewDecoder(getBResp.Body).Decode(&reloadedB))
+	assert.Equal(t, int64(1), reloadedB.ServiceRevision)
+	require.NotNil(t, reloadedB.ArchivedAt)
+
+	// v1 PATCH /api/v1/designer/workspace must reject currency changes while v2 Services exist,
+	// while same-currency PATCH remains allowed.
+	pwHash, err := auth.HashPassword("currency-guard-pw")
+	require.NoError(t, err)
+	_, err = env.Pool.Exec(t.Context(), `
+		UPDATE designers d
+		SET password_hash = $2
+		FROM workspaces w
+		WHERE w.id = $1 AND d.id = w.designer_id
+	`, ws.workspaceID, pwHash)
+	require.NoError(t, err)
+	v1Cookie := signInDesigner(t, env, ws.slug+"@beresin.test", "currency-guard-pw")
+
+	sameCurrResp := doJSONRequest(t, env.Client, http.MethodPatch, env.Server.URL+"/api/v1/designer/workspace", map[string]any{
+		"currency": "IDR",
+	}, v1Cookie)
+	defer func() { _ = sameCurrResp.Body.Close() }()
+	require.Equal(t, http.StatusOK, sameCurrResp.StatusCode)
+
+	changeCurrResp := doJSONRequest(t, env.Client, http.MethodPatch, env.Server.URL+"/api/v1/designer/workspace", map[string]any{
+		"currency": "USD",
+	}, v1Cookie)
+	defer func() { _ = changeCurrResp.Body.Close() }()
+	require.Equal(t, http.StatusConflict, changeCurrResp.StatusCode)
+	assert.Equal(t, "workspace_currency_locked", decodeProblem(t, changeCurrResp).Code)
+
+	// Defense in depth: even if workspaces.currency diverges directly in the database,
+	// neither PATCH /workspace/default-policy nor a non-basePrice PATCH /workspace/services/{id}
+	// may silently relabel basePrice.currency or stage mixed currencies.
+	_, err = env.Pool.Exec(t.Context(), `UPDATE workspaces SET currency = 'USD' WHERE id = $1`, ws.workspaceID)
+	require.NoError(t, err)
+
+	policyMismatchResp := doJSONRequest(t, env.Client, http.MethodPatch, env.Server.URL+"/api/v2/workspace/default-policy", map[string]any{
+		"expectedPolicyRevision": 2,
+		"includedRevisionCount":  4,
+	}, ws.cookie)
+	defer func() { _ = policyMismatchResp.Body.Close() }()
+	require.Equal(t, http.StatusUnprocessableEntity, policyMismatchResp.StatusCode)
+	assert.Equal(t, serviceauthoring.CodeCurrencyMismatch, decodeProblem(t, policyMismatchResp).Code)
+
+	svcMismatchResp := doJSONRequest(t, env.Client, http.MethodPatch, env.Server.URL+"/api/v2/workspace/services/"+svcA.ServiceID.String(), map[string]any{
+		"expectedServiceRevision": 2,
+		"name":                    "Renamed Without Repricing",
+	}, ws.cookie)
+	defer func() { _ = svcMismatchResp.Body.Close() }()
+	require.Equal(t, http.StatusUnprocessableEntity, svcMismatchResp.StatusCode)
+	assert.Equal(t, serviceauthoring.CodeCurrencyMismatch, decodeProblem(t, svcMismatchResp).Code)
+
+	// Confirm serviceA remains untouched at revision 2 with its original IDR currency.
+	checkAResp := doJSONRequest(t, env.Client, http.MethodGet, env.Server.URL+"/api/v2/workspace/services/"+svcA.ServiceID.String(), nil, ws.cookie)
+	defer func() { _ = checkAResp.Body.Close() }()
+	require.Equal(t, http.StatusOK, checkAResp.StatusCode)
+	var unchangedA serviceauthoring.AuthorizedServiceAuthoringRecord
+	require.NoError(t, json.NewDecoder(checkAResp.Body).Decode(&unchangedA))
+	assert.Equal(t, int64(2), unchangedA.ServiceRevision)
+	assert.Equal(t, "IDR", unchangedA.PricingBasis.BasePrice.Currency)
+	assert.Equal(t, int64(500000), unchangedA.PricingBasis.BasePrice.Amount)
 }
 
 func collectKeysDeep(v any) map[string]struct{} {

@@ -189,11 +189,29 @@ func TestServiceAuthoringV2MigrationAndRollbackGuard(t *testing.T) {
 	require.NoError(t, iso.Pool.QueryRow(ctx, `UPDATE services SET archived_at = now(), updated_at = now() WHERE id = $1 RETURNING revision`, g.serviceID).Scan(&rev))
 	require.Equal(t, int64(1), rev, "archiving a Service must not increment serviceRevision")
 
-	// Archiving must also stay excluded from v1 Workspace default cascade.
+	// v1 Workspace default updates still advance archived inherited v1 Services so pending
+	// v2 analysis runs reading live workspaces.default_policy_* settle as StaleInput.
 	_, err := iso.Pool.Exec(ctx, `UPDATE workspaces SET default_policy_included_revisions = 4 WHERE id = $1`, g.workspaceID)
 	require.NoError(t, err)
 	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT revision FROM services WHERE id = $1`, g.serviceID).Scan(&rev))
-	require.Equal(t, int64(1), rev, "Workspace default update must not advance archived Services")
+	require.Equal(t, int64(2), rev, "v1 Workspace default update must still advance archived inherited v1 Services")
+
+	// SQL 3-valued logic guard: v1 rows must still reject NULL commercial_usage_fee_type or NULL policy_source.
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO services (
+			id, workspace_id, authoring_schema_version, slug, title, description, base_price,
+			estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount, policy_source
+		) VALUES ($1, $2, 1, 'v1-null-fee', 'Null Fee', 'Desc', 100000, 3, NULL, NULL, 'workspaceDefault')
+	`, uuid.New(), g.workspaceID)
+	requirePgErrorCode(t, err, "23514")
+
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO services (
+			id, workspace_id, authoring_schema_version, slug, title, description, base_price,
+			estimated_turnaround_days, commercial_usage_fee_type, commercial_usage_fee_amount, policy_source
+		) VALUES ($1, $2, 1, 'v1-null-policy', 'Null Policy', 'Desc', 100000, 3, 'fixed', 50000, NULL)
+	`, uuid.New(), g.workspaceID)
+	requirePgErrorCode(t, err, "23514")
 
 	// Insert v2 Workspace default policy and v2 Service with immutable snapshot + Commission basis.
 	policyID := uuid.New()

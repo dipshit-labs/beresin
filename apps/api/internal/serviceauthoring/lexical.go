@@ -431,13 +431,13 @@ func validateTextNode(node map[string]any, ptr string) *ProblemError {
 		return newPointerProblem(http.StatusUnprocessableEntity, CodeInvalidTermsDocument, ptr+"/text", "invalid or expression-bearing text content")
 	}
 	if ver, ok := asJSONInt64(node["version"]); !ok || ver != 1 {
-		return newPointerProblem(http.StatusUnprocessableEntity, CodeInvalidTermsDocument, ptr, "invalid text node metadata")
+		return newPointerProblem(http.StatusUnprocessableEntity, CodeInvalidTermsDocument, ptr+"/version", "text node version must be 1")
 	}
 	if detail, ok := asJSONInt64(node["detail"]); !ok || detail != 0 {
-		return newPointerProblem(http.StatusUnprocessableEntity, CodeInvalidTermsDocument, ptr, "invalid text node metadata")
+		return newPointerProblem(http.StatusUnprocessableEntity, CodeInvalidTermsDocument, ptr+"/detail", "text node detail must be 0")
 	}
 	if mode, ok := node["mode"].(string); !ok || mode != "normal" {
-		return newPointerProblem(http.StatusUnprocessableEntity, CodeInvalidTermsDocument, ptr, "invalid text node metadata")
+		return newPointerProblem(http.StatusUnprocessableEntity, CodeInvalidTermsDocument, ptr+"/mode", "text node mode must be normal")
 	}
 	return validateExtraKeys(node, lexicalTextKeys, ptr)
 }

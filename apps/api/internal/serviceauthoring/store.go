@@ -51,6 +51,7 @@ type activeServiceRow struct {
 	name                 string
 	summary              string
 	serviceIntakeOpen    bool
+	basePriceCurrency    string
 	basePriceAmount      int64
 	baseTurnaroundDays   int64
 	revision             int64
@@ -198,6 +199,11 @@ func (s *Store) UpdateWorkspaceDefaultPolicy(ctx context.Context, workspaceID uu
 			continue
 		}
 
+		basePrice := pricing.Money{Currency: svc.basePriceCurrency, Amount: svc.basePriceAmount}
+		if pErr := validateCatalogCurrency(basePrice, svc.addOnGroups, current.Currency); pErr != nil {
+			return WorkspaceDefaultPolicyUpdateResult{}, pErr
+		}
+
 		snap, err := s.stageRevisionSnapshot(
 			next,
 			workspaceID,
@@ -209,7 +215,7 @@ func (s *Store) UpdateWorkspaceDefaultPolicy(ctx context.Context, workspaceID uu
 				Name:                               svc.name,
 				Summary:                            svc.summary,
 				ServiceIntakeOpen:                  svc.serviceIntakeOpen,
-				BasePrice:                          pricing.Money{Currency: current.Currency, Amount: svc.basePriceAmount},
+				BasePrice:                          basePrice,
 				BaseEstimatedTurnaroundWorkingDays: svc.baseTurnaroundDays,
 				AddOnGroups:                        svc.addOnGroups,
 				PolicyConfiguration:                svc.policyConfiguration,
@@ -613,6 +619,19 @@ func (s *Store) UpdateWorkspaceService(ctx context.Context, workspaceID, service
 		return AuthorizedServiceAuthoringRecord{}, newProblem(http.StatusConflict, CodeServiceRevisionConflict, "Service has changed since it was last read.")
 	}
 
+	// Read the current revision's base_price_currency in a separate statement after
+	// locking s and c FOR UPDATE so PostgreSQL Read Committed EPQ never drops the row
+	// when a concurrent writer commits a newer revision snapshot.
+	var curBaseCurrency string
+	err = tx.QueryRow(ctx, `
+		SELECT base_price_currency
+		FROM public.service_authoring_revisions
+		WHERE service_id = $1 AND service_revision = $2
+	`, serviceID, curRevision).Scan(&curBaseCurrency)
+	if err != nil {
+		return AuthorizedServiceAuthoringRecord{}, fmt.Errorf("reading current service base price currency: %w", err)
+	}
+
 	var curAddOnGroups []pricing.AddOnGroup
 	if err := json.Unmarshal(curAddOnGroupsRaw, &curAddOnGroups); err != nil {
 		return AuthorizedServiceAuthoringRecord{}, fmt.Errorf("decoding stored addOnGroups: %w", err)
@@ -631,7 +650,7 @@ func (s *Store) UpdateWorkspaceService(ctx context.Context, workspaceID, service
 		Name:                               curName,
 		Summary:                            curSummary,
 		ServiceIntakeOpen:                  curIntakeOpen,
-		BasePrice:                          pricing.Money{Currency: wsPolicy.Currency, Amount: curBaseAmount},
+		BasePrice:                          pricing.Money{Currency: curBaseCurrency, Amount: curBaseAmount},
 		BaseEstimatedTurnaroundWorkingDays: curTurnaroundDays,
 		AddOnGroups:                        curAddOnGroups,
 		ServiceAgentGuidance:               curAgentGuidance,
@@ -1230,6 +1249,45 @@ func lockActiveV2Services(ctx context.Context, tx pgx.Tx, workspaceID uuid.UUID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating active services: %w", err)
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+
+	// Read each locked Service's current revision base_price_currency in a separate
+	// statement so PostgreSQL Read Committed EPQ cannot miss newly committed snapshots.
+	currRows, err := tx.Query(ctx, `
+		SELECT r.service_id, r.base_price_currency
+		FROM public.service_authoring_revisions r
+		JOIN public.services s
+		  ON s.id = r.service_id AND s.revision = r.service_revision
+		WHERE s.workspace_id = $1
+		  AND s.authoring_schema_version = 2
+		  AND s.archived_at IS NULL
+	`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("reading active service base price currencies: %w", err)
+	}
+	defer currRows.Close()
+
+	currencies := make(map[uuid.UUID]string, len(out))
+	for currRows.Next() {
+		var svcID uuid.UUID
+		var curr string
+		if err := currRows.Scan(&svcID, &curr); err != nil {
+			return nil, fmt.Errorf("scanning active service base price currency: %w", err)
+		}
+		currencies[svcID] = curr
+	}
+	if err := currRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating active service base price currencies: %w", err)
+	}
+	for i := range out {
+		curr, ok := currencies[out[i].serviceID]
+		if !ok {
+			return nil, fmt.Errorf("missing revision snapshot currency for service %s revision %d", out[i].serviceID, out[i].revision)
+		}
+		out[i].basePriceCurrency = curr
 	}
 	return out, nil
 }

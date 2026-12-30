@@ -46,32 +46,36 @@ $$;
 
 ALTER TABLE public.services
     ADD CONSTRAINT services_authoring_commercial_fee_check CHECK (
-        (authoring_schema_version = 1 AND (
-            (commercial_usage_fee_type = 'fixed' AND commercial_usage_fee_amount IS NOT NULL AND commercial_usage_fee_basis_points IS NULL)
-            OR (commercial_usage_fee_type = 'percentage' AND commercial_usage_fee_basis_points IS NOT NULL AND commercial_usage_fee_amount IS NULL)
-        ))
-        OR (
-            authoring_schema_version = 2
-            AND commercial_usage_fee_type IS NULL
-            AND commercial_usage_fee_amount IS NULL
-            AND commercial_usage_fee_basis_points IS NULL
-            AND rush_fee_type IS NULL
-            AND rush_fee_amount IS NULL
-            AND rush_fee_basis_points IS NULL
-        )
+        (
+            (authoring_schema_version = 1 AND commercial_usage_fee_type IS NOT NULL AND (
+                (commercial_usage_fee_type = 'fixed' AND commercial_usage_fee_amount IS NOT NULL AND commercial_usage_fee_basis_points IS NULL)
+                OR (commercial_usage_fee_type = 'percentage' AND commercial_usage_fee_basis_points IS NOT NULL AND commercial_usage_fee_amount IS NULL)
+            ))
+            OR (
+                authoring_schema_version = 2
+                AND commercial_usage_fee_type IS NULL
+                AND commercial_usage_fee_amount IS NULL
+                AND commercial_usage_fee_basis_points IS NULL
+                AND rush_fee_type IS NULL
+                AND rush_fee_amount IS NULL
+                AND rush_fee_basis_points IS NULL
+            )
+        ) IS TRUE
     ),
     ADD CONSTRAINT services_authoring_policy_source_check CHECK (
-        (authoring_schema_version = 1 AND (
-            (policy_source = 'workspaceDefault' AND policy_included_revisions IS NULL AND policy_extra_revision_price IS NULL AND policy_terms IS NULL)
-            OR (policy_source = 'serviceSpecific' AND policy_included_revisions IS NOT NULL AND policy_terms IS NOT NULL)
-        ))
-        OR (
-            authoring_schema_version = 2
-            AND policy_source IS NULL
-            AND policy_included_revisions IS NULL
-            AND policy_extra_revision_price IS NULL
-            AND policy_terms IS NULL
-        )
+        (
+            (authoring_schema_version = 1 AND policy_source IS NOT NULL AND (
+                (policy_source = 'workspaceDefault' AND policy_included_revisions IS NULL AND policy_extra_revision_price IS NULL AND policy_terms IS NULL)
+                OR (policy_source = 'serviceSpecific' AND policy_included_revisions IS NOT NULL AND policy_terms IS NOT NULL)
+            ))
+            OR (
+                authoring_schema_version = 2
+                AND policy_source IS NULL
+                AND policy_included_revisions IS NULL
+                AND policy_extra_revision_price IS NULL
+                AND policy_terms IS NULL
+            )
+        ) IS TRUE
     );
 
 -- Isolate archive-only metadata updates from the monotonic Service revision bump.
@@ -116,7 +120,10 @@ END;
 $$;
 -- +goose StatementEnd
 
--- Filter v1 Workspace default cascade to non-archived v1 Services only.
+-- Filter v1 Workspace default cascade to v1 Services only.
+-- Keep archived inherited v1 Services included because v1 Services lack immutable
+-- revision snapshots and pending v2 analysis runs read live workspaces.default_policy_*
+-- using services.revision for StaleInput detection.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.advance_inherited_service_revisions() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -124,8 +131,7 @@ BEGIN
     UPDATE public.services SET revision = revision + 1
     WHERE workspace_id = NEW.id
       AND authoring_schema_version = 1
-      AND policy_source = 'workspaceDefault'
-      AND archived_at IS NULL;
+      AND policy_source = 'workspaceDefault';
     RETURN NEW;
 END;
 $$;

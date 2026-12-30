@@ -99,7 +99,24 @@ func (s *Store) UpdateWorkspace(ctx context.Context, workspaceID uuid.UUID, patc
 		return Workspace{}, err
 	}
 
-	if patch.Currency != nil {
+	if patch.Currency != nil && *patch.Currency != current.Currency {
+		var hasV2Services bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM services
+				WHERE workspace_id = $1
+				  AND authoring_schema_version = 2
+			)
+		`, workspaceID).Scan(&hasV2Services); err != nil {
+			return Workspace{}, fmt.Errorf("checking versioned services for currency change: %w", err)
+		}
+		if hasV2Services {
+			return Workspace{}, &ConflictError{
+				Code:    "workspace_currency_locked",
+				Message: "Workspace currency cannot be changed while versioned Services exist.",
+			}
+		}
 		current.Currency = *patch.Currency
 	}
 	if patch.IntakeOpen != nil {

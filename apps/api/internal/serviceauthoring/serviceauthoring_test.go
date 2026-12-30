@@ -276,6 +276,125 @@ func TestLexicalTermsValidationMatchesConformanceFixtures(t *testing.T) {
 			assert.Equal(t, "/root/children/0/children/0/url", pErr.Errors[0].Pointer)
 		}
 	})
+
+	t.Run("reports property-level JSON Pointers for invalid text node metadata", func(t *testing.T) {
+		cases := []struct {
+			field   string
+			badVal  any
+			wantPtr string
+		}{
+			{field: "version", badVal: 2, wantPtr: "/root/children/0/children/0/version"},
+			{field: "detail", badVal: 1, wantPtr: "/root/children/0/children/0/detail"},
+			{field: "mode", badVal: "token", wantPtr: "/root/children/0/children/0/mode"},
+		}
+		for _, tc := range cases {
+			t.Run(tc.field, func(t *testing.T) {
+				textNode := map[string]any{
+					"type": "text", "version": 1, "text": "Terms",
+					"format": 0, "style": "", "detail": 0, "mode": "normal",
+				}
+				textNode[tc.field] = tc.badVal
+				doc := map[string]any{
+					"schemaVersion": 1,
+					"editor":        "lexical",
+					"root": map[string]any{
+						"type": "root", "version": 1, "direction": "ltr", "format": "", "indent": 0,
+						"children": []any{
+							map[string]any{
+								"type": "paragraph", "version": 1, "blockId": uuid.New().String(),
+								"direction": "ltr", "format": "", "indent": 0,
+								"children": []any{textNode},
+							},
+						},
+					},
+				}
+				raw, err := json.Marshal(doc)
+				require.NoError(t, err)
+				pErr := serviceauthoring.ValidateLexicalDocument(raw, "")
+				require.NotNil(t, pErr)
+				assert.Equal(t, 422, pErr.Status)
+				assert.Equal(t, serviceauthoring.CodeInvalidTermsDocument, pErr.Code)
+				require.NotEmpty(t, pErr.Errors)
+				assert.Equal(t, tc.wantPtr, pErr.Errors[0].Pointer)
+			})
+		}
+	})
+}
+
+func TestStrictJSONParsingRejectsTrailingBytesNULAndHandlesHugeExponents(t *testing.T) {
+	t.Parallel()
+	fx := loadConformanceFixtures(t)
+	baseServiceARaw, err := json.Marshal(expandTermsRefs(t, fx.Services["serviceA"].Request, fx.TermsDocuments))
+	require.NoError(t, err)
+
+	t.Run("rejects malformed and valid trailing JSON bytes", func(t *testing.T) {
+		for _, raw := range []string{
+			`{"name":"New"}garbage`,
+			`{"name":"New"}{`,
+			`{"name":"New"}{}`,
+		} {
+			_, pErr := serviceauthoring.ParseUpdateServiceRequest([]byte(raw))
+			require.NotNil(t, pErr, "expected trailing data rejection for %q", raw)
+			assert.Equal(t, 400, pErr.Status)
+			assert.Equal(t, serviceauthoring.CodeInvalidRequest, pErr.Code)
+		}
+	})
+
+	t.Run("rejects embedded NUL bytes in top-level and nested strings", func(t *testing.T) {
+		_, polErr := serviceauthoring.ParseWorkspaceDefaultPolicyPatch([]byte(`{"publicDesignerName":"Raka\u0000Studio"}`))
+		require.NotNil(t, polErr)
+		assert.Equal(t, 400, polErr.Status)
+		assert.Equal(t, serviceauthoring.CodeInvalidRequest, polErr.Code)
+
+		_, svcErr := serviceauthoring.ParseUpdateServiceRequest([]byte(`{"name":"Portrait\u0000Pack"}`))
+		require.NotNil(t, svcErr)
+		assert.Equal(t, 400, svcErr.Status)
+		assert.Equal(t, serviceauthoring.CodeInvalidRequest, svcErr.Code)
+
+		nestedNUL := `{"termsDocument":{"schemaVersion":1,"editor":"lexical","root":{"type":"root","version":1,"direction":"ltr","format":"","indent":0,"children":[{"type":"paragraph","version":1,"blockId":"` + uuid.New().String() + `","direction":"ltr","format":"","indent":0,"children":[{"type":"text","version":1,"text":"Hello\u0000World","format":0,"style":"","detail":0,"mode":"normal"}]}]}}}`
+		_, nestedErr := serviceauthoring.ParseWorkspaceDefaultPolicyPatch([]byte(nestedNUL))
+		require.NotNil(t, nestedErr)
+		assert.Equal(t, 400, nestedErr.Status)
+		assert.Equal(t, serviceauthoring.CodeInvalidRequest, nestedErr.Code)
+	})
+
+	t.Run("validates huge scientific-notation number bounds without exponent expansion", func(t *testing.T) {
+		buildNumberFieldPayload := func(minRaw, maxRaw string, integerOnly bool) []byte {
+			var payload map[string]any
+			require.NoError(t, json.Unmarshal(baseServiceARaw, &payload))
+			payload["addOnGroups"] = []any{}
+			payload["requestFormConfig"] = map[string]any{
+				"schemaVersion": 2,
+				"fields": []any{
+					map[string]any{
+						"fieldId":    uuid.New().String(),
+						"answerType": "number",
+						"label":      "Scale",
+						"required":   false,
+						"constraints": map[string]any{
+							"min":         json.Number(minRaw),
+							"max":         json.Number(maxRaw),
+							"integerOnly": integerOnly,
+						},
+					},
+				},
+			}
+			b, err := json.Marshal(payload)
+			require.NoError(t, err)
+			return b
+		}
+
+		validCand, wireErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload("1e-1000000", "1", true))
+		require.Nil(t, wireErr)
+		require.Nil(t, serviceauthoring.ValidateServiceDomain(&validCand, "IDR"))
+
+		emptyIntCand, wireErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload("1e-1000000", "0.5", true))
+		require.Nil(t, wireErr)
+		domErr := serviceauthoring.ValidateServiceDomain(&emptyIntCand, "IDR")
+		require.NotNil(t, domErr)
+		assert.Equal(t, 422, domErr.Status)
+		assert.Equal(t, serviceauthoring.CodeInvalidLinkedFormChoice, domErr.Code)
+	})
 }
 
 func TestInvalidOwnerEditsAndRequestFormVariantsMatchConformance(t *testing.T) {

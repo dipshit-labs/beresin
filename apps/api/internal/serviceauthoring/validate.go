@@ -3,9 +3,10 @@ package serviceauthoring
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
-	"math/big"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -123,10 +124,33 @@ func decodeStrictObjectMap(raw []byte) (map[string]any, *ProblemError) {
 		return nil, newProblem(http.StatusBadRequest, CodeInvalidRequest, "Request body must be a valid JSON object.")
 	}
 	var trailing any
-	if err := dec.Decode(&trailing); err == nil {
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return nil, newProblem(http.StatusBadRequest, CodeInvalidRequest, "Unexpected trailing JSON data.")
 	}
+	if containsNUL(obj) {
+		return nil, newProblem(http.StatusBadRequest, CodeInvalidRequest, "Request body must not contain NUL bytes.")
+	}
 	return obj, nil
+}
+
+func containsNUL(v any) bool {
+	switch val := v.(type) {
+	case string:
+		return strings.IndexByte(val, 0) >= 0
+	case map[string]any:
+		for k, elem := range val {
+			if strings.IndexByte(k, 0) >= 0 || containsNUL(elem) {
+				return true
+			}
+		}
+	case []any:
+		for _, elem := range val {
+			if containsNUL(elem) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ParseWorkspaceDefaultPolicyPatch validates the wire envelope of PATCH /workspace/default-policy.
@@ -940,7 +964,7 @@ func isWireValidNumberField(f map[string]any) bool {
 				if !ok {
 					return false
 				}
-				if fl, err := num.Float64(); err != nil || math.IsNaN(fl) || math.IsInf(fl, 0) {
+				if !brief.ValidNumberBounds(num.String(), "", true, false, false) {
 					return false
 				}
 			}
@@ -1235,19 +1259,25 @@ func hasInvalidFieldBounds(f map[string]any) bool {
 		maxSel, hasMax := asJSONInt64(c["maxSelections"])
 		return (hasMin && hasMax && minSel > maxSel) || (hasMax && maxSel > optCount) || (hasMin && minSel > optCount)
 	case "number":
-		minRat, hasMin := parseExactRat(c["min"])
-		maxRat, hasMax := parseExactRat(c["max"])
-		if hasMin && hasMax {
-			if minRat.Cmp(maxRat) > 0 {
+		rawMin, hasMin := c["min"]
+		rawMax, hasMax := c["max"]
+		var minStr, maxStr string
+		if hasMin {
+			num, ok := rawMin.(json.Number)
+			if !ok {
 				return true
 			}
-			if intOnly, _ := c["integerOnly"].(bool); intOnly {
-				if ceilRat(minRat).Cmp(floorRat(maxRat)) > 0 {
-					return true
-				}
-			}
+			minStr = num.String()
 		}
-		return false
+		if hasMax {
+			num, ok := rawMax.(json.Number)
+			if !ok {
+				return true
+			}
+			maxStr = num.String()
+		}
+		intOnly, _ := c["integerOnly"].(bool)
+		return !brief.ValidNumberBounds(minStr, maxStr, hasMin, hasMax, intOnly)
 	case "date":
 		minDate, hasMin := c["minDate"].(string)
 		maxDate, hasMax := c["maxDate"].(string)
@@ -1261,31 +1291,6 @@ func hasInvalidFieldBounds(f map[string]any) bool {
 	default:
 		return false
 	}
-}
-
-func parseExactRat(raw any) (*big.Rat, bool) {
-	num, ok := raw.(json.Number)
-	if !ok {
-		return nil, false
-	}
-	r, ok := new(big.Rat).SetString(num.String())
-	return r, ok
-}
-
-func floorRat(r *big.Rat) *big.Int {
-	q, rem := new(big.Int).QuoRem(r.Num(), r.Denom(), new(big.Int))
-	if rem.Sign() < 0 {
-		q.Sub(q, big.NewInt(1))
-	}
-	return q
-}
-
-func ceilRat(r *big.Rat) *big.Int {
-	q, rem := new(big.Int).QuoRem(r.Num(), r.Denom(), new(big.Int))
-	if rem.Sign() > 0 {
-		q.Add(q, big.NewInt(1))
-	}
-	return q
 }
 
 type choiceLinkKey struct {
