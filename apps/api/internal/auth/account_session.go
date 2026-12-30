@@ -24,6 +24,28 @@ func (s *Service) AuthenticateAccount(ctx context.Context, token string) (Accoun
 	return authenticateAccount(ctx, s.pool, token)
 }
 
+// SignOutAccount revokes only the presented live Account session.
+func (s *Service) SignOutAccount(ctx context.Context, token string) error {
+	if token == "" {
+		return ErrInvalidAccountSession
+	}
+
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE account_sessions
+		SET revoked_at = clock_timestamp()
+		WHERE token_hash = $1
+		  AND revoked_at IS NULL
+		  AND expires_at > clock_timestamp()
+	`, HashToken(token))
+	if err != nil {
+		return fmt.Errorf("revoking account session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInvalidAccountSession
+	}
+	return nil
+}
+
 const liveAccountSessionFrom = `
 	FROM account_sessions s
 	JOIN accounts a ON a.id = s.account_id
