@@ -1,0 +1,299 @@
+import type {
+  AuthorizedServiceAuthoringRecord,
+  AuthorizedServiceRevisionSnapshot,
+  CreateWorkspaceServiceRequest,
+  PublicServiceDetail,
+  UpdateWorkspaceServiceRequest,
+  WorkspaceDefaultPolicy,
+  WorkspaceDefaultPolicyPatch,
+  WorkspaceDefaultPolicyUpdateResult,
+  WorkspaceServiceListResponse,
+} from './service-authoring-v2'
+
+import {
+  exceedsCodePointLimit,
+  validateLexicalTermsDocument,
+} from '@/features/service-authoring/lexical-terms'
+
+const CURRENCY_PATTERN = /^[A-Z]{3}$/
+const FIELD_PROVENANCE_KEYS = [
+  'includedRevisionCount',
+  'offeredUsageRights',
+  'termsDocument',
+  'privatePolicyGuidance',
+] as const
+const PUBLIC_EFFECTIVE_FORBIDDEN_KEYS = [
+  'privatePolicyGuidance',
+  'termsDocument',
+  'effectivePolicyRef',
+  'workspaceDefaultPolicyRef',
+  'serviceOverridePolicyRevision',
+  'fieldSources',
+] as const
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isPositiveSafeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
+}
+
+function isNonNegativeSafeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function isNonBlankString(value: unknown, maxCodePoints: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim().length > 0 &&
+    !exceedsCodePointLimit(value, maxCodePoints)
+  )
+}
+
+export function isValidPolicyRule(rule: unknown, valueCheck: (val: unknown) => boolean): boolean {
+  if (!isRecord(rule)) return false
+  if (rule.mode === 'inherit') return Object.keys(rule).length === 1
+  if (rule.mode === 'override') {
+    return Object.keys(rule).length === 2 && 'value' in rule && valueCheck(rule.value)
+  }
+  return false
+}
+
+export function isValidServicePolicyConfiguration(value: unknown): boolean {
+  if (!isRecord(value) || Object.keys(value).length !== 4) return false
+  return (
+    isValidPolicyRule(
+      value.includedRevisionCount,
+      v => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 999,
+    ) &&
+    isValidPolicyRule(value.offeredUsageRights, v => isNonBlankString(v, 500)) &&
+    isValidPolicyRule(value.termsDocument, v => validateLexicalTermsDocument(v) === null) &&
+    isValidPolicyRule(value.privatePolicyGuidance, v => v === null || isNonBlankString(v, 4000))
+  )
+}
+
+export function isValidEffectivePolicyFieldProvenance(value: unknown): boolean {
+  if (!isRecord(value) || Object.keys(value).length !== 4) return false
+  return FIELD_PROVENANCE_KEYS.every(
+    key => value[key] === 'workspace_default' || value[key] === 'service_override',
+  )
+}
+
+export function isValidResolvedLexicalTermsDocument(value: unknown): boolean {
+  if (!isRecord(value) || !isRecord(value.sourcePolicyRef) || !isRecord(value.root)) return false
+  return (
+    value.schemaVersion === 1 &&
+    value.editor === 'lexical' &&
+    isPositiveSafeInt(value.serviceRevision) &&
+    !JSON.stringify(value.root).includes('"type":"dynamic-field"')
+  )
+}
+
+export function isValidPublicResolvedLexicalTermsDocument(value: unknown): boolean {
+  if (!isRecord(value) || 'sourcePolicyRef' in value || !isRecord(value.root)) return false
+  return (
+    value.schemaVersion === 1 &&
+    value.editor === 'lexical' &&
+    isPositiveSafeInt(value.serviceRevision) &&
+    !JSON.stringify(value.root).includes('"type":"dynamic-field"')
+  )
+}
+
+export function isValidAuthorizedEffectivePolicy(value: unknown): boolean {
+  if (!isRecord(value) || !isValidEffectivePolicyFieldProvenance(value.fieldSources)) return false
+  const fieldSources = value.fieldSources as Record<string, string>
+  const allInherit = FIELD_PROVENANCE_KEYS.every(k => fieldSources[k] === 'workspace_default')
+  if (allInherit && value.serviceOverridePolicyRevision !== null) return false
+  if (!allInherit && !isPositiveSafeInt(value.serviceOverridePolicyRevision)) return false
+  return (
+    isRecord(value.effectivePolicyRef) &&
+    isRecord(value.workspaceDefaultPolicyRef) &&
+    isValidResolvedLexicalTermsDocument(value.resolvedTerms)
+  )
+}
+
+export function isValidPublicEffectivePolicy(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    PUBLIC_EFFECTIVE_FORBIDDEN_KEYS.every(key => !(key in value)) &&
+    typeof value.includedRevisionCount === 'number' &&
+    isNonBlankString(value.offeredUsageRights, 500) &&
+    isValidPublicResolvedLexicalTermsDocument(value.resolvedTerms)
+  )
+}
+
+export function isValidMoney(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.currency === 'string' &&
+    CURRENCY_PATTERN.test(value.currency) &&
+    isNonNegativeSafeInt(value.amount)
+  )
+}
+
+export function isValidPublicAddOnGroups(groups: unknown): boolean {
+  if (!Array.isArray(groups)) return false
+  return groups.every(group => {
+    if (!isRecord(group) || !Array.isArray(group.options)) return false
+    return group.options.every(
+      opt => isRecord(opt) && opt.visibility === 'client_selectable' && !('agentGuidance' in opt),
+    )
+  })
+}
+
+export function isValidServiceRequestFormAuthoringConfig(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    value.schemaVersion === 2 &&
+    Array.isArray(value.fields) &&
+    !('serviceId' in value) &&
+    !('serviceRevision' in value)
+  )
+}
+
+export function isValidPublicRequestFormConfiguration(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    value.schemaVersion === 2 &&
+    typeof value.serviceId === 'string' &&
+    isPositiveSafeInt(value.serviceRevision) &&
+    Array.isArray(value.fields)
+  )
+}
+
+export function isValidWorkspaceDefaultPolicy(value: unknown): value is WorkspaceDefaultPolicy {
+  return (
+    isRecord(value) &&
+    typeof value.policyId === 'string' &&
+    typeof value.workspaceId === 'string' &&
+    isPositiveSafeInt(value.policyRevision) &&
+    typeof value.currency === 'string' &&
+    CURRENCY_PATTERN.test(value.currency) &&
+    isNonBlankString(value.publicDesignerName, 120) &&
+    typeof value.includedRevisionCount === 'number' &&
+    Number.isInteger(value.includedRevisionCount) &&
+    value.includedRevisionCount >= 0 &&
+    value.includedRevisionCount <= 999 &&
+    isNonBlankString(value.offeredUsageRights, 500) &&
+    validateLexicalTermsDocument(value.termsDocument) === null &&
+    (value.privatePolicyGuidance === null || isNonBlankString(value.privatePolicyGuidance, 4000))
+  )
+}
+
+export function isValidWorkspaceDefaultPolicyPatch(
+  value: unknown,
+): value is WorkspaceDefaultPolicyPatch {
+  if (!isRecord(value)) return false
+  const keys = Object.keys(value)
+  if (keys.length === 0 || (keys.length === 1 && keys[0] === 'expectedPolicyRevision')) return false
+  if ('termsDocument' in value && validateLexicalTermsDocument(value.termsDocument) !== null) {
+    return false
+  }
+  return true
+}
+
+export function isValidWorkspaceDefaultPolicyUpdateResult(
+  value: unknown,
+): value is WorkspaceDefaultPolicyUpdateResult {
+  if (!isRecord(value) || !Array.isArray(value.advancedInheritingServiceIds)) return false
+  const ids = value.advancedInheritingServiceIds as unknown[]
+  return (
+    isValidWorkspaceDefaultPolicy(value.workspaceDefaultPolicy) && new Set(ids).size === ids.length
+  )
+}
+
+export function isValidCreateWorkspaceServiceRequest(
+  value: unknown,
+): value is CreateWorkspaceServiceRequest {
+  return (
+    isRecord(value) &&
+    !('serviceId' in value) &&
+    !('serviceRevision' in value) &&
+    isValidMoney(value.basePrice) &&
+    isPositiveSafeInt(value.baseEstimatedTurnaroundWorkingDays) &&
+    isValidServicePolicyConfiguration(value.policyConfiguration) &&
+    isValidServiceRequestFormAuthoringConfig(value.requestFormConfig)
+  )
+}
+
+export function isValidUpdateWorkspaceServicePatch(
+  value: unknown,
+): value is UpdateWorkspaceServiceRequest {
+  if (!isRecord(value)) return false
+  const keys = Object.keys(value)
+  if (keys.length === 0 || (keys.length === 1 && keys[0] === 'expectedServiceRevision')) {
+    return false
+  }
+  if ('serviceId' in value || 'serviceRevision' in value) return false
+  if (
+    'policyConfiguration' in value &&
+    !isValidServicePolicyConfiguration(value.policyConfiguration)
+  ) {
+    return false
+  }
+  if (
+    'requestFormConfig' in value &&
+    !isValidServiceRequestFormAuthoringConfig(value.requestFormConfig)
+  ) {
+    return false
+  }
+  return true
+}
+
+export function isValidAuthorizedServiceAuthoringRecord(
+  value: unknown,
+): value is AuthorizedServiceAuthoringRecord {
+  return (
+    isRecord(value) &&
+    typeof value.serviceId === 'string' &&
+    typeof value.workspaceId === 'string' &&
+    isPositiveSafeInt(value.serviceRevision) &&
+    isRecord(value.pricingBasis) &&
+    isValidMoney(value.pricingBasis.basePrice) &&
+    isValidServicePolicyConfiguration(value.policyConfiguration) &&
+    isValidAuthorizedEffectivePolicy(value.effectivePolicy) &&
+    isValidPublicRequestFormConfiguration(value.requestForm)
+  )
+}
+
+export function isValidAuthorizedServiceRevisionSnapshot(
+  value: unknown,
+): value is AuthorizedServiceRevisionSnapshot {
+  return (
+    isRecord(value) &&
+    typeof value.serviceId === 'string' &&
+    typeof value.workspaceId === 'string' &&
+    isPositiveSafeInt(value.serviceRevision) &&
+    typeof value.isLatestRevision === 'boolean' &&
+    isPositiveSafeInt(value.latestServiceRevision) &&
+    isValidServicePolicyConfiguration(value.policyConfiguration) &&
+    isValidAuthorizedEffectivePolicy(value.effectivePolicy) &&
+    isValidPublicRequestFormConfiguration(value.requestForm)
+  )
+}
+
+export function isValidWorkspaceServiceListResponse(
+  value: unknown,
+): value is WorkspaceServiceListResponse {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.items) &&
+    value.items.every(isValidAuthorizedServiceAuthoringRecord)
+  )
+}
+
+export function isValidPublicServiceDetail(value: unknown): value is PublicServiceDetail {
+  if (!isRecord(value) || !isRecord(value.pricingBasis)) return false
+  if ('serviceAgentGuidance' in value || 'workspaceId' in value) return false
+  return (
+    typeof value.serviceId === 'string' &&
+    isPositiveSafeInt(value.serviceRevision) &&
+    !('agentGuidance' in value.pricingBasis) &&
+    !('effectivePolicyRef' in value.pricingBasis) &&
+    isValidMoney(value.pricingBasis.basePrice) &&
+    isValidPublicAddOnGroups(value.pricingBasis.addOnGroups) &&
+    isValidPublicEffectivePolicy(value.effectivePolicy) &&
+    isValidPublicRequestFormConfiguration(value.requestForm)
+  )
+}
