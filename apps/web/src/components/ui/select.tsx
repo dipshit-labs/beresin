@@ -1,10 +1,11 @@
 'use client'
 
+import type { Ref } from 'react'
+
 import { Select as BaseSelect } from '@base-ui/react/select'
+import { cn } from 'cn'
 import { Check, ChevronDown } from 'lucide-react'
 import { useId, useMemo } from 'react'
-
-import { cn } from '@/lib/cn'
 
 export interface SelectOption {
   readonly disabled?: boolean
@@ -27,6 +28,7 @@ export interface SelectProps {
   options: readonly SelectOption[]
   placeholder?: string
   required?: boolean
+  triggerRef?: Ref<HTMLButtonElement>
   value?: string | null
 }
 
@@ -44,6 +46,7 @@ export function Select({
   options,
   placeholder = 'Pilih salah satu opsi',
   required = false,
+  triggerRef,
   value,
   'aria-describedby': ariaDescribedBy,
 }: SelectProps) {
@@ -88,15 +91,16 @@ export function Select({
         }}
       >
         <BaseSelect.Trigger
+          ref={triggerRef}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
           aria-labelledby={labelId}
           className={cn(
-            'bg-surface-card text-ink-primary flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 text-start text-base transition-[border-color,box-shadow] duration-150 sm:text-sm',
-            'focus-visible:border-ring-focus focus-visible:ring-ring-focus/20 focus-visible:ring-2 focus-visible:outline-none',
+            'bg-surface-card text-ink-primary flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 text-start text-base transition-[border-color,background-color,box-shadow] duration-150 sm:text-sm',
+            'focus-visible:outline-ring-focus focus-visible:border-ring-focus focus-visible:outline-3 focus-visible:outline-offset-2',
             error
-              ? 'border-feedback-danger-icon focus-visible:border-feedback-danger-icon focus-visible:ring-feedback-danger-icon/20'
-              : 'border-border-strong hover:border-ink-muted',
+              ? 'border-feedback-danger-icon bg-feedback-danger-bg/60 focus-visible:border-feedback-danger-icon focus-visible:outline-feedback-danger-icon'
+              : 'border-border-input hover:border-ink-primary',
             'data-disabled:bg-surface-subtle data-disabled:cursor-not-allowed data-disabled:opacity-65',
             className,
           )}
@@ -125,7 +129,7 @@ export function Select({
                     value={option.value}
                     className={cn(
                       'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors duration-150 outline-none',
-                      'data-highlighted:bg-surface-subtle data-highlighted:text-ink-primary',
+                      'data-highlighted:bg-surface-hover data-highlighted:text-ink-primary',
                       'data-selected:bg-brand-primary-soft data-selected:text-brand-primary data-selected:font-medium',
                       'data-disabled:pointer-events-none data-disabled:opacity-45',
                     )}
@@ -145,15 +149,12 @@ export function Select({
       </BaseSelect.Root>
 
       {error ? (
-        <p
-          className="text-feedback-danger-fg text-xs font-medium text-pretty"
-          id={errorId}
-          role="alert"
-        >
+        <p className="text-feedback-danger-fg text-xs font-medium text-pretty" id={errorId}>
           {error}
         </p>
-      ) : hint ? (
-        <p className="text-ink-muted text-xs text-pretty" id={hintId}>
+      ) : null}
+      {hint ? (
+        <p className="text-ink-muted text-xs leading-relaxed text-pretty" id={hintId}>
           {hint}
         </p>
       ) : null}

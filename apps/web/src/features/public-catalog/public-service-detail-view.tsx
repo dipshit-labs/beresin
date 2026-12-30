@@ -2,6 +2,7 @@
 
 import type { ApiTransport, BriefQuestionType, PublicService } from '@/lib/api'
 
+import { cn } from 'cn'
 import {
   ArrowLeft,
   ArrowRight,
@@ -30,7 +31,6 @@ import {
 } from '@/components/ui'
 import { getApiClient, isApiError, normalizeApiError } from '@/lib/api'
 import { formatMoneyAmount } from '@/lib/catalog-helpers'
-import { cn } from '@/lib/cn'
 
 export interface PublicServiceDetailViewProps {
   readonly api?: ApiTransport

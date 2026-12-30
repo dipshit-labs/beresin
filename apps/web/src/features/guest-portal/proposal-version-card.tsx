@@ -9,6 +9,7 @@ import type {
   ProposalVersion,
 } from '@/lib/api'
 
+import { cn } from 'cn'
 import {
   Calendar,
   CheckCircle2,
@@ -38,7 +39,6 @@ import {
 } from '@/components/ui'
 import { isApiError, normalizeApiError } from '@/lib/api'
 import { formatMoneyAmount } from '@/lib/catalog-helpers'
-import { cn } from '@/lib/cn'
 import { formatDateId, formatDateTimeWib } from '@/lib/format'
 
 import { computeValidityCountdown } from './guest-verification-helpers'

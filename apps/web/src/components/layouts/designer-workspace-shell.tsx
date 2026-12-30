@@ -5,12 +5,12 @@ import type { ReactNode, RefObject } from 'react'
 import type { DesignerNavItemConfig, DesignerNavSection } from './designer-nav'
 
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
+import { cn } from 'cn'
 import { Briefcase, Columns3, Inbox, Menu, Settings, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRef, useState } from 'react'
 
 import { BrandMark } from '@/components/brand/brand-mark'
-import { cn } from '@/lib/cn'
 
 import { DEFAULT_DESIGNER_NAV_ITEMS } from './designer-nav'
 
@@ -398,7 +398,7 @@ export function DesignerWorkspaceShell({
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
             <div className="border-border-subtle flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0 space-y-1">
-                <h1 className="text-ink-primary text-xl font-semibold tracking-tight text-balance sm:text-2xl">
+                <h1 className="font-display text-ink-primary text-xl font-bold tracking-[-0.025em] text-balance sm:text-2xl">
                   {pageTitle}
                 </h1>
                 {pageDescription ? (

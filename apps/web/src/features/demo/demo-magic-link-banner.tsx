@@ -1,10 +1,10 @@
 'use client'
 
+import { cn } from 'cn'
 import { Check, Copy, ExternalLink, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui'
-import { cn } from '@/lib/cn'
 
 import { resolveSafeAppUrl } from './url-safety'
 

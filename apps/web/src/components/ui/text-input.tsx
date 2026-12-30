@@ -1,15 +1,11 @@
 'use client'
 
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import type { ComponentPropsWithRef, ReactNode } from 'react'
 
+import { cn } from 'cn'
 import { useId } from 'react'
 
-import { cn } from '@/lib/cn'
-
-export interface TextInputProps extends Omit<
-  InputHTMLAttributes<HTMLInputElement>,
-  'prefix' | 'size'
-> {
+export interface TextInputProps extends Omit<ComponentPropsWithRef<'input'>, 'prefix' | 'size'> {
   containerClassName?: string
   error?: string
   hint?: string
@@ -54,11 +50,11 @@ export function TextInput({
 
       <div
         className={cn(
-          'bg-surface-card text-ink-primary flex min-h-10 w-full items-center rounded-lg border text-base transition-[border-color,box-shadow] duration-150 sm:text-sm',
-          'focus-within:border-ring-focus focus-within:ring-ring-focus/20 focus-within:ring-2',
+          'bg-surface-card text-ink-primary flex min-h-10 w-full items-center rounded-lg border text-base transition-[border-color,background-color,box-shadow] duration-150 sm:text-sm',
+          'focus-within:border-ring-focus focus-within:outline-ring-focus focus-within:outline-3 focus-within:outline-offset-2',
           error
-            ? 'border-feedback-danger-icon focus-within:border-feedback-danger-icon focus-within:ring-feedback-danger-icon/20'
-            : 'border-border-strong hover:border-ink-muted',
+            ? 'border-feedback-danger-icon bg-feedback-danger-bg/60 focus-within:border-feedback-danger-icon focus-within:outline-feedback-danger-icon'
+            : 'border-border-input hover:border-ink-primary',
           disabled && 'bg-surface-subtle cursor-not-allowed opacity-65',
         )}
       >
@@ -74,7 +70,7 @@ export function TextInput({
           required={required}
           type={type}
           className={cn(
-            'text-ink-primary placeholder:text-ink-muted min-h-10 w-full min-w-0 bg-transparent px-3 text-base focus:outline-none disabled:cursor-not-allowed sm:text-sm',
+            'text-ink-primary placeholder:text-ink-muted min-h-10 w-full min-w-0 bg-transparent px-3 text-base focus:outline-none focus-visible:shadow-none focus-visible:outline-none disabled:cursor-not-allowed sm:text-sm',
             Boolean(prefix) && 'ps-2',
             Boolean(suffix) && 'pe-2',
             className,
@@ -83,20 +79,17 @@ export function TextInput({
         />
 
         {suffix ? (
-          <span className="text-ink-muted flex shrink-0 items-center pe-3 text-sm">{suffix}</span>
+          <span className="text-ink-muted flex shrink-0 items-center pe-2.5 text-sm">{suffix}</span>
         ) : null}
       </div>
 
       {error ? (
-        <p
-          className="text-feedback-danger-fg text-xs font-medium text-pretty"
-          id={errorId}
-          role="alert"
-        >
+        <p className="text-feedback-danger-fg text-xs font-medium text-pretty" id={errorId}>
           {error}
         </p>
-      ) : hint ? (
-        <p className="text-ink-muted text-xs text-pretty" id={hintId}>
+      ) : null}
+      {hint ? (
+        <p className="text-ink-muted text-xs leading-relaxed text-pretty" id={hintId}>
           {hint}
         </p>
       ) : null}

@@ -1,12 +1,11 @@
 'use client'
 
-import type { ChangeEvent, TextareaHTMLAttributes } from 'react'
+import type { ChangeEvent, ComponentPropsWithRef } from 'react'
 
+import { cn } from 'cn'
 import { useId, useState } from 'react'
 
-import { cn } from '@/lib/cn'
-
-export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+export interface TextareaProps extends ComponentPropsWithRef<'textarea'> {
   containerClassName?: string
   error?: string
   hint?: string
@@ -14,7 +13,7 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
   showCount?: boolean
 }
 
-function getTextLength(value: TextareaHTMLAttributes<HTMLTextAreaElement>['value']): number {
+function getTextLength(value: ComponentPropsWithRef<'textarea'>['value']): number {
   if (typeof value === 'string') {
     return value.length
   }
@@ -87,11 +86,11 @@ export function Textarea({
         value={value}
         onChange={handleChange}
         className={cn(
-          'bg-surface-card text-ink-primary placeholder:text-ink-muted w-full rounded-lg border px-3 py-2.5 text-base leading-relaxed transition-[border-color,box-shadow] duration-150 sm:text-sm',
-          'focus:border-ring-focus focus:ring-ring-focus/20 focus:ring-2 focus:outline-none',
+          'bg-surface-card text-ink-primary placeholder:text-ink-muted w-full rounded-lg border px-3 py-2.5 text-base leading-relaxed transition-[border-color,background-color,box-shadow] duration-150 sm:text-sm',
+          'focus-visible:border-ring-focus focus-visible:outline-ring-focus focus-visible:outline-3 focus-visible:outline-offset-2',
           error
-            ? 'border-feedback-danger-icon focus:border-feedback-danger-icon focus:ring-feedback-danger-icon/20'
-            : 'border-border-strong hover:border-ink-muted',
+            ? 'border-feedback-danger-icon bg-feedback-danger-bg/60 focus-visible:border-feedback-danger-icon focus-visible:outline-feedback-danger-icon'
+            : 'border-border-input hover:border-ink-primary',
           disabled && 'bg-surface-subtle cursor-not-allowed opacity-65',
           className,
         )}
@@ -99,17 +98,14 @@ export function Textarea({
       />
 
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 space-y-1">
           {error ? (
-            <p
-              className="text-feedback-danger-fg text-xs font-medium text-pretty"
-              id={errorId}
-              role="alert"
-            >
+            <p className="text-feedback-danger-fg text-xs font-medium text-pretty" id={errorId}>
               {error}
             </p>
-          ) : hint ? (
-            <p className="text-ink-muted text-xs text-pretty" id={hintId}>
+          ) : null}
+          {hint ? (
+            <p className="text-ink-muted text-xs leading-relaxed text-pretty" id={hintId}>
               {hint}
             </p>
           ) : null}

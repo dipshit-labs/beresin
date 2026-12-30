@@ -4,9 +4,8 @@ import type { ReactNode } from 'react'
 
 import { AlertDialog as BaseAlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
+import { cn } from 'cn'
 import { X } from 'lucide-react'
-
-import { cn } from '@/lib/cn'
 
 import { Button } from './button'
 
@@ -71,7 +70,7 @@ export function Dialog({
           >
             <div className="border-border-subtle flex items-start justify-between gap-4 border-b px-6 py-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <BaseDialog.Title className="text-ink-primary text-base font-semibold tracking-tight text-balance">
+                <BaseDialog.Title className="font-display text-ink-primary text-base font-bold tracking-[-0.02em] text-balance">
                   {title}
                 </BaseDialog.Title>
                 {description ? (
@@ -83,7 +82,7 @@ export function Dialog({
 
               <BaseDialog.Close
                 aria-label="Tutup dialog"
-                className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-3 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
                 disabled={closeDisabled}
               >
                 <X aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
@@ -151,7 +150,7 @@ export function ConfirmDialog({
           <BaseAlertDialog.Popup className="border-border-subtle bg-surface-card relative flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border shadow-lg transition-[opacity,transform] duration-200 ease-out focus:outline-none data-ending-style:scale-[0.99] data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:scale-[0.98] data-starting-style:opacity-0">
             <div className="border-border-subtle flex items-start justify-between gap-4 border-b px-6 py-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <BaseAlertDialog.Title className="text-ink-primary text-base font-semibold tracking-tight text-balance">
+                <BaseAlertDialog.Title className="font-display text-ink-primary text-base font-bold tracking-[-0.02em] text-balance">
                   {title}
                 </BaseAlertDialog.Title>
                 <BaseAlertDialog.Description className="text-ink-secondary text-sm leading-relaxed text-pretty">
@@ -161,7 +160,7 @@ export function ConfirmDialog({
 
               <BaseAlertDialog.Close
                 aria-label="Tutup dialog"
-                className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-3 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
                 disabled={loading}
               >
                 <X aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />

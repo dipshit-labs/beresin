@@ -495,4 +495,36 @@ describe('ProjectDetailView', () => {
     expect(createUploadSpy).toHaveBeenCalledTimes(2)
     expect(createVersionSpy).toHaveBeenCalledTimes(2)
   })
+
+  it('recovers focus to the comment textarea on empty and server-rejected submissions', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({ initiallyAuthenticated: true })
+
+    renderDetail(api, MOCK_IN_REVIEW_PROJECT_ID)
+
+    const commentTextarea = await screen.findByLabelText('Tambah komentar untuk Versi #2')
+    const submitButtons = screen.getAllByRole('button', { name: 'Kirim komentar' })
+
+    // Empty submission focuses the comment textarea and links the inline error
+    await user.click(submitButtons[0]!)
+    expect(commentTextarea).toHaveFocus()
+    expect(commentTextarea).toHaveAttribute('aria-invalid', 'true')
+    expect(commentTextarea).toHaveAccessibleDescription('Tuliskan isi komentar sebelum mengirim.')
+
+    // Server-rejected comment also returns focus to the re-enabled textarea with error linked
+    vi.spyOn(api, 'createDesignerWorkVersionComment').mockRejectedValueOnce(
+      new ApiError({
+        code: 'service_unavailable',
+        status: 503,
+        title: 'Service Unavailable',
+      }),
+    )
+    await user.type(commentTextarea, 'Cek ulang warna latar.')
+    await user.click(submitButtons[0]!)
+
+    await waitFor(() => {
+      expect(commentTextarea).toHaveAttribute('aria-invalid', 'true')
+      expect(commentTextarea).toHaveFocus()
+    })
+  })
 })

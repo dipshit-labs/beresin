@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import type { AgentRunStatus, CommissionStatus, ProjectStatus, ProposalStatus } from '@/lib/status'
 
+import { cn } from 'cn'
 import {
   AlertCircle,
   CheckCircle2,
@@ -14,7 +15,6 @@ import {
   X,
 } from 'lucide-react'
 
-import { cn } from '@/lib/cn'
 import {
   AGENT_RUN_STATUS_META,
   COMMISSION_STATUS_META,

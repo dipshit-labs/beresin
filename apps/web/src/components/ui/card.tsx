@@ -1,10 +1,10 @@
-import type { HTMLAttributes } from 'react'
+import type { ComponentPropsWithRef } from 'react'
 
-import { cn } from '@/lib/cn'
+import { cn } from 'cn'
 
 export type CardVariant = 'default' | 'muted' | 'elevated' | 'interactive'
 
-export interface CardProps extends HTMLAttributes<HTMLDivElement> {
+export interface CardProps extends ComponentPropsWithRef<'div'> {
   padding?: 'none' | 'sm' | 'md' | 'lg'
   variant?: CardVariant
 }
@@ -38,15 +38,15 @@ export function Card({ className, padding = 'md', variant = 'default', ...props 
   )
 }
 
-export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function CardHeader({ className, ...props }: ComponentPropsWithRef<'div'>) {
   return <div className={cn('flex flex-col gap-1', className)} {...props} />
 }
 
-export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+export function CardTitle({ className, ...props }: ComponentPropsWithRef<'h3'>) {
   return (
     <h3
       className={cn(
-        'text-ink-primary text-base leading-snug font-semibold tracking-tight text-balance',
+        'font-display text-ink-primary text-base leading-snug font-bold tracking-[-0.02em] text-balance',
         className,
       )}
       {...props}
@@ -54,7 +54,7 @@ export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingEle
   )
 }
 
-export function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
+export function CardDescription({ className, ...props }: ComponentPropsWithRef<'p'>) {
   return (
     <p
       className={cn('text-ink-secondary text-sm leading-relaxed text-pretty', className)}
@@ -63,11 +63,11 @@ export function CardDescription({ className, ...props }: HTMLAttributes<HTMLPara
   )
 }
 
-export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function CardContent({ className, ...props }: ComponentPropsWithRef<'div'>) {
   return <div className={cn('mt-4', className)} {...props} />
 }
 
-export function CardFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function CardFooter({ className, ...props }: ComponentPropsWithRef<'div'>) {
   return (
     <div
       className={cn(
