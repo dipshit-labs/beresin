@@ -169,12 +169,16 @@ func (s *Store) ReadDesignerCommission(ctx context.Context, workspaceID, id uuid
 			CASE WHEN cl.id IS NOT NULL THEN `+clarificationJSON+` END,
 			CASE WHEN d.commission_id IS NOT NULL THEN jsonb_build_object(
 				'revision', d.revision, 'terms', d.terms, 'validityHours', d.validity_hours
-			) || CASE WHEN d.ai_snapshot IS NOT NULL THEN jsonb_build_object(
+			) || CASE WHEN `+legacyDraftHasSnapshot+` THEN jsonb_build_object(
 				'aiSnapshot', d.ai_snapshot || jsonb_build_object('runId', d.ai_snapshot_run_id)
 			) ELSE '{}'::jsonb END END
 		FROM commissions c JOIN briefs b ON b.commission_id = c.id
 	`+latestRunJoin+`
 		LEFT JOIN clarifications cl ON cl.commission_id = c.id
+		  AND NOT EXISTS (
+			  SELECT 1 FROM public.agent_commands cmd
+			  WHERE cmd.run_id = cl.run_id AND cmd.schema_version = 2
+		  )
 		LEFT JOIN drafts d ON d.commission_id = c.id
 		WHERE c.workspace_id = $1 AND c.id = $2
 	`, workspaceID, id).Scan(destinations...)

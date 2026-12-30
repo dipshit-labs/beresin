@@ -73,6 +73,11 @@ type AgentRun struct {
 	Failure   json.RawMessage `json:"failure,omitempty"`
 }
 
+const legacyCandidateRun = `NOT EXISTS (
+	SELECT 1 FROM public.agent_commands cmd
+	WHERE cmd.run_id = run.id AND cmd.schema_version = 2
+)`
+
 func (s *Store) ReadAnalysis(ctx context.Context, workspaceID, id uuid.UUID) (AgentRun, error) {
 	var run AgentRun
 	err := s.pool.QueryRow(ctx, `
@@ -81,7 +86,8 @@ func (s *Store) ReadAnalysis(ctx context.Context, workspaceID, id uuid.UUID) (Ag
 			    'toolCallId', t.id, 'toolName', t.tool_name, 'status', t.status, 'durationMs', t.duration_ms,
 			    'inputSummary', t.input_summary, 'outputSummary', t.output_summary, 'warningCodes', t.warning_codes
 			) ORDER BY t.recorded_at, t.sequence) FROM agent_tool_calls t WHERE t.run_id = run.id), '[]'::jsonb),
-			CASE WHEN NOT run.invalidated THEN run.candidate_recommendation || jsonb_build_object('runId', run.id) END,
+			CASE WHEN NOT run.invalidated AND `+legacyCandidateRun+`
+			     THEN run.candidate_recommendation || jsonb_build_object('runId', run.id) END,
 			CASE WHEN run.failure_code IS NOT NULL THEN jsonb_build_object('code', run.failure_code, 'message', run.failure_message) END
 		FROM commissions c
 	`+latestRunJoin+`
@@ -149,6 +155,13 @@ func (s *Store) BypassClarification(ctx context.Context, workspaceID, id uuid.UU
 		if c.status != "Open" {
 			return errNotOpen
 		}
+		clarification, err := readClarification(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if clarification == nil {
+			return errNoPendingClarification
+		}
 		bypassed, err := bypassPendingClarification(ctx, tx, id)
 		if err != nil {
 			return err
@@ -192,6 +205,10 @@ func (s *Store) ReplyToClarification(ctx context.Context, guest GuestAccess, cla
 			SELECT cl.run_id, cl.questions FROM clarifications cl JOIN agent_runs run ON run.id = cl.run_id
 			WHERE cl.id = $1 AND cl.commission_id = $2 AND cl.status = 'Pending' AND NOT run.invalidated
 			  AND run.status = 'WaitingClarification'
+			  AND NOT EXISTS (
+				  SELECT 1 FROM public.agent_commands cmd
+				  WHERE cmd.run_id = run.id AND cmd.schema_version = 2
+			  )
 		`, clarificationID, id).Scan(&runID, &questions)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoPendingClarification

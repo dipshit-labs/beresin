@@ -76,6 +76,7 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 			"proposal_versions",
 			"agreements",
 			"processed_events",
+			"agent_v2_tool_calls",
 			"demo_reset_locks",
 		}
 		for _, tbl := range deniedTables {

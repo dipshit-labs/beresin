@@ -93,6 +93,85 @@ func TestServiceRevisionRollbackAlwaysRejected(t *testing.T) {
 	require.Equal(t, int64(2), revision)
 }
 
+func TestV2ToolCallActivityMigrationAndRollbackGuard(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 15)
+
+	// Empty table rolls back cleanly from 15 to 14 and re-applies cleanly.
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 14))
+	testutil.MigrateUpTo(t, iso, 15)
+
+	g := seedMinimalCommission(t, ctx, iso.Pool, "v2-tool-activity-mig")
+	v1CmdID := uuid.New()
+	v2CmdID := uuid.New()
+	_, err := iso.Pool.Exec(ctx, `
+		INSERT INTO analysis_queue_generations (deployment, fixture_generation)
+		VALUES ('mig-v2-deploy', 1)
+	`)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload)
+		VALUES ($1, 'AnalyzeCommission', 1, $2, $3, $4, '{"schemaVersion":1}'::jsonb)
+	`, v1CmdID, g.runID, g.commissionID, g.workspaceID)
+	require.NoError(t, err)
+
+	v2Payload := map[string]any{
+		"schemaVersion": 2,
+		"commandId":     v2CmdID,
+		"input": map[string]any{
+			"workspaceId":              g.workspaceID,
+			"commissionId":             g.commissionID,
+			"runId":                    g.runID,
+			"briefVersion":             1,
+			"serviceId":                g.serviceID,
+			"serviceRevision":          1,
+			"replies":                  []any{},
+			"instructionRefs":          []any{},
+			"selectedSources":          []any{},
+			"autonomousRoundAvailable": true,
+		},
+	}
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO agent_commands (
+			id, command_type, schema_version, run_id, commission_id, workspace_id,
+			payload, persisted_mode, deployment, fixture_generation
+		)
+		VALUES ($1, 'AnalyzeCommission', 2, $2, $3, $4, $5, 'CommissionAgent', 'mig-v2-deploy', 1)
+	`, v2CmdID, g.runID, g.commissionID, g.workspaceID, v2Payload)
+	require.NoError(t, err)
+
+	// Rejects referencing a v1 command via composite (command_id, schema_version = 2) FK.
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO agent_v2_tool_calls (id, run_id, command_id, sequence, tool, origin, status, duration_ms, summary, warnings, recorded_at)
+		VALUES ($1, $2, $3, 1, 'readBriefEvidence', 'Model', 'Succeeded', 12, '{"kind":"SourceRead","recordCount":1}'::jsonb, '[]'::jsonb, now())
+	`, uuid.New(), g.runID, v1CmdID)
+	requirePgErrorCode(t, err, "23503")
+
+	// Rejects private queue metadata keys inside summary JSON.
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO agent_v2_tool_calls (id, run_id, command_id, sequence, tool, origin, status, duration_ms, summary, warnings, recorded_at)
+		VALUES ($1, $2, $3, 1, 'readBriefEvidence', 'Model', 'Succeeded', 12, '{"kind":"SourceRead","deployment":"mig-v2-deploy"}'::jsonb, '[]'::jsonb, now())
+	`, uuid.New(), g.runID, v2CmdID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Valid v2 tool call inserts cleanly and blocks rollback to preserve activity data.
+	toolID := uuid.New()
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO agent_v2_tool_calls (id, run_id, command_id, sequence, tool, origin, status, duration_ms, summary, warnings, recorded_at)
+		VALUES ($1, $2, $3, 1, 'readBriefEvidence', 'Model', 'Succeeded', 18, '{"kind":"SourceRead","recordCount":1}'::jsonb, '[]'::jsonb, now())
+	`, toolID, g.runID, v2CmdID)
+	require.NoError(t, err)
+
+	requirePgErrorCode(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 14), "23514")
+
+	var preserved int
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT count(*) FROM agent_v2_tool_calls WHERE id = $1`, toolID).Scan(&preserved))
+	require.Equal(t, 1, preserved)
+}
+
 func TestMigrationsUpDownAndConstraints(t *testing.T) {
 	t.Parallel()
 

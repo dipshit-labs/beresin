@@ -85,7 +85,15 @@ const clarificationJSON = `jsonb_strip_nulls(jsonb_build_object(
 
 func readClarification(ctx context.Context, tx pgx.Tx, id uuid.UUID) (json.RawMessage, error) {
 	var result json.RawMessage
-	err := tx.QueryRow(ctx, `SELECT `+clarificationJSON+` FROM clarifications cl WHERE cl.commission_id = $1`, id).Scan(&result)
+	err := tx.QueryRow(ctx, `
+		SELECT `+clarificationJSON+`
+		FROM clarifications cl
+		WHERE cl.commission_id = $1
+		  AND NOT EXISTS (
+			  SELECT 1 FROM public.agent_commands cmd
+			  WHERE cmd.run_id = cl.run_id AND cmd.schema_version = 2
+		  )
+	`, id).Scan(&result)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
