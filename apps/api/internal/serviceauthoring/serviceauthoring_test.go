@@ -420,6 +420,40 @@ func TestStrictJSONParsingRejectsTrailingBytesNULAndHandlesHugeExponents(t *test
 			assert.Equal(t, 400, badErr.Status)
 			assert.Equal(t, serviceauthoring.CodeInvalidRequest, badErr.Code)
 		}
+
+		// Expanded PostgreSQL JSONB size across fields is bounded to prevent read-time amplification
+		// (e.g. min=1e131071 and max=1e131071 on one field expands to ~262 KB > 256 KiB).
+		_, dualExpErr := serviceauthoring.ParseCreateServiceRequest(buildNumberFieldPayload("1e131071", "1e131071", false))
+		require.NotNil(t, dualExpErr)
+		assert.Equal(t, 400, dualExpErr.Status)
+		assert.Equal(t, serviceauthoring.CodeInvalidRequest, dualExpErr.Code)
+
+		var multiField map[string]any
+		require.NoError(t, json.Unmarshal(baseServiceARaw, &multiField))
+		multiField["addOnGroups"] = []any{}
+		fields := make([]any, 0, 20)
+		for range 20 {
+			fields = append(fields, map[string]any{
+				"fieldId":    uuid.New().String(),
+				"answerType": "number",
+				"label":      "Scale",
+				"required":   false,
+				"constraints": map[string]any{
+					"min": json.Number("1e-16383"),
+					"max": json.Number("1"),
+				},
+			})
+		}
+		multiField["requestFormConfig"] = map[string]any{
+			"schemaVersion": 2,
+			"fields":        fields,
+		}
+		multiRaw, err := json.Marshal(multiField)
+		require.NoError(t, err)
+		_, multiErr := serviceauthoring.ParseCreateServiceRequest(multiRaw)
+		require.NotNil(t, multiErr)
+		assert.Equal(t, 400, multiErr.Status)
+		assert.Equal(t, serviceauthoring.CodeInvalidRequest, multiErr.Code)
 	})
 }
 

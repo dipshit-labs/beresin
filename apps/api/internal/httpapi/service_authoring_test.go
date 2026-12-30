@@ -1419,6 +1419,7 @@ func TestServiceAuthoringJSONBNumericBoundsAndConcurrentBasisBinding(t *testing.
 		{"negative overflow 1e-1000000", "1e-1000000", "1"},
 		{"negative overflow 1e-16384", "1e-16384", "1"},
 		{"zero negative overflow 0e-1000000", "0e-1000000", "1"},
+		{"dual rendered expansion over 256KiB", "1e131071", "1e131071"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.Server.URL+"/api/v2/workspace/services",

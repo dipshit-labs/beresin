@@ -37,8 +37,9 @@ const (
 	maxFilesPerField            = 5
 	maxFileSizeBytes            = 10000000
 	maxRequiredFileFields       = 5
-	maxJSONBIntDigits           = 131072 // PostgreSQL JSONB numeric max digits before decimal point
-	maxJSONBFracDigits          = 16383  // PostgreSQL JSONB numeric NUMERIC_MAX_DISPLAY_SCALE
+	maxJSONBIntDigits           = 131072     // PostgreSQL JSONB numeric max digits before decimal point
+	maxJSONBFracDigits          = 16383      // PostgreSQL JSONB numeric NUMERIC_MAX_DISPLAY_SCALE
+	maxRenderedRequestFormBytes = 256 * 1024 // Cap total PostgreSQL-rendered JSONB size of a stored Request Form
 )
 
 var (
@@ -757,6 +758,7 @@ func parseWireRequestFormConfig(raw any) (ServiceRequestFormAuthoringConfig, []m
 		return ServiceRequestFormAuthoringConfig{}, nil, false
 	}
 
+	var renderedBytes int64 = 128 // envelope overhead for schemaVersion, serviceId, serviceRevision, and fields wrapper
 	outFields := make([]json.RawMessage, 0, len(rawFields))
 	parsedMaps := make([]map[string]any, 0, len(rawFields))
 	for _, rf := range rawFields {
@@ -769,6 +771,14 @@ func parseWireRequestFormConfig(raw any) (ServiceRequestFormAuthoringConfig, []m
 		}
 		b, err := json.Marshal(fieldMap)
 		if err != nil {
+			return ServiceRequestFormAuthoringConfig{}, nil, false
+		}
+		fieldRendered, ok := estimatedRenderedFieldBytes(fieldMap, int64(len(b)))
+		if !ok {
+			return ServiceRequestFormAuthoringConfig{}, nil, false
+		}
+		renderedBytes += fieldRendered + 1
+		if renderedBytes > maxRenderedRequestFormBytes {
 			return ServiceRequestFormAuthoringConfig{}, nil, false
 		}
 		outFields = append(outFields, json.RawMessage(b))
@@ -1063,9 +1073,18 @@ func isValidCalendarDate(s string) bool {
 // representation (at most 131,072 digits before the decimal point and 16,383
 // fractional scale digits including raw trailing fractional zeros).
 func isJSONBSafeNumberLiteral(s string) bool {
+	_, ok := renderedJSONBNumberBytes(s)
+	return ok
+}
+
+// renderedJSONBNumberBytes validates that s fits within PostgreSQL JSONB's numeric
+// limits and returns the byte length PostgreSQL produces when rendering the stored
+// JSONB number back to decimal JSON text (without scientific notation).
+func renderedJSONBNumberBytes(s string) (int64, bool) {
 	if !brief.ValidNumberBounds(s, "", true, false, false) {
-		return false
+		return 0, false
 	}
+	neg := strings.HasPrefix(s, "-")
 	raw := strings.TrimPrefix(s, "-")
 	mantissa, expStr, hasExp := strings.Cut(raw, "e")
 	if !hasExp {
@@ -1077,24 +1096,75 @@ func isJSONBSafeNumberLiteral(s string) bool {
 	if hasExp {
 		parsed, err := strconv.ParseInt(expStr, 10, 64)
 		if err != nil {
-			return false
+			return 0, false
 		}
 		exp = parsed
 	}
 
 	fracLen := int64(len(fracPart))
 	if exp < -maxJSONBFracDigits || exp > maxJSONBIntDigits+fracLen {
-		return false
+		return 0, false
 	}
-	if fracLen-exp > maxJSONBFracDigits {
-		return false
+	dscale := fracLen - exp
+	if dscale > maxJSONBFracDigits {
+		return 0, false
 	}
 
+	var intDigits int64
 	allDigits := strings.TrimLeft(intPart+fracPart, "0")
 	if allDigits == "" {
-		return exp <= maxJSONBIntDigits
+		if exp > maxJSONBIntDigits {
+			return 0, false
+		}
+		intDigits = 1
+	} else {
+		intDigits = int64(len(allDigits)) - fracLen + exp
+		if intDigits > maxJSONBIntDigits {
+			return 0, false
+		}
+		if intDigits < 1 {
+			intDigits = 1
+		}
 	}
-	return int64(len(allDigits))-fracLen+exp <= maxJSONBIntDigits
+
+	rendered := intDigits
+	if neg && allDigits != "" {
+		rendered++
+	}
+	if dscale > 0 {
+		rendered += 1 + dscale // '.' + fractional digits
+	}
+	return rendered, true
+}
+
+func estimatedRenderedFieldBytes(f map[string]any, marshaledLen int64) (int64, bool) {
+	total := marshaledLen
+	if f["answerType"] != "number" {
+		return total, true
+	}
+	c, ok := f["constraints"].(map[string]any)
+	if !ok {
+		return total, true
+	}
+	for _, k := range []string{"min", "max"} {
+		val, exists := c[k]
+		if !exists {
+			continue
+		}
+		num, ok := val.(json.Number)
+		if !ok {
+			return 0, false
+		}
+		s := num.String()
+		rendered, ok := renderedJSONBNumberBytes(s)
+		if !ok {
+			return 0, false
+		}
+		if rendered > int64(len(s)) {
+			total += rendered - int64(len(s))
+		}
+	}
+	return total, true
 }
 
 // ValidateServiceDomain validates catalog currency, policy configuration (including Lexical terms),
