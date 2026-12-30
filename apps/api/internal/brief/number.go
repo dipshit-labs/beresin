@@ -9,6 +9,14 @@ import (
 	"strings"
 )
 
+const (
+	// maxInputDecimalLen caps raw JSON number string length accepted by parseExactNumber
+	// and canonicalizeNumber so intermediate decimal digit counts stay far below maxDecimalDigits.
+	maxInputDecimalLen = 1 << 19
+	// maxDecimalDigits bounds slice allocations in addDecMag/subDecMag against integer overflow.
+	maxDecimalDigits = 1 << 20
+)
+
 // decInt is a normalized base-10 integer represented as sign + ASCII digits
 // with no leading '0'. Zero is represented canonically as neg=false, digits="".
 type decInt struct {
@@ -92,10 +100,14 @@ func addDecMag(a, b string) string {
 	if len(a) < len(b) {
 		a, b = b, a
 	}
-	out := make([]byte, len(a)+1)
+	n := len(a)
+	if n > maxDecimalDigits {
+		panic("brief: decimal digit length exceeds bound")
+	}
+	out := make([]byte, n)
 	carry := byte(0)
-	for i := range len(a) {
-		sum := (a[len(a)-1-i] - '0') + carry
+	for i := range n {
+		sum := (a[n-1-i] - '0') + carry
 		if i < len(b) {
 			sum += b[len(b)-1-i] - '0'
 		}
@@ -105,18 +117,21 @@ func addDecMag(a, b string) string {
 		} else {
 			carry = 0
 		}
-		out[len(out)-1-i] = sum + '0'
+		out[n-1-i] = sum + '0'
 	}
 	if carry > 0 {
-		out[0] = '1'
-		return string(out)
+		return "1" + string(out)
 	}
-	return string(out[1:])
+	return string(out)
 }
 
 // subDecMag computes a - b where a >= b (both normalized non-negative decimal strings).
 func subDecMag(a, b string) string {
-	out := make([]byte, len(a))
+	n := len(a)
+	if n > maxDecimalDigits {
+		panic("brief: decimal digit length exceeds bound")
+	}
+	out := make([]byte, n)
 	borrow := 0
 	for i := range len(a) {
 		diff := int(a[len(a)-1-i]-'0') - borrow
@@ -165,6 +180,9 @@ type exactNumber struct {
 }
 
 func parseExactNumber(raw []byte) (exactNumber, bool) {
+	if len(raw) == 0 || len(raw) > maxInputDecimalLen {
+		return exactNumber{}, false
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
@@ -183,6 +201,9 @@ func parseExactNumber(raw []byte) (exactNumber, bool) {
 }
 
 func canonicalizeNumber(s string) (exactNumber, bool) {
+	if s == "" || len(s) > maxInputDecimalLen {
+		return exactNumber{}, false
+	}
 	neg := false
 	if strings.HasPrefix(s, "-") {
 		neg = true
@@ -305,4 +326,35 @@ func equalExactNumberPtr(a, b *exactNumber) bool {
 		return a == b
 	}
 	return a.cmp(*b) == 0
+}
+
+// ValidNumberBounds reports whether optional JSON number min/max constraints
+// are valid finite JSON numbers forming a non-empty interval (and containing
+// at least one integer when integerOnly is true), without expanding scientific
+// notation exponents.
+func ValidNumberBounds(minRaw, maxRaw string, hasMin, hasMax, integerOnly bool) bool {
+	var minVal, maxVal exactNumber
+	if hasMin {
+		var ok bool
+		minVal, ok = parseExactNumber([]byte(minRaw))
+		if !ok {
+			return false
+		}
+	}
+	if hasMax {
+		var ok bool
+		maxVal, ok = parseExactNumber([]byte(maxRaw))
+		if !ok {
+			return false
+		}
+	}
+	if hasMin && hasMax {
+		if minVal.cmp(maxVal) > 0 {
+			return false
+		}
+		if integerOnly && minVal.ceil().cmp(maxVal.floor()) > 0 {
+			return false
+		}
+	}
+	return true
 }

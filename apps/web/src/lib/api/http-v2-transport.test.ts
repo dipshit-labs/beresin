@@ -391,4 +391,59 @@ describe('Shared HTTP v2 transport and safe problem mapping', () => {
     expect(logSpy).not.toHaveBeenCalled()
     expect(errorSpy).not.toHaveBeenCalled()
   })
+
+  it('classifies response body stream failures as retryable network_error, malformed JSON as 502 invalid_response, and preserves AbortError', async () => {
+    const streamErrorResponse = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new TypeError('terminated'))
+        },
+      }),
+      { headers: { 'content-type': 'application/json' }, status: 200 },
+    )
+
+    const abortErrorResponse = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new DOMException('The operation was aborted.', 'AbortError'))
+        },
+      }),
+      { headers: { 'content-type': 'application/json' }, status: 200 },
+    )
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(streamErrorResponse)
+      .mockResolvedValueOnce(
+        new Response('{invalid-json', {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(abortErrorResponse)
+
+    const transport = createHttpV2Transport({ fetchImpl: fetchMock })
+
+    const networkErr = await captureRejection(() => transport.get('/session'))
+    expect(isApiError(networkErr)).toBe(true)
+    expect((networkErr as ApiError).isNetworkError).toBe(true)
+    expect(classifyHttpV2Problem(networkErr)).toMatchObject({
+      category: 'network',
+      code: 'network_error',
+      status: 503,
+    })
+
+    const parseErr = await captureRejection(() => transport.get('/session'))
+    expect(isApiError(parseErr)).toBe(true)
+    expect((parseErr as ApiError).isNetworkError).toBe(false)
+    expect(classifyHttpV2Problem(parseErr)).toMatchObject({
+      category: 'unexpected',
+      code: 'invalid_response',
+      status: 502,
+    })
+
+    const abortErr = await captureRejection(() => transport.get('/session'))
+    expect(isApiError(abortErr)).toBe(false)
+    expect((abortErr as Error).name).toBe('AbortError')
+  })
 })

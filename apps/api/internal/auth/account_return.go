@@ -27,6 +27,11 @@ type ReturnDestination struct {
 	FallbackApplied bool   `json:"fallbackApplied"`
 }
 
+// ResolveAccountReturn resolves a candidate path against allowed in-app routes and the Account's authority.
+func (s *Service) ResolveAccountReturn(ctx context.Context, identity AccountIdentity, path string) (ReturnDestination, error) {
+	return resolveAccountReturn(ctx, s.pool, identity, path)
+}
+
 func resolveAccountReturn(ctx context.Context, db accountQueryer, identity AccountIdentity, path string) (ReturnDestination, error) {
 	fallback := ReturnDestination{Path: dashboardPath, FallbackApplied: true}
 	if len(path) == 0 || len(path) > 256 || path[0] != '/' {

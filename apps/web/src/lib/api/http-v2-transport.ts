@@ -170,6 +170,13 @@ function buildRequestHeaders(req: HttpV2RequestOptions): Headers {
   return headers
 }
 
+function throwAbortOrNetworkError(error: unknown, signal?: AbortSignal): never {
+  if (isAbortError(error) || signal?.aborted) {
+    throw isAbortError(error) ? error : createAbortError(signal)
+  }
+  throw createNetworkApiError()
+}
+
 async function executeFetch(
   fetchFn: typeof fetch,
   url: string,
@@ -185,20 +192,25 @@ async function executeFetch(
       ...(req.signal ? { signal: req.signal } : {}),
     })
   } catch (error) {
-    if (isAbortError(error) || req.signal?.aborted) {
-      throw isAbortError(error) ? error : createAbortError(req.signal)
-    }
-    throw createNetworkApiError()
+    throwAbortOrNetworkError(error, req.signal)
   }
 }
 
 async function parseJsonPayload(response: Response, signal?: AbortSignal): Promise<unknown> {
+  let rawText: string
   try {
-    return await response.json()
+    rawText = await response.text()
   } catch (error) {
-    if (isAbortError(error) || signal?.aborted) {
-      throw isAbortError(error) ? error : createAbortError(signal)
-    }
+    throwAbortOrNetworkError(error, signal)
+  }
+
+  if (signal?.aborted) {
+    throw createAbortError(signal)
+  }
+
+  try {
+    return JSON.parse(rawText) as unknown
+  } catch {
     throw new ApiError({
       code: 'invalid_response',
       detail: 'Format respons server tidak dapat dibaca.',

@@ -46,7 +46,7 @@ func (s *Store) ListServices(ctx context.Context, workspaceID uuid.UUID) ([]Serv
 		`SELECT `+serviceSelectColumns+`
 		FROM services s
 		JOIN workspaces w ON w.id = s.workspace_id
-		WHERE s.workspace_id = $1
+		WHERE s.workspace_id = $1 AND s.authoring_schema_version = 1
 		ORDER BY s.created_at ASC, s.id ASC`,
 		workspaceID,
 	)
@@ -85,7 +85,7 @@ func (s *Store) getServiceWithQuerier(ctx context.Context, q dbQuerier, workspac
 		`SELECT `+serviceSelectColumns+`
 		FROM services s
 		JOIN workspaces w ON w.id = s.workspace_id
-		WHERE s.workspace_id = $1 AND s.id = $2`,
+		WHERE s.workspace_id = $1 AND s.id = $2 AND s.authoring_schema_version = 1`,
 		workspaceID, serviceID,
 	))
 	if err != nil {
@@ -243,7 +243,7 @@ func (s *Store) UpdateService(ctx context.Context, workspaceID, serviceID uuid.U
 		SELECT s.archived_at
 		FROM workspaces w
 		JOIN services s ON s.workspace_id = w.id
-		WHERE w.id = $1 AND s.id = $2
+		WHERE w.id = $1 AND s.id = $2 AND s.authoring_schema_version = 1
 		FOR KEY SHARE OF w
 		FOR UPDATE OF s
 	`, workspaceID, serviceID).Scan(&archivedAt)
@@ -414,7 +414,7 @@ func (s *Store) ArchiveService(ctx context.Context, workspaceID, serviceID uuid.
 		UPDATE services
 		SET archived_at = COALESCE(archived_at, $3),
 		    updated_at = CASE WHEN archived_at IS NULL THEN $3 ELSE updated_at END
-		WHERE workspace_id = $1 AND id = $2
+		WHERE workspace_id = $1 AND id = $2 AND authoring_schema_version = 1
 	`, workspaceID, serviceID, now)
 	if err != nil {
 		return fmt.Errorf("archiving service: %w", err)

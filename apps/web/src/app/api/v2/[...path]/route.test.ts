@@ -401,4 +401,53 @@ describe('/api/v2/[...path] shared runtime proxy route', () => {
       status: 400,
     })
   })
+
+  it('allows https and trusted internal http API_ORIGIN values while rejecting remote plaintext http, non-http schemes, or embedded credentials', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    for (const disallowedOrigin of [
+      'http://api.example.com:8080',
+      'http://172.32.0.1:8080',
+      'http://169.254.169.254',
+      'ftp://api.example.com',
+      'https://user:pass@api.beresin.example',
+    ]) {
+      vi.stubEnv('API_ORIGIN', disallowedOrigin)
+      const req = new NextRequest('http://localhost:3000/api/v2/session', { method: 'GET' })
+      const res = await GET(req, { params: Promise.resolve({ path: ['session'] }) })
+
+      expect(res.status).toBe(503)
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      expect(res.headers.get('vary')).toBe('Cookie')
+      await expect(res.json()).resolves.toMatchObject({
+        code: 'upstream_unavailable',
+        status: 503,
+      })
+    }
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    const allowedOrigins = [
+      'http://api:8080',
+      'http://[::1]:8080',
+      'http://172.16.0.1:8080',
+      'http://192.168.1.10:8080',
+      'https://api.beresin.example',
+    ] as const
+    for (const allowedOrigin of allowedOrigins) {
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
+      )
+      vi.stubEnv('API_ORIGIN', allowedOrigin)
+      const req = new NextRequest('http://localhost:3000/api/v2/session', { method: 'GET' })
+      const res = await GET(req, { params: Promise.resolve({ path: ['session'] }) })
+      expect(res.status).toBe(200)
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(allowedOrigins.length)
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('http://api:8080/api/v2/session')
+    expect(fetchSpy.mock.calls[1]?.[0]).toBe('http://[::1]:8080/api/v2/session')
+    expect(fetchSpy.mock.calls[4]?.[0]).toBe('https://api.beresin.example/api/v2/session')
+  })
 })

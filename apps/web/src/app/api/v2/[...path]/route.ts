@@ -27,11 +27,67 @@ const FORWARDED_RESPONSE_HEADERS = [
   'x-request-id',
 ] as const
 
+const SINGLE_LABEL_HOST_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
+
+function parseIpv4Octets(hostname: string): readonly [number, number, number, number] | null {
+  const parts = hostname.split('.')
+  if (parts.length !== 4) {
+    return null
+  }
+  const octets: number[] = []
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) {
+      return null
+    }
+    const value = Number.parseInt(part, 10)
+    if (value < 0 || value > 255) {
+      return null
+    }
+    octets.push(value)
+  }
+  return [octets[0]!, octets[1]!, octets[2]!, octets[3]!]
+}
+
+function isTrustedInternalHttpHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase()
+  if (normalized === '[::1]' || SINGLE_LABEL_HOST_PATTERN.test(normalized)) {
+    return true
+  }
+  const ipv4 = parseIpv4Octets(normalized)
+  if (!ipv4) {
+    return false
+  }
+  const [first, second] = ipv4
+  return (
+    first === 127 ||
+    first === 10 ||
+    (first === 192 && second === 168) ||
+    (first === 172 && second >= 16 && second <= 31)
+  )
+}
+
+function isAllowedApiOrigin(url: URL): boolean {
+  if (!url.hostname || url.username || url.password || url.search || url.hash) {
+    return false
+  }
+  if (url.pathname !== '/') {
+    return false
+  }
+  if (url.protocol === 'https:') {
+    return true
+  }
+  if (url.protocol === 'http:') {
+    return isTrustedInternalHttpHost(url.hostname)
+  }
+  return false
+}
+
 function resolveApiBaseUrl(): URL | null {
   const configured = process.env.API_ORIGIN?.trim()
   const origin = configured && configured.length > 0 ? configured : DEFAULT_API_ORIGIN
   try {
-    return new URL(origin.replace(/\/+$/, ''))
+    const parsed = new URL(origin.replace(/\/+$/, ''))
+    return isAllowedApiOrigin(parsed) ? parsed : null
   } catch {
     return null
   }
