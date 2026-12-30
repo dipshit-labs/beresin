@@ -448,4 +448,42 @@ describe('GuestCommissionPortalView — Post-Agreement Project sections (D4)', (
     expect(screen.getAllByText(/525\.000/).length).toBeGreaterThanOrEqual(1)
     expect(await screen.findByText('Revisi terpakai: 2/2')).toBeInTheDocument()
   })
+
+  it('recovers focus to formal-review and comment textareas when validation or server submission fails', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport({
+      initiallyVerifiedCommissionIds: [MOCK_IN_REVIEW_COMMISSION_ID],
+    })
+
+    renderWithToast(
+      <GuestCommissionPortalView api={api} commissionId={MOCK_IN_REVIEW_COMMISSION_ID} />,
+    )
+
+    const reviewNoteTextarea = await screen.findByLabelText(/Catatan keputusan tinjauan Versi #2/i)
+    await user.click(screen.getByRole('button', { name: 'Minta perubahan' }))
+    expect(reviewNoteTextarea).toHaveFocus()
+    expect(reviewNoteTextarea).toHaveAttribute('aria-invalid', 'true')
+
+    const commentTextarea = screen.getByLabelText('Komentar pada Versi #2')
+    const commentButtons = screen.getAllByRole('button', { name: 'Kirim komentar' })
+    await user.click(commentButtons[0]!)
+    expect(commentTextarea).toHaveFocus()
+    expect(commentTextarea).toHaveAttribute('aria-invalid', 'true')
+    expect(commentTextarea).toHaveAccessibleDescription('Tuliskan komentar sebelum mengirim.')
+
+    vi.spyOn(api, 'createGuestWorkVersionComment').mockRejectedValueOnce(
+      new ApiError({
+        code: 'service_unavailable',
+        status: 503,
+        title: 'Service Unavailable',
+      }),
+    )
+    await user.type(commentTextarea, 'Catatan uji galat server.')
+    await user.click(commentButtons[0]!)
+
+    await waitFor(() => {
+      expect(commentTextarea).toHaveAttribute('aria-invalid', 'true')
+      expect(commentTextarea).toHaveFocus()
+    })
+  })
 })
