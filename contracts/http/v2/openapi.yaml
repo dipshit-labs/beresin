@@ -24,6 +24,8 @@ tags:
     description: Structured Service pricing bases, non-binding public estimates, and authorized Commission Quote calculations.
   - name: Scheduling
     description: Deterministic scheduling feasibility, Working Day projections, peak Capacity assessments, immutable ScheduleCalculation snapshots, and Proposal send confirmation evidence checks.
+  - name: ServiceAuthoring
+    description: Workspace default Service Policy management, authorized Service authoring and immutable Service revisions, versioned Lexical terms, and public Service detail reads.
 paths:
   /accounts:
     post:
@@ -1201,6 +1203,310 @@ paths:
           $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
+  /workspace/default-policy:
+    get:
+      operationId: getWorkspaceDefaultPolicy
+      summary: Read the current Workspace default Service Policy
+      tags: [ServiceAuthoring]
+      security:
+        - accountSession: []
+      description: |
+        Return the authenticated Designer's current Workspace default Service Policy, including `policyId`, `policyRevision`, `publicDesignerName`, `currency`, `includedRevisionCount`, `offeredUsageRights`, raw validated `termsDocument`, and nullable `privatePolicyGuidance`.
+
+        Require a valid `account_session` cookie with Workspace authority. Return `401` (`unauthorized`) when no valid session is present, `403` (`forbidden`) when the Account lacks Workspace authority, and `404` (`not_found`) when no Workspace exists for the session. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Current Workspace default Service Policy for the caller's Workspace.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceDefaultPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    patch:
+      operationId: updateWorkspaceDefaultPolicy
+      summary: Update the Workspace default Service Policy and advance inheriting Service revisions
+      tags: [ServiceAuthoring]
+      security:
+        - accountSession: []
+      description: |
+        Partially update the authenticated Designer's Workspace default Service Policy. Omitted fields remain unchanged; explicit `null` clears `privatePolicyGuidance`.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection (`403 forbidden` on failure). Go validates the request before mutating any row. Reject malformed JSON, unknown or read-only fields, non-nullable `null` values, empty patches, and `expectedPolicyRevision`-only patches with `400 invalid_request`; reject stale `expectedPolicyRevision` with `409 policy_revision_conflict`; reject unsupported Lexical node types (`422 unsupported_lexical_node`), unknown dynamic fields (`422 unsupported_dynamic_field`), unsafe link URLs, raw or split template expressions across inline formatting or link boundaries, rendered plain text that is blank or exceeds 40,000 Unicode code points against actual candidate values, or malformed Lexical documents (`422 invalid_terms_document`), and invalid policy fields (`422 invalid_policy_configuration`) without advancing `policyRevision` or any Service revision.
+
+        On success with at least one changed mutable field, increment `policyRevision` monotonically by 1 and advance `serviceRevision` by 1 for every active (non-archived) Service in the Workspace that inherits at least one changed default policy field; updating `publicDesignerName` to a different value advances `serviceRevision` on all active Services in the Workspace (even when all four policy fields are overridden). A no-op patch whose supplied values match the current Workspace default policy succeeds with `200`, leaves `policyRevision` and all Service revisions unchanged, and returns `advancedInheritingServiceIds: []`. Services that override every changed field (when `publicDesignerName` is unchanged) remain on their existing `serviceRevision`. Existing Commissions bound to earlier Service revisions and frozen Proposal Version snapshots are never mutated. Return the updated `workspaceDefaultPolicy` and `advancedInheritingServiceIds`. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceDefaultPolicyPatch'
+      responses:
+        '200':
+          description: Updated Workspace default Service Policy and list of inheriting Services whose revisions advanced.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceDefaultPolicyUpdateResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/services:
+    get:
+      operationId: listWorkspaceServices
+      summary: List authorized Service authoring records in the caller's Workspace
+      tags: [ServiceAuthoring]
+      security:
+        - accountSession: []
+      description: |
+        Return all Services belonging to the authenticated Designer's Workspace, including authorized pricing bases (`quote_only` options and `agentGuidance`), policy configuration, effective policy with field provenance and resolved terms, and Request Form configurations. Always returns an array (`items: []` when empty, never `null`).
+
+        Require a valid `account_session` cookie with Workspace authority. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Authorized Service authoring records for the caller's Workspace.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceServiceListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    post:
+      operationId: createWorkspaceService
+      summary: Create a new Service at immutable revision 1
+      tags: [ServiceAuthoring]
+      security:
+        - accountSession: []
+      description: |
+        Create a new Service in the authenticated Designer's Workspace at `serviceRevision: 1`. Go assigns `serviceId` and `serviceRevision`, snapshots `publicDesignerName`, resolves effective policy from the Workspace default policy plus any Service-specific overrides (binding `{ kind: "ServicePolicy", id: <serviceId>, revision: serviceRevision }`, distinct from `workspaceDefaultPolicyRef.id`, consistent with `analysis_v2.go`, pricing, and handoff contracts), enforces Workspace currency equality and unique catalog/form identifiers (`groupId`, `addOnId`, `fieldId`, `optionId`), validates the Request Form configuration and bidirectional `linkedAddOnId` / `linkedFormChoice` parity without copied prices or turnaround values, and renders `resolvedTerms` from the 5-field allowlist using exact ISO 4217 minor-unit exponents (rejecting `N.A.` and unknown codes).
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `400 invalid_request` for malformed wire payloads (including unknown fields, caller-supplied read-only fields such as `serviceId` or `serviceRevision`, and `null` on non-nullable fields), `409 service_slug_conflict` when `slug` already exists in the Workspace, and `422` (`currency_mismatch`, `unsupported_lexical_node`, `unsupported_dynamic_field`, `invalid_terms_document`, `invalid_policy_configuration`, `invalid_linked_form_choice`) with JSON Pointers on domain validation errors (including unsafe link URLs, split expressions across inline formatting or link boundaries, and rendered plain text exceeding 40,000 Unicode code points under `invalid_terms_document`; non-Workspace currency under `currency_mismatch`; and invalid Request Form bounds such as `minSelections > options.length` without `maxSelections`, empty `integerOnly` ranges, missing required `files` constraints, or duplicate/orphan/`quote_only`/copied-price links under `invalid_linked_form_choice`). Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkspaceServiceRequest'
+      responses:
+        '201':
+          description: Service created at revision 1.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedServiceAuthoringRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/services/{serviceId}:
+    parameters:
+      - $ref: '#/components/parameters/ServiceId'
+    get:
+      operationId: getWorkspaceService
+      summary: Read one authorized Service authoring record at its latest revision
+      tags: [ServiceAuthoring]
+      security:
+        - accountSession: []
+      description: |
+        Return the latest revision of one Service belonging to the authenticated Designer's Workspace, including private authoring fields and resolved effective policy. Archived Services remain readable. Return `404 not_found` when the Service does not exist or belongs to a foreign Workspace without disclosing foreign records. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Latest authorized Service authoring record.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedServiceAuthoringRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    patch:
+      operationId: updateWorkspaceService
+      summary: Update a Service and publish a new immutable Service revision
+      tags: [ServiceAuthoring]
+      security:
+        - accountSession: []
+      description: |
+        Partially update a Service in the authenticated Designer's Workspace, producing a new immutable `serviceRevision` (`previous + 1`) with `{ kind: "ServicePolicy", id: <serviceId>, revision: serviceRevision }` (distinct from `workspaceDefaultPolicyRef.id`) while preserving all earlier revision snapshots for existing Commissions and Proposals.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `400 invalid_request` for empty, `expectedServiceRevision`-only, unknown-field, read-only-field, non-nullable-`null`, or otherwise malformed wire payloads, `404 not_found` for unknown or foreign-Workspace Services without modifying any row, `409 service_archived` when the Service is archived, `409 service_revision_conflict` when `expectedServiceRevision` does not match the latest revision, `409 service_slug_conflict` on duplicate slug, and `422` (`currency_mismatch`, `unsupported_lexical_node`, `unsupported_dynamic_field`, `invalid_terms_document`, `invalid_policy_configuration`, `invalid_linked_form_choice`) after resolving candidate terms against actual candidate values (including the 40,000 Unicode code point limit and split expressions across links) and before mutating the row so rejected writes never advance `serviceRevision` or alter public totals. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceServiceRequest'
+      responses:
+        '200':
+          description: Service updated at a new immutable revision.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedServiceAuthoringRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/services/{serviceId}/revisions/{serviceRevision}:
+    parameters:
+      - $ref: '#/components/parameters/ServiceId'
+      - $ref: '#/components/parameters/ServiceRevision'
+    get:
+      operationId: getWorkspaceServiceRevision
+      summary: Read one immutable historical or latest Service revision snapshot
+      tags: [ServiceAuthoring]
+      security:
+        - accountSession: []
+      description: |
+        Return the exact immutable snapshot for `(serviceId, serviceRevision)` in the authenticated Designer's Workspace, together with `isLatestRevision` and `latestServiceRevision`. Historical revisions are never rewritten by later Workspace default policy edits, Designer profile name updates, or newer Service edits. Return `404 not_found` when the Service or revision does not exist or belongs to a foreign Workspace. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Immutable authorized snapshot for the requested Service revision.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorizedServiceRevisionSnapshot'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /public/designers/{designerSlug}/services/{serviceSlug}:
+    parameters:
+      - $ref: '#/components/parameters/DesignerSlug'
+      - $ref: '#/components/parameters/ServiceSlug'
+    get:
+      operationId: getPublicServiceDetail
+      summary: Read the public Service detail, pricing basis, resolved effective policy, and Request Form
+      tags: [ServiceAuthoring]
+      security: []
+      description: |
+        Return the public projection of the latest active Service addressed by `(designerSlug, serviceSlug)`, including live `workspaceIntakeOpen` and `serviceIntakeOpen` flags, `PublicServicePricingBasis`, `PublicEffectivePolicy` (with `PublicResolvedLexicalTermsDocument`), and `PublicRequestFormConfiguration`.
+
+        Public responses strictly omit `workspaceId`, `quote_only` Add-on options, groups containing only `quote_only` options, `agentGuidance`, `serviceAgentGuidance`, `privatePolicyGuidance`, raw `termsDocument`, `fieldSources`, `effectivePolicyRef`, `sourcePolicyRef`, `workspaceDefaultPolicyRef`, and `serviceOverridePolicyRevision`. Return `404 not_found` when the Designer or Service does not exist or the Service is archived. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Public Service detail for the latest active revision.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicServiceDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
 components:
   securitySchemes:
     accountSession:
@@ -1292,6 +1598,18 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Slug'
+    ServiceId:
+      name: serviceId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    ServiceRevision:
+      name: serviceRevision
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Revision'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -3864,3 +4182,569 @@ components:
                 - required: [currentEvidence]
                 - required: [calculation]
                 - required: [invalidationReasons]
+    LexicalTermsDocument:
+      $ref: '../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/LexicalTermsDocument'
+    ResolvedLexicalTermsDocument:
+      $ref: '../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/ResolvedLexicalTermsDocument'
+    PublicResolvedLexicalTermsDocument:
+      $ref: '../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/PublicResolvedLexicalTermsDocument'
+    IncludedRevisionCount:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount'
+    ServicePolicyConfiguration:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/ServicePolicyConfiguration'
+    EffectivePolicyFieldProvenance:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/EffectivePolicyFieldProvenance'
+    WorkspaceDefaultPolicy:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/WorkspaceDefaultPolicy'
+    WorkspaceDefaultPolicyPatch:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/WorkspaceDefaultPolicyPatch'
+    WorkspaceDefaultPolicyUpdateResult:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/WorkspaceDefaultPolicyUpdateResult'
+    AuthorizedEffectivePolicy:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/AuthorizedEffectivePolicy'
+    PublicEffectivePolicy:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/PublicEffectivePolicy'
+    ServiceRevisionRef:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/ServiceRevisionRef'
+    CommissionServiceBasisRecord:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/CommissionServiceBasisRecord'
+    FrozenProposalTermsSnapshot:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot'
+    ServiceName:
+      type: string
+      minLength: 1
+      maxLength: 120
+      pattern: '\S'
+    ServiceSummary:
+      type: string
+      minLength: 1
+      maxLength: 500
+      pattern: '\S'
+    NullableAgentGuidance:
+      type: [string, 'null']
+      minLength: 1
+      maxLength: 4000
+      pattern: '\S'
+    # Request Form components below mirror contracts/request-form/v2/schemas/request-form.schema.json
+    # because that schema uses absolute https://schemas.beresin.example/... $refs locked by
+    # contracts/request-form/v2/contract.test.mjs, which Redocly CLI (no-unresolved-refs: error)
+    # cannot bundle as local files. Parity is enforced in contracts/service-authoring/v2/contract.test.mjs.
+    RequestFormNonBlankLabel:
+      type: string
+      minLength: 1
+      maxLength: 200
+      pattern: '\S'
+    RequestFormNonBlankDescription:
+      type: string
+      minLength: 1
+      maxLength: 1000
+      pattern: '\S'
+    RequestFormNonBlankHint:
+      type: string
+      minLength: 1
+      maxLength: 200
+      pattern: '\S'
+    RequestFormAttachmentContentType:
+      type: string
+      enum: [image/png, image/jpeg, image/webp, application/pdf]
+    RequestFormChoiceOption:
+      type: object
+      additionalProperties: false
+      required: [optionId, label]
+      description: Single selectable option for a Request Form choice field. References a linked Add-on by ID only and never stores copied Pricing or Estimated Turnaround values.
+      properties:
+        optionId:
+          $ref: '#/components/schemas/Id'
+        label:
+          $ref: '#/components/schemas/RequestFormNonBlankLabel'
+        description:
+          $ref: '#/components/schemas/RequestFormNonBlankDescription'
+        linkedAddOnId:
+          $ref: '#/components/schemas/Id'
+    TextRequestFormField:
+      type: object
+      additionalProperties: false
+      required: [fieldId, answerType, label, required, presentation]
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+        answerType:
+          type: string
+          const: text
+        label:
+          $ref: '#/components/schemas/RequestFormNonBlankLabel'
+        description:
+          $ref: '#/components/schemas/RequestFormNonBlankDescription'
+        required:
+          type: boolean
+        presentation:
+          type: object
+          additionalProperties: false
+          required: [textStyle]
+          properties:
+            textStyle:
+              type: string
+              enum: [short_text, long_text]
+            placeholder:
+              $ref: '#/components/schemas/RequestFormNonBlankHint'
+        constraints:
+          type: object
+          additionalProperties: false
+          properties:
+            minLength:
+              type: integer
+              minimum: 1
+              maximum: 10000
+            maxLength:
+              type: integer
+              minimum: 1
+              maximum: 10000
+    SingleChoiceRequestFormField:
+      type: object
+      additionalProperties: false
+      required: [fieldId, answerType, selectionMode, label, required, options]
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+        answerType:
+          type: string
+          const: choice
+        selectionMode:
+          type: string
+          const: single
+        label:
+          $ref: '#/components/schemas/RequestFormNonBlankLabel'
+        description:
+          $ref: '#/components/schemas/RequestFormNonBlankDescription'
+        required:
+          type: boolean
+        options:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RequestFormChoiceOption'
+        presentation:
+          type: object
+          additionalProperties: false
+          properties:
+            placeholder:
+              $ref: '#/components/schemas/RequestFormNonBlankHint'
+            helpText:
+              $ref: '#/components/schemas/RequestFormNonBlankHint'
+    MultipleChoiceRequestFormField:
+      type: object
+      additionalProperties: false
+      required: [fieldId, answerType, selectionMode, label, required, options]
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+        answerType:
+          type: string
+          const: choice
+        selectionMode:
+          type: string
+          const: multiple
+        label:
+          $ref: '#/components/schemas/RequestFormNonBlankLabel'
+        description:
+          $ref: '#/components/schemas/RequestFormNonBlankDescription'
+        required:
+          type: boolean
+        options:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RequestFormChoiceOption'
+        presentation:
+          type: object
+          additionalProperties: false
+          properties:
+            helpText:
+              $ref: '#/components/schemas/RequestFormNonBlankHint'
+        constraints:
+          type: object
+          additionalProperties: false
+          properties:
+            minSelections:
+              type: integer
+              minimum: 1
+              maximum: 100
+            maxSelections:
+              type: integer
+              minimum: 1
+              maximum: 100
+    NumberRequestFormField:
+      type: object
+      additionalProperties: false
+      required: [fieldId, answerType, label, required]
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+        answerType:
+          type: string
+          const: number
+        label:
+          $ref: '#/components/schemas/RequestFormNonBlankLabel'
+        description:
+          $ref: '#/components/schemas/RequestFormNonBlankDescription'
+        required:
+          type: boolean
+        presentation:
+          type: object
+          additionalProperties: false
+          properties:
+            placeholder:
+              $ref: '#/components/schemas/RequestFormNonBlankHint'
+            unitLabel:
+              $ref: '#/components/schemas/RequestFormNonBlankHint'
+        constraints:
+          type: object
+          additionalProperties: false
+          properties:
+            min:
+              type: number
+            max:
+              type: number
+            integerOnly:
+              type: boolean
+    DateRequestFormField:
+      type: object
+      additionalProperties: false
+      required: [fieldId, answerType, label, required]
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+        answerType:
+          type: string
+          const: date
+        label:
+          $ref: '#/components/schemas/RequestFormNonBlankLabel'
+        description:
+          $ref: '#/components/schemas/RequestFormNonBlankDescription'
+        required:
+          type: boolean
+        presentation:
+          type: object
+          additionalProperties: false
+          properties:
+            placeholder:
+              $ref: '#/components/schemas/RequestFormNonBlankHint'
+        constraints:
+          type: object
+          additionalProperties: false
+          properties:
+            minDate:
+              $ref: '#/components/schemas/Date'
+            maxDate:
+              $ref: '#/components/schemas/Date'
+    FilesRequestFormField:
+      type: object
+      additionalProperties: false
+      required: [fieldId, answerType, label, required, constraints]
+      properties:
+        fieldId:
+          $ref: '#/components/schemas/Id'
+        answerType:
+          type: string
+          const: files
+        label:
+          $ref: '#/components/schemas/RequestFormNonBlankLabel'
+        description:
+          $ref: '#/components/schemas/RequestFormNonBlankDescription'
+        required:
+          type: boolean
+        presentation:
+          type: object
+          additionalProperties: false
+          properties:
+            helpText:
+              $ref: '#/components/schemas/RequestFormNonBlankHint'
+        constraints:
+          type: object
+          additionalProperties: false
+          required: [maxFiles, allowedContentTypes, maxSizeBytes]
+          properties:
+            maxFiles:
+              type: integer
+              minimum: 1
+              maximum: 5
+            allowedContentTypes:
+              type: array
+              minItems: 1
+              maxItems: 4
+              uniqueItems: true
+              items:
+                $ref: '#/components/schemas/RequestFormAttachmentContentType'
+            maxSizeBytes:
+              type: integer
+              minimum: 1
+              maximum: 10000000
+    RequestFormField:
+      oneOf:
+        - $ref: '#/components/schemas/TextRequestFormField'
+        - $ref: '#/components/schemas/SingleChoiceRequestFormField'
+        - $ref: '#/components/schemas/MultipleChoiceRequestFormField'
+        - $ref: '#/components/schemas/NumberRequestFormField'
+        - $ref: '#/components/schemas/DateRequestFormField'
+        - $ref: '#/components/schemas/FilesRequestFormField'
+    ServiceRequestFormAuthoringConfig:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, fields]
+      description: Authoring payload for Request Form fields on Service create or update. Omits server-assigned serviceId and serviceRevision.
+      properties:
+        schemaVersion:
+          type: integer
+          const: 2
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestFormField'
+    PublicRequestFormConfiguration:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, serviceId, serviceRevision, fields]
+      description: Public Request Form configuration for one immutable Service revision, structurally mirroring contracts/request-form/v2/schemas/request-form.schema.json (which uses absolute https:// $refs incompatible with Redocly local bundling).
+      properties:
+        schemaVersion:
+          type: integer
+          const: 2
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestFormField'
+    CreateWorkspaceServiceRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - slug
+        - name
+        - summary
+        - serviceIntakeOpen
+        - basePrice
+        - baseEstimatedTurnaroundWorkingDays
+        - addOnGroups
+        - policyConfiguration
+        - serviceAgentGuidance
+        - requestFormConfig
+      description: Authorized Designer request to create a Service at immutable revision 1. Go assigns serviceId and serviceRevision. Unknown fields, caller-supplied read-only fields such as serviceId or serviceRevision, and null on non-nullable fields return 400 invalid_request.
+      properties:
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          $ref: '#/components/schemas/ServiceName'
+        summary:
+          $ref: '#/components/schemas/ServiceSummary'
+        serviceIntakeOpen:
+          type: boolean
+        basePrice:
+          $ref: '#/components/schemas/Money'
+        baseEstimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        addOnGroups:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedAddOnGroup'
+        policyConfiguration:
+          $ref: '#/components/schemas/ServicePolicyConfiguration'
+        serviceAgentGuidance:
+          $ref: '#/components/schemas/NullableAgentGuidance'
+        requestFormConfig:
+          $ref: '#/components/schemas/ServiceRequestFormAuthoringConfig'
+    UpdateWorkspaceServiceRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      not:
+        type: object
+        additionalProperties: false
+        properties:
+          expectedServiceRevision: {}
+      description: Authorized Designer partial update producing a new immutable Service revision. Omitted fields remain unchanged; explicit null clears serviceAgentGuidance. Empty patches, expectedServiceRevision-only patches, unknown fields, caller-supplied read-only fields such as serviceRevision, and null on non-nullable fields such as policyConfiguration return 400 invalid_request.
+      properties:
+        expectedServiceRevision:
+          $ref: '#/components/schemas/Revision'
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          $ref: '#/components/schemas/ServiceName'
+        summary:
+          $ref: '#/components/schemas/ServiceSummary'
+        serviceIntakeOpen:
+          type: boolean
+        basePrice:
+          $ref: '#/components/schemas/Money'
+        baseEstimatedTurnaroundWorkingDays:
+          $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+        addOnGroups:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedAddOnGroup'
+        policyConfiguration:
+          $ref: '#/components/schemas/ServicePolicyConfiguration'
+        serviceAgentGuidance:
+          $ref: '#/components/schemas/NullableAgentGuidance'
+        requestFormConfig:
+          $ref: '#/components/schemas/ServiceRequestFormAuthoringConfig'
+    AuthorizedServiceAuthoringRecord:
+      type: object
+      additionalProperties: false
+      required:
+        - serviceId
+        - workspaceId
+        - serviceRevision
+        - slug
+        - name
+        - summary
+        - serviceIntakeOpen
+        - workspaceIntakeOpen
+        - archivedAt
+        - pricingBasis
+        - policyConfiguration
+        - effectivePolicy
+        - serviceAgentGuidance
+        - requestForm
+        - createdAt
+        - updatedAt
+      description: 'Latest authorized Service authoring record visible only to the owning Workspace Designer. effectivePolicy.effectivePolicyRef, pricingBasis.effectivePolicyRef, and effectivePolicy.resolvedTerms.sourcePolicyRef all equal { kind: "ServicePolicy", id: serviceId, revision: serviceRevision }, distinct from workspaceDefaultPolicyRef.id.'
+      properties:
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        workspaceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          $ref: '#/components/schemas/ServiceName'
+        summary:
+          $ref: '#/components/schemas/ServiceSummary'
+        serviceIntakeOpen:
+          type: boolean
+        workspaceIntakeOpen:
+          type: boolean
+        archivedAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        pricingBasis:
+          $ref: '#/components/schemas/AuthorizedServicePricingBasis'
+        policyConfiguration:
+          $ref: '#/components/schemas/ServicePolicyConfiguration'
+        effectivePolicy:
+          $ref: '#/components/schemas/AuthorizedEffectivePolicy'
+        serviceAgentGuidance:
+          $ref: '#/components/schemas/NullableAgentGuidance'
+        requestForm:
+          $ref: '#/components/schemas/PublicRequestFormConfiguration'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: '#/components/schemas/Timestamp'
+    AuthorizedServiceRevisionSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - serviceId
+        - workspaceId
+        - serviceRevision
+        - isLatestRevision
+        - latestServiceRevision
+        - slug
+        - name
+        - summary
+        - serviceIntakeOpen
+        - pricingBasis
+        - policyConfiguration
+        - effectivePolicy
+        - serviceAgentGuidance
+        - requestForm
+        - recordedAt
+      description: 'Immutable historical or latest authorized Service revision snapshot bound by (serviceId, serviceRevision). effectivePolicy.effectivePolicyRef, pricingBasis.effectivePolicyRef, and effectivePolicy.resolvedTerms.sourcePolicyRef all equal { kind: "ServicePolicy", id: serviceId, revision: serviceRevision }, distinct from workspaceDefaultPolicyRef.id.'
+      properties:
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        workspaceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        isLatestRevision:
+          type: boolean
+        latestServiceRevision:
+          $ref: '#/components/schemas/Revision'
+        slug:
+          $ref: '#/components/schemas/Slug'
+        name:
+          $ref: '#/components/schemas/ServiceName'
+        summary:
+          $ref: '#/components/schemas/ServiceSummary'
+        serviceIntakeOpen:
+          type: boolean
+        pricingBasis:
+          $ref: '#/components/schemas/AuthorizedServicePricingBasis'
+        policyConfiguration:
+          $ref: '#/components/schemas/ServicePolicyConfiguration'
+        effectivePolicy:
+          $ref: '#/components/schemas/AuthorizedEffectivePolicy'
+        serviceAgentGuidance:
+          $ref: '#/components/schemas/NullableAgentGuidance'
+        requestForm:
+          $ref: '#/components/schemas/PublicRequestFormConfiguration'
+        recordedAt:
+          $ref: '#/components/schemas/Timestamp'
+    WorkspaceServiceListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuthorizedServiceAuthoringRecord'
+    PublicServiceDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - serviceId
+        - serviceRevision
+        - designerSlug
+        - serviceSlug
+        - publicDesignerName
+        - name
+        - summary
+        - workspaceIntakeOpen
+        - serviceIntakeOpen
+        - pricingBasis
+        - effectivePolicy
+        - requestForm
+      description: Public Service detail projection omitting workspaceId, quote_only options, private guidance, raw termsDocument, effectivePolicyRef, sourcePolicyRef, and policy provenance.
+      properties:
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        designerSlug:
+          $ref: '#/components/schemas/Slug'
+        serviceSlug:
+          $ref: '#/components/schemas/Slug'
+        publicDesignerName:
+          $ref: '#/components/schemas/ServiceName'
+        name:
+          $ref: '#/components/schemas/ServiceName'
+        summary:
+          $ref: '#/components/schemas/ServiceSummary'
+        workspaceIntakeOpen:
+          type: boolean
+        serviceIntakeOpen:
+          type: boolean
+        pricingBasis:
+          $ref: '#/components/schemas/PublicServicePricingBasis'
+        effectivePolicy:
+          $ref: '#/components/schemas/PublicEffectivePolicy'
+        requestForm:
+          $ref: '#/components/schemas/PublicRequestFormConfiguration'

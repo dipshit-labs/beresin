@@ -1,0 +1,577 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json",
+  "title": "Service authoring, effective policy, and versioned terms definitions",
+  "description": "Canonical JSON Schema definitions for Workspace default policy, per-field Service policy inheritance and overrides, authorized and public effective policies, Commission Service revision basis tracking, and frozen Proposal Version terms snapshots.",
+  "$defs": {
+    "PolicyFieldSource": {
+      "type": "string",
+      "enum": ["workspace_default", "service_override"]
+    },
+    "IncludedRevisionCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999
+    },
+    "CurrencyCode": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "Money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "amount"],
+      "properties": {
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 currency code. The Workspace uses one currency without conversion."
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Integer minor units of the currency. IDR uses whole rupiah."
+        }
+      }
+    },
+    "ServicePolicySourceRef": {
+      "description": "Exact ServicePolicy source reference narrowed from messaging v2 VersionedSourceRef.",
+      "allOf": [
+        {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/VersionedSourceRef"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "ServicePolicy"
+            }
+          }
+        }
+      ]
+    },
+    "IncludedRevisionCountRule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "inherit"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "value"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "override"
+            },
+            "value": {
+              "$ref": "#/$defs/IncludedRevisionCount"
+            }
+          }
+        }
+      ]
+    },
+    "OfferedUsageRightsRule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "inherit"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "value"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "override"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "\\S"
+            }
+          }
+        }
+      ]
+    },
+    "TermsDocumentRule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "inherit"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "value"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "override"
+            },
+            "value": {
+              "$ref": "lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+            }
+          }
+        }
+      ]
+    },
+    "PrivatePolicyGuidanceRule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "inherit"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "value"],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "override"
+            },
+            "value": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "\\S"
+            }
+          }
+        }
+      ]
+    },
+    "ServicePolicyConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "termsDocument",
+        "privatePolicyGuidance"
+      ],
+      "description": "Explicit per-field inheritance or Service-specific override rules for one Service revision.",
+      "properties": {
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCountRule"
+        },
+        "offeredUsageRights": {
+          "$ref": "#/$defs/OfferedUsageRightsRule"
+        },
+        "termsDocument": {
+          "$ref": "#/$defs/TermsDocumentRule"
+        },
+        "privatePolicyGuidance": {
+          "$ref": "#/$defs/PrivatePolicyGuidanceRule"
+        }
+      }
+    },
+    "EffectivePolicyFieldProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "termsDocument",
+        "privatePolicyGuidance"
+      ],
+      "properties": {
+        "includedRevisionCount": {
+          "$ref": "#/$defs/PolicyFieldSource"
+        },
+        "offeredUsageRights": {
+          "$ref": "#/$defs/PolicyFieldSource"
+        },
+        "termsDocument": {
+          "$ref": "#/$defs/PolicyFieldSource"
+        },
+        "privatePolicyGuidance": {
+          "$ref": "#/$defs/PolicyFieldSource"
+        }
+      }
+    },
+    "WorkspaceDefaultPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policyId",
+        "policyRevision",
+        "workspaceId",
+        "publicDesignerName",
+        "currency",
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "termsDocument",
+        "privatePolicyGuidance",
+        "updatedAt"
+      ],
+      "properties": {
+        "policyId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "policyRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "publicDesignerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "currency": {
+          "$ref": "#/$defs/CurrencyCode"
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "termsDocument": {
+          "$ref": "lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+        },
+        "privatePolicyGuidance": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "WorkspaceDefaultPolicyPatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "not": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedPolicyRevision": {}
+        }
+      },
+      "description": "Partial update for Workspace default Service Policy. Omitted fields remain unchanged; explicit null clears privatePolicyGuidance. A patch whose supplied values match the current Workspace default policy is a no-op and leaves policyRevision and all Service revisions unchanged. Updating publicDesignerName to a different value advances serviceRevision by 1 on all non-archived Services in the Workspace while historical revisions, existing Commissions, and frozen Proposals retain their snapshotted value.",
+      "properties": {
+        "expectedPolicyRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "publicDesignerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "termsDocument": {
+          "$ref": "lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+        },
+        "privatePolicyGuidance": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "WorkspaceDefaultPolicyUpdateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workspaceDefaultPolicy", "advancedInheritingServiceIds"],
+      "properties": {
+        "workspaceDefaultPolicy": {
+          "$ref": "#/$defs/WorkspaceDefaultPolicy"
+        },
+        "advancedInheritingServiceIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        }
+      }
+    },
+    "AuthorizedEffectivePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "effectivePolicyRef",
+        "workspaceDefaultPolicyRef",
+        "serviceOverridePolicyRevision",
+        "fieldSources",
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "termsDocument",
+        "resolvedTerms",
+        "privatePolicyGuidance"
+      ],
+      "description": "Authorized Designer and Commission Agent projection of one immutable Service revision's effective policy, including provenance, raw Lexical terms, resolved terms, and private guidance. effectivePolicyRef is always { kind: \"ServicePolicy\", id: <serviceId>, revision: <serviceRevision> }, matching the Service identity expected by analysis_v2.go, pricing, and handoff contracts, and is distinct from workspaceDefaultPolicyRef.id. serviceOverridePolicyRevision is null if and only if all four fieldSources are \"workspace_default\" and a positive Revision otherwise.",
+      "properties": {
+        "effectivePolicyRef": {
+          "$ref": "#/$defs/ServicePolicySourceRef"
+        },
+        "workspaceDefaultPolicyRef": {
+          "$ref": "#/$defs/ServicePolicySourceRef"
+        },
+        "serviceOverridePolicyRevision": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision" },
+            { "type": "null" }
+          ]
+        },
+        "fieldSources": {
+          "$ref": "#/$defs/EffectivePolicyFieldProvenance"
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "termsDocument": {
+          "$ref": "lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+        },
+        "resolvedTerms": {
+          "$ref": "lexical-terms.schema.json#/$defs/ResolvedLexicalTermsDocument"
+        },
+        "privatePolicyGuidance": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
+        }
+      },
+      "if": {
+        "type": "object",
+        "properties": {
+          "fieldSources": {
+            "type": "object",
+            "properties": {
+              "includedRevisionCount": { "const": "workspace_default" },
+              "offeredUsageRights": { "const": "workspace_default" },
+              "termsDocument": { "const": "workspace_default" },
+              "privatePolicyGuidance": { "const": "workspace_default" }
+            }
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "serviceOverridePolicyRevision": { "type": "null" }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "serviceOverridePolicyRevision": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+          }
+        }
+      }
+    },
+    "PublicEffectivePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["includedRevisionCount", "offeredUsageRights", "resolvedTerms"],
+      "description": "Public effective policy projection. Strictly omits effectivePolicyRef, sourcePolicyRef, privatePolicyGuidance, raw termsDocument, workspaceId, workspaceDefaultPolicyRef, serviceOverridePolicyRevision, and fieldSources.",
+      "properties": {
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "resolvedTerms": {
+          "$ref": "lexical-terms.schema.json#/$defs/PublicResolvedLexicalTermsDocument"
+        }
+      }
+    },
+    "ServiceRevisionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Reference to one immutable Service revision. effectivePolicyRef is always { kind: \"ServicePolicy\", id: serviceId, revision: serviceRevision }, distinct from workspaceDefaultPolicyRef.id.",
+      "required": ["serviceId", "serviceRevision", "effectivePolicyRef"],
+      "properties": {
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "effectivePolicyRef": {
+          "$ref": "#/$defs/ServicePolicySourceRef"
+        }
+      }
+    },
+    "CommissionServiceBasisRebaseEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fromServiceRevision", "toServiceRevision", "rebasedByActor", "rebasedAt"],
+      "properties": {
+        "fromServiceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "toServiceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "rebasedByActor": {
+          "type": "string",
+          "const": "designer"
+        },
+        "rebasedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "CommissionServiceBasisRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "submittedBasis",
+        "activeBasis",
+        "latestServiceRevision",
+        "rebaseAvailable",
+        "rebaseHistory"
+      ],
+      "description": "Tracks the immutable Service revision submitted with a Commission's Brief alongside any explicit Designer-initiated rebase to a newer Service revision.",
+      "properties": {
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "submittedBasis": {
+          "$ref": "#/$defs/ServiceRevisionRef"
+        },
+        "activeBasis": {
+          "$ref": "#/$defs/ServiceRevisionRef"
+        },
+        "latestServiceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "rebaseAvailable": {
+          "type": "boolean"
+        },
+        "rebaseHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommissionServiceBasisRebaseEntry"
+          }
+        }
+      }
+    },
+    "FrozenProposalTermsSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposalVersionId",
+        "commissionId",
+        "serviceId",
+        "serviceRevision",
+        "effectivePolicyRef",
+        "frozenAt",
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "resolvedTerms",
+        "offeredTotal",
+        "baseEstimatedTurnaroundWorkingDays",
+        "totalEstimatedTurnaroundWorkingDays"
+      ],
+      "description": "Immutable terms snapshot frozen when a Proposal Version is sent. effectivePolicyRef and resolvedTerms.sourcePolicyRef equal { kind: \"ServicePolicy\", id: serviceId, revision: serviceRevision }, distinct from workspaceDefaultPolicyRef.id, and resolvedTerms.resolvedFieldValues.estimatedTurnaroundWorkingDays matches baseEstimatedTurnaroundWorkingDays. Later Workspace default policy edits, Designer profile name edits, or Service revisions never mutate this snapshot.",
+      "properties": {
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "effectivePolicyRef": {
+          "$ref": "#/$defs/ServicePolicySourceRef"
+        },
+        "frozenAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "resolvedTerms": {
+          "$ref": "lexical-terms.schema.json#/$defs/ResolvedLexicalTermsDocument"
+        },
+        "offeredTotal": {
+          "$ref": "#/$defs/Money"
+        },
+        "baseEstimatedTurnaroundWorkingDays": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "totalEstimatedTurnaroundWorkingDays": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    }
+  }
+}

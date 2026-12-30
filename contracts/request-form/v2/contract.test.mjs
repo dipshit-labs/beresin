@@ -8,6 +8,12 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 
+import {
+  findExcessRequiredFileFieldIndex,
+  hasInvalidFieldBounds,
+  MAX_TOTAL_ATTACHMENTS,
+} from './configuration-rules.mjs'
+
 const redocly = fileURLToPath(import.meta.resolve('@redocly/cli/bin/cli.js'))
 
 const REQUEST_FORM_SCHEMA_ID =
@@ -17,7 +23,6 @@ const REVISION_COMPATIBILITY_SCHEMA_ID =
 const ALLOWED_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf']
 const ALLOWED_CONTENT_TYPE_SET = new Set(ALLOWED_CONTENT_TYPES)
 const MAX_ATTACHMENT_BYTES = 10_000_000
-const MAX_TOTAL_ATTACHMENTS = 5
 
 const readJson = (path, base = import.meta.url) =>
   JSON.parse(readFileSync(new URL(path, base), 'utf8'))
@@ -211,60 +216,6 @@ function indexPricingOptions(pricingBasis) {
   return { byAddOnId, errors }
 }
 
-function hasInvalidTextBounds(constraints) {
-  return (
-    constraints.minLength !== undefined &&
-    constraints.maxLength !== undefined &&
-    constraints.minLength > constraints.maxLength
-  )
-}
-
-function hasInvalidChoiceBounds(constraints, optionCount) {
-  const { maxSelections, minSelections } = constraints
-  return (
-    (minSelections !== undefined && maxSelections !== undefined && minSelections > maxSelections) ||
-    (maxSelections !== undefined && maxSelections > optionCount) ||
-    (minSelections !== undefined && minSelections > optionCount)
-  )
-}
-
-function hasInvalidNumberBounds(constraints) {
-  const { integerOnly, max, min } = constraints
-  const nonFinite =
-    (min !== undefined && !Number.isFinite(min)) || (max !== undefined && !Number.isFinite(max))
-  const reversed = min !== undefined && max !== undefined && min > max
-  const emptyIntegerRange =
-    integerOnly === true &&
-    min !== undefined &&
-    max !== undefined &&
-    Math.ceil(min) > Math.floor(max)
-  return nonFinite || reversed || emptyIntegerRange
-}
-
-function hasInvalidDateBounds(constraints) {
-  const { maxDate, minDate } = constraints
-  return (
-    (minDate !== undefined && !validateCalendarDate(minDate)) ||
-    (maxDate !== undefined && !validateCalendarDate(maxDate)) ||
-    (minDate !== undefined && maxDate !== undefined && minDate > maxDate)
-  )
-}
-
-function validateFieldBounds(field, errors) {
-  const constraints = field.constraints
-  if (!constraints) return
-  const invalid =
-    (field.answerType === 'text' && hasInvalidTextBounds(constraints)) ||
-    (field.answerType === 'choice' &&
-      field.selectionMode === 'multiple' &&
-      hasInvalidChoiceBounds(constraints, field.options.length)) ||
-    (field.answerType === 'number' && hasInvalidNumberBounds(constraints)) ||
-    (field.answerType === 'date' && hasInvalidDateBounds(constraints))
-  if (invalid) {
-    errors.push({ code: 'invalid_field_constraints', fieldId: field.fieldId })
-  }
-}
-
 function collectFormChoiceLinks(field, formLinks, errors) {
   if (field.answerType !== 'choice') return
   const seenOptions = new Set()
@@ -346,17 +297,17 @@ function validateRequestFormConfiguration(form, pricingBasis, options = {}) {
 
   const seenFields = new Set()
   const formLinks = new Map()
-  let requiredFileFieldCount = 0
   for (const field of form.fields) {
     if (seenFields.has(field.fieldId)) {
       errors.push({ code: 'duplicate_field_id', fieldId: field.fieldId })
     }
     seenFields.add(field.fieldId)
-    if (field.answerType === 'files' && field.required) requiredFileFieldCount += 1
-    validateFieldBounds(field, errors)
+    if (hasInvalidFieldBounds(field, validateCalendarDate)) {
+      errors.push({ code: 'invalid_field_constraints', fieldId: field.fieldId })
+    }
     collectFormChoiceLinks(field, formLinks, errors)
   }
-  if (requiredFileFieldCount > MAX_TOTAL_ATTACHMENTS) {
+  if (findExcessRequiredFileFieldIndex(form.fields) !== -1) {
     errors.push({ code: 'too_many_required_file_fields' })
   }
 
@@ -1434,6 +1385,9 @@ test('Request Form configuration accepts all six field variants, empty forms, an
     },
     form => {
       form.fields[3].constraints = { maxSelections: 1, minSelections: 2 }
+    },
+    form => {
+      form.fields[3].constraints = { minSelections: 9 }
     },
     form => {
       form.fields[3].constraints = { maxSelections: 9, minSelections: 1 }

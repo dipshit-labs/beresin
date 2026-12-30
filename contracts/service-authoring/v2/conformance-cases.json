@@ -1,0 +1,2191 @@
+{
+  "workspace": {
+    "workspaceId": "10000000-0000-4000-8000-000000000001",
+    "designerSlug": "raka-studio",
+    "workspaceIntakeOpen": true
+  },
+  "foreignWorkspaceId": "10000000-0000-4000-8000-000000000002",
+  "missingServiceId": "30000000-0000-4000-8000-0000000000ff",
+  "workspaceDefaultPolicy": {
+    "policyId": "20000000-0000-4000-8000-000000000001",
+    "policyRevision": 1,
+    "workspaceId": "10000000-0000-4000-8000-000000000001",
+    "publicDesignerName": "Raka Studio",
+    "currency": "IDR",
+    "includedRevisionCount": 2,
+    "offeredUsageRights": "Personal use and portfolio display.",
+    "termsDocument": { "$terms": "workspaceTermsV1" },
+    "privatePolicyGuidance": "Rush work under 3 Working Days may justify a 25% Base Price charge after Designer confirmation.",
+    "updatedAt": "2027-01-04T02:00:00Z"
+  },
+  "termsDocuments": {
+    "workspaceTermsV1": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "81000000-0000-4000-8000-000000000001",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Each Commission includes ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              { "type": "dynamic-field", "version": 1, "field": "includedRevisionCount" },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " revision rounds.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "81000000-0000-4000-8000-000000000002",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Work by ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              { "type": "dynamic-field", "version": 1, "field": "publicDesignerName" },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " follows the offered Usage Rights.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "workspaceTermsV2": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "heading",
+            "version": 1,
+            "blockId": "82000000-0000-4000-8000-000000000001",
+            "tag": "h3",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Revisions",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "82000000-0000-4000-8000-000000000002",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Every Commission now includes ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              { "type": "dynamic-field", "version": 1, "field": "includedRevisionCount" },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " revision rounds before extra rounds are charged.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "serviceATerms": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "heading",
+            "version": 1,
+            "blockId": "80000000-0000-4000-8000-000000000001",
+            "tag": "h2",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              { "type": "dynamic-field", "version": 1, "field": "serviceName" },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " terms",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "80000000-0000-4000-8000-000000000002",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Designed by ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              { "type": "dynamic-field", "version": 1, "field": "publicDesignerName" },
+              {
+                "type": "text",
+                "version": 1,
+                "text": ".",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              { "type": "linebreak", "version": 1 },
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Base Price: ",
+                "format": 1,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              { "type": "dynamic-field", "version": 1, "field": "basePrice" }
+            ]
+          },
+          {
+            "type": "heading",
+            "version": 1,
+            "blockId": "80000000-0000-4000-8000-000000000003",
+            "tag": "h3",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Delivery",
+                "format": 2,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "version": 1,
+            "listType": "bullet",
+            "tag": "ul",
+            "start": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "listitem",
+                "version": 1,
+                "blockId": "80000000-0000-4000-8000-000000000004",
+                "value": 1,
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Estimated Turnaround: ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "estimatedTurnaroundWorkingDays"
+                  }
+                ]
+              },
+              {
+                "type": "listitem",
+                "version": 1,
+                "blockId": "80000000-0000-4000-8000-000000000005",
+                "value": 2,
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Included revisions: ",
+                    "format": 8,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  { "type": "dynamic-field", "version": 1, "field": "includedRevisionCount" }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "heading",
+            "version": 1,
+            "blockId": "80000000-0000-4000-8000-000000000006",
+            "tag": "h4",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Rush requests",
+                "format": 3,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "version": 1,
+            "listType": "number",
+            "tag": "ol",
+            "start": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "listitem",
+                "version": 1,
+                "blockId": "80000000-0000-4000-8000-000000000007",
+                "value": 1,
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Rush delivery under 3 Working Days adds 25% of the Base Price after Designer confirmation.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "80000000-0000-4000-8000-000000000008",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Read the full policy at ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "link",
+                "version": 1,
+                "url": "https://beresin.example/raka-studio/terms",
+                "rel": "noopener noreferrer",
+                "target": "_blank",
+                "title": "Full policy",
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "beresin.example",
+                    "format": 11,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": ".",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "serviceCTerms": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "83000000-0000-4000-8000-000000000001",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              { "type": "dynamic-field", "version": 1, "field": "serviceName" },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " includes ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              { "type": "dynamic-field", "version": 1, "field": "includedRevisionCount" },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " revision rounds.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "minimalTerms": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "84000000-0000-4000-8000-000000000001",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Base Price: ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              { "type": "dynamic-field", "version": 1, "field": "basePrice" }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "acceptedTermsDocuments": [
+    "workspaceTermsV1",
+    "workspaceTermsV2",
+    "serviceATerms",
+    "serviceCTerms",
+    "minimalTerms"
+  ],
+  "fieldFormatting": [
+    {
+      "field": "basePrice",
+      "input": { "currency": "IDR", "amount": 500000 },
+      "expected": "IDR 500,000"
+    },
+    {
+      "field": "basePrice",
+      "input": { "currency": "IDR", "amount": 1250000 },
+      "expected": "IDR 1,250,000"
+    },
+    { "field": "basePrice", "input": { "currency": "IDR", "amount": 999 }, "expected": "IDR 999" },
+    {
+      "field": "basePrice",
+      "input": { "currency": "JPY", "amount": 12000 },
+      "expected": "JPY 12,000"
+    },
+    {
+      "field": "basePrice",
+      "input": { "currency": "USD", "amount": 50000 },
+      "expected": "USD 500.00"
+    },
+    {
+      "field": "basePrice",
+      "input": { "currency": "USD", "amount": 15050 },
+      "expected": "USD 150.50"
+    },
+    {
+      "field": "basePrice",
+      "input": { "currency": "KWD", "amount": 500000 },
+      "expected": "KWD 500.000"
+    },
+    {
+      "field": "basePrice",
+      "input": { "currency": "IQD", "amount": 500000 },
+      "expected": "IQD 500.000"
+    },
+    { "field": "estimatedTurnaroundWorkingDays", "input": 1, "expected": "1 Working Day" },
+    { "field": "estimatedTurnaroundWorkingDays", "input": 7, "expected": "7 Working Days" },
+    { "field": "includedRevisionCount", "input": 0, "expected": "0" },
+    { "field": "includedRevisionCount", "input": 3, "expected": "3" }
+  ],
+  "rejectedTermsDocuments": [
+    {
+      "id": "expression_mustache",
+      "mutations": [
+        { "path": "/root/children/0/children/0/text", "value": "Discount {{basePrice * 0.9}}" }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/text"
+    },
+    {
+      "id": "expression_dollar_brace",
+      "mutations": [
+        { "path": "/root/children/0/children/0/text", "value": "Pay ${basePrice} now" }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/text"
+    },
+    {
+      "id": "expression_erb",
+      "mutations": [{ "path": "/root/children/0/children/0/text", "value": "<% basePrice %>" }],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/text"
+    },
+    {
+      "id": "expression_jinja",
+      "mutations": [
+        { "path": "/root/children/0/children/0/text", "value": "{% if rush %}double{% endif %}" }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/text"
+    },
+    {
+      "id": "unknown_field_discount",
+      "mutations": [{ "path": "/root/children/0/children/1/field", "value": "discount" }],
+      "schemaRejects": true,
+      "code": "unsupported_dynamic_field",
+      "pointer": "/root/children/0/children/1/field"
+    },
+    {
+      "id": "unknown_field_rush_fee",
+      "mutations": [{ "path": "/root/children/0/children/1/field", "value": "rushFee" }],
+      "schemaRejects": true,
+      "code": "unsupported_dynamic_field",
+      "pointer": "/root/children/0/children/1/field"
+    },
+    {
+      "id": "unknown_field_commercial_multiplier",
+      "mutations": [
+        { "path": "/root/children/0/children/1/field", "value": "commercialMultiplier" }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_dynamic_field",
+      "pointer": "/root/children/0/children/1/field"
+    },
+    {
+      "id": "unknown_field_harga_dasar",
+      "mutations": [{ "path": "/root/children/0/children/1/field", "value": "harga_dasar" }],
+      "schemaRejects": true,
+      "code": "unsupported_dynamic_field",
+      "pointer": "/root/children/0/children/1/field"
+    },
+    {
+      "id": "unknown_field_agent_guidance",
+      "mutations": [{ "path": "/root/children/0/children/1/field", "value": "agentGuidance" }],
+      "schemaRejects": true,
+      "code": "unsupported_dynamic_field",
+      "pointer": "/root/children/0/children/1/field"
+    },
+    {
+      "id": "dynamic_field_literal_value",
+      "mutations": [{ "path": "/root/children/0/children/1/value", "value": "IDR 450,000" }],
+      "schemaRejects": true,
+      "code": "unsupported_dynamic_field",
+      "pointer": "/root/children/0/children/1/value"
+    },
+    {
+      "id": "dynamic_field_expression",
+      "mutations": [
+        { "path": "/root/children/0/children/1/expression", "value": "basePrice * 0.9" }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_dynamic_field",
+      "pointer": "/root/children/0/children/1/expression"
+    },
+    {
+      "id": "unsupported_node_script",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": { "type": "script", "version": 1, "text": "alert(1)" }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0"
+    },
+    {
+      "id": "unsupported_node_html",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": { "type": "html", "version": 1, "html": "<b>IDR 450,000</b>" }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0"
+    },
+    {
+      "id": "unsupported_node_code",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": { "type": "code", "version": 1, "language": "javascript", "children": [] }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0"
+    },
+    {
+      "id": "unsupported_node_table",
+      "mutations": [
+        { "path": "/root/children/0", "value": { "type": "table", "version": 1, "children": [] } }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0"
+    },
+    {
+      "id": "unsupported_node_quote",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": {
+            "type": "quote",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": []
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0"
+    },
+    {
+      "id": "unsupported_node_image",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "image",
+            "version": 1,
+            "src": "https://beresin.example/sample.png",
+            "altText": "Sample"
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0/children/0"
+    },
+    {
+      "id": "unsupported_node_iframe",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": { "type": "iframe", "version": 1, "src": "https://beresin.example/embed" }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0/children/0"
+    },
+    {
+      "id": "listitem_outside_list",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": {
+            "type": "listitem",
+            "version": 1,
+            "blockId": "84000000-0000-4000-8000-000000000002",
+            "value": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Loose item",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0"
+    },
+    {
+      "id": "text_directly_inside_list",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": {
+            "type": "list",
+            "version": 1,
+            "listType": "bullet",
+            "tag": "ul",
+            "start": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Not a list item",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0/children/0"
+    },
+    {
+      "id": "heading_h1",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": {
+            "type": "heading",
+            "version": 1,
+            "blockId": "84000000-0000-4000-8000-000000000001",
+            "tag": "h1",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Terms",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/tag"
+    },
+    {
+      "id": "css_style",
+      "mutations": [{ "path": "/root/children/0/children/0/style", "value": "color: red" }],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/style"
+    },
+    {
+      "id": "format_code_bit",
+      "mutations": [{ "path": "/root/children/0/children/0/format", "value": 16 }],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/format"
+    },
+    {
+      "id": "format_strikethrough_bit",
+      "mutations": [{ "path": "/root/children/0/children/0/format", "value": 4 }],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/format"
+    },
+    {
+      "id": "link_javascript_url",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "javascript:alert(1)",
+            "rel": "noreferrer",
+            "target": null,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Open",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/url"
+    },
+    {
+      "id": "link_http_url",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "http://beresin.example/terms",
+            "rel": "noreferrer",
+            "target": null,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Open",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/url"
+    },
+    {
+      "id": "link_data_url",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "data:text/html,<script>alert(1)</script>",
+            "rel": "noreferrer",
+            "target": null,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Open",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/url"
+    },
+    {
+      "id": "nested_link",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "https://beresin.example/outer",
+            "rel": "noreferrer",
+            "target": null,
+            "children": [
+              {
+                "type": "link",
+                "version": 1,
+                "url": "https://beresin.example/inner",
+                "rel": "noreferrer",
+                "target": null,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Inner",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "unsupported_lexical_node",
+      "pointer": "/root/children/0/children/0/children/0"
+    },
+    {
+      "id": "duplicate_block_id",
+      "mutations": [
+        {
+          "path": "/root/children/1",
+          "value": {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "84000000-0000-4000-8000-000000000001",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Second block.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": false,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/1/blockId"
+    },
+    {
+      "id": "split_text_expression",
+      "mutations": [
+        {
+          "path": "/root/children/0/children",
+          "value": [
+            {
+              "type": "text",
+              "version": 1,
+              "text": "{",
+              "format": 0,
+              "style": "",
+              "detail": 0,
+              "mode": "normal"
+            },
+            {
+              "type": "text",
+              "version": 1,
+              "text": "{basePrice * 0.9}",
+              "format": 0,
+              "style": "",
+              "detail": 0,
+              "mode": "normal"
+            },
+            {
+              "type": "text",
+              "version": 1,
+              "text": "}",
+              "format": 0,
+              "style": "",
+              "detail": 0,
+              "mode": "normal"
+            }
+          ]
+        }
+      ],
+      "schemaRejects": false,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children"
+    },
+    {
+      "id": "split_link_expression",
+      "mutations": [
+        {
+          "path": "/root/children/0/children",
+          "value": [
+            {
+              "type": "text",
+              "version": 1,
+              "text": "$",
+              "format": 0,
+              "style": "",
+              "detail": 0,
+              "mode": "normal"
+            },
+            {
+              "type": "link",
+              "version": 1,
+              "url": "https://beresin.example/terms",
+              "rel": "noreferrer",
+              "target": null,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "{basePrice * 0.9}",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "schemaRejects": false,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children"
+    },
+    {
+      "id": "link_title_expression",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "https://beresin.example/terms",
+            "rel": "noreferrer",
+            "target": null,
+            "title": "{{basePrice * 0.9}}",
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Open",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/title"
+    },
+    {
+      "id": "link_title_blank",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "https://beresin.example/terms",
+            "rel": "noreferrer",
+            "target": null,
+            "title": "   ",
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Open",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/title"
+    },
+    {
+      "id": "link_hostless_url",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "https:///",
+            "rel": "noreferrer",
+            "target": null,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Open",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/url"
+    },
+    {
+      "id": "link_userinfo_url",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "https://user:pass@evil.example/terms",
+            "rel": "noreferrer",
+            "target": null,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Open",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/url"
+    },
+    {
+      "id": "link_invalid_target",
+      "mutations": [
+        {
+          "path": "/root/children/0/children/0",
+          "value": {
+            "type": "link",
+            "version": 1,
+            "url": "https://beresin.example/terms",
+            "rel": "noreferrer",
+            "target": "_self",
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Open",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children/0/target"
+    },
+    {
+      "id": "empty_paragraph_children",
+      "mutations": [{ "path": "/root/children/0/children", "value": [] }],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children"
+    },
+    {
+      "id": "linebreak_only_paragraph",
+      "mutations": [
+        { "path": "/root/children/0/children", "value": [{ "type": "linebreak", "version": 1 }] }
+      ],
+      "schemaRejects": false,
+      "code": "invalid_terms_document",
+      "pointer": "/root"
+    },
+    {
+      "id": "list_tag_mismatch",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": {
+            "type": "list",
+            "version": 1,
+            "listType": "bullet",
+            "tag": "ol",
+            "start": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "listitem",
+                "version": 1,
+                "blockId": "84000000-0000-4000-8000-000000000009",
+                "value": 1,
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Item",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/tag"
+    },
+    {
+      "id": "heading_empty_children",
+      "mutations": [
+        {
+          "path": "/root/children/0",
+          "value": {
+            "type": "heading",
+            "version": 1,
+            "blockId": "84000000-0000-4000-8000-000000000010",
+            "tag": "h3",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": []
+          }
+        }
+      ],
+      "schemaRejects": true,
+      "code": "invalid_terms_document",
+      "pointer": "/root/children/0/children"
+    }
+  ],
+  "services": {
+    "serviceA": {
+      "serviceId": "30000000-0000-4000-8000-00000000000a",
+      "createdAt": "2027-01-04T03:00:00Z",
+      "request": {
+        "slug": "character-illustration",
+        "name": "Character Illustration",
+        "summary": "Full-body character illustration with a simple background.",
+        "serviceIntakeOpen": true,
+        "basePrice": { "currency": "IDR", "amount": 500000 },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": [
+          {
+            "groupId": "50000000-0000-4000-8000-000000000001",
+            "label": "Extras",
+            "required": false,
+            "selectionMode": "multiple",
+            "options": [
+              {
+                "addOnId": "60000000-0000-4000-8000-000000000001",
+                "label": "Second character",
+                "visibility": "client_selectable",
+                "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+                "defaultQuantity": 1,
+                "maxQuantity": 1,
+                "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 1 },
+                "linkedFormChoice": {
+                  "fieldId": "70000000-0000-4000-8000-000000000001",
+                  "optionId": "71000000-0000-4000-8000-000000000001"
+                },
+                "agentGuidance": "Confirm both characters appear in the reference images."
+              },
+              {
+                "addOnId": "60000000-0000-4000-8000-000000000002",
+                "label": "Detailed background",
+                "visibility": "client_selectable",
+                "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+                "defaultQuantity": 1,
+                "maxQuantity": 1,
+                "additionalTurnaround": { "enabled": false }
+              }
+            ]
+          },
+          {
+            "groupId": "50000000-0000-4000-8000-000000000002",
+            "label": "Private adjustments",
+            "required": false,
+            "selectionMode": "single",
+            "options": [
+              {
+                "addOnId": "60000000-0000-4000-8000-000000000003",
+                "label": "Paid advertising license",
+                "visibility": "quote_only",
+                "unitRule": {
+                  "kind": "fixed",
+                  "unitAmount": { "currency": "IDR", "amount": 1500000 }
+                },
+                "defaultQuantity": 1,
+                "maxQuantity": 1,
+                "additionalTurnaround": { "enabled": false },
+                "agentGuidance": "Offer only when the Client states paid advertising use."
+              }
+            ]
+          }
+        ],
+        "policyConfiguration": {
+          "includedRevisionCount": { "mode": "inherit" },
+          "offeredUsageRights": { "mode": "inherit" },
+          "termsDocument": { "mode": "override", "value": { "$terms": "serviceATerms" } },
+          "privatePolicyGuidance": { "mode": "inherit" }
+        },
+        "serviceAgentGuidance": "Ask about print size before quoting.",
+        "requestFormConfig": {
+          "schemaVersion": 2,
+          "fields": [
+            {
+              "fieldId": "70000000-0000-4000-8000-000000000001",
+              "answerType": "choice",
+              "selectionMode": "single",
+              "label": "Number of characters",
+              "required": true,
+              "options": [
+                {
+                  "optionId": "71000000-0000-4000-8000-000000000001",
+                  "label": "Two characters",
+                  "linkedAddOnId": "60000000-0000-4000-8000-000000000001"
+                },
+                {
+                  "optionId": "71000000-0000-4000-8000-000000000002",
+                  "label": "One character"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "serviceB": {
+      "serviceId": "30000000-0000-4000-8000-00000000000b",
+      "createdAt": "2027-01-04T03:05:00Z",
+      "request": {
+        "slug": "logo-sketch",
+        "name": "Logo Sketch",
+        "summary": "Three rough logo directions in black and white.",
+        "serviceIntakeOpen": true,
+        "basePrice": { "currency": "IDR", "amount": 300000 },
+        "baseEstimatedTurnaroundWorkingDays": 3,
+        "addOnGroups": [],
+        "policyConfiguration": {
+          "includedRevisionCount": { "mode": "inherit" },
+          "offeredUsageRights": { "mode": "inherit" },
+          "termsDocument": { "mode": "inherit" },
+          "privatePolicyGuidance": { "mode": "inherit" }
+        },
+        "serviceAgentGuidance": null,
+        "requestFormConfig": { "schemaVersion": 2, "fields": [] }
+      }
+    },
+    "serviceC": {
+      "serviceId": "30000000-0000-4000-8000-00000000000c",
+      "createdAt": "2027-01-04T03:10:00Z",
+      "request": {
+        "slug": "poster-layout",
+        "name": "Poster Layout",
+        "summary": "One A3 poster layout using supplied artwork.",
+        "serviceIntakeOpen": true,
+        "basePrice": { "currency": "IDR", "amount": 800000 },
+        "baseEstimatedTurnaroundWorkingDays": 7,
+        "addOnGroups": [],
+        "policyConfiguration": {
+          "includedRevisionCount": { "mode": "override", "value": 4 },
+          "offeredUsageRights": {
+            "mode": "override",
+            "value": "Personal display and event promotion."
+          },
+          "termsDocument": { "mode": "override", "value": { "$terms": "serviceCTerms" } },
+          "privatePolicyGuidance": {
+            "mode": "override",
+            "value": "Confirm the print vendor before quoting."
+          }
+        },
+        "serviceAgentGuidance": null,
+        "requestFormConfig": { "schemaVersion": 2, "fields": [] }
+      }
+    }
+  },
+  "publicSelections": {
+    "answers": [
+      {
+        "fieldId": "70000000-0000-4000-8000-000000000001",
+        "type": "choice",
+        "value": ["71000000-0000-4000-8000-000000000001"]
+      }
+    ],
+    "selections": [{ "addOnId": "60000000-0000-4000-8000-000000000002", "quantity": 1 }]
+  },
+  "quoteOnlySelection": { "addOnId": "60000000-0000-4000-8000-000000000003", "quantity": 1 },
+  "lifecycle": {
+    "times": {
+      "commissionSubmittedAt": "2027-01-05T01:00:00Z",
+      "proposalFrozenAt": "2027-01-05T04:00:00Z",
+      "workspaceEditedAt": "2027-01-06T02:00:00Z",
+      "serviceEditedAt": "2027-01-07T02:00:00Z",
+      "rebasedAt": "2027-01-08T02:00:00Z"
+    },
+    "commissionId": "90000000-0000-4000-8000-000000000001",
+    "proposalVersionId": "91000000-0000-4000-8000-000000000001",
+    "step0": {
+      "serviceA": {
+        "serviceRevision": 1,
+        "resolvedFieldValues": {
+          "serviceName": "Character Illustration",
+          "basePrice": "IDR 500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Raka Studio"
+        },
+        "renderedPlainText": "Character Illustration terms\n\nDesigned by Raka Studio.\nBase Price: IDR 500,000\n\nDelivery\n\n- Estimated Turnaround: 5 Working Days\n- Included revisions: 2\n\nRush requests\n\n1. Rush delivery under 3 Working Days adds 25% of the Base Price after Designer confirmation.\n\nRead the full policy at beresin.example.",
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "service_override",
+          "privatePolicyGuidance": "workspace_default"
+        }
+      },
+      "serviceB": {
+        "serviceRevision": 1,
+        "renderedPlainText": "Each Commission includes 2 revision rounds.\n\nWork by Raka Studio follows the offered Usage Rights."
+      },
+      "serviceC": {
+        "serviceRevision": 1,
+        "renderedPlainText": "Poster Layout includes 4 revision rounds."
+      },
+      "publicEstimateTotal": { "currency": "IDR", "amount": 600000 },
+      "publicEstimateWorkingDays": 6
+    },
+    "step1": {
+      "patch": {
+        "expectedPolicyRevision": 1,
+        "includedRevisionCount": 3,
+        "termsDocument": { "$terms": "workspaceTermsV2" }
+      },
+      "policyRevision": 2,
+      "advancedInheritingServiceIds": [
+        "30000000-0000-4000-8000-00000000000a",
+        "30000000-0000-4000-8000-00000000000b"
+      ],
+      "serviceA": {
+        "serviceRevision": 2,
+        "includedRevisionCount": 3,
+        "renderedPlainText": "Character Illustration terms\n\nDesigned by Raka Studio.\nBase Price: IDR 500,000\n\nDelivery\n\n- Estimated Turnaround: 5 Working Days\n- Included revisions: 3\n\nRush requests\n\n1. Rush delivery under 3 Working Days adds 25% of the Base Price after Designer confirmation.\n\nRead the full policy at beresin.example."
+      },
+      "serviceB": {
+        "serviceRevision": 2,
+        "includedRevisionCount": 3,
+        "renderedPlainText": "Revisions\n\nEvery Commission now includes 3 revision rounds before extra rounds are charged."
+      },
+      "serviceC": { "serviceRevision": 1, "includedRevisionCount": 4 }
+    },
+    "step2": {
+      "patch": {
+        "expectedServiceRevision": 2,
+        "basePrice": { "currency": "IDR", "amount": 650000 },
+        "baseEstimatedTurnaroundWorkingDays": 7
+      },
+      "serviceRevision": 3,
+      "resolvedFieldValues": {
+        "serviceName": "Character Illustration",
+        "basePrice": "IDR 650,000",
+        "estimatedTurnaroundWorkingDays": "7 Working Days",
+        "includedRevisionCount": "3",
+        "publicDesignerName": "Raka Studio"
+      },
+      "publicEstimateTotal": { "currency": "IDR", "amount": 780000 },
+      "publicEstimateWorkingDays": 8
+    },
+    "frozenProposal": {
+      "offeredTotal": { "currency": "IDR", "amount": 600000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "totalEstimatedTurnaroundWorkingDays": 6
+    },
+    "designerNameUpdate": {
+      "newPublicDesignerName": "Raka Creative Studio",
+      "updatedAt": "2027-01-09T02:00:00Z"
+    }
+  },
+  "policySuggestion": {
+    "suggestionId": "92000000-0000-4000-8000-000000000001",
+    "label": "Rush delivery",
+    "blockId": "80000000-0000-4000-8000-000000000007",
+    "quote": "Rush delivery under 3 Working Days adds 25% of the Base Price",
+    "proposedUnitRule": { "kind": "percentage", "basisPoints": 2500 },
+    "proposedQuantity": 1,
+    "privateGuidancePointer": "/privatePolicyGuidance",
+    "calculationId": "94000000-0000-4000-8000-000000000001",
+    "confirmedCalculationId": "94000000-0000-4000-8000-000000000002",
+    "confirmedItem": {
+      "itemId": "93000000-0000-4000-8000-000000000001",
+      "label": "Rush delivery",
+      "unitRule": { "kind": "percentage", "basisPoints": 2500 },
+      "quantity": 1,
+      "additionalTurnaround": { "enabled": false },
+      "confirmedByDesigner": true,
+      "catalogMutation": "none"
+    },
+    "unconfirmedQuoteTotal": { "currency": "IDR", "amount": 600000 },
+    "confirmedQuoteTotal": { "currency": "IDR", "amount": 725000 },
+    "unknownBlockId": "80000000-0000-4000-8000-0000000000ff"
+  },
+  "invalidOwnerEdits": [
+    {
+      "id": "unsupported_lexical_node",
+      "mutations": [
+        {
+          "path": "/policyConfiguration/termsDocument/value",
+          "rejectedTerms": "unsupported_node_script"
+        }
+      ],
+      "patchKeys": ["policyConfiguration"],
+      "code": "unsupported_lexical_node",
+      "pointer": "/policyConfiguration/termsDocument/value/root/children/0"
+    },
+    {
+      "id": "unknown_dynamic_field",
+      "mutations": [
+        {
+          "path": "/policyConfiguration/termsDocument/value",
+          "rejectedTerms": "unknown_field_discount"
+        }
+      ],
+      "patchKeys": ["policyConfiguration"],
+      "code": "unsupported_dynamic_field",
+      "pointer": "/policyConfiguration/termsDocument/value/root/children/0/children/1/field"
+    },
+    {
+      "id": "raw_expression",
+      "mutations": [
+        {
+          "path": "/policyConfiguration/termsDocument/value",
+          "rejectedTerms": "expression_mustache"
+        }
+      ],
+      "patchKeys": ["policyConfiguration"],
+      "code": "invalid_terms_document",
+      "pointer": "/policyConfiguration/termsDocument/value/root/children/0/children/0/text"
+    },
+    {
+      "id": "javascript_link",
+      "mutations": [
+        {
+          "path": "/policyConfiguration/termsDocument/value",
+          "rejectedTerms": "link_javascript_url"
+        }
+      ],
+      "patchKeys": ["policyConfiguration"],
+      "code": "invalid_terms_document",
+      "pointer": "/policyConfiguration/termsDocument/value/root/children/0/children/0/url"
+    },
+    {
+      "id": "negative_included_revision_count",
+      "mutations": [
+        {
+          "path": "/policyConfiguration/includedRevisionCount",
+          "value": { "mode": "override", "value": -1 }
+        }
+      ],
+      "patchKeys": ["policyConfiguration"],
+      "code": "invalid_policy_configuration",
+      "pointer": "/policyConfiguration/includedRevisionCount/value"
+    },
+    {
+      "id": "inherit_rule_with_value",
+      "mutations": [
+        {
+          "path": "/policyConfiguration/offeredUsageRights",
+          "value": { "mode": "inherit", "value": "Commercial use." }
+        }
+      ],
+      "patchKeys": ["policyConfiguration"],
+      "code": "invalid_policy_configuration",
+      "pointer": "/policyConfiguration/offeredUsageRights/value"
+    },
+    {
+      "id": "linked_quote_only_option",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/0/options/1/linkedAddOnId",
+          "value": "60000000-0000-4000-8000-000000000003"
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/0/options/1/linkedAddOnId"
+    },
+    {
+      "id": "copied_price_on_form_option",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/0/options/0/price",
+          "value": { "currency": "IDR", "amount": 50000 }
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/0/options/0/price"
+    },
+    {
+      "id": "copied_turnaround_on_form_option",
+      "mutations": [
+        { "path": "/requestFormConfig/fields/0/options/0/workingDaysPerUnit", "value": 1 }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/0/options/0/workingDaysPerUnit"
+    },
+    {
+      "id": "duplicate_linked_add_on",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/0/options/1/linkedAddOnId",
+          "value": "60000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/0/options/1/linkedAddOnId"
+    },
+    {
+      "id": "orphan_pricing_link",
+      "mutations": [
+        {
+          "path": "/addOnGroups/0/options/1/linkedFormChoice",
+          "value": {
+            "fieldId": "70000000-0000-4000-8000-000000000001",
+            "optionId": "71000000-0000-4000-8000-000000000002"
+          }
+        }
+      ],
+      "patchKeys": ["addOnGroups"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/addOnGroups/0/options/1/linkedFormChoice"
+    },
+    {
+      "id": "orphan_form_link",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/0/options/1/linkedAddOnId",
+          "value": "60000000-0000-4000-8000-000000000002"
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/0/options/1/linkedAddOnId"
+    },
+    {
+      "id": "currency_mismatch_base_price",
+      "mutations": [{ "path": "/basePrice", "value": { "currency": "USD", "amount": 50000 } }],
+      "patchKeys": ["basePrice"],
+      "code": "currency_mismatch",
+      "pointer": "/basePrice/currency"
+    },
+    {
+      "id": "currency_mismatch_addon",
+      "mutations": [
+        { "path": "/addOnGroups/1/options/0/unitRule/unitAmount/currency", "value": "USD" }
+      ],
+      "patchKeys": ["addOnGroups"],
+      "code": "currency_mismatch",
+      "pointer": "/addOnGroups/1/options/0/unitRule/unitAmount/currency"
+    },
+    {
+      "id": "duplicate_group_id",
+      "mutations": [
+        { "path": "/addOnGroups/1/groupId", "value": "50000000-0000-4000-8000-000000000001" }
+      ],
+      "patchKeys": ["addOnGroups"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/addOnGroups/1/groupId"
+    },
+    {
+      "id": "duplicate_addon_id",
+      "mutations": [
+        {
+          "path": "/addOnGroups/0/options/1/addOnId",
+          "value": "60000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "patchKeys": ["addOnGroups"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/addOnGroups/0/options/1/addOnId"
+    },
+    {
+      "id": "duplicate_field_id",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/1",
+          "value": {
+            "fieldId": "70000000-0000-4000-8000-000000000001",
+            "answerType": "text",
+            "label": "Duplicate field",
+            "required": false,
+            "presentation": { "textStyle": "short_text" }
+          }
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/1/fieldId"
+    },
+    {
+      "id": "duplicate_option_id",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/0/options/1/optionId",
+          "value": "71000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/0/options/1/optionId"
+    },
+    {
+      "id": "invalid_text_bounds",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/1",
+          "value": {
+            "fieldId": "70000000-0000-4000-8000-000000000002",
+            "answerType": "text",
+            "label": "Notes",
+            "required": false,
+            "presentation": { "textStyle": "short_text" },
+            "constraints": { "minLength": 50, "maxLength": 10 }
+          }
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/1/constraints"
+    },
+    {
+      "id": "invalid_multiple_choice_bounds",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/1",
+          "value": {
+            "fieldId": "70000000-0000-4000-8000-000000000003",
+            "answerType": "choice",
+            "selectionMode": "multiple",
+            "label": "Styles",
+            "required": false,
+            "options": [
+              { "optionId": "71000000-0000-4000-8000-000000000011", "label": "Flat" },
+              { "optionId": "71000000-0000-4000-8000-000000000012", "label": "Painted" }
+            ],
+            "constraints": { "minSelections": 2, "maxSelections": 3 }
+          }
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/1/constraints"
+    },
+    {
+      "id": "invalid_multiple_choice_min_exceeds_options",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/1",
+          "value": {
+            "fieldId": "70000000-0000-4000-8000-000000000003",
+            "answerType": "choice",
+            "selectionMode": "multiple",
+            "label": "Styles",
+            "required": false,
+            "options": [
+              { "optionId": "71000000-0000-4000-8000-000000000011", "label": "Flat" },
+              { "optionId": "71000000-0000-4000-8000-000000000012", "label": "Painted" }
+            ],
+            "constraints": { "minSelections": 3 }
+          }
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/1/constraints"
+    },
+    {
+      "id": "invalid_number_empty_integer_range",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/1",
+          "value": {
+            "fieldId": "70000000-0000-4000-8000-000000000004",
+            "answerType": "number",
+            "label": "Quantity",
+            "required": false,
+            "constraints": { "min": 1.1, "max": 1.9, "integerOnly": true }
+          }
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/1/constraints"
+    },
+    {
+      "id": "invalid_number_bounds",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/1",
+          "value": {
+            "fieldId": "70000000-0000-4000-8000-000000000004",
+            "answerType": "number",
+            "label": "Count",
+            "required": false,
+            "constraints": { "min": 10, "max": 5, "integerOnly": true }
+          }
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/1/constraints"
+    },
+    {
+      "id": "invalid_date_bounds",
+      "mutations": [
+        {
+          "path": "/requestFormConfig/fields/1",
+          "value": {
+            "fieldId": "70000000-0000-4000-8000-000000000005",
+            "answerType": "date",
+            "label": "Event date",
+            "required": false,
+            "constraints": { "minDate": "2027-06-10", "maxDate": "2027-06-01" }
+          }
+        }
+      ],
+      "patchKeys": ["requestFormConfig"],
+      "code": "invalid_linked_form_choice",
+      "pointer": "/requestFormConfig/fields/1/constraints"
+    }
+  ],
+  "requestFormVariantFixtures": {
+    "valid": [
+      {
+        "fieldId": "70000000-0000-4000-8000-0000000000a1",
+        "answerType": "text",
+        "label": "Brief title",
+        "description": "Short summary of the character.",
+        "required": true,
+        "presentation": { "textStyle": "short_text", "placeholder": "Enter title" },
+        "constraints": { "minLength": 2, "maxLength": 120 }
+      },
+      {
+        "fieldId": "70000000-0000-4000-8000-0000000000a2",
+        "answerType": "choice",
+        "selectionMode": "single",
+        "label": "Canvas orientation",
+        "required": true,
+        "options": [
+          { "optionId": "71000000-0000-4000-8000-0000000000a1", "label": "Portrait" },
+          { "optionId": "71000000-0000-4000-8000-0000000000a2", "label": "Landscape" }
+        ],
+        "presentation": { "placeholder": "Choose one", "helpText": "Matches print ratio." }
+      },
+      {
+        "fieldId": "70000000-0000-4000-8000-0000000000a3",
+        "answerType": "choice",
+        "selectionMode": "multiple",
+        "label": "Deliverable formats",
+        "required": false,
+        "options": [
+          { "optionId": "71000000-0000-4000-8000-0000000000a3", "label": "PNG" },
+          { "optionId": "71000000-0000-4000-8000-0000000000a4", "label": "PDF" }
+        ],
+        "presentation": { "helpText": "Select up to two formats." },
+        "constraints": { "minSelections": 1, "maxSelections": 2 }
+      },
+      {
+        "fieldId": "70000000-0000-4000-8000-0000000000a4",
+        "answerType": "number",
+        "label": "Print width",
+        "required": false,
+        "presentation": { "placeholder": "30", "unitLabel": "cm" },
+        "constraints": { "min": 10, "max": 200, "integerOnly": true }
+      },
+      {
+        "fieldId": "70000000-0000-4000-8000-0000000000a5",
+        "answerType": "date",
+        "label": "Launch date",
+        "required": false,
+        "presentation": { "placeholder": "2027-06-01" },
+        "constraints": { "minDate": "2027-01-01", "maxDate": "2027-12-31" }
+      },
+      {
+        "fieldId": "70000000-0000-4000-8000-0000000000a6",
+        "answerType": "files",
+        "label": "Reference sheet",
+        "required": false,
+        "presentation": { "helpText": "PNG or PDF up to 5 MB." },
+        "constraints": {
+          "maxFiles": 3,
+          "allowedContentTypes": ["image/png", "application/pdf"],
+          "maxSizeBytes": 5000000
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "id": "text_invalid_style",
+        "field": {
+          "fieldId": "70000000-0000-4000-8000-0000000000b1",
+          "answerType": "text",
+          "label": "Notes",
+          "required": false,
+          "presentation": { "textStyle": "rich_text" }
+        }
+      },
+      {
+        "id": "single_choice_disallowed_constraints",
+        "field": {
+          "fieldId": "70000000-0000-4000-8000-0000000000b2",
+          "answerType": "choice",
+          "selectionMode": "single",
+          "label": "Ratio",
+          "required": true,
+          "options": [{ "optionId": "71000000-0000-4000-8000-0000000000b1", "label": "Square" }],
+          "constraints": { "maxSelections": 1 }
+        }
+      },
+      {
+        "id": "multiple_choice_max_over_100",
+        "field": {
+          "fieldId": "70000000-0000-4000-8000-0000000000b3",
+          "answerType": "choice",
+          "selectionMode": "multiple",
+          "label": "Tags",
+          "required": false,
+          "options": [{ "optionId": "71000000-0000-4000-8000-0000000000b2", "label": "A" }],
+          "constraints": { "maxSelections": 101 }
+        }
+      },
+      {
+        "id": "number_non_boolean_integer_only",
+        "field": {
+          "fieldId": "70000000-0000-4000-8000-0000000000b4",
+          "answerType": "number",
+          "label": "Width",
+          "required": false,
+          "constraints": { "integerOnly": "yes" }
+        }
+      },
+      {
+        "id": "date_invalid_format",
+        "field": {
+          "fieldId": "70000000-0000-4000-8000-0000000000b5",
+          "answerType": "date",
+          "label": "Launch",
+          "required": false,
+          "constraints": { "minDate": "not-a-date" }
+        }
+      },
+      {
+        "id": "files_disallowed_mime",
+        "field": {
+          "fieldId": "70000000-0000-4000-8000-0000000000b6",
+          "answerType": "files",
+          "label": "Refs",
+          "required": false,
+          "constraints": {
+            "maxFiles": 2,
+            "allowedContentTypes": ["image/svg+xml"],
+            "maxSizeBytes": 1000000
+          }
+        }
+      }
+    ]
+  },
+  "operations": [
+    {
+      "operationId": "getWorkspaceDefaultPolicy",
+      "method": "get",
+      "path": "/workspace/default-policy",
+      "access": "workspace",
+      "successStatus": "200",
+      "successSchema": "WorkspaceDefaultPolicy"
+    },
+    {
+      "operationId": "updateWorkspaceDefaultPolicy",
+      "method": "patch",
+      "path": "/workspace/default-policy",
+      "access": "workspace",
+      "requestSchema": "WorkspaceDefaultPolicyPatch",
+      "successStatus": "200",
+      "successSchema": "WorkspaceDefaultPolicyUpdateResult"
+    },
+    {
+      "operationId": "listWorkspaceServices",
+      "method": "get",
+      "path": "/workspace/services",
+      "access": "workspace",
+      "successStatus": "200",
+      "successSchema": "WorkspaceServiceListResponse"
+    },
+    {
+      "operationId": "createWorkspaceService",
+      "method": "post",
+      "path": "/workspace/services",
+      "access": "workspace",
+      "requestSchema": "CreateWorkspaceServiceRequest",
+      "successStatus": "201",
+      "successSchema": "AuthorizedServiceAuthoringRecord"
+    },
+    {
+      "operationId": "getWorkspaceService",
+      "method": "get",
+      "path": "/workspace/services/{serviceId}",
+      "access": "workspace",
+      "successStatus": "200",
+      "successSchema": "AuthorizedServiceAuthoringRecord"
+    },
+    {
+      "operationId": "updateWorkspaceService",
+      "method": "patch",
+      "path": "/workspace/services/{serviceId}",
+      "access": "workspace",
+      "requestSchema": "UpdateWorkspaceServiceRequest",
+      "successStatus": "200",
+      "successSchema": "AuthorizedServiceAuthoringRecord"
+    },
+    {
+      "operationId": "getWorkspaceServiceRevision",
+      "method": "get",
+      "path": "/workspace/services/{serviceId}/revisions/{serviceRevision}",
+      "access": "workspace",
+      "successStatus": "200",
+      "successSchema": "AuthorizedServiceRevisionSnapshot"
+    },
+    {
+      "operationId": "getPublicServiceDetail",
+      "method": "get",
+      "path": "/public/designers/{designerSlug}/services/{serviceSlug}",
+      "access": "public",
+      "successStatus": "200",
+      "successSchema": "PublicServiceDetail"
+    }
+  ],
+  "problemCodes": [
+    {
+      "code": "invalid_request",
+      "status": "400",
+      "operations": [
+        "updateWorkspaceDefaultPolicy",
+        "createWorkspaceService",
+        "updateWorkspaceService"
+      ]
+    },
+    {
+      "code": "unauthorized",
+      "status": "401",
+      "operations": ["getWorkspaceDefaultPolicy"]
+    },
+    {
+      "code": "forbidden",
+      "status": "403",
+      "operations": ["getWorkspaceDefaultPolicy", "updateWorkspaceDefaultPolicy"]
+    },
+    {
+      "code": "not_found",
+      "status": "404",
+      "operations": [
+        "getWorkspaceDefaultPolicy",
+        "getWorkspaceService",
+        "updateWorkspaceService",
+        "getWorkspaceServiceRevision",
+        "getPublicServiceDetail"
+      ]
+    },
+    { "code": "service_archived", "status": "409", "operations": ["updateWorkspaceService"] },
+    {
+      "code": "service_revision_conflict",
+      "status": "409",
+      "operations": ["updateWorkspaceService"]
+    },
+    {
+      "code": "policy_revision_conflict",
+      "status": "409",
+      "operations": ["updateWorkspaceDefaultPolicy"]
+    },
+    {
+      "code": "service_slug_conflict",
+      "status": "409",
+      "operations": ["createWorkspaceService", "updateWorkspaceService"]
+    },
+    {
+      "code": "currency_mismatch",
+      "status": "422",
+      "operations": ["createWorkspaceService", "updateWorkspaceService"]
+    },
+    {
+      "code": "invalid_terms_document",
+      "status": "422",
+      "operations": [
+        "updateWorkspaceDefaultPolicy",
+        "createWorkspaceService",
+        "updateWorkspaceService"
+      ]
+    },
+    {
+      "code": "unsupported_dynamic_field",
+      "status": "422",
+      "operations": [
+        "updateWorkspaceDefaultPolicy",
+        "createWorkspaceService",
+        "updateWorkspaceService"
+      ]
+    },
+    {
+      "code": "unsupported_lexical_node",
+      "status": "422",
+      "operations": [
+        "updateWorkspaceDefaultPolicy",
+        "createWorkspaceService",
+        "updateWorkspaceService"
+      ]
+    },
+    {
+      "code": "invalid_policy_configuration",
+      "status": "422",
+      "operations": [
+        "updateWorkspaceDefaultPolicy",
+        "createWorkspaceService",
+        "updateWorkspaceService"
+      ]
+    },
+    {
+      "code": "invalid_linked_form_choice",
+      "status": "422",
+      "operations": ["createWorkspaceService", "updateWorkspaceService"]
+    }
+  ]
+}
