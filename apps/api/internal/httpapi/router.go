@@ -133,6 +133,8 @@ func NewRouter(deps Dependencies) http.Handler {
 		}
 		api.Use(crossOrigin.Handler)
 		api.Get("/session", handleAccountSession(authSvc, logger))
+		api.Delete("/session", handleAccountSignOut(authSvc, logger))
+		api.Post("/session/return-destination", handleAccountReturnDestination(authSvc, logger))
 		api.Post("/accounts", accountEntryH.register)
 		api.Post("/session/password", accountEntryH.signIn)
 		api.Post("/auth/email-verification/resend", accountEntryH.resendVerification)
