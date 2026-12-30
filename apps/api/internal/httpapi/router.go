@@ -146,6 +146,8 @@ func NewRouter(deps Dependencies) http.Handler {
 		api.Group(func(authAPI chi.Router) {
 			authAPI.Use(crossOrigin.Handler)
 			authAPI.Get("/session", handleAccountSession(authSvc, logger))
+			authAPI.Delete("/session", handleAccountSignOut(authSvc, logger))
+			authAPI.Post("/session/return-destination", handleAccountReturnDestination(authSvc, logger))
 			authAPI.Post("/accounts", accountEntryH.register)
 			authAPI.Post("/session/password", accountEntryH.signIn)
 			authAPI.Post("/auth/email-verification/resend", accountEntryH.resendVerification)
