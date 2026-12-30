@@ -1,0 +1,966 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json",
+  "title": "LexicalTermsDocument",
+  "description": "Versioned, validated Lexical rich-text terms document with an explicit restricted node allowlist and exact 5-field dynamic token allowlist. Rejects unsupported node types, unknown dynamic fields, unsafe link schemes, and raw template expressions.",
+  "$ref": "#/$defs/LexicalTermsDocument",
+  "$defs": {
+    "DynamicFieldKey": {
+      "type": "string",
+      "description": "Exact allowlist of 5 dynamic fields permitted inside Service terms documents.",
+      "enum": [
+        "serviceName",
+        "basePrice",
+        "estimatedTurnaroundWorkingDays",
+        "includedRevisionCount",
+        "publicDesignerName"
+      ]
+    },
+    "TextFormatBitmask": {
+      "type": "integer",
+      "description": "Lexical text format bitmask allowing only bold (1), italic (2), and underline (8) combinations.",
+      "enum": [0, 1, 2, 3, 8, 9, 10, 11]
+    },
+    "SafeHttpsUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*(?::[0-9]{1,5})?(?:[/?#][^\\s]*)?$",
+      "maxLength": 2048,
+      "description": "Safe HTTPS link target URL with an explicit hostname. Rejects hostless URLs, userinfo credentials, javascript:, data:, http:, mailto:, and whitespace."
+    },
+    "SafeTextString": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "not": {
+        "pattern": "(\\{\\{|\\}\\}|\\$\\{|<\\?|<%|\\{%)"
+      },
+      "description": "Plain text segment forbidding raw template or expression syntax."
+    },
+    "SafeLinkTitle": {
+      "description": "Optional non-blank link title forbidding raw template or expression syntax.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S",
+          "not": {
+            "pattern": "(\\{\\{|\\}\\}|\\$\\{|<\\?|<%|\\{%)"
+          }
+        }
+      ]
+    },
+    "ServicePolicySourceRef": {
+      "description": "Exact ServicePolicy source reference narrowed from messaging v2 VersionedSourceRef.",
+      "allOf": [
+        {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/VersionedSourceRef"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "ServicePolicy"
+            }
+          }
+        }
+      ]
+    },
+    "TextDirection": {
+      "enum": ["ltr", "rtl", null]
+    },
+    "BlockElementFormat": {
+      "type": "string",
+      "enum": ["", "left", "start", "center", "right", "end", "justify"]
+    },
+    "BlockIndent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "LexicalTextNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "text", "format", "style", "detail", "mode"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "text"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "text": {
+          "$ref": "#/$defs/SafeTextString"
+        },
+        "format": {
+          "$ref": "#/$defs/TextFormatBitmask"
+        },
+        "style": {
+          "type": "string",
+          "const": ""
+        },
+        "detail": {
+          "type": "integer",
+          "const": 0
+        },
+        "mode": {
+          "type": "string",
+          "const": "normal"
+        }
+      }
+    },
+    "LexicalLinebreakNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "linebreak"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        }
+      }
+    },
+    "LexicalDynamicFieldNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "field"],
+      "description": "Structured inline dynamic-field token referencing one of the 5 allowed Service/Workspace fields by key only; never stores copied prices, expressions, or fallbacks.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "dynamic-field"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "field": {
+          "$ref": "#/$defs/DynamicFieldKey"
+        }
+      }
+    },
+    "LexicalLinkNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "url", "rel", "target", "children"],
+      "description": "Safe HTTPS link node containing only text or dynamic-field children (no nested links).",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "link"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "url": {
+          "$ref": "#/$defs/SafeHttpsUrl"
+        },
+        "rel": {
+          "type": "string",
+          "enum": ["noopener noreferrer", "noreferrer"]
+        },
+        "target": {
+          "enum": ["_blank", null]
+        },
+        "title": {
+          "$ref": "#/$defs/SafeLinkTitle"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/LexicalTextNode" },
+              { "$ref": "#/$defs/LexicalDynamicFieldNode" }
+            ]
+          }
+        }
+      }
+    },
+    "LexicalInlineNode": {
+      "oneOf": [
+        { "$ref": "#/$defs/LexicalTextNode" },
+        { "$ref": "#/$defs/LexicalLinebreakNode" },
+        { "$ref": "#/$defs/LexicalDynamicFieldNode" },
+        { "$ref": "#/$defs/LexicalLinkNode" }
+      ]
+    },
+    "LexicalParagraphNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "blockId", "direction", "format", "indent", "children"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "paragraph"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "blockId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/LexicalInlineNode"
+          }
+        }
+      }
+    },
+    "LexicalHeadingNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "blockId",
+        "tag",
+        "direction",
+        "format",
+        "indent",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "heading"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "blockId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "tag": {
+          "type": "string",
+          "enum": ["h2", "h3", "h4"]
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/LexicalInlineNode"
+          }
+        }
+      }
+    },
+    "LexicalListItemNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "blockId",
+        "value",
+        "direction",
+        "format",
+        "indent",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "listitem"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "blockId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "value": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/LexicalInlineNode"
+          }
+        }
+      }
+    },
+    "LexicalBulletListNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "listType",
+        "tag",
+        "start",
+        "direction",
+        "format",
+        "indent",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "list"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "listType": {
+          "type": "string",
+          "const": "bullet"
+        },
+        "tag": {
+          "type": "string",
+          "const": "ul"
+        },
+        "start": {
+          "type": "integer",
+          "const": 1
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/LexicalListItemNode"
+          }
+        }
+      }
+    },
+    "LexicalNumberListNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "listType",
+        "tag",
+        "start",
+        "direction",
+        "format",
+        "indent",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "list"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "listType": {
+          "type": "string",
+          "const": "number"
+        },
+        "tag": {
+          "type": "string",
+          "const": "ol"
+        },
+        "start": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/LexicalListItemNode"
+          }
+        }
+      }
+    },
+    "LexicalBlockNode": {
+      "oneOf": [
+        { "$ref": "#/$defs/LexicalParagraphNode" },
+        { "$ref": "#/$defs/LexicalHeadingNode" },
+        { "$ref": "#/$defs/LexicalBulletListNode" },
+        { "$ref": "#/$defs/LexicalNumberListNode" }
+      ]
+    },
+    "LexicalRootNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "direction", "format", "indent", "children"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "root"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "type": "string",
+          "const": ""
+        },
+        "indent": {
+          "type": "integer",
+          "const": 0
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/LexicalBlockNode"
+          }
+        }
+      }
+    },
+    "LexicalTermsDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "editor", "root"],
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "editor": {
+          "type": "string",
+          "const": "lexical"
+        },
+        "root": {
+          "$ref": "#/$defs/LexicalRootNode"
+        }
+      }
+    },
+    "ResolvedFieldValues": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serviceName",
+        "basePrice",
+        "estimatedTurnaroundWorkingDays",
+        "includedRevisionCount",
+        "publicDesignerName"
+      ],
+      "description": "Rendered display values for all 5 allowed dynamic fields at one immutable Service revision.",
+      "properties": {
+        "serviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "basePrice": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "estimatedTurnaroundWorkingDays": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "includedRevisionCount": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "publicDesignerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "ResolvedDynamicFieldNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "field", "renderedText"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "resolved-dynamic-field"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "field": {
+          "$ref": "#/$defs/DynamicFieldKey"
+        },
+        "renderedText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "ResolvedLexicalLinkNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "url", "rel", "target", "children"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "link"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "url": {
+          "$ref": "#/$defs/SafeHttpsUrl"
+        },
+        "rel": {
+          "type": "string",
+          "enum": ["noopener noreferrer", "noreferrer"]
+        },
+        "target": {
+          "enum": ["_blank", null]
+        },
+        "title": {
+          "$ref": "#/$defs/SafeLinkTitle"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/LexicalTextNode" },
+              { "$ref": "#/$defs/ResolvedDynamicFieldNode" }
+            ]
+          }
+        }
+      }
+    },
+    "ResolvedLexicalInlineNode": {
+      "oneOf": [
+        { "$ref": "#/$defs/LexicalTextNode" },
+        { "$ref": "#/$defs/LexicalLinebreakNode" },
+        { "$ref": "#/$defs/ResolvedDynamicFieldNode" },
+        { "$ref": "#/$defs/ResolvedLexicalLinkNode" }
+      ]
+    },
+    "ResolvedLexicalParagraphNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "blockId", "direction", "format", "indent", "children"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "paragraph"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "blockId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ResolvedLexicalInlineNode"
+          }
+        }
+      }
+    },
+    "ResolvedLexicalHeadingNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "blockId",
+        "tag",
+        "direction",
+        "format",
+        "indent",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "heading"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "blockId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "tag": {
+          "type": "string",
+          "enum": ["h2", "h3", "h4"]
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ResolvedLexicalInlineNode"
+          }
+        }
+      }
+    },
+    "ResolvedLexicalListItemNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "blockId",
+        "value",
+        "direction",
+        "format",
+        "indent",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "listitem"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "blockId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "value": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ResolvedLexicalInlineNode"
+          }
+        }
+      }
+    },
+    "ResolvedLexicalBulletListNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "listType",
+        "tag",
+        "start",
+        "direction",
+        "format",
+        "indent",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "list"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "listType": {
+          "type": "string",
+          "const": "bullet"
+        },
+        "tag": {
+          "type": "string",
+          "const": "ul"
+        },
+        "start": {
+          "type": "integer",
+          "const": 1
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ResolvedLexicalListItemNode"
+          }
+        }
+      }
+    },
+    "ResolvedLexicalNumberListNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "listType",
+        "tag",
+        "start",
+        "direction",
+        "format",
+        "indent",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "list"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "listType": {
+          "type": "string",
+          "const": "number"
+        },
+        "tag": {
+          "type": "string",
+          "const": "ol"
+        },
+        "start": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "$ref": "#/$defs/BlockElementFormat"
+        },
+        "indent": {
+          "$ref": "#/$defs/BlockIndent"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ResolvedLexicalListItemNode"
+          }
+        }
+      }
+    },
+    "ResolvedLexicalBlockNode": {
+      "oneOf": [
+        { "$ref": "#/$defs/ResolvedLexicalParagraphNode" },
+        { "$ref": "#/$defs/ResolvedLexicalHeadingNode" },
+        { "$ref": "#/$defs/ResolvedLexicalBulletListNode" },
+        { "$ref": "#/$defs/ResolvedLexicalNumberListNode" }
+      ]
+    },
+    "ResolvedLexicalRootNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "direction", "format", "indent", "children"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "root"
+        },
+        "version": {
+          "type": "integer",
+          "const": 1
+        },
+        "direction": {
+          "$ref": "#/$defs/TextDirection"
+        },
+        "format": {
+          "type": "string",
+          "const": ""
+        },
+        "indent": {
+          "type": "integer",
+          "const": 0
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ResolvedLexicalBlockNode"
+          }
+        }
+      }
+    },
+    "ResolvedLexicalTermsDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "editor",
+        "sourcePolicyRef",
+        "serviceRevision",
+        "resolvedFieldValues",
+        "renderedPlainText",
+        "root"
+      ],
+      "description": "Authorized resolved Lexical terms document carrying sourcePolicyRef ({ kind: \"ServicePolicy\", id: <serviceId>, revision: <serviceRevision> }, distinct from workspaceDefaultPolicyRef.id) for Designer views, Commission Agent Citations, and frozen Proposal snapshots.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "editor": {
+          "type": "string",
+          "const": "lexical"
+        },
+        "sourcePolicyRef": {
+          "$ref": "#/$defs/ServicePolicySourceRef"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "resolvedFieldValues": {
+          "$ref": "#/$defs/ResolvedFieldValues"
+        },
+        "renderedPlainText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40000,
+          "pattern": "\\S"
+        },
+        "root": {
+          "$ref": "#/$defs/ResolvedLexicalRootNode"
+        }
+      }
+    },
+    "PublicResolvedLexicalTermsDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "editor",
+        "serviceRevision",
+        "resolvedFieldValues",
+        "renderedPlainText",
+        "root"
+      ],
+      "description": "Public resolved Lexical terms document omitting sourcePolicyRef so internal ServicePolicy identifiers are never exposed on public endpoints.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 1
+        },
+        "editor": {
+          "type": "string",
+          "const": "lexical"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "resolvedFieldValues": {
+          "$ref": "#/$defs/ResolvedFieldValues"
+        },
+        "renderedPlainText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40000,
+          "pattern": "\\S"
+        },
+        "root": {
+          "$ref": "#/$defs/ResolvedLexicalRootNode"
+        }
+      }
+    }
+  }
+}

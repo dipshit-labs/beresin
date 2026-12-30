@@ -3,7 +3,10 @@
     "name": "Client session without a Workspace",
     "schema": "Session",
     "valid": true,
-    "value": { "accountId": "20000000-0000-4000-8000-000000000001", "emailVerified": true }
+    "value": {
+      "accountId": "20000000-0000-4000-8000-000000000001",
+      "emailVerified": true
+    }
   },
   {
     "name": "Unverified Account session with its own Workspace",
@@ -19,7 +22,10 @@
     "name": "Guest session is not an Account session",
     "schema": "Session",
     "valid": false,
-    "value": { "guestId": "20000000-0000-4000-8000-000000000001", "emailVerified": true }
+    "value": {
+      "guestId": "20000000-0000-4000-8000-000000000001",
+      "emailVerified": true
+    }
   },
   {
     "name": "Account session does not expose private identity attributes",
@@ -159,25 +165,41 @@
     "name": "Reject one byte over the upload limit",
     "schema": "BriefUploadRequest",
     "valid": false,
-    "value": { "fileName": "reference.png", "contentType": "image/png", "sizeBytes": 10000001 }
+    "value": {
+      "fileName": "reference.png",
+      "contentType": "image/png",
+      "sizeBytes": 10000001
+    }
   },
   {
     "name": "Reject an empty upload",
     "schema": "BriefUploadRequest",
     "valid": false,
-    "value": { "fileName": "reference.jpeg", "contentType": "image/jpeg", "sizeBytes": 0 }
+    "value": {
+      "fileName": "reference.jpeg",
+      "contentType": "image/jpeg",
+      "sizeBytes": 0
+    }
   },
   {
     "name": "Reject unsupported media types",
     "schema": "BriefUploadRequest",
     "valid": false,
-    "value": { "fileName": "reference.svg", "contentType": "image/svg+xml", "sizeBytes": 250 }
+    "value": {
+      "fileName": "reference.svg",
+      "contentType": "image/svg+xml",
+      "sizeBytes": 250
+    }
   },
   {
     "name": "Reject path separators in the attachment filename",
     "schema": "BriefUploadRequest",
     "valid": false,
-    "value": { "fileName": "reference\\draft.jpeg", "contentType": "image/jpeg", "sizeBytes": 250 }
+    "value": {
+      "fileName": "reference\\draft.jpeg",
+      "contentType": "image/jpeg",
+      "sizeBytes": 250
+    }
   },
   {
     "name": "Private upload with independent PUT and claim expiration",
@@ -188,7 +210,10 @@
         "fileId": "50000000-0000-4000-8000-000000000001",
         "url": "https://uploads.example.org/private/example?signature=example",
         "expiresAt": "2027-01-02T09:05:00Z",
-        "headers": { "Content-Type": "image/webp", "Content-Length": "15482" }
+        "headers": {
+          "Content-Type": "image/webp",
+          "Content-Length": "15482"
+        }
       },
       "claimToken": "example-field-claim",
       "claimExpiresAt": "2027-01-02T09:30:00Z"
@@ -217,7 +242,9 @@
         "fileId": "50000000-0000-4000-8000-000000000001",
         "url": "https://uploads.example.org/private/example?signature=example",
         "expiresAt": "2027-01-02T09:05:00Z",
-        "headers": { "Content-Type": "image/webp" }
+        "headers": {
+          "Content-Type": "image/webp"
+        }
       },
       "claimToken": "example-field-claim"
     }
@@ -242,7 +269,10 @@
       "serviceRevision": 2,
       "description": "Illustrate a poster for the neighborhood film festival.",
       "preferredDeadline": "2027-02-01",
-      "budget": { "currency": "IDR", "amount": 650000 },
+      "budget": {
+        "currency": "IDR",
+        "amount": 650000
+      },
       "answers": [
         {
           "fieldId": "30000000-0000-4000-8000-000000000001",
@@ -254,7 +284,11 @@
           "type": "choice",
           "value": ["40000000-0000-4000-8000-000000000001"]
         },
-        { "fieldId": "30000000-0000-4000-8000-000000000003", "type": "number", "value": 2.5 },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000003",
+          "type": "number",
+          "value": 2.5
+        },
         {
           "fieldId": "30000000-0000-4000-8000-000000000004",
           "type": "date",
@@ -266,7 +300,12 @@
           "value": ["50000000-0000-4000-8000-000000000001"]
         }
       ],
-      "selections": [{ "addOnId": "60000000-0000-4000-8000-000000000001", "quantity": 2 }],
+      "selections": [
+        {
+          "addOnId": "60000000-0000-4000-8000-000000000001",
+          "quantity": 2
+        }
+      ],
       "attachments": [
         {
           "fileId": "50000000-0000-4000-8000-000000000001",
@@ -314,7 +353,11 @@
       "description": "Illustrate a poster.",
       "answers": [],
       "selections": [
-        { "addOnId": "60000000-0000-4000-8000-000000000001", "quantity": 2, "price": 0 }
+        {
+          "addOnId": "60000000-0000-4000-8000-000000000001",
+          "quantity": 2,
+          "price": 0
+        }
       ],
       "attachments": []
     }
@@ -327,7 +370,11 @@
       "serviceRevision": 2,
       "description": "Illustrate a poster.",
       "answers": [
-        { "fieldId": "30000000-0000-4000-8000-000000000002", "type": "choice", "value": ["Print"] }
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000002",
+          "type": "choice",
+          "value": ["Print"]
+        }
       ],
       "selections": [],
       "attachments": []
@@ -342,7 +389,11 @@
       "description": "Illustrate a poster.",
       "answers": [],
       "selections": [],
-      "attachments": [{ "fileId": "50000000-0000-4000-8000-000000000001" }]
+      "attachments": [
+        {
+          "fileId": "50000000-0000-4000-8000-000000000001"
+        }
+      ]
     }
   },
   {
@@ -355,8 +406,14 @@
       "answers": [],
       "selections": [],
       "attachments": [
-        { "fileId": "50000000-0000-4000-8000-000000000001", "claimToken": "example-file-claim" },
-        { "fileId": "50000000-0000-4000-8000-000000000001", "claimToken": "example-file-claim" }
+        {
+          "fileId": "50000000-0000-4000-8000-000000000001",
+          "claimToken": "example-file-claim"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000001",
+          "claimToken": "example-file-claim"
+        }
       ]
     }
   },
@@ -376,11 +433,26 @@
       ],
       "selections": [],
       "attachments": [
-        { "fileId": "50000000-0000-4000-8000-000000000001", "claimToken": "example-claim-1" },
-        { "fileId": "50000000-0000-4000-8000-000000000002", "claimToken": "example-claim-2" },
-        { "fileId": "50000000-0000-4000-8000-000000000003", "claimToken": "example-claim-3" },
-        { "fileId": "50000000-0000-4000-8000-000000000004", "claimToken": "example-claim-4" },
-        { "fileId": "50000000-0000-4000-8000-000000000005", "claimToken": "example-claim-5" },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000001",
+          "claimToken": "example-claim-1"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000002",
+          "claimToken": "example-claim-2"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000003",
+          "claimToken": "example-claim-3"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000004",
+          "claimToken": "example-claim-4"
+        },
+        {
+          "fileId": "50000000-0000-4000-8000-000000000005",
+          "claimToken": "example-claim-5"
+        },
         {
           "fileId": "50000000-0000-4000-8000-000000000006",
           "claimToken": "example-claim-6",
@@ -441,7 +513,10 @@
       "status": 422,
       "code": "attachment_claim_expired",
       "errors": [
-        { "pointer": "/attachments/1/claimToken", "message": "Upload this attachment again." }
+        {
+          "pointer": "/attachments/1/claimToken",
+          "message": "Upload this attachment again."
+        }
       ]
     }
   },
@@ -1871,7 +1946,10 @@
     "valid": true,
     "value": {
       "kind": "fixed",
-      "unitAmount": { "currency": "IDR", "amount": 75000 }
+      "unitAmount": {
+        "currency": "IDR",
+        "amount": 75000
+      }
     }
   },
   {
@@ -1880,7 +1958,10 @@
     "valid": false,
     "value": {
       "kind": "percentage",
-      "unitAmount": { "currency": "IDR", "amount": 75000 }
+      "unitAmount": {
+        "currency": "IDR",
+        "amount": 75000
+      }
     }
   },
   {
@@ -1899,7 +1980,10 @@
     "value": {
       "kind": "percentage",
       "basisPoints": 1000,
-      "unitAmount": { "currency": "IDR", "amount": 50000 }
+      "unitAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      }
     }
   },
   {
@@ -1908,7 +1992,10 @@
     "valid": true,
     "value": {
       "kind": "fixed",
-      "unitAmount": { "currency": "IDR", "amount": 150000 }
+      "unitAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      }
     }
   },
   {
@@ -1926,7 +2013,10 @@
     "valid": false,
     "value": {
       "kind": "fixed",
-      "unitAmount": { "currency": "IDR", "amount": 75000 },
+      "unitAmount": {
+        "currency": "IDR",
+        "amount": 75000
+      },
       "basisPoints": 1000
     }
   },
@@ -1934,43 +2024,62 @@
     "name": "Valid DisabledAdditionalTurnaroundRule",
     "schema": "DisabledAdditionalTurnaroundRule",
     "valid": true,
-    "value": { "enabled": false }
+    "value": {
+      "enabled": false
+    }
   },
   {
     "name": "Reject DisabledAdditionalTurnaroundRule with workingDaysPerUnit",
     "schema": "DisabledAdditionalTurnaroundRule",
     "valid": false,
-    "value": { "enabled": false, "workingDaysPerUnit": 1 }
+    "value": {
+      "enabled": false,
+      "workingDaysPerUnit": 1
+    }
   },
   {
     "name": "Valid EnabledAdditionalTurnaroundRule",
     "schema": "EnabledAdditionalTurnaroundRule",
     "valid": true,
-    "value": { "enabled": true, "workingDaysPerUnit": 2 }
+    "value": {
+      "enabled": true,
+      "workingDaysPerUnit": 2
+    }
   },
   {
     "name": "Reject EnabledAdditionalTurnaroundRule with zero days",
     "schema": "EnabledAdditionalTurnaroundRule",
     "valid": false,
-    "value": { "enabled": true, "workingDaysPerUnit": 0 }
+    "value": {
+      "enabled": true,
+      "workingDaysPerUnit": 0
+    }
   },
   {
     "name": "Valid AdditionalTurnaroundRule disabled",
     "schema": "AdditionalTurnaroundRule",
     "valid": true,
-    "value": { "enabled": false }
+    "value": {
+      "enabled": false
+    }
   },
   {
     "name": "Valid AdditionalTurnaroundRule enabled",
     "schema": "AdditionalTurnaroundRule",
     "valid": true,
-    "value": { "enabled": true, "workingDaysPerUnit": 1 }
+    "value": {
+      "enabled": true,
+      "workingDaysPerUnit": 1
+    }
   },
   {
     "name": "Reject AdditionalTurnaroundRule disabled with workingDaysPerUnit",
     "schema": "AdditionalTurnaroundRule",
     "valid": false,
-    "value": { "enabled": false, "workingDaysPerUnit": 0 }
+    "value": {
+      "enabled": false,
+      "workingDaysPerUnit": 0
+    }
   },
   {
     "name": "Valid PricingCalculationPolicy",
@@ -2052,10 +2161,16 @@
       "label": "Source file package",
       "description": "Layered editable source files.",
       "visibility": "client_selectable",
-      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "unitRule": {
+        "kind": "percentage",
+        "basisPoints": 1000
+      },
       "defaultQuantity": 1,
       "maxQuantity": 1,
-      "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+      "additionalTurnaround": {
+        "enabled": true,
+        "workingDaysPerUnit": 2
+      }
     }
   },
   {
@@ -2066,10 +2181,16 @@
       "addOnId": "81000000-0000-4000-8000-000000000002",
       "label": "Print layout export",
       "visibility": "client_selectable",
-      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "unitRule": {
+        "kind": "percentage",
+        "basisPoints": 1000
+      },
       "defaultQuantity": 1,
       "maxQuantity": 1,
-      "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 },
+      "additionalTurnaround": {
+        "enabled": true,
+        "workingDaysPerUnit": 2
+      },
       "linkedFormChoice": {
         "fieldId": "82000000-0000-4000-8000-000000000001",
         "optionId": "82000000-0000-4000-8000-000000000101"
@@ -2084,10 +2205,18 @@
       "addOnId": "81000000-0000-4000-8000-000000000004",
       "label": "Archival print proof",
       "visibility": "quote_only",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 150000
+        }
+      },
       "defaultQuantity": 1,
       "maxQuantity": 1,
-      "additionalTurnaround": { "enabled": false }
+      "additionalTurnaround": {
+        "enabled": false
+      }
     }
   },
   {
@@ -2098,10 +2227,15 @@
       "addOnId": "81000000-0000-4000-8000-000000000001",
       "label": "Source file package",
       "visibility": "client_selectable",
-      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+      "unitRule": {
+        "kind": "percentage",
+        "basisPoints": 1000
+      },
       "defaultQuantity": 1,
       "maxQuantity": 1,
-      "additionalTurnaround": { "enabled": false },
+      "additionalTurnaround": {
+        "enabled": false
+      },
       "agentGuidance": "Suggest only when the Brief mentions internal editing."
     }
   },
@@ -2113,10 +2247,18 @@
       "addOnId": "81000000-0000-4000-8000-000000000004",
       "label": "Archival print proof",
       "visibility": "quote_only",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 150000
+        }
+      },
       "defaultQuantity": 1,
       "maxQuantity": 3,
-      "additionalTurnaround": { "enabled": false },
+      "additionalTurnaround": {
+        "enabled": false
+      },
       "agentGuidance": "Include only when the Designer approves physical proofing."
     }
   },
@@ -2128,10 +2270,18 @@
       "addOnId": "81000000-0000-4000-8000-000000000004",
       "label": "Archival print proof",
       "visibility": "quote_only",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 150000
+        }
+      },
       "defaultQuantity": 1,
       "maxQuantity": 1,
-      "additionalTurnaround": { "enabled": false },
+      "additionalTurnaround": {
+        "enabled": false
+      },
       "linkedFormChoice": {
         "fieldId": "82000000-0000-4000-8000-000000000001",
         "optionId": "82000000-0000-4000-8000-000000000101"
@@ -2152,10 +2302,16 @@
           "addOnId": "81000000-0000-4000-8000-000000000001",
           "label": "Source file package",
           "visibility": "client_selectable",
-          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+          "unitRule": {
+            "kind": "percentage",
+            "basisPoints": 1000
+          },
           "defaultQuantity": 1,
           "maxQuantity": 1,
-          "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+          "additionalTurnaround": {
+            "enabled": true,
+            "workingDaysPerUnit": 2
+          }
         }
       ]
     }
@@ -2186,10 +2342,18 @@
           "addOnId": "81000000-0000-4000-8000-000000000004",
           "label": "Archival print proof",
           "visibility": "quote_only",
-          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+          "unitRule": {
+            "kind": "fixed",
+            "unitAmount": {
+              "currency": "IDR",
+              "amount": 150000
+            }
+          },
           "defaultQuantity": 1,
           "maxQuantity": 1,
-          "additionalTurnaround": { "enabled": false }
+          "additionalTurnaround": {
+            "enabled": false
+          }
         }
       ]
     }
@@ -2208,10 +2372,18 @@
           "addOnId": "81000000-0000-4000-8000-000000000004",
           "label": "Archival print proof",
           "visibility": "quote_only",
-          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
+          "unitRule": {
+            "kind": "fixed",
+            "unitAmount": {
+              "currency": "IDR",
+              "amount": 150000
+            }
+          },
           "defaultQuantity": 1,
           "maxQuantity": 1,
-          "additionalTurnaround": { "enabled": false }
+          "additionalTurnaround": {
+            "enabled": false
+          }
         }
       ]
     }
@@ -2235,7 +2407,10 @@
     "value": {
       "serviceId": "20000000-0000-4000-8000-000000000103",
       "serviceRevision": 4,
-      "basePrice": { "currency": "IDR", "amount": 550000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 550000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnGroups": [
         {
@@ -2248,10 +2423,16 @@
               "addOnId": "81000000-0000-4000-8000-000000000001",
               "label": "Source file package",
               "visibility": "client_selectable",
-              "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 1000
+              },
               "defaultQuantity": 1,
               "maxQuantity": 1,
-              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 }
+              "additionalTurnaround": {
+                "enabled": true,
+                "workingDaysPerUnit": 2
+              }
             }
           ]
         }
@@ -2265,7 +2446,10 @@
     "value": {
       "serviceId": "20000000-0000-4000-8000-000000000103",
       "serviceRevision": 4,
-      "basePrice": { "currency": "IDR", "amount": 550000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 550000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnGroups": [],
       "agentGuidance": "Private studio pricing guidance."
@@ -2278,7 +2462,10 @@
     "value": {
       "serviceId": "20000000-0000-4000-8000-000000000103",
       "serviceRevision": 4,
-      "basePrice": { "currency": "IDR", "amount": 550000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 550000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnGroups": [],
       "effectivePolicyRef": {
@@ -2295,7 +2482,10 @@
     "value": {
       "serviceId": "20000000-0000-4000-8000-000000000103",
       "serviceRevision": 4,
-      "basePrice": { "currency": "IDR", "amount": 550000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 550000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnGroups": [
         {
@@ -2310,11 +2500,16 @@
               "visibility": "quote_only",
               "unitRule": {
                 "kind": "fixed",
-                "unitAmount": { "currency": "IDR", "amount": 150000 }
+                "unitAmount": {
+                  "currency": "IDR",
+                  "amount": 150000
+                }
               },
               "defaultQuantity": 1,
               "maxQuantity": 1,
-              "additionalTurnaround": { "enabled": false }
+              "additionalTurnaround": {
+                "enabled": false
+              }
             }
           ]
         }
@@ -2328,7 +2523,10 @@
     "value": {
       "serviceId": "20000000-0000-4000-8000-000000000103",
       "serviceRevision": 3,
-      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "effectivePolicyRef": {
         "kind": "ServicePolicy",
@@ -2349,11 +2547,16 @@
               "visibility": "quote_only",
               "unitRule": {
                 "kind": "fixed",
-                "unitAmount": { "currency": "IDR", "amount": 150000 }
+                "unitAmount": {
+                  "currency": "IDR",
+                  "amount": 150000
+                }
               },
               "defaultQuantity": 1,
               "maxQuantity": 1,
-              "additionalTurnaround": { "enabled": false }
+              "additionalTurnaround": {
+                "enabled": false
+              }
             }
           ]
         }
@@ -2386,10 +2589,19 @@
         "fieldId": "82000000-0000-4000-8000-000000000001",
         "optionId": "82000000-0000-4000-8000-000000000101"
       },
-      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "unitRule": {
+        "kind": "percentage",
+        "basisPoints": 1000
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "additionalTurnaroundEnabled": true,
       "additionalWorkingDaysPerUnit": 2,
       "additionalWorkingDays": 2
@@ -2406,10 +2618,22 @@
       "label": "Alternate colorway",
       "visibility": "client_selectable",
       "selectionSource": "standalone",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 75000 } },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 75000 },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 75000
+        }
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 75000
+      },
       "quantity": 2,
-      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "additionalTurnaroundEnabled": true,
       "additionalWorkingDaysPerUnit": 1,
       "additionalWorkingDays": 2
@@ -2426,10 +2650,19 @@
       "label": "Print layout export",
       "visibility": "client_selectable",
       "selectionSource": "linked_choice",
-      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "unitRule": {
+        "kind": "percentage",
+        "basisPoints": 1000
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "additionalTurnaroundEnabled": true,
       "additionalWorkingDaysPerUnit": 2,
       "additionalWorkingDays": 2
@@ -2450,10 +2683,19 @@
         "fieldId": "82000000-0000-4000-8000-000000000001",
         "optionId": "82000000-0000-4000-8000-000000000101"
       },
-      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "unitRule": {
+        "kind": "percentage",
+        "basisPoints": 1000
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "additionalTurnaroundEnabled": false,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
@@ -2470,10 +2712,19 @@
       "label": "Source file package",
       "visibility": "client_selectable",
       "selectionSource": "standalone",
-      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "unitRule": {
+        "kind": "percentage",
+        "basisPoints": 1000
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "additionalTurnaroundEnabled": false,
       "additionalWorkingDaysPerUnit": 1,
       "additionalWorkingDays": 1
@@ -2490,10 +2741,19 @@
       "label": "Source file package",
       "visibility": "client_selectable",
       "selectionSource": "standalone",
-      "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+      "unitRule": {
+        "kind": "percentage",
+        "basisPoints": 1000
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 50000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 50000
+      },
       "additionalTurnaroundEnabled": true,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
@@ -2510,10 +2770,22 @@
       "label": "Archival print proof",
       "visibility": "quote_only",
       "selectionSource": "standalone",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 150000
+        }
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "additionalTurnaroundEnabled": false,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
@@ -2530,10 +2802,22 @@
       "label": "Archival print proof",
       "visibility": "quote_only",
       "selectionSource": "standalone",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 150000
+        }
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "additionalTurnaroundEnabled": false,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
@@ -2550,10 +2834,22 @@
       "label": "Archival print proof",
       "visibility": "quote_only",
       "selectionSource": "standalone",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 150000
+        }
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "additionalTurnaroundEnabled": true,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
@@ -2570,7 +2866,10 @@
       "includedInTotal": false,
       "proposedUnitRule": {
         "kind": "fixed",
-        "unitAmount": { "currency": "IDR", "amount": 200000 }
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 200000
+        }
       },
       "proposedQuantity": 1,
       "citations": [
@@ -2764,7 +3063,10 @@
     "value": {
       "conditionId": "86000000-0000-4000-8000-000000000001",
       "summary": "Request mentions multi-language typesetting across four booklets without a matching add-on rule.",
-      "amount": { "currency": "IDR", "amount": 100000 },
+      "amount": {
+        "currency": "IDR",
+        "amount": 100000
+      },
       "citations": [
         {
           "source": {
@@ -2788,9 +3090,17 @@
       "itemId": "87000000-0000-4000-8000-000000000001",
       "sourceSuggestionId": "85000000-0000-4000-8000-000000000001",
       "label": "Extended distribution license",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 200000
+        }
+      },
       "quantity": 1,
-      "additionalTurnaround": { "enabled": false },
+      "additionalTurnaround": {
+        "enabled": false
+      },
       "confirmedByDesigner": true,
       "catalogMutation": "none",
       "citations": [
@@ -2815,9 +3125,17 @@
     "value": {
       "itemId": "87000000-0000-4000-8000-000000000001",
       "label": "Extended distribution license",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 200000
+        }
+      },
       "quantity": 1,
-      "additionalTurnaround": { "enabled": false },
+      "additionalTurnaround": {
+        "enabled": false
+      },
       "confirmedByDesigner": false,
       "catalogMutation": "none"
     }
@@ -2829,9 +3147,17 @@
     "value": {
       "itemId": "87000000-0000-4000-8000-000000000001",
       "label": "Extended distribution license",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 200000
+        }
+      },
       "quantity": 1,
-      "additionalTurnaround": { "enabled": false },
+      "additionalTurnaround": {
+        "enabled": false
+      },
       "confirmedByDesigner": true,
       "catalogMutation": "update_service"
     }
@@ -2847,10 +3173,22 @@
       "catalogMutation": "none",
       "confirmedByDesigner": true,
       "label": "Extended distribution license",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 200000
+        }
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 200000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 200000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 200000
+      },
       "additionalTurnaroundEnabled": false,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0,
@@ -2879,10 +3217,22 @@
       "catalogMutation": "none",
       "confirmedByDesigner": true,
       "label": "Extended distribution license",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 200000
+        }
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 200000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 200000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 200000
+      },
       "additionalTurnaroundEnabled": false,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
@@ -2898,10 +3248,22 @@
       "catalogMutation": "none",
       "confirmedByDesigner": true,
       "label": "Extended distribution license",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 200000
+        }
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 200000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 200000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 200000
+      },
       "additionalTurnaroundEnabled": true,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
@@ -2917,10 +3279,22 @@
       "catalogMutation": "none",
       "confirmedByDesigner": true,
       "label": "Extended distribution license",
-      "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+      "unitRule": {
+        "kind": "fixed",
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 200000
+        }
+      },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 200000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 200000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 200000
+      },
       "additionalTurnaroundEnabled": false,
       "additionalWorkingDaysPerUnit": 1,
       "additionalWorkingDays": 1
@@ -2956,8 +3330,14 @@
       "serviceRevision": 4,
       "answers": [],
       "selections": [
-        { "addOnId": "81000000-0000-4000-8000-000000000001", "quantity": 1 },
-        { "addOnId": "81000000-0000-4000-8000-000000000001", "quantity": 1 }
+        {
+          "addOnId": "81000000-0000-4000-8000-000000000001",
+          "quantity": 1
+        },
+        {
+          "addOnId": "81000000-0000-4000-8000-000000000001",
+          "quantity": 1
+        }
       ]
     }
   },
@@ -2987,7 +3367,10 @@
         "compounding": false,
         "feeAdjustsDates": false
       },
-      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnLines": [
         {
@@ -2997,10 +3380,19 @@
           "label": "Source file package",
           "visibility": "client_selectable",
           "selectionSource": "standalone",
-          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "unitRule": {
+            "kind": "percentage",
+            "basisPoints": 1000
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "quantity": 1,
-          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "additionalTurnaroundEnabled": true,
           "additionalWorkingDaysPerUnit": 2,
           "additionalWorkingDays": 2
@@ -3016,17 +3408,32 @@
             "fieldId": "82000000-0000-4000-8000-000000000001",
             "optionId": "82000000-0000-4000-8000-000000000101"
           },
-          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "unitRule": {
+            "kind": "percentage",
+            "basisPoints": 1000
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "quantity": 1,
-          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "additionalTurnaroundEnabled": true,
           "additionalWorkingDaysPerUnit": 2,
           "additionalWorkingDays": 2
         }
       ],
-      "addOnsSubtotal": { "currency": "IDR", "amount": 100000 },
-      "totalAmount": { "currency": "IDR", "amount": 600000 },
+      "addOnsSubtotal": {
+        "currency": "IDR",
+        "amount": 100000
+      },
+      "totalAmount": {
+        "currency": "IDR",
+        "amount": 600000
+      },
       "additionalWorkingDays": 4,
       "estimatedTurnaroundWorkingDays": 9
     }
@@ -3046,7 +3453,10 @@
         "compounding": false,
         "feeAdjustsDates": false
       },
-      "basePrice": { "currency": "IDR", "amount": 50005 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 50005
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnLines": [
         {
@@ -3056,17 +3466,32 @@
           "label": "High-resolution master",
           "visibility": "client_selectable",
           "selectionSource": "standalone",
-          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 5001 },
+          "unitRule": {
+            "kind": "percentage",
+            "basisPoints": 1000
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 5001
+          },
           "quantity": 2,
-          "lineAmount": { "currency": "IDR", "amount": 10002 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 10002
+          },
           "additionalTurnaroundEnabled": false,
           "additionalWorkingDaysPerUnit": 0,
           "additionalWorkingDays": 0
         }
       ],
-      "addOnsSubtotal": { "currency": "IDR", "amount": 10002 },
-      "totalAmount": { "currency": "IDR", "amount": 60007 },
+      "addOnsSubtotal": {
+        "currency": "IDR",
+        "amount": 10002
+      },
+      "totalAmount": {
+        "currency": "IDR",
+        "amount": 60007
+      },
       "additionalWorkingDays": 0,
       "estimatedTurnaroundWorkingDays": 5
     }
@@ -3086,11 +3511,20 @@
         "compounding": false,
         "feeAdjustsDates": false
       },
-      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnLines": [],
-      "addOnsSubtotal": { "currency": "IDR", "amount": 0 },
-      "totalAmount": { "currency": "IDR", "amount": 500000 },
+      "addOnsSubtotal": {
+        "currency": "IDR",
+        "amount": 0
+      },
+      "totalAmount": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "additionalWorkingDays": 0,
       "estimatedTurnaroundWorkingDays": 5,
       "policySuggestions": []
@@ -3111,15 +3545,28 @@
           "value": ["82000000-0000-4000-8000-000000000101"]
         }
       ],
-      "selections": [{ "addOnId": "81000000-0000-4000-8000-000000000001", "quantity": 1 }],
+      "selections": [
+        {
+          "addOnId": "81000000-0000-4000-8000-000000000001",
+          "quantity": 1
+        }
+      ],
       "customItems": [
         {
           "itemId": "87000000-0000-4000-8000-000000000001",
           "sourceSuggestionId": "85000000-0000-4000-8000-000000000001",
           "label": "Extended distribution license",
-          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
+          "unitRule": {
+            "kind": "fixed",
+            "unitAmount": {
+              "currency": "IDR",
+              "amount": 200000
+            }
+          },
           "quantity": 1,
-          "additionalTurnaround": { "enabled": false },
+          "additionalTurnaround": {
+            "enabled": false
+          },
           "confirmedByDesigner": true,
           "catalogMutation": "none"
         }
@@ -3165,7 +3612,10 @@
         "compounding": false,
         "feeAdjustsDates": false
       },
-      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnLines": [
         {
@@ -3175,10 +3625,19 @@
           "label": "Source file package",
           "visibility": "client_selectable",
           "selectionSource": "standalone",
-          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "unitRule": {
+            "kind": "percentage",
+            "basisPoints": 1000
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "quantity": 1,
-          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "additionalTurnaroundEnabled": true,
           "additionalWorkingDaysPerUnit": 2,
           "additionalWorkingDays": 2
@@ -3194,10 +3653,19 @@
             "fieldId": "82000000-0000-4000-8000-000000000001",
             "optionId": "82000000-0000-4000-8000-000000000101"
           },
-          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "unitRule": {
+            "kind": "percentage",
+            "basisPoints": 1000
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "quantity": 1,
-          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "additionalTurnaroundEnabled": true,
           "additionalWorkingDaysPerUnit": 2,
           "additionalWorkingDays": 2
@@ -3209,19 +3677,40 @@
           "label": "Archival print proof",
           "visibility": "quote_only",
           "selectionSource": "standalone",
-          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 150000 } },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+          "unitRule": {
+            "kind": "fixed",
+            "unitAmount": {
+              "currency": "IDR",
+              "amount": 150000
+            }
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 150000
+          },
           "quantity": 1,
-          "lineAmount": { "currency": "IDR", "amount": 150000 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 150000
+          },
           "additionalTurnaroundEnabled": false,
           "additionalWorkingDaysPerUnit": 0,
           "additionalWorkingDays": 0
         }
       ],
-      "addOnsSubtotal": { "currency": "IDR", "amount": 250000 },
+      "addOnsSubtotal": {
+        "currency": "IDR",
+        "amount": 250000
+      },
       "customItems": [],
-      "customItemsSubtotal": { "currency": "IDR", "amount": 0 },
-      "totalAmount": { "currency": "IDR", "amount": 750000 },
+      "customItemsSubtotal": {
+        "currency": "IDR",
+        "amount": 0
+      },
+      "totalAmount": {
+        "currency": "IDR",
+        "amount": 750000
+      },
       "additionalWorkingDays": 4,
       "estimatedTurnaroundWorkingDays": 9,
       "policySuggestions": [
@@ -3232,7 +3721,10 @@
           "includedInTotal": false,
           "proposedUnitRule": {
             "kind": "fixed",
-            "unitAmount": { "currency": "IDR", "amount": 200000 }
+            "unitAmount": {
+              "currency": "IDR",
+              "amount": 200000
+            }
           },
           "proposedQuantity": 1,
           "citations": [
@@ -3300,7 +3792,10 @@
         "compounding": false,
         "feeAdjustsDates": false
       },
-      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnLines": [
         {
@@ -3310,10 +3805,19 @@
           "label": "Source file package",
           "visibility": "client_selectable",
           "selectionSource": "standalone",
-          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "unitRule": {
+            "kind": "percentage",
+            "basisPoints": 1000
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "quantity": 1,
-          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "additionalTurnaroundEnabled": true,
           "additionalWorkingDaysPerUnit": 2,
           "additionalWorkingDays": 2
@@ -3329,16 +3833,28 @@
             "fieldId": "82000000-0000-4000-8000-000000000001",
             "optionId": "82000000-0000-4000-8000-000000000101"
           },
-          "unitRule": { "kind": "percentage", "basisPoints": 1000 },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 50000 },
+          "unitRule": {
+            "kind": "percentage",
+            "basisPoints": 1000
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "quantity": 1,
-          "lineAmount": { "currency": "IDR", "amount": 50000 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 50000
+          },
           "additionalTurnaroundEnabled": true,
           "additionalWorkingDaysPerUnit": 2,
           "additionalWorkingDays": 2
         }
       ],
-      "addOnsSubtotal": { "currency": "IDR", "amount": 100000 },
+      "addOnsSubtotal": {
+        "currency": "IDR",
+        "amount": 100000
+      },
       "customItems": [
         {
           "itemId": "87000000-0000-4000-8000-000000000001",
@@ -3347,10 +3863,22 @@
           "catalogMutation": "none",
           "confirmedByDesigner": true,
           "label": "Extended distribution license",
-          "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 200000 } },
-          "resolvedUnitAmount": { "currency": "IDR", "amount": 200000 },
+          "unitRule": {
+            "kind": "fixed",
+            "unitAmount": {
+              "currency": "IDR",
+              "amount": 200000
+            }
+          },
+          "resolvedUnitAmount": {
+            "currency": "IDR",
+            "amount": 200000
+          },
           "quantity": 1,
-          "lineAmount": { "currency": "IDR", "amount": 200000 },
+          "lineAmount": {
+            "currency": "IDR",
+            "amount": 200000
+          },
           "additionalTurnaroundEnabled": false,
           "additionalWorkingDaysPerUnit": 0,
           "additionalWorkingDays": 0,
@@ -3369,8 +3897,14 @@
           ]
         }
       ],
-      "customItemsSubtotal": { "currency": "IDR", "amount": 200000 },
-      "totalAmount": { "currency": "IDR", "amount": 800000 },
+      "customItemsSubtotal": {
+        "currency": "IDR",
+        "amount": 200000
+      },
+      "totalAmount": {
+        "currency": "IDR",
+        "amount": 800000
+      },
       "additionalWorkingDays": 4,
       "estimatedTurnaroundWorkingDays": 9,
       "policySuggestions": [
@@ -3420,13 +3954,25 @@
         "compounding": false,
         "feeAdjustsDates": false
       },
-      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnLines": [],
-      "addOnsSubtotal": { "currency": "IDR", "amount": 0 },
+      "addOnsSubtotal": {
+        "currency": "IDR",
+        "amount": 0
+      },
       "customItems": [],
-      "customItemsSubtotal": { "currency": "IDR", "amount": 0 },
-      "totalAmount": { "currency": "IDR", "amount": 500000 },
+      "customItemsSubtotal": {
+        "currency": "IDR",
+        "amount": 0
+      },
+      "totalAmount": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "additionalWorkingDays": 0,
       "estimatedTurnaroundWorkingDays": 5,
       "policySuggestions": [],
@@ -3455,13 +4001,25 @@
         "compounding": false,
         "feeAdjustsDates": false
       },
-      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "baseEstimatedTurnaroundWorkingDays": 5,
       "addOnLines": [],
-      "addOnsSubtotal": { "currency": "IDR", "amount": 0 },
+      "addOnsSubtotal": {
+        "currency": "IDR",
+        "amount": 0
+      },
       "customItems": [],
-      "customItemsSubtotal": { "currency": "IDR", "amount": 0 },
-      "totalAmount": { "currency": "IDR", "amount": 500000 },
+      "customItemsSubtotal": {
+        "currency": "IDR",
+        "amount": 0
+      },
+      "totalAmount": {
+        "currency": "IDR",
+        "amount": 500000
+      },
       "additionalWorkingDays": 0,
       "estimatedTurnaroundWorkingDays": 5,
       "policySuggestions": [],
@@ -3535,11 +4093,20 @@
       },
       "unitRule": {
         "kind": "fixed",
-        "unitAmount": { "currency": "IDR", "amount": 150000 }
+        "unitAmount": {
+          "currency": "IDR",
+          "amount": 150000
+        }
       },
-      "resolvedUnitAmount": { "currency": "IDR", "amount": 150000 },
+      "resolvedUnitAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "quantity": 1,
-      "lineAmount": { "currency": "IDR", "amount": 150000 },
+      "lineAmount": {
+        "currency": "IDR",
+        "amount": 150000
+      },
       "additionalTurnaroundEnabled": false,
       "additionalWorkingDaysPerUnit": 0,
       "additionalWorkingDays": 0
@@ -3634,11 +4201,31 @@
       "timeZone": "Asia/Jakarta",
       "evaluatedAt": "2027-01-04T09:00:00+07:00",
       "workingHours": [
-        { "dayOfWeek": "monday", "startTime": "09:00", "endTime": "17:00" },
-        { "dayOfWeek": "tuesday", "startTime": "09:00", "endTime": "17:00" },
-        { "dayOfWeek": "wednesday", "startTime": "09:00", "endTime": "17:00" },
-        { "dayOfWeek": "thursday", "startTime": "09:00", "endTime": "17:00" },
-        { "dayOfWeek": "friday", "startTime": "09:00", "endTime": "17:00" }
+        {
+          "dayOfWeek": "monday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        },
+        {
+          "dayOfWeek": "tuesday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        },
+        {
+          "dayOfWeek": "wednesday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        },
+        {
+          "dayOfWeek": "thursday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        },
+        {
+          "dayOfWeek": "friday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        }
       ],
       "calendarExceptions": [
         {
@@ -3659,7 +4246,10 @@
           "itemId": "91000000-0000-4000-8000-000000000001",
           "commissionId": "92000000-0000-4000-8000-000000000001",
           "status": "In Progress",
-          "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-08" },
+          "agreementDates": {
+            "startDate": "2027-01-04",
+            "deliveryDate": "2027-01-08"
+          },
           "workSchedule": [
             {
               "kind": "timed",
@@ -3683,7 +4273,10 @@
           "itemId": "91000000-0000-4000-8000-000000000002",
           "commissionId": "92000000-0000-4000-8000-000000000002",
           "status": "To Do",
-          "agreementDates": { "startDate": "2027-01-07", "deliveryDate": "2027-01-08" },
+          "agreementDates": {
+            "startDate": "2027-01-07",
+            "deliveryDate": "2027-01-08"
+          },
           "convertedFromHoldId": "93000000-0000-4000-8000-000000000002"
         },
         {
@@ -3699,12 +4292,24 @@
         {
           "itemKind": "external_work",
           "itemId": "91000000-0000-4000-8000-000000000004",
-          "periods": [{ "kind": "all_day", "startDate": "2027-01-12", "endDate": "2027-01-13" }]
+          "periods": [
+            {
+              "kind": "all_day",
+              "startDate": "2027-01-12",
+              "endDate": "2027-01-13"
+            }
+          ]
         },
         {
           "itemKind": "reminder",
           "itemId": "91000000-0000-4000-8000-000000000005",
-          "periods": [{ "kind": "all_day", "startDate": "2027-01-04", "endDate": "2027-01-08" }]
+          "periods": [
+            {
+              "kind": "all_day",
+              "startDate": "2027-01-04",
+              "endDate": "2027-01-08"
+            }
+          ]
         }
       ]
     }
@@ -3717,7 +4322,13 @@
       "workspaceId": "20000000-0000-4000-8000-000000000101",
       "timeZone": "Asia/Jakarta",
       "evaluatedAt": "2027-01-04T09:00:00+07:00",
-      "workingHours": [{ "dayOfWeek": "monday", "startTime": "09:00", "endTime": "17:00" }],
+      "workingHours": [
+        {
+          "dayOfWeek": "monday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        }
+      ],
       "calendarExceptions": [],
       "capacitySoftLimit": null,
       "workloadItems": []
@@ -3745,7 +4356,13 @@
       "workspaceId": "20000000-0000-4000-8000-000000000101",
       "timeZone": "Asia/Jakarta",
       "evaluatedAt": "2027-01-04T09:00:00+07:00",
-      "workingHours": [{ "dayOfWeek": "monday", "startTime": "09:00", "endTime": "17:00" }],
+      "workingHours": [
+        {
+          "dayOfWeek": "monday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        }
+      ],
       "calendarExceptions": [],
       "capacitySoftLimit": 0,
       "workloadItems": []
@@ -3759,7 +4376,13 @@
       "workspaceId": "20000000-0000-4000-8000-000000000101",
       "timeZone": "Asia/Jakarta",
       "evaluatedAt": "2027-01-04T09:00:00+07:00",
-      "workingHours": [{ "dayOfWeek": "monday", "startTime": "09:00", "endTime": "17:00" }],
+      "workingHours": [
+        {
+          "dayOfWeek": "monday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        }
+      ],
       "calendarExceptions": [],
       "capacitySoftLimit": 2,
       "workloadItems": [
@@ -3958,7 +4581,10 @@
         "proposedDeliveryDate": "2027-01-08",
         "projectedDeliveryDate": "2027-01-08",
         "earliestFeasibleDeliveryDate": "2027-01-08",
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-08"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": false,
@@ -4089,7 +4715,10 @@
         "proposedDeliveryDate": "2027-01-08",
         "projectedDeliveryDate": "2027-01-08",
         "earliestFeasibleDeliveryDate": "2027-01-13",
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-08"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": true,
@@ -4246,7 +4875,10 @@
         "proposedStartDate": "2027-01-04",
         "projectedDeliveryDate": "2027-01-05",
         "earliestFeasibleDeliveryDate": null,
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-05" }
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-05"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": true,
@@ -4346,7 +4978,10 @@
         "proposedStartDate": "2027-01-04",
         "projectedDeliveryDate": "2027-01-05",
         "earliestFeasibleDeliveryDate": "2027-01-05",
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-05" }
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-05"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": false,
@@ -4441,8 +5076,14 @@
       "dates": {
         "projectedDeliveryDate": "2027-01-05",
         "earliestFeasibleDeliveryDate": "2027-01-05",
-        "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-05" },
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-05" }
+        "agreementDates": {
+          "startDate": "2027-01-04",
+          "deliveryDate": "2027-01-05"
+        },
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-05"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": false,
@@ -4538,7 +5179,10 @@
         "proposedStartDate": "2027-01-04",
         "projectedDeliveryDate": "2027-01-04",
         "earliestFeasibleDeliveryDate": "2027-01-04",
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-04" }
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-04"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": false,
@@ -4624,7 +5268,10 @@
         "proposedStartDate": "2027-01-04",
         "projectedDeliveryDate": "2027-01-04",
         "earliestFeasibleDeliveryDate": "2027-01-04",
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-04" }
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-04"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": false,
@@ -4710,7 +5357,10 @@
         "proposedStartDate": "2027-01-04",
         "projectedDeliveryDate": "2027-01-04",
         "earliestFeasibleDeliveryDate": "2027-01-04",
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-04" }
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-04"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": false,
@@ -4796,8 +5446,14 @@
         "proposedStartDate": "2027-01-04",
         "projectedDeliveryDate": "2027-01-04",
         "earliestFeasibleDeliveryDate": "2027-01-04",
-        "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-04" },
-        "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-04" }
+        "agreementDates": {
+          "startDate": "2027-01-04",
+          "deliveryDate": "2027-01-04"
+        },
+        "evaluatedRange": {
+          "startDate": "2027-01-04",
+          "endDate": "2027-01-04"
+        }
       },
       "deadlineAssessment": {
         "hasDeadlineConflict": false,
@@ -4992,7 +5648,10 @@
           "proposedDeliveryDate": "2027-01-08",
           "projectedDeliveryDate": "2027-01-08",
           "earliestFeasibleDeliveryDate": "2027-01-13",
-          "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+          "evaluatedRange": {
+            "startDate": "2027-01-04",
+            "endDate": "2027-01-08"
+          }
         },
         "deadlineAssessment": {
           "hasDeadlineConflict": false,
@@ -5166,7 +5825,10 @@
           "proposedDeliveryDate": "2027-01-08",
           "projectedDeliveryDate": "2027-01-08",
           "earliestFeasibleDeliveryDate": "2027-01-13",
-          "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+          "evaluatedRange": {
+            "startDate": "2027-01-04",
+            "endDate": "2027-01-08"
+          }
         },
         "deadlineAssessment": {
           "hasDeadlineConflict": false,
@@ -5341,7 +6003,10 @@
           "proposedDeliveryDate": "2027-01-08",
           "projectedDeliveryDate": "2027-01-08",
           "earliestFeasibleDeliveryDate": "2027-01-14",
-          "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+          "evaluatedRange": {
+            "startDate": "2027-01-04",
+            "endDate": "2027-01-08"
+          }
         },
         "deadlineAssessment": {
           "hasDeadlineConflict": false,
@@ -5535,7 +6200,10 @@
           "proposedDeliveryDate": "2027-01-08",
           "projectedDeliveryDate": "2027-01-08",
           "earliestFeasibleDeliveryDate": "2027-01-13",
-          "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+          "evaluatedRange": {
+            "startDate": "2027-01-04",
+            "endDate": "2027-01-08"
+          }
         },
         "deadlineAssessment": {
           "hasDeadlineConflict": false,
@@ -5709,7 +6377,10 @@
           "proposedDeliveryDate": "2027-01-08",
           "projectedDeliveryDate": "2027-01-08",
           "earliestFeasibleDeliveryDate": "2027-01-13",
-          "evaluatedRange": { "startDate": "2027-01-04", "endDate": "2027-01-08" }
+          "evaluatedRange": {
+            "startDate": "2027-01-04",
+            "endDate": "2027-01-08"
+          }
         },
         "deadlineAssessment": {
           "hasDeadlineConflict": false,
@@ -5836,6 +6507,3517 @@
         "softLimit": 2,
         "riskState": "over_capacity"
       }
+    }
+  },
+  {
+    "name": "Valid LexicalTermsDocument with all 5 allowed dynamic fields, formatting, safe https link, and lists",
+    "schema": "LexicalTermsDocument",
+    "valid": true,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "heading",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000001",
+            "tag": "h2",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Service Terms for ",
+                "format": 1,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "dynamic-field",
+                "version": 1,
+                "field": "serviceName"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000002",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Prepared by ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "dynamic-field",
+                "version": 1,
+                "field": "publicDesignerName"
+              },
+              {
+                "type": "linebreak",
+                "version": 1
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Base Price: ",
+                "format": 3,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "dynamic-field",
+                "version": 1,
+                "field": "basePrice"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": ". See ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "link",
+                "version": 1,
+                "url": "https://beresin.example/licensing",
+                "rel": "noopener noreferrer",
+                "target": "_blank",
+                "title": "Licensing guide",
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "licensing overview",
+                    "format": 8,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "version": 1,
+            "listType": "bullet",
+            "tag": "ul",
+            "start": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "listitem",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000003",
+                "value": 1,
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Estimated turnaround: ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "estimatedTurnaroundWorkingDays"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "version": 1,
+            "listType": "number",
+            "tag": "ol",
+            "start": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "listitem",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000004",
+                "value": 1,
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Included revisions: ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "includedRevisionCount"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with unknown dynamic field",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000005",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "dynamic-field",
+                "version": 1,
+                "field": "automaticDiscount"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with unsupported Lexical image node",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "image",
+            "version": 1,
+            "src": "https://beresin.example/pic.png"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with raw template expression in plain text",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000006",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Price is {{basePrice}}",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with javascript link URL",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000007",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "link",
+                "version": 1,
+                "url": "javascript:alert(1)",
+                "rel": "noreferrer",
+                "target": "_blank",
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "click",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with dynamic-field carrying forbidden value property",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000008",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "dynamic-field",
+                "version": 1,
+                "field": "basePrice",
+                "value": "IDR 1,500,000"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with unsupported text format bitmask",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000009",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Strikethrough not allowed",
+                "format": 4,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Valid ResolvedLexicalTermsDocument",
+    "schema": "ResolvedLexicalTermsDocument",
+    "valid": true,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "sourcePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 3
+      },
+      "serviceRevision": 3,
+      "resolvedFieldValues": {
+        "serviceName": "Brand Illustration Pack",
+        "basePrice": "IDR 1,500,000",
+        "estimatedTurnaroundWorkingDays": "5 Working Days",
+        "includedRevisionCount": "2",
+        "publicDesignerName": "Nadia Studio"
+      },
+      "renderedPlainText": "Base Price: IDR 1,500,000 with 2 included revisions.",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000002",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Base Price: ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "resolved-dynamic-field",
+                "version": 1,
+                "field": "basePrice",
+                "renderedText": "IDR 1,500,000"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " with ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "resolved-dynamic-field",
+                "version": 1,
+                "field": "includedRevisionCount",
+                "renderedText": "2"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " included revisions.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject ResolvedLexicalTermsDocument containing unresolved dynamic-field node",
+    "schema": "ResolvedLexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "sourcePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 3
+      },
+      "serviceRevision": 3,
+      "resolvedFieldValues": {
+        "serviceName": "Brand Illustration Pack",
+        "basePrice": "IDR 1,500,000",
+        "estimatedTurnaroundWorkingDays": "5 Working Days",
+        "includedRevisionCount": "2",
+        "publicDesignerName": "Nadia Studio"
+      },
+      "renderedPlainText": "Base Price unresolved",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000002",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "dynamic-field",
+                "version": 1,
+                "field": "basePrice"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Valid IncludedRevisionCount zero",
+    "schema": "IncludedRevisionCount",
+    "valid": true,
+    "value": 0
+  },
+  {
+    "name": "Reject IncludedRevisionCount negative",
+    "schema": "IncludedRevisionCount",
+    "valid": false,
+    "value": -1
+  },
+  {
+    "name": "Valid ServicePolicyConfiguration with mixed inherit and override rules",
+    "schema": "ServicePolicyConfiguration",
+    "valid": true,
+    "value": {
+      "includedRevisionCount": {
+        "mode": "override",
+        "value": 3
+      },
+      "offeredUsageRights": {
+        "mode": "inherit"
+      },
+      "termsDocument": {
+        "mode": "inherit"
+      },
+      "privatePolicyGuidance": {
+        "mode": "override",
+        "value": null
+      }
+    }
+  },
+  {
+    "name": "Reject ServicePolicyConfiguration with inherit carrying a value",
+    "schema": "ServicePolicyConfiguration",
+    "valid": false,
+    "value": {
+      "includedRevisionCount": {
+        "mode": "inherit",
+        "value": 2
+      },
+      "offeredUsageRights": {
+        "mode": "inherit"
+      },
+      "termsDocument": {
+        "mode": "inherit"
+      },
+      "privatePolicyGuidance": {
+        "mode": "inherit"
+      }
+    }
+  },
+  {
+    "name": "Valid EffectivePolicyFieldProvenance",
+    "schema": "EffectivePolicyFieldProvenance",
+    "valid": true,
+    "value": {
+      "includedRevisionCount": "service_override",
+      "offeredUsageRights": "workspace_default",
+      "termsDocument": "workspace_default",
+      "privatePolicyGuidance": "service_override"
+    }
+  },
+  {
+    "name": "Reject EffectivePolicyFieldProvenance with unknown source",
+    "schema": "EffectivePolicyFieldProvenance",
+    "valid": false,
+    "value": {
+      "includedRevisionCount": "custom",
+      "offeredUsageRights": "workspace_default",
+      "termsDocument": "workspace_default",
+      "privatePolicyGuidance": "workspace_default"
+    }
+  },
+  {
+    "name": "Valid WorkspaceDefaultPolicy",
+    "schema": "WorkspaceDefaultPolicy",
+    "valid": true,
+    "value": {
+      "policyId": "01950f42-0000-7000-8000-000000000001",
+      "policyRevision": 2,
+      "workspaceId": "01950f42-0000-7000-8000-000000000010",
+      "publicDesignerName": "Nadia Studio",
+      "currency": "IDR",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+      "termsDocument": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revision rounds.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "privatePolicyGuidance": "Cite block 1 when extra revision rounds are requested beyond the included allowance.",
+      "updatedAt": "2026-08-10T09:30:00Z"
+    }
+  },
+  {
+    "name": "Reject WorkspaceDefaultPolicy with lowercase currency",
+    "schema": "WorkspaceDefaultPolicy",
+    "valid": false,
+    "value": {
+      "policyId": "01950f42-0000-7000-8000-000000000001",
+      "policyRevision": 2,
+      "workspaceId": "01950f42-0000-7000-8000-000000000010",
+      "publicDesignerName": "Nadia Studio",
+      "currency": "idr",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial distribution.",
+      "termsDocument": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Standard terms.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "privatePolicyGuidance": null,
+      "updatedAt": "2026-08-10T09:30:00Z"
+    }
+  },
+  {
+    "name": "Valid WorkspaceDefaultPolicyPatch clearing privatePolicyGuidance",
+    "schema": "WorkspaceDefaultPolicyPatch",
+    "valid": true,
+    "value": {
+      "expectedPolicyRevision": 2,
+      "includedRevisionCount": 3,
+      "privatePolicyGuidance": null
+    }
+  },
+  {
+    "name": "Reject empty WorkspaceDefaultPolicyPatch",
+    "schema": "WorkspaceDefaultPolicyPatch",
+    "valid": false,
+    "value": {}
+  },
+  {
+    "name": "Reject WorkspaceDefaultPolicyPatch with only expectedPolicyRevision",
+    "schema": "WorkspaceDefaultPolicyPatch",
+    "valid": false,
+    "value": {
+      "expectedPolicyRevision": 2
+    }
+  },
+  {
+    "name": "Valid WorkspaceDefaultPolicyUpdateResult",
+    "schema": "WorkspaceDefaultPolicyUpdateResult",
+    "valid": true,
+    "value": {
+      "workspaceDefaultPolicy": {
+        "policyId": "01950f42-0000-7000-8000-000000000001",
+        "policyRevision": 3,
+        "workspaceId": "01950f42-0000-7000-8000-000000000010",
+        "publicDesignerName": "Nadia Studio",
+        "currency": "IDR",
+        "includedRevisionCount": 3,
+        "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "privatePolicyGuidance": null,
+        "updatedAt": "2026-08-11T09:30:00Z"
+      },
+      "advancedInheritingServiceIds": ["01950f42-0000-7000-8000-000000000100"]
+    }
+  },
+  {
+    "name": "Reject WorkspaceDefaultPolicyUpdateResult with duplicate advancedInheritingServiceIds",
+    "schema": "WorkspaceDefaultPolicyUpdateResult",
+    "valid": false,
+    "value": {
+      "workspaceDefaultPolicy": {
+        "policyId": "01950f42-0000-7000-8000-000000000001",
+        "policyRevision": 3,
+        "workspaceId": "01950f42-0000-7000-8000-000000000010",
+        "publicDesignerName": "Nadia Studio",
+        "currency": "IDR",
+        "includedRevisionCount": 3,
+        "offeredUsageRights": "Editorial distribution.",
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "privatePolicyGuidance": null,
+        "updatedAt": "2026-08-11T09:30:00Z"
+      },
+      "advancedInheritingServiceIds": [
+        "01950f42-0000-7000-8000-000000000100",
+        "01950f42-0000-7000-8000-000000000100"
+      ]
+    }
+  },
+  {
+    "name": "Valid AuthorizedEffectivePolicy",
+    "schema": "AuthorizedEffectivePolicy",
+    "valid": true,
+    "value": {
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 4
+      },
+      "workspaceDefaultPolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000001",
+        "revision": 2
+      },
+      "serviceOverridePolicyRevision": 1,
+      "fieldSources": {
+        "includedRevisionCount": "service_override",
+        "offeredUsageRights": "workspace_default",
+        "termsDocument": "workspace_default",
+        "privatePolicyGuidance": "workspace_default"
+      },
+      "includedRevisionCount": 3,
+      "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+      "termsDocument": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 4
+        },
+        "serviceRevision": 4,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "3",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Includes 3 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "3"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "privatePolicyGuidance": "Cite block 1 when extra revision rounds are requested."
+    }
+  },
+  {
+    "name": "Reject AuthorizedEffectivePolicy missing fieldSources",
+    "schema": "AuthorizedEffectivePolicy",
+    "valid": false,
+    "value": {
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 4
+      },
+      "workspaceDefaultPolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000001",
+        "revision": 2
+      },
+      "serviceOverridePolicyRevision": null,
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial distribution.",
+      "termsDocument": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Standard terms.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 4
+        },
+        "serviceRevision": 4,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Standard terms.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Standard terms.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "privatePolicyGuidance": null
+    }
+  },
+  {
+    "name": "Valid PublicEffectivePolicy omitting all private and authoring fields",
+    "schema": "PublicEffectivePolicy",
+    "valid": true,
+    "value": {
+      "includedRevisionCount": 3,
+      "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "serviceRevision": 4,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "3",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Includes 3 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "3"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "Reject PublicEffectivePolicy leaking privatePolicyGuidance",
+    "schema": "PublicEffectivePolicy",
+    "valid": false,
+    "value": {
+      "includedRevisionCount": 3,
+      "offeredUsageRights": "Editorial distribution.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "serviceRevision": 4,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "3",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Standard terms.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Standard terms.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "privatePolicyGuidance": "Internal note"
+    }
+  },
+  {
+    "name": "Reject PublicEffectivePolicy leaking raw termsDocument",
+    "schema": "PublicEffectivePolicy",
+    "valid": false,
+    "value": {
+      "includedRevisionCount": 3,
+      "offeredUsageRights": "Editorial distribution.",
+      "termsDocument": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Standard terms.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "serviceRevision": 4,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "3",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Standard terms.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Standard terms.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "Valid ServiceRevisionRef",
+    "schema": "ServiceRevisionRef",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 2,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 2
+      }
+    }
+  },
+  {
+    "name": "Reject ServiceRevisionRef with revision 0",
+    "schema": "ServiceRevisionRef",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 0,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 2
+      }
+    }
+  },
+  {
+    "name": "Valid CommissionServiceBasisRecord with explicit designer rebase",
+    "schema": "CommissionServiceBasisRecord",
+    "valid": true,
+    "value": {
+      "commissionId": "01950f42-0000-7000-8000-000000000500",
+      "submittedBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        }
+      },
+      "activeBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 2,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 2
+        }
+      },
+      "latestServiceRevision": 3,
+      "rebaseAvailable": true,
+      "rebaseHistory": [
+        {
+          "fromServiceRevision": 1,
+          "toServiceRevision": 2,
+          "rebasedByActor": "designer",
+          "rebasedAt": "2026-08-12T10:00:00Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject CommissionServiceBasisRecord rebased by non-designer actor",
+    "schema": "CommissionServiceBasisRecord",
+    "valid": false,
+    "value": {
+      "commissionId": "01950f42-0000-7000-8000-000000000500",
+      "submittedBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        }
+      },
+      "activeBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 2,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 2
+        }
+      },
+      "latestServiceRevision": 2,
+      "rebaseAvailable": false,
+      "rebaseHistory": [
+        {
+          "fromServiceRevision": 1,
+          "toServiceRevision": 2,
+          "rebasedByActor": "client",
+          "rebasedAt": "2026-08-12T10:00:00Z"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid FrozenProposalTermsSnapshot",
+    "schema": "FrozenProposalTermsSnapshot",
+    "valid": true,
+    "value": {
+      "proposalVersionId": "01950f42-0000-7000-8000-000000000600",
+      "commissionId": "01950f42-0000-7000-8000-000000000500",
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 2,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 2
+      },
+      "frozenAt": "2026-08-13T11:00:00Z",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 2
+        },
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Includes 2 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "2"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1800000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "totalEstimatedTurnaroundWorkingDays": 7
+    }
+  },
+  {
+    "name": "Reject FrozenProposalTermsSnapshot with zero baseEstimatedTurnaroundWorkingDays",
+    "schema": "FrozenProposalTermsSnapshot",
+    "valid": false,
+    "value": {
+      "proposalVersionId": "01950f42-0000-7000-8000-000000000600",
+      "commissionId": "01950f42-0000-7000-8000-000000000500",
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 2,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 2
+      },
+      "frozenAt": "2026-08-13T11:00:00Z",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial distribution.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 2
+        },
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Standard terms.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Standard terms.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1800000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 0,
+      "totalEstimatedTurnaroundWorkingDays": 7
+    }
+  },
+  {
+    "name": "Valid RequestFormChoiceOption referencing linkedAddOnId without copied price",
+    "schema": "RequestFormChoiceOption",
+    "valid": true,
+    "value": {
+      "optionId": "01950f42-0000-7000-8000-000000000211",
+      "label": "Vector source file",
+      "linkedAddOnId": "01950f42-0000-7000-8000-000000000311"
+    }
+  },
+  {
+    "name": "Reject RequestFormChoiceOption storing copied price",
+    "schema": "RequestFormChoiceOption",
+    "valid": false,
+    "value": {
+      "optionId": "01950f42-0000-7000-8000-000000000211",
+      "label": "Vector source file",
+      "linkedAddOnId": "01950f42-0000-7000-8000-000000000311",
+      "price": 300000
+    }
+  },
+  {
+    "name": "Valid ServiceRequestFormAuthoringConfig omitting server-assigned serviceId and serviceRevision",
+    "schema": "ServiceRequestFormAuthoringConfig",
+    "valid": true,
+    "value": {
+      "schemaVersion": 2,
+      "fields": [
+        {
+          "fieldId": "01950f42-0000-7000-8000-000000000201",
+          "answerType": "choice",
+          "selectionMode": "single",
+          "label": "Deliverable format",
+          "required": false,
+          "options": [
+            {
+              "optionId": "01950f42-0000-7000-8000-000000000211",
+              "label": "Vector source file",
+              "linkedAddOnId": "01950f42-0000-7000-8000-000000000311"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject ServiceRequestFormAuthoringConfig carrying caller-supplied serviceId",
+    "schema": "ServiceRequestFormAuthoringConfig",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "fields": []
+    }
+  },
+  {
+    "name": "Valid PublicRequestFormConfiguration",
+    "schema": "PublicRequestFormConfiguration",
+    "valid": true,
+    "value": {
+      "schemaVersion": 2,
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 1,
+      "fields": [
+        {
+          "fieldId": "01950f42-0000-7000-8000-000000000201",
+          "answerType": "text",
+          "label": "Color palette preference",
+          "required": false,
+          "presentation": {
+            "textStyle": "short_text",
+            "placeholder": "Warm earth tones"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PublicRequestFormConfiguration missing serviceRevision",
+    "schema": "PublicRequestFormConfiguration",
+    "valid": false,
+    "value": {
+      "schemaVersion": 2,
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "fields": []
+    }
+  },
+  {
+    "name": "Valid CreateWorkspaceServiceRequest",
+    "schema": "CreateWorkspaceServiceRequest",
+    "valid": true,
+    "value": {
+      "slug": "brand-illustration-pack",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations for web and print campaigns.",
+      "serviceIntakeOpen": true,
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 1500000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [
+        {
+          "groupId": "01950f42-0000-7000-8000-000000000301",
+          "label": "Deliverable Extras",
+          "required": false,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "01950f42-0000-7000-8000-000000000311",
+              "label": "Vector source file",
+              "visibility": "client_selectable",
+              "unitRule": {
+                "kind": "fixed",
+                "unitAmount": {
+                  "currency": "IDR",
+                  "amount": 300000
+                }
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": {
+                "enabled": false
+              },
+              "linkedFormChoice": {
+                "fieldId": "01950f42-0000-7000-8000-000000000201",
+                "optionId": "01950f42-0000-7000-8000-000000000211"
+              }
+            }
+          ]
+        },
+        {
+          "groupId": "01950f42-0000-7000-8000-000000000302",
+          "label": "Private Licensing Options",
+          "required": false,
+          "selectionMode": "single",
+          "options": [
+            {
+              "addOnId": "01950f42-0000-7000-8000-000000000312",
+              "label": "Extended packaging rights",
+              "visibility": "quote_only",
+              "unitRule": {
+                "kind": "percentage",
+                "basisPoints": 5000
+              },
+              "defaultQuantity": 1,
+              "maxQuantity": 1,
+              "additionalTurnaround": {
+                "enabled": false
+              },
+              "agentGuidance": "Suggest when the Client mentions physical retail packaging."
+            }
+          ]
+        }
+      ],
+      "policyConfiguration": {
+        "includedRevisionCount": {
+          "mode": "inherit"
+        },
+        "offeredUsageRights": {
+          "mode": "inherit"
+        },
+        "termsDocument": {
+          "mode": "inherit"
+        },
+        "privatePolicyGuidance": {
+          "mode": "inherit"
+        }
+      },
+      "serviceAgentGuidance": "Confirm deliverable aspect ratios before quoting packaging add-ons.",
+      "requestFormConfig": {
+        "schemaVersion": 2,
+        "fields": [
+          {
+            "fieldId": "01950f42-0000-7000-8000-000000000201",
+            "answerType": "choice",
+            "selectionMode": "single",
+            "label": "Deliverable format",
+            "required": false,
+            "options": [
+              {
+                "optionId": "01950f42-0000-7000-8000-000000000211",
+                "label": "Vector source file",
+                "linkedAddOnId": "01950f42-0000-7000-8000-000000000311"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceServiceRequest attempting to set caller-chosen serviceRevision",
+    "schema": "CreateWorkspaceServiceRequest",
+    "valid": false,
+    "value": {
+      "serviceRevision": 5,
+      "slug": "brand-illustration-pack",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations.",
+      "serviceIntakeOpen": true,
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 1500000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "addOnGroups": [],
+      "policyConfiguration": {
+        "includedRevisionCount": {
+          "mode": "inherit"
+        },
+        "offeredUsageRights": {
+          "mode": "inherit"
+        },
+        "termsDocument": {
+          "mode": "inherit"
+        },
+        "privatePolicyGuidance": {
+          "mode": "inherit"
+        }
+      },
+      "serviceAgentGuidance": null,
+      "requestFormConfig": {
+        "schemaVersion": 2,
+        "fields": []
+      }
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceServiceRequest partial patch",
+    "schema": "UpdateWorkspaceServiceRequest",
+    "valid": true,
+    "value": {
+      "expectedServiceRevision": 1,
+      "basePrice": {
+        "currency": "IDR",
+        "amount": 1750000
+      },
+      "serviceAgentGuidance": null
+    }
+  },
+  {
+    "name": "Reject empty UpdateWorkspaceServiceRequest",
+    "schema": "UpdateWorkspaceServiceRequest",
+    "valid": false,
+    "value": {}
+  },
+  {
+    "name": "Reject UpdateWorkspaceServiceRequest with only expectedServiceRevision",
+    "schema": "UpdateWorkspaceServiceRequest",
+    "valid": false,
+    "value": {
+      "expectedServiceRevision": 1
+    }
+  },
+  {
+    "name": "Valid AuthorizedServiceAuthoringRecord",
+    "schema": "AuthorizedServiceAuthoringRecord",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "workspaceId": "01950f42-0000-7000-8000-000000000010",
+      "serviceRevision": 1,
+      "slug": "brand-illustration-pack",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations for web and print campaigns.",
+      "serviceIntakeOpen": true,
+      "workspaceIntakeOpen": true,
+      "archivedAt": null,
+      "pricingBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 1500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": [],
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        },
+        "agentGuidance": "Confirm deliverable aspect ratios before quoting packaging add-ons."
+      },
+      "policyConfiguration": {
+        "includedRevisionCount": {
+          "mode": "inherit"
+        },
+        "offeredUsageRights": {
+          "mode": "inherit"
+        },
+        "termsDocument": {
+          "mode": "inherit"
+        },
+        "privatePolicyGuidance": {
+          "mode": "inherit"
+        }
+      },
+      "effectivePolicy": {
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        },
+        "workspaceDefaultPolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000001",
+          "revision": 2
+        },
+        "serviceOverridePolicyRevision": null,
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "workspace_default",
+          "privatePolicyGuidance": "workspace_default"
+        },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Includes ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "includedRevisionCount"
+                  },
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": " revisions.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "01950f42-0000-7000-8000-000000000100",
+            "revision": 1
+          },
+          "serviceRevision": 1,
+          "resolvedFieldValues": {
+            "serviceName": "Brand Illustration Pack",
+            "basePrice": "IDR 1,500,000",
+            "estimatedTurnaroundWorkingDays": "5 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Studio"
+          },
+          "renderedPlainText": "Includes 2 revisions.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Includes ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "resolved-dynamic-field",
+                    "version": 1,
+                    "field": "includedRevisionCount",
+                    "renderedText": "2"
+                  },
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": " revisions.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "privatePolicyGuidance": "Cite block 1 when extra revision rounds are requested."
+      },
+      "serviceAgentGuidance": "Confirm deliverable aspect ratios before quoting packaging add-ons.",
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "fields": []
+      },
+      "createdAt": "2026-08-10T09:30:00Z",
+      "updatedAt": "2026-08-10T09:30:00Z"
+    }
+  },
+  {
+    "name": "Reject AuthorizedServiceAuthoringRecord missing workspaceId",
+    "schema": "AuthorizedServiceAuthoringRecord",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 1,
+      "slug": "brand-illustration-pack",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations.",
+      "serviceIntakeOpen": true,
+      "workspaceIntakeOpen": true,
+      "archivedAt": null,
+      "pricingBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 1500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": [],
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        }
+      },
+      "policyConfiguration": {
+        "includedRevisionCount": {
+          "mode": "inherit"
+        },
+        "offeredUsageRights": {
+          "mode": "inherit"
+        },
+        "termsDocument": {
+          "mode": "inherit"
+        },
+        "privatePolicyGuidance": {
+          "mode": "inherit"
+        }
+      },
+      "effectivePolicy": {
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        },
+        "workspaceDefaultPolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000001",
+          "revision": 2
+        },
+        "serviceOverridePolicyRevision": null,
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "workspace_default",
+          "privatePolicyGuidance": "workspace_default"
+        },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial distribution.",
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "01950f42-0000-7000-8000-000000000100",
+            "revision": 1
+          },
+          "serviceRevision": 1,
+          "resolvedFieldValues": {
+            "serviceName": "Brand Illustration Pack",
+            "basePrice": "IDR 1,500,000",
+            "estimatedTurnaroundWorkingDays": "5 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Studio"
+          },
+          "renderedPlainText": "Standard terms.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "privatePolicyGuidance": null
+      },
+      "serviceAgentGuidance": null,
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "fields": []
+      },
+      "createdAt": "2026-08-10T09:30:00Z",
+      "updatedAt": "2026-08-10T09:30:00Z"
+    }
+  },
+  {
+    "name": "Valid AuthorizedServiceRevisionSnapshot for historical revision 1",
+    "schema": "AuthorizedServiceRevisionSnapshot",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "workspaceId": "01950f42-0000-7000-8000-000000000010",
+      "serviceRevision": 1,
+      "isLatestRevision": false,
+      "latestServiceRevision": 3,
+      "slug": "brand-illustration-pack",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations.",
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 1500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": [],
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        }
+      },
+      "policyConfiguration": {
+        "includedRevisionCount": {
+          "mode": "inherit"
+        },
+        "offeredUsageRights": {
+          "mode": "inherit"
+        },
+        "termsDocument": {
+          "mode": "inherit"
+        },
+        "privatePolicyGuidance": {
+          "mode": "inherit"
+        }
+      },
+      "effectivePolicy": {
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        },
+        "workspaceDefaultPolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000001",
+          "revision": 1
+        },
+        "serviceOverridePolicyRevision": null,
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "workspace_default",
+          "privatePolicyGuidance": "workspace_default"
+        },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial distribution.",
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "01950f42-0000-7000-8000-000000000100",
+            "revision": 1
+          },
+          "serviceRevision": 1,
+          "resolvedFieldValues": {
+            "serviceName": "Brand Illustration Pack",
+            "basePrice": "IDR 1,500,000",
+            "estimatedTurnaroundWorkingDays": "5 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Studio"
+          },
+          "renderedPlainText": "Standard terms.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "privatePolicyGuidance": null
+      },
+      "serviceAgentGuidance": null,
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "fields": []
+      },
+      "recordedAt": "2026-08-10T09:30:00Z"
+    }
+  },
+  {
+    "name": "Reject AuthorizedServiceRevisionSnapshot missing isLatestRevision",
+    "schema": "AuthorizedServiceRevisionSnapshot",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "workspaceId": "01950f42-0000-7000-8000-000000000010",
+      "serviceRevision": 1,
+      "latestServiceRevision": 3,
+      "slug": "brand-illustration-pack",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations.",
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 1500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": [],
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        }
+      },
+      "policyConfiguration": {
+        "includedRevisionCount": {
+          "mode": "inherit"
+        },
+        "offeredUsageRights": {
+          "mode": "inherit"
+        },
+        "termsDocument": {
+          "mode": "inherit"
+        },
+        "privatePolicyGuidance": {
+          "mode": "inherit"
+        }
+      },
+      "effectivePolicy": {
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 1
+        },
+        "workspaceDefaultPolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000001",
+          "revision": 1
+        },
+        "serviceOverridePolicyRevision": null,
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "workspace_default",
+          "privatePolicyGuidance": "workspace_default"
+        },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial distribution.",
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "01950f42-0000-7000-8000-000000000100",
+            "revision": 1
+          },
+          "serviceRevision": 1,
+          "resolvedFieldValues": {
+            "serviceName": "Brand Illustration Pack",
+            "basePrice": "IDR 1,500,000",
+            "estimatedTurnaroundWorkingDays": "5 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Studio"
+          },
+          "renderedPlainText": "Standard terms.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "privatePolicyGuidance": null
+      },
+      "serviceAgentGuidance": null,
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 1,
+        "fields": []
+      },
+      "recordedAt": "2026-08-10T09:30:00Z"
+    }
+  },
+  {
+    "name": "Valid empty WorkspaceServiceListResponse",
+    "schema": "WorkspaceServiceListResponse",
+    "valid": true,
+    "value": {
+      "items": []
+    }
+  },
+  {
+    "name": "Reject WorkspaceServiceListResponse with null items",
+    "schema": "WorkspaceServiceListResponse",
+    "valid": false,
+    "value": {
+      "items": null
+    }
+  },
+  {
+    "name": "Valid PublicServiceDetail omitting all private fields",
+    "schema": "PublicServiceDetail",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-studio",
+      "serviceSlug": "brand-illustration-pack",
+      "publicDesignerName": "Nadia Studio",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations for web and print campaigns.",
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 1500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": [
+          {
+            "groupId": "01950f42-0000-7000-8000-000000000301",
+            "label": "Deliverable Extras",
+            "required": false,
+            "selectionMode": "single",
+            "options": [
+              {
+                "addOnId": "01950f42-0000-7000-8000-000000000311",
+                "label": "Vector source file",
+                "visibility": "client_selectable",
+                "unitRule": {
+                  "kind": "fixed",
+                  "unitAmount": {
+                    "currency": "IDR",
+                    "amount": 300000
+                  }
+                },
+                "defaultQuantity": 1,
+                "maxQuantity": 1,
+                "additionalTurnaround": {
+                  "enabled": false
+                },
+                "linkedFormChoice": {
+                  "fieldId": "01950f42-0000-7000-8000-000000000201",
+                  "optionId": "01950f42-0000-7000-8000-000000000211"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Brand Illustration Pack",
+            "basePrice": "IDR 1,500,000",
+            "estimatedTurnaroundWorkingDays": "5 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Studio"
+          },
+          "renderedPlainText": "Includes 2 revisions.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Includes ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "resolved-dynamic-field",
+                    "version": 1,
+                    "field": "includedRevisionCount",
+                    "renderedText": "2"
+                  },
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": " revisions.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 2,
+        "fields": [
+          {
+            "fieldId": "01950f42-0000-7000-8000-000000000201",
+            "answerType": "choice",
+            "selectionMode": "single",
+            "label": "Deliverable format",
+            "required": false,
+            "options": [
+              {
+                "optionId": "01950f42-0000-7000-8000-000000000211",
+                "label": "Vector source file",
+                "linkedAddOnId": "01950f42-0000-7000-8000-000000000311"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject PublicServiceDetail leaking serviceAgentGuidance",
+    "schema": "PublicServiceDetail",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-studio",
+      "serviceSlug": "brand-illustration-pack",
+      "publicDesignerName": "Nadia Studio",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations.",
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": true,
+      "serviceAgentGuidance": "Private instructions",
+      "pricingBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 1500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial distribution.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Brand Illustration Pack",
+            "basePrice": "IDR 1,500,000",
+            "estimatedTurnaroundWorkingDays": "5 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Studio"
+          },
+          "renderedPlainText": "Standard terms.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 2,
+        "fields": []
+      }
+    }
+  },
+  {
+    "name": "Reject PublicServiceDetail leaking quote_only Add-on option",
+    "schema": "PublicServiceDetail",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-studio",
+      "serviceSlug": "brand-illustration-pack",
+      "publicDesignerName": "Nadia Studio",
+      "name": "Brand Illustration Pack",
+      "summary": "Custom editorial brand illustrations.",
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 1500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "addOnGroups": [
+          {
+            "groupId": "01950f42-0000-7000-8000-000000000302",
+            "label": "Private Licensing Options",
+            "required": false,
+            "selectionMode": "single",
+            "options": [
+              {
+                "addOnId": "01950f42-0000-7000-8000-000000000312",
+                "label": "Extended packaging rights",
+                "visibility": "quote_only",
+                "unitRule": {
+                  "kind": "percentage",
+                  "basisPoints": 5000
+                },
+                "defaultQuantity": 1,
+                "maxQuantity": 1,
+                "additionalTurnaround": {
+                  "enabled": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial distribution.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Brand Illustration Pack",
+            "basePrice": "IDR 1,500,000",
+            "estimatedTurnaroundWorkingDays": "5 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Studio"
+          },
+          "renderedPlainText": "Standard terms.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f41-0000-7000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Standard terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f42-0000-7000-8000-000000000100",
+        "serviceRevision": 2,
+        "fields": []
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with hostless https:/// link URL",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000021",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "link",
+                "version": 1,
+                "url": "https:///",
+                "rel": "noreferrer",
+                "target": "_blank",
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "broken",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with userinfo credentials in https link URL",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000022",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "link",
+                "version": 1,
+                "url": "https://user:pass@evil.com/terms",
+                "rel": "noreferrer",
+                "target": "_blank",
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "credentials",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with raw template expression in link title",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000023",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "link",
+                "version": 1,
+                "url": "https://beresin.example/licensing",
+                "rel": "noopener noreferrer",
+                "target": "_blank",
+                "title": "{{basePrice * 0.9}}",
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "licensing",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject LexicalTermsDocument with empty paragraph children",
+    "schema": "LexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000024",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Valid PublicResolvedLexicalTermsDocument omitting sourcePolicyRef",
+    "schema": "PublicResolvedLexicalTermsDocument",
+    "valid": true,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "serviceRevision": 3,
+      "resolvedFieldValues": {
+        "serviceName": "Brand Illustration Pack",
+        "basePrice": "IDR 1,500,000",
+        "estimatedTurnaroundWorkingDays": "5 Working Days",
+        "includedRevisionCount": "2",
+        "publicDesignerName": "Nadia Studio"
+      },
+      "renderedPlainText": "Base Price: IDR 1,500,000 with 2 included revisions.",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000002",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Base Price: ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "resolved-dynamic-field",
+                "version": 1,
+                "field": "basePrice",
+                "renderedText": "IDR 1,500,000"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " with ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "resolved-dynamic-field",
+                "version": 1,
+                "field": "includedRevisionCount",
+                "renderedText": "2"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " included revisions.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject PublicResolvedLexicalTermsDocument leaking sourcePolicyRef",
+    "schema": "PublicResolvedLexicalTermsDocument",
+    "valid": false,
+    "value": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "sourcePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 3
+      },
+      "serviceRevision": 3,
+      "resolvedFieldValues": {
+        "serviceName": "Brand Illustration Pack",
+        "basePrice": "IDR 1,500,000",
+        "estimatedTurnaroundWorkingDays": "5 Working Days",
+        "includedRevisionCount": "2",
+        "publicDesignerName": "Nadia Studio"
+      },
+      "renderedPlainText": "Base Price: IDR 1,500,000 with 2 included revisions.",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "01950f41-0000-7000-8000-000000000002",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Base Price: ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "resolved-dynamic-field",
+                "version": 1,
+                "field": "basePrice",
+                "renderedText": "IDR 1,500,000"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " with ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "resolved-dynamic-field",
+                "version": 1,
+                "field": "includedRevisionCount",
+                "renderedText": "2"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " included revisions.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Valid WorkspaceDefaultPolicyPatch updating publicDesignerName",
+    "schema": "WorkspaceDefaultPolicyPatch",
+    "valid": true,
+    "value": {
+      "expectedPolicyRevision": 2,
+      "publicDesignerName": "Nadia Illustration House"
+    }
+  },
+  {
+    "name": "Reject PublicEffectivePolicy leaking effectivePolicyRef",
+    "schema": "PublicEffectivePolicy",
+    "valid": false,
+    "value": {
+      "includedRevisionCount": 3,
+      "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "serviceRevision": 4,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "3",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Includes 3 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "3"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 4
+      }
+    }
+  },
+  {
+    "name": "Reject AuthorizedEffectivePolicy with non-null serviceOverridePolicyRevision when all fields inherit",
+    "schema": "AuthorizedEffectivePolicy",
+    "valid": false,
+    "value": {
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 4
+      },
+      "workspaceDefaultPolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000001",
+        "revision": 2
+      },
+      "serviceOverridePolicyRevision": 1,
+      "fieldSources": {
+        "includedRevisionCount": "workspace_default",
+        "offeredUsageRights": "workspace_default",
+        "termsDocument": "workspace_default",
+        "privatePolicyGuidance": "workspace_default"
+      },
+      "includedRevisionCount": 3,
+      "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+      "termsDocument": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 4
+        },
+        "serviceRevision": 4,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "3",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Includes 3 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "3"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "privatePolicyGuidance": "Cite block 1 when extra revision rounds are requested."
+    }
+  },
+  {
+    "name": "Reject AuthorizedEffectivePolicy with null serviceOverridePolicyRevision when a field overrides",
+    "schema": "AuthorizedEffectivePolicy",
+    "valid": false,
+    "value": {
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 4
+      },
+      "workspaceDefaultPolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000001",
+        "revision": 2
+      },
+      "serviceOverridePolicyRevision": null,
+      "fieldSources": {
+        "includedRevisionCount": "service_override",
+        "offeredUsageRights": "workspace_default",
+        "termsDocument": "workspace_default",
+        "privatePolicyGuidance": "workspace_default"
+      },
+      "includedRevisionCount": 3,
+      "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+      "termsDocument": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 4
+        },
+        "serviceRevision": 4,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "3",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Includes 3 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "3"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "privatePolicyGuidance": "Cite block 1 when extra revision rounds are requested."
+    }
+  },
+  {
+    "name": "Valid FrozenProposalTermsSnapshot with baseEstimatedTurnaroundWorkingDays 400",
+    "schema": "FrozenProposalTermsSnapshot",
+    "valid": true,
+    "value": {
+      "proposalVersionId": "01950f42-0000-7000-8000-000000000600",
+      "commissionId": "01950f42-0000-7000-8000-000000000500",
+      "serviceId": "01950f42-0000-7000-8000-000000000100",
+      "serviceRevision": 2,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "01950f42-0000-7000-8000-000000000100",
+        "revision": 2
+      },
+      "frozenAt": "2026-08-13T11:00:00Z",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial and digital social media distribution by the commissioning Client.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "01950f42-0000-7000-8000-000000000100",
+          "revision": 2
+        },
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Brand Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "400 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Nadia Studio"
+        },
+        "renderedPlainText": "Includes 2 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "01950f41-0000-7000-8000-000000000010",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "2"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1800000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 400,
+      "totalEstimatedTurnaroundWorkingDays": 420
     }
   }
 ]
