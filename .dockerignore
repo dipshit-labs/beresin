@@ -21,6 +21,18 @@ contracts/messaging/v1/*
 !contracts/messaging/v2
 contracts/messaging/v2/*
 !contracts/messaging/v2/schemas
+!contracts/http
+contracts/http/*
+!contracts/http/internal
+contracts/http/internal/*
+!contracts/http/internal/v2
+contracts/http/internal/v2/*
+!contracts/http/internal/v2/openapi.yaml
+!contracts/request-form
+contracts/request-form/*
+!contracts/request-form/v2
+contracts/request-form/v2/*
+!contracts/request-form/v2/schemas
 
 **/.env*
 **/.npmrc
