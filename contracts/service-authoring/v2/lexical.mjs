@@ -283,20 +283,23 @@ export function createLexicalTermsEvaluator({ lexicalTermsSchema, validateLexica
 
   // Walks contiguous literal text across inline formatting and link boundaries.
   // Dynamic fields and linebreaks break the literal run without injecting their values.
+  // SafeTextString.not.pattern contains only 2-character literal delimiter tokens, and
+  // validateTextNode already checks each node individually, so only the previous trailing
+  // character plus the next leading character can form a cross-boundary token.
   function validateContiguousLiteralRuns(children, ptr) {
-    let run = ''
+    let prevChar = ''
     const checkChildren = nodes => {
       for (const child of nodes) {
-        if (child?.type === 'text' && typeof child.text === 'string') {
-          run += child.text
-          if (FORBIDDEN_TEXT_PATTERN.test(run)) {
+        if (child?.type === 'text' && typeof child.text === 'string' && child.text.length > 0) {
+          if (prevChar !== '' && FORBIDDEN_TEXT_PATTERN.test(prevChar + child.text[0])) {
             return problem(422, 'invalid_terms_document', `${ptr}/children`)
           }
+          prevChar = child.text[child.text.length - 1]
         } else if (child?.type === 'link' && Array.isArray(child.children)) {
           const err = checkChildren(child.children)
           if (err) return err
         } else {
-          run = ''
+          prevChar = ''
         }
       }
       return null

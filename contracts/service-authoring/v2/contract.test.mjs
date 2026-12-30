@@ -1184,6 +1184,13 @@ function createAuthoringEngine() {
 
   const freezeProposalVersion = (proposalVersionId, commissionId, quoteResult, now) => {
     const commission = commissions.get(commissionId)
+    if (
+      quoteResult.commissionId !== commissionId ||
+      quoteResult.serviceId !== commission.activeBasis.serviceId ||
+      quoteResult.serviceRevision !== commission.activeBasis.serviceRevision
+    ) {
+      return problem(409, 'service_revision_mismatch')
+    }
     const service = services.get(commission.activeBasis.serviceId)
     const snap = service.revisions.get(commission.activeBasis.serviceRevision)
     const frozen = {
@@ -3120,10 +3127,10 @@ test('ISO 4217 minor units format IQD with three decimal places and IDR with zer
   )
 })
 
-test('Lexical expression syntax split across inline link boundaries is rejected', () => {
-  const makeLink = text => ({
+test('Lexical raw expression checks cross links but reset at dynamic fields and linebreaks', () => {
+  const makeLink = children => ({
     type: 'link',
-    children: [makeLexText(text)],
+    children,
     rel: 'noopener noreferrer',
     target: '_blank',
     title: 'Link',
@@ -3131,10 +3138,10 @@ test('Lexical expression syntax split across inline link boundaries is rejected'
     version: 1,
   })
   const textBeforeLink = makeLexDoc([
-    makeLexParagraph(1, [makeLexText('$'), makeLink('{basePrice * 0.9}')]),
+    makeLexParagraph(1, [makeLexText('$'), makeLink([makeLexText('{basePrice * 0.9}')])]),
   ])
   const linkBeforeText = makeLexDoc([
-    makeLexParagraph(1, [makeLink('Price $'), makeLexText('{basePrice}')]),
+    makeLexParagraph(1, [makeLink([makeLexText('Price $')]), makeLexText('{basePrice}')]),
   ])
   assertValidProblem(
     validateLexicalDocument(textBeforeLink),
@@ -3148,6 +3155,16 @@ test('Lexical expression syntax split across inline link boundaries is rejected'
     'invalid_terms_document',
     '/root/children/0/children',
   )
+
+  const separatedText = makeLexDoc([
+    makeLexParagraph(1, [makeLexText('{'), makeLexField('basePrice'), makeLexText('{')]),
+    makeLexParagraph(2, [makeLexText('<'), { type: 'linebreak', version: 1 }, makeLexText('%')]),
+    makeLexParagraph(3, [
+      makeLexText('$'),
+      makeLink([makeLexField('serviceName'), makeLexText('{')]),
+    ]),
+  ])
+  assert.equal(validateLexicalDocument(separatedText), null)
 })
 
 test('Lexical and authoring character limits count Unicode code points rather than UTF-16 code units', () => {
@@ -3448,4 +3465,133 @@ test('No-op Workspace default policy update preserves policyRevision and all Ser
   assert.deepEqual(res.result.workspaceDefaultPolicy, before)
   assert.equal(engine.getWorkspaceService(wsId, serviceAId).result.serviceRevision, 1)
   assert.equal(engine.getWorkspaceService(wsId, serviceBId).result.serviceRevision, 1)
+})
+
+test('freezeProposalVersion rejects stale or mismatched quotes without storing or overwriting snapshots', () => {
+  const { engine, wsId, serviceAId, serviceBId } = seedEngine()
+  const commissionId = '98000000-0000-4000-8000-000000000001'
+  const otherCommissionId = '98000000-0000-4000-8000-000000000002'
+  const staleProposalId = '98000000-0000-4000-8000-000000000011'
+  const wrongCommissionProposalId = '98000000-0000-4000-8000-000000000012'
+  const wrongServiceProposalId = '98000000-0000-4000-8000-000000000013'
+  const currentProposalId = '98000000-0000-4000-8000-000000000014'
+  const quoteInput = serviceRevision => ({
+    answers: conformance.publicSelections.answers,
+    customItems: [],
+    selections: conformance.publicSelections.selections,
+    serviceId: serviceAId,
+    serviceRevision,
+  })
+
+  // Initial quote on rev 1 succeeds before the Service changes turnaround and price.
+  engine.submitCommission(commissionId, serviceAId)
+  const quoteRev1 = engine.calculateAuthorizedQuote(wsId, commissionId, quoteInput(1), {
+    calculationId: '98000000-0000-4000-8000-000000000021',
+  })
+  assert.equal(quoteRev1.ok, true)
+  assertValidV2('AuthorizedQuoteCalculationResult', quoteRev1.result)
+  assert.equal(quoteRev1.result.baseEstimatedTurnaroundWorkingDays, 5)
+
+  // Advance Service A to rev 2 with a different turnaround and base price, then rebase.
+  const updated = engine.updateWorkspaceService(
+    wsId,
+    serviceAId,
+    {
+      baseEstimatedTurnaroundWorkingDays: 7,
+      basePrice: { amount: 650000, currency: 'IDR' },
+      expectedServiceRevision: 1,
+    },
+    '2027-01-05T06:00:00Z',
+  )
+  assert.equal(updated.ok, true)
+  assert.equal(updated.result.serviceRevision, 2)
+  const rebased = engine.rebaseCommissionBasis(wsId, commissionId, '2027-01-05T07:00:00Z')
+  assert.equal(rebased.ok, true)
+  assert.equal(rebased.result.activeBasis.serviceRevision, 2)
+
+  // Freezing the retained rev 1 quote against the rebased rev 2 basis fails and stores nothing.
+  assertValidProblem(
+    engine.freezeProposalVersion(
+      staleProposalId,
+      commissionId,
+      quoteRev1.result,
+      '2027-01-05T08:00:00Z',
+    ),
+    409,
+    'service_revision_mismatch',
+  )
+  assert.equal(engine.getFrozenProposal(staleProposalId), undefined)
+
+  // A legitimate rev 2 quote for another Commission fails the commissionId check alone.
+  engine.submitCommission(otherCommissionId, serviceAId)
+  const otherCommissionQuote = engine.calculateAuthorizedQuote(
+    wsId,
+    otherCommissionId,
+    quoteInput(2),
+    { calculationId: '98000000-0000-4000-8000-000000000022' },
+  )
+  assert.equal(otherCommissionQuote.ok, true)
+  assertValidProblem(
+    engine.freezeProposalVersion(
+      wrongCommissionProposalId,
+      commissionId,
+      otherCommissionQuote.result,
+      '2027-01-05T08:00:00Z',
+    ),
+    409,
+    'service_revision_mismatch',
+  )
+  assert.equal(engine.getFrozenProposal(wrongCommissionProposalId), undefined)
+
+  // A current quote matching the rebased rev 2 basis freezes with coherent turnaround and total.
+  const quoteRev2 = engine.calculateAuthorizedQuote(wsId, commissionId, quoteInput(2), {
+    calculationId: '98000000-0000-4000-8000-000000000023',
+  })
+  assert.equal(quoteRev2.ok, true)
+  assertValidV2('AuthorizedQuoteCalculationResult', quoteRev2.result)
+  const frozenCurrent = engine.freezeProposalVersion(
+    currentProposalId,
+    commissionId,
+    quoteRev2.result,
+    '2027-01-05T08:00:00Z',
+  )
+  assertValidAuthoring('FrozenProposalTermsSnapshot', frozenCurrent)
+  assertValidV2('FrozenProposalTermsSnapshot', frozenCurrent)
+  assert.equal(frozenCurrent.serviceRevision, 2)
+  assert.equal(frozenCurrent.baseEstimatedTurnaroundWorkingDays, 7)
+  assert.equal(
+    frozenCurrent.resolvedTerms.resolvedFieldValues.estimatedTurnaroundWorkingDays,
+    '7 Working Days',
+  )
+  assert.deepEqual(frozenCurrent.offeredTotal, quoteRev2.result.totalAmount)
+  assert.equal(
+    frozenCurrent.totalEstimatedTurnaroundWorkingDays,
+    quoteRev2.result.estimatedTurnaroundWorkingDays,
+  )
+
+  // A quote with matching commissionId and serviceRevision but a different serviceId is rejected.
+  assertValidProblem(
+    engine.freezeProposalVersion(
+      wrongServiceProposalId,
+      commissionId,
+      { ...quoteRev2.result, serviceId: serviceBId },
+      '2027-01-05T09:00:00Z',
+    ),
+    409,
+    'service_revision_mismatch',
+  )
+  assert.equal(engine.getFrozenProposal(wrongServiceProposalId), undefined)
+
+  // A stale quote also cannot overwrite a preexisting frozen snapshot.
+  assertValidProblem(
+    engine.freezeProposalVersion(
+      currentProposalId,
+      commissionId,
+      quoteRev1.result,
+      '2027-01-05T09:00:00Z',
+    ),
+    409,
+    'service_revision_mismatch',
+  )
+  assert.deepEqual(engine.getFrozenProposal(currentProposalId), frozenCurrent)
 })

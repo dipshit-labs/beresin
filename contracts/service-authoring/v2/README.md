@@ -10,7 +10,7 @@ These checks verify the specification, not runtime execution in Go, the worker, 
 
 ### Shared contract boundaries
 
-`ServiceRevisionRef`, `CommissionServiceBasisRecord`, and `FrozenProposalTermsSnapshot` are published in [`service-authoring.schema.json`](schemas/service-authoring.schema.json) and exposed as OpenAPI components for downstream M05 Commission intake and M09 Proposal workflows; Commission rebase and Proposal send endpoints remain outside issue #137. `getPublicServiceDetail` defines the public read contract consumed by M03.1 public Service pages without modifying existing intake or estimate routes.
+`ServiceRevisionRef`, `CommissionServiceBasisRecord`, and `FrozenProposalTermsSnapshot` are published in [`service-authoring.schema.json`](schemas/service-authoring.schema.json) and exposed as OpenAPI components for downstream M05 Commission intake and M09 Proposal workflows; Commission rebase and Proposal send endpoints remain outside issue #137. `getPublicServiceDetail` and `PublicServiceDetail` define the direct public Service read contract consumed by M03.1 in [issue #138](https://github.com/dipshit-labs/beresin/issues/138) without modifying existing intake or estimate routes. Issue #138 reuses this projection without adding a second Service projection. Publication and slug behavior remain outside issue #137 in issue #138.
 
 ## Authorization, operations, and failure isolation
 
@@ -149,8 +149,10 @@ Go enforces these catalog invariants on `createWorkspaceService` and `updateWork
 - `quote_only` Add-on options and groups that contain only `quote_only` options
 - option-level `agentGuidance` and Service-level `serviceAgentGuidance`
 - `privatePolicyGuidance`, raw `termsDocument`, `fieldSources`, `workspaceDefaultPolicyRef`, and `serviceOverridePolicyRevision`
-  For identical public selections against the same `serviceRevision`, the public estimate total computed from `PublicServiceDetail.pricingBasis` **MUST** equal the authorized Quote total computed from `AuthorizedServicePricingBasis` when no `quote_only` options or confirmed custom items are added. Selection evaluation reuses the `contracts/pricing/v2` guards: `quantity <= maxQuantity` (`422 addon_quantity_exceeds_maximum`), no repeated standalone `addOnId` (`422 duplicate_addon_selection`, exact duplicate entries `400 invalid_request`), no duplicate linked derivation or standalone-plus-linked overlap (`422 duplicate_linked_addon_selection`), required groups (`422 missing_required_addon_group`), and single-choice conflicts (`422 conflicting_addon_selection`).
-  For identical public selections against the same `serviceRevision`, the public estimate total computed from `PublicServiceDetail.pricingBasis` **MUST** equal the authorized Quote total computed from `AuthorizedServicePricingBasis` when no `quote_only` options or confirmed custom items are added.
+
+For identical public selections against the same `serviceRevision` that are valid on both paths, with no `quote_only` options or confirmed custom items added, the public estimate total computed from `PublicServiceDetail.pricingBasis` **MUST** equal the authorized Quote total computed from `AuthorizedServicePricingBasis`. The public estimate ignores required groups that contain only `quote_only` options. The authorized Quote **MUST** still satisfy those groups and returns `422 missing_required_addon_group` when no option from such a group is selected.
+
+Selection evaluation reuses the `contracts/pricing/v2` guards: `quantity <= maxQuantity` (`422 addon_quantity_exceeds_maximum`), no repeated standalone `addOnId` (`422 duplicate_addon_selection`, exact duplicate entries `400 invalid_request`), no duplicate linked derivation or standalone-plus-linked overlap (`422 duplicate_linked_addon_selection`), required groups (`422 missing_required_addon_group`), and single-choice conflicts (`422 conflicting_addon_selection`).
 
 ### Policy-only charge suggestions and Citation alignment
 
