@@ -1,0 +1,1459 @@
+{
+  "fixtureVersion": 1,
+  "accounts": [
+    {
+      "accountId": "11000000-0000-4000-8000-000000000001",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "accountEmail": "PRIVATE_NADIA_ACCOUNT_EMAIL@secret-inbox.invalid",
+      "accountLegalName": "Nadia Sari Private Legal Identity",
+      "oauthSubject": "google-oauth2|private-nadia-subject-998877",
+      "passwordHash": "$argon2id$v=19$m=65536,t=3,p=2$private-nadia-salt$private-nadia-hash",
+      "authMethods": ["password", "google"]
+    },
+    {
+      "accountId": "11000000-0000-4000-8000-000000000002",
+      "workspaceId": "10000000-0000-4000-8000-000000000002",
+      "accountEmail": "PRIVATE_RIVAL_ACCOUNT_EMAIL@secret-inbox.invalid",
+      "accountLegalName": "Bima Pratama Private Legal Identity",
+      "oauthSubject": "google-oauth2|private-rival-subject-554433",
+      "passwordHash": "$argon2id$v=19$m=65536,t=3,p=2$private-rival-salt$private-rival-hash",
+      "authMethods": ["password"]
+    },
+    {
+      "accountId": "11000000-0000-4000-8000-000000000003",
+      "accountEmail": "PRIVATE_CLIENT_ONLY_EMAIL@secret-inbox.invalid",
+      "accountLegalName": "Citra Dewi Private Legal Identity",
+      "oauthSubject": null,
+      "passwordHash": "$argon2id$v=19$m=65536,t=3,p=2$private-client-salt$private-client-hash",
+      "authMethods": ["password"]
+    }
+  ],
+  "forbiddenPublicKeys": [
+    "accountEmail",
+    "accountLegalName",
+    "agentGuidance",
+    "archivedAt",
+    "attachedAt",
+    "authMethods",
+    "briefFiles",
+    "createdAt",
+    "effectivePolicyRef",
+    "email",
+    "fieldSources",
+    "legalName",
+    "lifecycleState",
+    "oauthSubject",
+    "ownerAccountId",
+    "passwordHash",
+    "position",
+    "privatePolicyGuidance",
+    "profileRevision",
+    "published",
+    "quote_only",
+    "retiredSlugs",
+    "serviceAgentGuidance",
+    "serviceOverridePolicyRevision",
+    "sourcePolicyRef",
+    "storageKey",
+    "termsDocument",
+    "updatedAt",
+    "workspaceDefaultPolicyRef",
+    "workspaceId",
+    "workVersionFiles"
+  ],
+  "privateLeakStrings": [
+    "PRIVATE_NADIA_ACCOUNT_EMAIL@secret-inbox.invalid",
+    "Nadia Sari Private Legal Identity",
+    "google-oauth2|private-nadia-subject-998877",
+    "$argon2id$v=19$m=65536,t=3,p=2$private-nadia-salt$private-nadia-hash",
+    "PRIVATE_RIVAL_ACCOUNT_EMAIL@secret-inbox.invalid",
+    "Bima Pratama Private Legal Identity",
+    "google-oauth2|private-rival-subject-554433",
+    "$argon2id$v=19$m=65536,t=3,p=2$private-rival-salt$private-rival-hash",
+    "PRIVATE_CLIENT_ONLY_EMAIL@secret-inbox.invalid",
+    "INTERNAL_SERVICE_GUIDANCE_TOKEN_DO_NOT_LEAK",
+    "INTERNAL_POLICY_GUIDANCE_TOKEN_DO_NOT_LEAK",
+    "INTERNAL_QUOTE_ONLY_OPTION_SECRET",
+    "PRIVATE_BRIEF_FILE_SECRET",
+    "PRIVATE_WORK_VERSION_SECRET",
+    "private-object/"
+  ],
+  "workspaces": [
+    {
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "ownerAccountId": "11000000-0000-4000-8000-000000000001",
+      "profileRevision": 1,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Demo Studio",
+      "designerSlug": "demo-studio",
+      "retiredSlugs": [],
+      "avatar": {
+        "mediaId": "41000000-0000-4000-8000-000000000001",
+        "fileName": "studio-avatar.png",
+        "contentType": "image/png",
+        "sizeBytes": 245760,
+        "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000001/studio-avatar.png",
+        "altText": "Logo lingkaran Demo Studio",
+        "attachedAt": "2027-01-10T08:00:00Z"
+      },
+      "biography": "Ilustrasi karakter dan aset visual editorial dari Bandung.",
+      "publicLinks": [
+        {
+          "linkId": "42000000-0000-4000-8000-000000000001",
+          "label": "Instagram",
+          "url": "https://instagram.com/nadiakarya.example"
+        }
+      ],
+      "portfolio": [
+        {
+          "itemId": "43000000-0000-4000-8000-000000000001",
+          "title": "Poster Festival Kopi",
+          "caption": "Seri ilustrasi editorial untuk acara komunitas.",
+          "media": {
+            "mediaId": "41000000-0000-4000-8000-000000000002",
+            "fileName": "poster-kopi.webp",
+            "contentType": "image/webp",
+            "sizeBytes": 512000,
+            "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000002/poster-kopi.webp",
+            "altText": "Ilustrasi cangkir kopi dengan warna hangat",
+            "attachedAt": "2027-01-10T08:05:00Z"
+          },
+          "position": 0,
+          "createdAt": "2027-01-10T08:05:00Z",
+          "updatedAt": "2027-01-10T08:05:00Z"
+        }
+      ],
+      "updatedAt": "2027-01-10T08:10:00Z"
+    },
+    {
+      "workspaceId": "10000000-0000-4000-8000-000000000002",
+      "ownerAccountId": "11000000-0000-4000-8000-000000000002",
+      "profileRevision": 1,
+      "published": false,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Rival Studio",
+      "designerSlug": "rival-studio",
+      "retiredSlugs": [
+        {
+          "slug": "rival-old",
+          "retiredAt": "2027-01-05T07:00:00Z"
+        }
+      ],
+      "avatar": null,
+      "biography": "Studio grafis independen dari Yogyakarta.",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2027-01-05T07:00:00Z"
+    }
+  ],
+  "mediaUploads": [
+    {
+      "mediaId": "41000000-0000-4000-8000-000000000001",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "purpose": "avatar",
+      "fileName": "studio-avatar.png",
+      "contentType": "image/png",
+      "sizeBytes": 245760,
+      "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000001/studio-avatar.png",
+      "storageKey": "private-object/10000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000001",
+      "completed": true
+    },
+    {
+      "mediaId": "41000000-0000-4000-8000-000000000002",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "purpose": "portfolio",
+      "fileName": "poster-kopi.webp",
+      "contentType": "image/webp",
+      "sizeBytes": 512000,
+      "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000002/poster-kopi.webp",
+      "storageKey": "private-object/10000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000002",
+      "completed": true
+    },
+    {
+      "mediaId": "41000000-0000-4000-8000-000000000003",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "purpose": "portfolio",
+      "fileName": "pending-portfolio.jpg",
+      "contentType": "image/jpeg",
+      "sizeBytes": 300000,
+      "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000003/pending-portfolio.jpg",
+      "storageKey": "private-object/10000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000003",
+      "completed": false
+    },
+    {
+      "mediaId": "41000000-0000-4000-8000-000000000004",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "30000000-0000-4000-8000-000000000001",
+      "purpose": "service_sample",
+      "fileName": "avatar-sample-1.png",
+      "contentType": "image/png",
+      "sizeBytes": 420000,
+      "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000004/avatar-sample-1.png",
+      "storageKey": "private-object/10000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001/41000000-0000-4000-8000-000000000004",
+      "completed": true
+    },
+    {
+      "mediaId": "41000000-0000-4000-8000-000000000005",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "30000000-0000-4000-8000-000000000002",
+      "purpose": "service_sample",
+      "fileName": "other-service-sample.png",
+      "contentType": "image/png",
+      "sizeBytes": 180000,
+      "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000005/other-service-sample.png",
+      "storageKey": "private-object/10000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000002/41000000-0000-4000-8000-000000000005",
+      "completed": true
+    },
+    {
+      "mediaId": "41000000-0000-4000-8000-000000000006",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "purpose": "portfolio",
+      "fileName": "PRIVATE_BRIEF_FILE_SECRET.png",
+      "contentType": "image/png",
+      "sizeBytes": 120000,
+      "url": "https://private.beresin.example/briefs/PRIVATE_BRIEF_FILE_SECRET.png",
+      "storageKey": "private-object/commissions/PRIVATE_BRIEF_FILE_SECRET",
+      "privateKind": "brief_attachment",
+      "completed": true
+    },
+    {
+      "mediaId": "41000000-0000-4000-8000-000000000007",
+      "workspaceId": "10000000-0000-4000-8000-000000000002",
+      "purpose": "portfolio",
+      "fileName": "rival-portfolio.jpg",
+      "contentType": "image/jpeg",
+      "sizeBytes": 210000,
+      "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000007/rival-portfolio.jpg",
+      "storageKey": "private-object/10000000-0000-4000-8000-000000000002/41000000-0000-4000-8000-000000000007",
+      "completed": true
+    },
+    {
+      "mediaId": "41000000-0000-4000-8000-000000000008",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "purpose": "portfolio",
+      "fileName": "PRIVATE_WORK_VERSION_SECRET.webp",
+      "contentType": "image/webp",
+      "sizeBytes": 260000,
+      "url": "https://private.beresin.example/work/PRIVATE_WORK_VERSION_SECRET.webp",
+      "storageKey": "private-object/work/PRIVATE_WORK_VERSION_SECRET",
+      "privateKind": "work_version",
+      "completed": true
+    }
+  ],
+  "services": [
+    {
+      "serviceId": "30000000-0000-4000-8000-000000000001",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceRevision": 1,
+      "serviceSlug": "ilustrasi-avatar",
+      "lifecycleState": "published",
+      "published": true,
+      "serviceIntakeOpen": true,
+      "archivedAt": null,
+      "name": "Ilustrasi Avatar",
+      "summary": "Ilustrasi avatar karakter setengah badan untuk profil media sosial dan komunitas.",
+      "serviceAgentGuidance": "INTERNAL_SERVICE_GUIDANCE_TOKEN_DO_NOT_LEAK",
+      "pricingBasis": {
+        "serviceId": "30000000-0000-4000-8000-000000000001",
+        "serviceRevision": 1,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000001",
+          "revision": 1
+        },
+        "addOnGroups": [
+          {
+            "groupId": "31000000-0000-4000-8000-000000000001",
+            "label": "Tambahan Berkas",
+            "required": false,
+            "selectionMode": "single",
+            "options": [
+              {
+                "addOnId": "32000000-0000-4000-8000-000000000001",
+                "label": "Latar belakang sederhana",
+                "visibility": "client_selectable",
+                "unitRule": {
+                  "kind": "fixed",
+                  "unitAmount": {
+                    "currency": "IDR",
+                    "amount": 150000
+                  }
+                },
+                "defaultQuantity": 1,
+                "maxQuantity": 2,
+                "additionalTurnaround": {
+                  "enabled": true,
+                  "workingDaysPerUnit": 1
+                },
+                "linkedFormChoice": {
+                  "fieldId": "33000000-0000-4000-8000-000000000001",
+                  "optionId": "34000000-0000-4000-8000-000000000001"
+                }
+              },
+              {
+                "addOnId": "32000000-0000-4000-8000-000000000002",
+                "label": "Lisensi kampanye cetak INTERNAL_QUOTE_ONLY_OPTION_SECRET",
+                "visibility": "quote_only",
+                "unitRule": {
+                  "kind": "percentage_of_base",
+                  "basisPoints": 2500
+                },
+                "defaultQuantity": 1,
+                "maxQuantity": 1,
+                "additionalTurnaround": {
+                  "enabled": false
+                },
+                "agentGuidance": "INTERNAL_QUOTE_ONLY_OPTION_SECRET"
+              }
+            ]
+          },
+          {
+            "groupId": "31000000-0000-4000-8000-000000000002",
+            "label": "Internal Only Group",
+            "required": false,
+            "selectionMode": "single",
+            "options": [
+              {
+                "addOnId": "32000000-0000-4000-8000-000000000003",
+                "label": "Internal Rush Review",
+                "visibility": "quote_only",
+                "unitRule": {
+                  "kind": "fixed",
+                  "unitAmount": {
+                    "currency": "IDR",
+                    "amount": 250000
+                  }
+                },
+                "defaultQuantity": 1,
+                "maxQuantity": 1,
+                "additionalTurnaround": {
+                  "enabled": false
+                },
+                "agentGuidance": "INTERNAL_QUOTE_ONLY_OPTION_SECRET"
+              }
+            ]
+          }
+        ]
+      },
+      "effectivePolicy": {
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000001",
+          "revision": 1
+        },
+        "workspaceDefaultPolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000001",
+          "revision": 1
+        },
+        "serviceOverridePolicyRevision": null,
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "workspace_default",
+          "privatePolicyGuidance": "workspace_default"
+        },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan pribadi dan tampilan portofolio non-komersial.",
+        "privatePolicyGuidance": "INTERNAL_POLICY_GUIDANCE_TOKEN_DO_NOT_LEAK",
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "81000000-0000-4000-8000-000000000101",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Karya dari ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "publicDesignerName"
+                  },
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": " mencakup ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "includedRevisionCount"
+                  },
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": " putaran revisi.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 1,
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "30000000-0000-4000-8000-000000000001",
+            "revision": 1
+          },
+          "resolvedFieldValues": {
+            "serviceName": "Ilustrasi Avatar",
+            "publicDesignerName": "Demo Studio",
+            "basePrice": "IDR 500,000",
+            "estimatedTurnaroundWorkingDays": "4 Working Days",
+            "includedRevisionCount": "2"
+          },
+          "renderedPlainText": "Karya dari Demo Studio mencakup 2 putaran revisi.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "81000000-0000-4000-8000-000000000101",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Karya dari ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "resolved-dynamic-field",
+                    "version": 1,
+                    "field": "publicDesignerName",
+                    "renderedText": "Demo Studio"
+                  },
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": " mencakup ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "resolved-dynamic-field",
+                    "version": 1,
+                    "field": "includedRevisionCount",
+                    "renderedText": "2"
+                  },
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": " putaran revisi.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "30000000-0000-4000-8000-000000000001",
+        "serviceRevision": 1,
+        "fields": [
+          {
+            "fieldId": "33000000-0000-4000-8000-000000000001",
+            "answerType": "choice",
+            "selectionMode": "single",
+            "label": "Pilihan latar belakang",
+            "required": false,
+            "options": [
+              {
+                "optionId": "34000000-0000-4000-8000-000000000001",
+                "label": "Latar belakang sederhana",
+                "linkedAddOnId": "32000000-0000-4000-8000-000000000001"
+              }
+            ]
+          }
+        ]
+      },
+      "samples": [
+        {
+          "sampleId": "41000000-0000-4000-8000-000000000004",
+          "fileName": "avatar-sample-1.png",
+          "contentType": "image/png",
+          "sizeBytes": 420000,
+          "url": "https://media.beresin.example/public/41000000-0000-4000-8000-000000000004/avatar-sample-1.png",
+          "altText": "Contoh avatar karakter gaya cat air",
+          "attachedAt": "2027-01-10T08:06:00Z"
+        }
+      ],
+      "updatedAt": "2027-01-10T08:06:00Z"
+    },
+    {
+      "serviceId": "30000000-0000-4000-8000-000000000002",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceRevision": 1,
+      "serviceSlug": "paket-stiker",
+      "lifecycleState": "draft",
+      "published": false,
+      "serviceIntakeOpen": true,
+      "archivedAt": null,
+      "name": "Paket Stiker",
+      "summary": "Enam ilustrasi stiker ekspresif untuk kanal komunitas.",
+      "serviceAgentGuidance": "INTERNAL_SERVICE_GUIDANCE_TOKEN_DO_NOT_LEAK",
+      "pricingBasis": {
+        "serviceId": "30000000-0000-4000-8000-000000000002",
+        "serviceRevision": 1,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 750000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 6,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000002",
+          "revision": 1
+        },
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000002",
+          "revision": 1
+        },
+        "workspaceDefaultPolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000001",
+          "revision": 1
+        },
+        "serviceOverridePolicyRevision": null,
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "workspace_default",
+          "privatePolicyGuidance": "workspace_default"
+        },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan pribadi dan tampilan portofolio non-komersial.",
+        "privatePolicyGuidance": null,
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "81000000-0000-4000-8000-000000000201",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Stiker dibuat oleh ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "publicDesignerName"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 1,
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "30000000-0000-4000-8000-000000000002",
+            "revision": 1
+          },
+          "resolvedFieldValues": {
+            "serviceName": "Paket Stiker",
+            "publicDesignerName": "Demo Studio",
+            "basePrice": "IDR 750,000",
+            "estimatedTurnaroundWorkingDays": "6 Working Days",
+            "includedRevisionCount": "2"
+          },
+          "renderedPlainText": "Stiker dibuat oleh Demo Studio",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "81000000-0000-4000-8000-000000000201",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Stiker dibuat oleh ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "resolved-dynamic-field",
+                    "version": 1,
+                    "field": "publicDesignerName",
+                    "renderedText": "Demo Studio"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "30000000-0000-4000-8000-000000000002",
+        "serviceRevision": 1,
+        "fields": []
+      },
+      "samples": [],
+      "updatedAt": "2027-01-10T08:07:00Z"
+    },
+    {
+      "serviceId": "30000000-0000-4000-8000-000000000003",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceRevision": 1,
+      "serviceSlug": "ilustrasi-banner",
+      "lifecycleState": "published",
+      "published": true,
+      "serviceIntakeOpen": false,
+      "archivedAt": null,
+      "name": "Ilustrasi Banner",
+      "summary": "Banner lebar untuk halaman kampanye digital dan pengumuman rilis.",
+      "serviceAgentGuidance": "INTERNAL_SERVICE_GUIDANCE_TOKEN_DO_NOT_LEAK",
+      "pricingBasis": {
+        "serviceId": "30000000-0000-4000-8000-000000000003",
+        "serviceRevision": 1,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 1200000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 7,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000003",
+          "revision": 1
+        },
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000003",
+          "revision": 1
+        },
+        "workspaceDefaultPolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000001",
+          "revision": 1
+        },
+        "serviceOverridePolicyRevision": null,
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "workspace_default",
+          "privatePolicyGuidance": "workspace_default"
+        },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan digital untuk satu kampanye selama 12 bulan.",
+        "privatePolicyGuidance": null,
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "81000000-0000-4000-8000-000000000301",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Banner oleh ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "publicDesignerName"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 1,
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "30000000-0000-4000-8000-000000000003",
+            "revision": 1
+          },
+          "resolvedFieldValues": {
+            "serviceName": "Ilustrasi Banner",
+            "publicDesignerName": "Demo Studio",
+            "basePrice": "IDR 1,200,000",
+            "estimatedTurnaroundWorkingDays": "7 Working Days",
+            "includedRevisionCount": "2"
+          },
+          "renderedPlainText": "Banner oleh Demo Studio",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "81000000-0000-4000-8000-000000000301",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Banner oleh ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "resolved-dynamic-field",
+                    "version": 1,
+                    "field": "publicDesignerName",
+                    "renderedText": "Demo Studio"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "30000000-0000-4000-8000-000000000003",
+        "serviceRevision": 1,
+        "fields": []
+      },
+      "samples": [],
+      "updatedAt": "2027-01-10T08:08:00Z"
+    },
+    {
+      "serviceId": "30000000-0000-4000-8000-000000000004",
+      "workspaceId": "10000000-0000-4000-8000-000000000002",
+      "serviceRevision": 1,
+      "serviceSlug": "poster-konser",
+      "lifecycleState": "published",
+      "published": true,
+      "serviceIntakeOpen": true,
+      "archivedAt": null,
+      "name": "Poster Konser",
+      "summary": "Desain poster cetak untuk konser musik independen.",
+      "serviceAgentGuidance": "INTERNAL_SERVICE_GUIDANCE_TOKEN_DO_NOT_LEAK",
+      "pricingBasis": {
+        "serviceId": "30000000-0000-4000-8000-000000000004",
+        "serviceRevision": 1,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 900000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000004",
+          "revision": 1
+        },
+        "workspaceDefaultPolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000002",
+          "revision": 1
+        },
+        "serviceOverridePolicyRevision": null,
+        "fieldSources": {
+          "includedRevisionCount": "workspace_default",
+          "offeredUsageRights": "workspace_default",
+          "termsDocument": "workspace_default",
+          "privatePolicyGuidance": "workspace_default"
+        },
+        "includedRevisionCount": 1,
+        "offeredUsageRights": "Cetak lokal maksimal 500 lembar.",
+        "privatePolicyGuidance": null,
+        "termsDocument": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "81000000-0000-4000-8000-000000000401",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Poster oleh ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "dynamic-field",
+                    "version": 1,
+                    "field": "publicDesignerName"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 1,
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "30000000-0000-4000-8000-000000000004",
+            "revision": 1
+          },
+          "resolvedFieldValues": {
+            "serviceName": "Poster Konser",
+            "publicDesignerName": "Rival Studio",
+            "basePrice": "IDR 900,000",
+            "estimatedTurnaroundWorkingDays": "5 Working Days",
+            "includedRevisionCount": "1"
+          },
+          "renderedPlainText": "Poster oleh Rival Studio",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "81000000-0000-4000-8000-000000000401",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Poster oleh ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "resolved-dynamic-field",
+                    "version": 1,
+                    "field": "publicDesignerName",
+                    "renderedText": "Rival Studio"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "30000000-0000-4000-8000-000000000004",
+        "serviceRevision": 1,
+        "fields": []
+      },
+      "samples": [],
+      "updatedAt": "2027-01-10T08:09:00Z"
+    }
+  ],
+  "commissions": [
+    {
+      "commissionId": "50000000-0000-4000-8000-000000000001",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "serviceId": "30000000-0000-4000-8000-000000000001",
+      "submittedBasis": {
+        "serviceId": "30000000-0000-4000-8000-000000000001",
+        "serviceRevision": 1,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000001",
+          "revision": 1
+        }
+      },
+      "activeBasis": {
+        "serviceId": "30000000-0000-4000-8000-000000000001",
+        "serviceRevision": 1,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000001",
+          "revision": 1
+        }
+      },
+      "briefFiles": ["PRIVATE_BRIEF_FILE_SECRET"],
+      "workVersionFiles": ["PRIVATE_WORK_VERSION_SECRET"]
+    }
+  ],
+  "proposalSnapshots": [
+    {
+      "proposalVersionId": "60000000-0000-4000-8000-000000000001",
+      "commissionId": "50000000-0000-4000-8000-000000000001",
+      "serviceId": "30000000-0000-4000-8000-000000000001",
+      "serviceRevision": 1,
+      "publicDesignerName": "Demo Studio",
+      "renderedPlainText": "Karya dari Demo Studio mencakup 2 putaran revisi."
+    }
+  ],
+  "posterQrPaths": {
+    "originalServicePath": "/designers/demo-studio/services/ilustrasi-avatar",
+    "intermediateServicePath": "/designers/studio-nadia/services/ilustrasi-avatar",
+    "canonicalServicePath": "/designers/nadia-karya/services/ilustrasi-avatar",
+    "canonicalBriefPath": "/designers/nadia-karya/services/ilustrasi-avatar/brief"
+  },
+  "publicStorefrontOperations": [
+    {
+      "method": "get",
+      "path": "/workspace/profile",
+      "operationId": "getWorkspaceProfile",
+      "security": "accountSession"
+    },
+    {
+      "method": "patch",
+      "path": "/workspace/profile",
+      "operationId": "updateWorkspaceProfile",
+      "security": "accountSession"
+    },
+    {
+      "method": "post",
+      "path": "/workspace/profile/media-uploads",
+      "operationId": "createWorkspaceProfileMediaUpload",
+      "security": "accountSession"
+    },
+    {
+      "method": "get",
+      "path": "/workspace/services/{serviceId}/storefront",
+      "operationId": "getWorkspaceServiceStorefront",
+      "security": "accountSession"
+    },
+    {
+      "method": "patch",
+      "path": "/workspace/services/{serviceId}/storefront",
+      "operationId": "updateWorkspaceServiceStorefront",
+      "security": "accountSession"
+    },
+    {
+      "method": "post",
+      "path": "/workspace/services/{serviceId}/sample-uploads",
+      "operationId": "createWorkspaceServiceSampleUpload",
+      "security": "accountSession"
+    },
+    {
+      "method": "post",
+      "path": "/workspace/services/{serviceId}/archive",
+      "operationId": "archiveWorkspaceService",
+      "security": "accountSession"
+    },
+    {
+      "method": "get",
+      "path": "/public/designers/{designerSlug}",
+      "operationId": "getPublicDesignerProfile",
+      "security": "public"
+    },
+    {
+      "method": "get",
+      "path": "/public/designers/{designerSlug}/services/{serviceSlug}",
+      "operationId": "getPublicServiceDetail",
+      "security": "public"
+    }
+  ],
+  "problemCodes": [
+    {
+      "status": 400,
+      "code": "invalid_request",
+      "operations": [
+        "updateWorkspaceProfile",
+        "createWorkspaceProfileMediaUpload",
+        "getWorkspaceServiceStorefront",
+        "updateWorkspaceServiceStorefront",
+        "createWorkspaceServiceSampleUpload",
+        "archiveWorkspaceService",
+        "getPublicDesignerProfile",
+        "getPublicServiceDetail"
+      ]
+    },
+    {
+      "status": 401,
+      "code": "unauthorized",
+      "operations": [
+        "getWorkspaceProfile",
+        "updateWorkspaceProfile",
+        "createWorkspaceProfileMediaUpload",
+        "getWorkspaceServiceStorefront",
+        "updateWorkspaceServiceStorefront",
+        "createWorkspaceServiceSampleUpload",
+        "archiveWorkspaceService"
+      ]
+    },
+    {
+      "status": 403,
+      "code": "forbidden",
+      "operations": [
+        "getWorkspaceProfile",
+        "updateWorkspaceProfile",
+        "createWorkspaceProfileMediaUpload",
+        "getWorkspaceServiceStorefront",
+        "updateWorkspaceServiceStorefront",
+        "createWorkspaceServiceSampleUpload",
+        "archiveWorkspaceService"
+      ]
+    },
+    {
+      "status": 404,
+      "code": "not_found",
+      "operations": [
+        "getWorkspaceProfile",
+        "updateWorkspaceProfile",
+        "createWorkspaceProfileMediaUpload",
+        "getWorkspaceServiceStorefront",
+        "updateWorkspaceServiceStorefront",
+        "createWorkspaceServiceSampleUpload",
+        "archiveWorkspaceService",
+        "getPublicDesignerProfile",
+        "getPublicServiceDetail"
+      ]
+    },
+    {
+      "status": 409,
+      "code": "designer_slug_conflict",
+      "operations": ["updateWorkspaceProfile"]
+    },
+    {
+      "status": 409,
+      "code": "profile_revision_conflict",
+      "operations": ["updateWorkspaceProfile"]
+    },
+    {
+      "status": 409,
+      "code": "service_revision_conflict",
+      "operations": ["updateWorkspaceServiceStorefront"]
+    },
+    {
+      "status": 409,
+      "code": "service_archived",
+      "operations": ["updateWorkspaceServiceStorefront", "createWorkspaceServiceSampleUpload"]
+    },
+    {
+      "status": 422,
+      "code": "invalid_profile_configuration",
+      "operations": ["updateWorkspaceProfile"]
+    },
+    {
+      "status": 422,
+      "code": "invalid_public_media",
+      "operations": [
+        "updateWorkspaceProfile",
+        "createWorkspaceProfileMediaUpload",
+        "updateWorkspaceServiceStorefront",
+        "createWorkspaceServiceSampleUpload"
+      ]
+    },
+    {
+      "status": 422,
+      "code": "invalid_terms_document",
+      "operations": ["updateWorkspaceProfile"]
+    }
+  ],
+  "preservedBaselines": {
+    "httpV2Pre138": [
+      {
+        "method": "post",
+        "path": "/accounts",
+        "operationId": "registerPasswordAccount",
+        "security": "public"
+      },
+      {
+        "method": "get",
+        "path": "/session",
+        "operationId": "getSession",
+        "security": "accountSession"
+      },
+      {
+        "method": "delete",
+        "path": "/session",
+        "operationId": "signOutAccount",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/session/password",
+        "operationId": "signInWithPassword",
+        "security": "public"
+      },
+      {
+        "method": "post",
+        "path": "/session/return-destination",
+        "operationId": "resolveReturnDestination",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/session/link-method",
+        "operationId": "linkAccountMethod",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/session/link-method/intents",
+        "operationId": "createLinkMethodIntent",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/session/link-method/intents/{intentId}/proofs/current-password",
+        "operationId": "issueCurrentPasswordLinkProof",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/session/link-method/intents/{intentId}/proofs/target-password/start",
+        "operationId": "startTargetPasswordLinkProof",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/session/link-method/intents/{intentId}/proofs/target-password/confirm",
+        "operationId": "confirmTargetPasswordLinkProof",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/session/link-method/intents/{intentId}/proofs/google/start",
+        "operationId": "startGoogleLinkProof",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/session/link-method/intents/{intentId}/proofs/google/callback",
+        "operationId": "completeGoogleLinkProof",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/auth/google/start",
+        "operationId": "startGoogleAuth",
+        "security": "public"
+      },
+      {
+        "method": "post",
+        "path": "/auth/google/callback",
+        "operationId": "completeGoogleAuth",
+        "security": "public"
+      },
+      {
+        "method": "post",
+        "path": "/auth/email-verification/resend",
+        "operationId": "resendAccountEmailVerification",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/auth/email-verification/confirm",
+        "operationId": "confirmAccountEmailVerification",
+        "security": "public"
+      },
+      {
+        "method": "post",
+        "path": "/auth/password-reset/request",
+        "operationId": "requestPasswordReset",
+        "security": "public"
+      },
+      {
+        "method": "post",
+        "path": "/auth/password-reset/confirm",
+        "operationId": "confirmPasswordReset",
+        "security": "public"
+      },
+      {
+        "method": "post",
+        "path": "/public/designers/{designerSlug}/services/{serviceSlug}/brief-uploads",
+        "operationId": "createBriefUpload",
+        "security": "public"
+      },
+      {
+        "method": "post",
+        "path": "/public/designers/{designerSlug}/services/{serviceSlug}/briefs",
+        "operationId": "submitBrief",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/public/designers/{designerSlug}/services/{serviceSlug}/estimate",
+        "operationId": "calculatePublicEstimate",
+        "security": "public"
+      },
+      {
+        "method": "post",
+        "path": "/workspace/commissions/{commissionId}/quote-calculations",
+        "operationId": "calculateAuthorizedQuote",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/workspace/commissions/{commissionId}/schedule-calculations",
+        "operationId": "calculateCommissionSchedule",
+        "security": "accountSession"
+      },
+      {
+        "method": "get",
+        "path": "/workspace/commissions/{commissionId}/schedule-calculations/{calculationId}",
+        "operationId": "getCommissionScheduleCalculation",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/workspace/commissions/{commissionId}/proposals/send-check",
+        "operationId": "checkProposalSendCapacity",
+        "security": "accountSession"
+      },
+      {
+        "method": "get",
+        "path": "/workspace/default-policy",
+        "operationId": "getWorkspaceDefaultPolicy",
+        "security": "accountSession"
+      },
+      {
+        "method": "patch",
+        "path": "/workspace/default-policy",
+        "operationId": "updateWorkspaceDefaultPolicy",
+        "security": "accountSession"
+      },
+      {
+        "method": "get",
+        "path": "/workspace/services",
+        "operationId": "listWorkspaceServices",
+        "security": "accountSession"
+      },
+      {
+        "method": "post",
+        "path": "/workspace/services",
+        "operationId": "createWorkspaceService",
+        "security": "accountSession"
+      },
+      {
+        "method": "get",
+        "path": "/workspace/services/{serviceId}",
+        "operationId": "getWorkspaceService",
+        "security": "accountSession"
+      },
+      {
+        "method": "patch",
+        "path": "/workspace/services/{serviceId}",
+        "operationId": "updateWorkspaceService",
+        "security": "accountSession"
+      },
+      {
+        "method": "get",
+        "path": "/workspace/services/{serviceId}/revisions/{serviceRevision}",
+        "operationId": "getWorkspaceServiceRevision",
+        "security": "accountSession"
+      },
+      {
+        "method": "get",
+        "path": "/public/designers/{designerSlug}/services/{serviceSlug}",
+        "operationId": "getPublicServiceDetail",
+        "security": "public"
+      }
+    ],
+    "httpV2PublicServiceDetailRequired": [
+      "serviceId",
+      "serviceRevision",
+      "designerSlug",
+      "serviceSlug",
+      "publicDesignerName",
+      "name",
+      "summary",
+      "workspaceIntakeOpen",
+      "serviceIntakeOpen",
+      "pricingBasis",
+      "effectivePolicy",
+      "requestForm"
+    ],
+    "httpV1PublicCatalog": [
+      {
+        "method": "get",
+        "path": "/public/designers/{designerSlug}/services",
+        "operationId": "listPublicServices",
+        "security": "public"
+      },
+      {
+        "method": "get",
+        "path": "/public/designers/{designerSlug}/services/{serviceSlug}",
+        "operationId": "getPublicService",
+        "security": "public"
+      }
+    ],
+    "httpInternalV2": [
+      {
+        "method": "post",
+        "path": "/analysis-runs/brief-evidence",
+        "operationId": "readBriefEvidence",
+        "security": "workerBearer"
+      },
+      {
+        "method": "post",
+        "path": "/analysis-runs/quote-calculations",
+        "operationId": "calculateRunQuote",
+        "security": "workerBearer"
+      },
+      {
+        "method": "post",
+        "path": "/analysis-runs/schedule-calculations",
+        "operationId": "calculateRunSchedule",
+        "security": "workerBearer"
+      }
+    ]
+  },
+  "intakeMatrix": [
+    {
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": true,
+      "submissionAvailable": true,
+      "unavailableReason": null
+    },
+    {
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": true,
+      "submissionAvailable": false,
+      "unavailableReason": "workspace_intake_closed"
+    },
+    {
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": false,
+      "submissionAvailable": false,
+      "unavailableReason": "service_intake_closed"
+    },
+    {
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": false,
+      "submissionAvailable": false,
+      "unavailableReason": "both_intakes_closed"
+    }
+  ],
+  "unsafePublicUrls": [
+    "http://instagram.com/nadiakarya.example",
+    "javascript:alert(1)",
+    "data:text/html,<h1>hi</h1>",
+    "https://user:pass@instagram.com/nadiakarya",
+    "https:///no-host",
+    "https://instagram.com/with space",
+    "https://studio.example:99999/work"
+  ]
+}

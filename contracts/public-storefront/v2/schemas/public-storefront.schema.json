@@ -1,0 +1,1006 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json",
+  "title": "Public Profile, portfolio, Service storefront projection, and slug history definitions",
+  "description": "Canonical JSON Schema definitions for owner Profile editing, public Designer Profile projection, public media upload requests, Service storefront lifecycle state, retired designer slug history, single-hop alias resolution, intake status, and additive PublicServiceDetail storefront fields.",
+  "$defs": {
+    "Slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "maxLength": 80
+    },
+    "PublicDisplayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "PortfolioItemTitle": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "CatalogServiceName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "CatalogServiceSummaryText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "CatalogTurnaroundWorkingDays": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "NullablePublicBiography": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "\\S"
+    },
+    "NullablePortfolioCaption": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "PublicLinkLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "\\S"
+    },
+    "PublicHttpsUrl": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 512,
+      "pattern": "^https://(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:[/?#][^\\s]*)?$"
+    },
+    "PublicImageContentType": {
+      "type": "string",
+      "enum": ["image/png", "image/jpeg", "image/webp"]
+    },
+    "PublicImageFileName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^(?!\\s*\\.\\.?\\s*$)(?=.*\\S)[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "PublicImageSizeBytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000
+    },
+    "NullablePublicAltText": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "\\S"
+    },
+    "CanonicalProfilePath": {
+      "type": "string",
+      "format": "uri-reference",
+      "maxLength": 91,
+      "pattern": "^/designers/(?=[a-z0-9-]{1,80}$)[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "CanonicalServicePath": {
+      "type": "string",
+      "format": "uri-reference",
+      "maxLength": 181,
+      "pattern": "^/designers/(?=[a-z0-9-]{1,80}/)[a-z0-9]+(?:-[a-z0-9]+)*/services/(?=[a-z0-9-]{1,80}$)[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "PublicMediaAssetFields": {
+      "type": "object",
+      "required": ["mediaId", "fileName", "contentType", "sizeBytes", "url", "altText"],
+      "properties": {
+        "mediaId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "fileName": {
+          "$ref": "#/$defs/PublicImageFileName"
+        },
+        "contentType": {
+          "$ref": "#/$defs/PublicImageContentType"
+        },
+        "sizeBytes": {
+          "$ref": "#/$defs/PublicImageSizeBytes"
+        },
+        "url": {
+          "$ref": "#/$defs/PublicHttpsUrl"
+        },
+        "altText": {
+          "$ref": "#/$defs/NullablePublicAltText"
+        }
+      }
+    },
+    "PublicMediaAsset": {
+      "allOf": [{ "$ref": "#/$defs/PublicMediaAssetFields" }],
+      "type": "object",
+      "unevaluatedProperties": false
+    },
+    "OwnerPublicMediaAsset": {
+      "allOf": [{ "$ref": "#/$defs/PublicMediaAssetFields" }],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["attachedAt"],
+      "properties": {
+        "attachedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "PublicServiceSampleFields": {
+      "type": "object",
+      "required": ["sampleId", "fileName", "contentType", "sizeBytes", "url", "altText"],
+      "properties": {
+        "sampleId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "fileName": {
+          "$ref": "#/$defs/PublicImageFileName"
+        },
+        "contentType": {
+          "$ref": "#/$defs/PublicImageContentType"
+        },
+        "sizeBytes": {
+          "$ref": "#/$defs/PublicImageSizeBytes"
+        },
+        "url": {
+          "$ref": "#/$defs/PublicHttpsUrl"
+        },
+        "altText": {
+          "$ref": "#/$defs/NullablePublicAltText"
+        }
+      }
+    },
+    "PublicServiceSample": {
+      "allOf": [{ "$ref": "#/$defs/PublicServiceSampleFields" }],
+      "type": "object",
+      "unevaluatedProperties": false
+    },
+    "OwnerServiceSample": {
+      "allOf": [{ "$ref": "#/$defs/PublicServiceSampleFields" }],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["attachedAt"],
+      "properties": {
+        "attachedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "PublicProfileLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["linkId", "label", "url"],
+      "properties": {
+        "linkId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "$ref": "#/$defs/PublicLinkLabel"
+        },
+        "url": {
+          "$ref": "#/$defs/PublicHttpsUrl"
+        }
+      }
+    },
+    "PublicProfileLinkInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "url"],
+      "properties": {
+        "linkId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "$ref": "#/$defs/PublicLinkLabel"
+        },
+        "url": {
+          "$ref": "#/$defs/PublicHttpsUrl"
+        }
+      }
+    },
+    "PublicPortfolioItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["itemId", "title", "caption", "media"],
+      "properties": {
+        "itemId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "title": {
+          "$ref": "#/$defs/PortfolioItemTitle"
+        },
+        "caption": {
+          "$ref": "#/$defs/NullablePortfolioCaption"
+        },
+        "media": {
+          "$ref": "#/$defs/PublicMediaAsset"
+        }
+      }
+    },
+    "OwnerPortfolioItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["itemId", "title", "caption", "media", "position", "createdAt", "updatedAt"],
+      "properties": {
+        "itemId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "title": {
+          "$ref": "#/$defs/PortfolioItemTitle"
+        },
+        "caption": {
+          "$ref": "#/$defs/NullablePortfolioCaption"
+        },
+        "media": {
+          "$ref": "#/$defs/OwnerPublicMediaAsset"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "PortfolioItemInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "caption", "mediaId"],
+      "properties": {
+        "itemId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "title": {
+          "$ref": "#/$defs/PortfolioItemTitle"
+        },
+        "caption": {
+          "$ref": "#/$defs/NullablePortfolioCaption"
+        },
+        "mediaId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "altText": {
+          "$ref": "#/$defs/NullablePublicAltText"
+        }
+      }
+    },
+    "AvatarAttachmentInput": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mediaId"],
+          "properties": {
+            "mediaId": {
+              "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+            },
+            "altText": {
+              "$ref": "#/$defs/NullablePublicAltText"
+            }
+          }
+        }
+      ]
+    },
+    "ServiceSampleAttachmentInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sampleId"],
+      "properties": {
+        "sampleId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "altText": {
+          "$ref": "#/$defs/NullablePublicAltText"
+        }
+      }
+    },
+    "RetiredDesignerSlug": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "retiredAt"],
+      "properties": {
+        "slug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "retiredAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "PublicProfileSlugResolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestedDesignerSlug",
+        "canonicalDesignerSlug",
+        "resolvedViaAlias",
+        "canonicalPath",
+        "destinationKind"
+      ],
+      "properties": {
+        "requestedDesignerSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "canonicalDesignerSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "resolvedViaAlias": {
+          "type": "boolean"
+        },
+        "canonicalPath": {
+          "$ref": "#/$defs/CanonicalProfilePath"
+        },
+        "destinationKind": {
+          "type": "string",
+          "const": "designer_profile"
+        }
+      }
+    },
+    "PublicServiceSlugResolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestedDesignerSlug",
+        "canonicalDesignerSlug",
+        "resolvedViaAlias",
+        "canonicalPath",
+        "destinationKind"
+      ],
+      "properties": {
+        "requestedDesignerSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "canonicalDesignerSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "resolvedViaAlias": {
+          "type": "boolean"
+        },
+        "canonicalPath": {
+          "$ref": "#/$defs/CanonicalServicePath"
+        },
+        "destinationKind": {
+          "type": "string",
+          "const": "direct_service"
+        }
+      }
+    },
+    "PublicIntakeStatus": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "workspaceIntakeOpen",
+            "serviceIntakeOpen",
+            "submissionAvailable",
+            "unavailableReason"
+          ],
+          "properties": {
+            "workspaceIntakeOpen": {
+              "type": "boolean",
+              "const": true
+            },
+            "serviceIntakeOpen": {
+              "type": "boolean",
+              "const": true
+            },
+            "submissionAvailable": {
+              "type": "boolean",
+              "const": true
+            },
+            "unavailableReason": {
+              "type": "null",
+              "const": null
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "workspaceIntakeOpen",
+            "serviceIntakeOpen",
+            "submissionAvailable",
+            "unavailableReason"
+          ],
+          "properties": {
+            "workspaceIntakeOpen": {
+              "type": "boolean",
+              "const": false
+            },
+            "serviceIntakeOpen": {
+              "type": "boolean",
+              "const": true
+            },
+            "submissionAvailable": {
+              "type": "boolean",
+              "const": false
+            },
+            "unavailableReason": {
+              "type": "string",
+              "const": "workspace_intake_closed"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "workspaceIntakeOpen",
+            "serviceIntakeOpen",
+            "submissionAvailable",
+            "unavailableReason"
+          ],
+          "properties": {
+            "workspaceIntakeOpen": {
+              "type": "boolean",
+              "const": true
+            },
+            "serviceIntakeOpen": {
+              "type": "boolean",
+              "const": false
+            },
+            "submissionAvailable": {
+              "type": "boolean",
+              "const": false
+            },
+            "unavailableReason": {
+              "type": "string",
+              "const": "service_intake_closed"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "workspaceIntakeOpen",
+            "serviceIntakeOpen",
+            "submissionAvailable",
+            "unavailableReason"
+          ],
+          "properties": {
+            "workspaceIntakeOpen": {
+              "type": "boolean",
+              "const": false
+            },
+            "serviceIntakeOpen": {
+              "type": "boolean",
+              "const": false
+            },
+            "submissionAvailable": {
+              "type": "boolean",
+              "const": false
+            },
+            "unavailableReason": {
+              "type": "string",
+              "const": "both_intakes_closed"
+            }
+          }
+        }
+      ]
+    },
+    "PublicServiceDesignerSummary": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["publicDisplayName", "designerSlug"],
+      "properties": {
+        "publicDisplayName": {
+          "$ref": "#/$defs/PublicDisplayName"
+        },
+        "designerSlug": {
+          "$ref": "#/$defs/Slug"
+        }
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["profilePublished", "profilePath", "avatar"],
+              "properties": {
+                "profilePublished": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "profilePath": {
+                  "$ref": "#/$defs/CanonicalProfilePath"
+                },
+                "avatar": {
+                  "oneOf": [{ "$ref": "#/$defs/PublicMediaAsset" }, { "type": "null" }]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["profilePublished", "profilePath", "avatar"],
+              "properties": {
+                "profilePublished": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "profilePath": {
+                  "type": "null"
+                },
+                "avatar": {
+                  "type": "null"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "PublicEffectivePolicySummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["includedRevisionCount", "offeredUsageRights"],
+      "properties": {
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "PublicCatalogServiceSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serviceId",
+        "serviceRevision",
+        "serviceSlug",
+        "canonicalServicePath",
+        "name",
+        "summary",
+        "startingPrice",
+        "baseEstimatedTurnaroundWorkingDays",
+        "samples",
+        "serviceIntakeOpen",
+        "intakeStatus",
+        "effectivePolicySummary"
+      ],
+      "properties": {
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "serviceSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "canonicalServicePath": {
+          "$ref": "#/$defs/CanonicalServicePath"
+        },
+        "name": {
+          "$ref": "#/$defs/CatalogServiceName"
+        },
+        "summary": {
+          "$ref": "#/$defs/CatalogServiceSummaryText"
+        },
+        "startingPrice": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "baseEstimatedTurnaroundWorkingDays": {
+          "$ref": "#/$defs/CatalogTurnaroundWorkingDays"
+        },
+        "samples": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/PublicServiceSample"
+          }
+        },
+        "serviceIntakeOpen": {
+          "type": "boolean"
+        },
+        "intakeStatus": {
+          "$ref": "#/$defs/PublicIntakeStatus"
+        },
+        "effectivePolicySummary": {
+          "$ref": "#/$defs/PublicEffectivePolicySummary"
+        }
+      }
+    },
+    "OwnerWorkspaceProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspaceId",
+        "profileRevision",
+        "published",
+        "workspaceIntakeOpen",
+        "publicDisplayName",
+        "designerSlug",
+        "retiredSlugs",
+        "canonicalProfilePath",
+        "avatar",
+        "biography",
+        "publicLinks",
+        "portfolio",
+        "updatedAt"
+      ],
+      "properties": {
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "profileRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "workspaceIntakeOpen": {
+          "type": "boolean"
+        },
+        "publicDisplayName": {
+          "$ref": "#/$defs/PublicDisplayName"
+        },
+        "designerSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "retiredSlugs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RetiredDesignerSlug"
+          }
+        },
+        "canonicalProfilePath": {
+          "$ref": "#/$defs/CanonicalProfilePath"
+        },
+        "avatar": {
+          "oneOf": [{ "$ref": "#/$defs/OwnerPublicMediaAsset" }, { "type": "null" }]
+        },
+        "biography": {
+          "$ref": "#/$defs/NullablePublicBiography"
+        },
+        "publicLinks": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/PublicProfileLink"
+          }
+        },
+        "portfolio": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/OwnerPortfolioItem"
+          }
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "UpdateWorkspaceProfileRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "not": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedProfileRevision": {}
+        }
+      },
+      "properties": {
+        "expectedProfileRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "workspaceIntakeOpen": {
+          "type": "boolean"
+        },
+        "publicDisplayName": {
+          "$ref": "#/$defs/PublicDisplayName"
+        },
+        "designerSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "avatar": {
+          "$ref": "#/$defs/AvatarAttachmentInput"
+        },
+        "biography": {
+          "$ref": "#/$defs/NullablePublicBiography"
+        },
+        "publicLinks": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/PublicProfileLinkInput"
+          }
+        },
+        "portfolio": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/PortfolioItemInput"
+          }
+        }
+      }
+    },
+    "CreateWorkspaceProfileMediaUploadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["purpose", "fileName", "contentType", "sizeBytes"],
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "enum": ["avatar", "portfolio"]
+        },
+        "fileName": {
+          "$ref": "#/$defs/PublicImageFileName"
+        },
+        "contentType": {
+          "$ref": "#/$defs/PublicImageContentType"
+        },
+        "sizeBytes": {
+          "$ref": "#/$defs/PublicImageSizeBytes"
+        }
+      }
+    },
+    "CreateWorkspaceServiceSampleUploadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileName", "contentType", "sizeBytes"],
+      "properties": {
+        "fileName": {
+          "$ref": "#/$defs/PublicImageFileName"
+        },
+        "contentType": {
+          "$ref": "#/$defs/PublicImageContentType"
+        },
+        "sizeBytes": {
+          "$ref": "#/$defs/PublicImageSizeBytes"
+        }
+      }
+    },
+    "OwnerServiceStorefrontState": {
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": [
+        "serviceId",
+        "workspaceId",
+        "serviceRevision",
+        "serviceSlug",
+        "canonicalServicePath",
+        "serviceIntakeOpen",
+        "workspaceIntakeOpen",
+        "samples",
+        "updatedAt"
+      ],
+      "properties": {
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "serviceSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "canonicalServicePath": {
+          "$ref": "#/$defs/CanonicalServicePath"
+        },
+        "serviceIntakeOpen": {
+          "type": "boolean"
+        },
+        "workspaceIntakeOpen": {
+          "type": "boolean"
+        },
+        "samples": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/OwnerServiceSample"
+          }
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["lifecycleState", "published", "intakeStatus", "archivedAt"],
+              "properties": {
+                "lifecycleState": {
+                  "type": "string",
+                  "const": "draft"
+                },
+                "published": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "intakeStatus": {
+                  "$ref": "#/$defs/PublicIntakeStatus"
+                },
+                "archivedAt": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["lifecycleState", "published", "intakeStatus", "archivedAt"],
+              "properties": {
+                "lifecycleState": {
+                  "type": "string",
+                  "const": "published"
+                },
+                "published": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "intakeStatus": {
+                  "$ref": "#/$defs/PublicIntakeStatus"
+                },
+                "archivedAt": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["lifecycleState", "published", "intakeStatus", "archivedAt"],
+              "properties": {
+                "lifecycleState": {
+                  "type": "string",
+                  "const": "archived"
+                },
+                "published": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "intakeStatus": {
+                  "type": "null"
+                },
+                "archivedAt": {
+                  "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "UpdateWorkspaceServiceStorefrontRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "not": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedServiceRevision": {}
+        }
+      },
+      "properties": {
+        "expectedServiceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "serviceIntakeOpen": {
+          "type": "boolean"
+        },
+        "samples": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/ServiceSampleAttachmentInput"
+          }
+        }
+      }
+    },
+    "PublicDesignerProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "designerSlug",
+        "publicDisplayName",
+        "avatar",
+        "biography",
+        "publicLinks",
+        "portfolio",
+        "workspaceIntakeOpen",
+        "slugResolution",
+        "services"
+      ],
+      "properties": {
+        "designerSlug": {
+          "$ref": "#/$defs/Slug"
+        },
+        "publicDisplayName": {
+          "$ref": "#/$defs/PublicDisplayName"
+        },
+        "avatar": {
+          "oneOf": [{ "$ref": "#/$defs/PublicMediaAsset" }, { "type": "null" }]
+        },
+        "biography": {
+          "$ref": "#/$defs/NullablePublicBiography"
+        },
+        "publicLinks": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/PublicProfileLink"
+          }
+        },
+        "portfolio": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "$ref": "#/$defs/PublicPortfolioItem"
+          }
+        },
+        "workspaceIntakeOpen": {
+          "type": "boolean"
+        },
+        "slugResolution": {
+          "$ref": "#/$defs/PublicProfileSlugResolution"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PublicCatalogServiceSummary"
+          }
+        }
+      }
+    },
+    "StorefrontPublicServiceDetailOverlay": {
+      "type": "object",
+      "required": ["samples", "slugResolution", "intakeStatus", "designerProfile"],
+      "properties": {
+        "samples": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/PublicServiceSample"
+          }
+        },
+        "slugResolution": {
+          "$ref": "#/$defs/PublicServiceSlugResolution"
+        },
+        "intakeStatus": {
+          "$ref": "#/$defs/PublicIntakeStatus"
+        },
+        "designerProfile": {
+          "$ref": "#/$defs/PublicServiceDesignerSummary"
+        }
+      }
+    }
+  }
+}
