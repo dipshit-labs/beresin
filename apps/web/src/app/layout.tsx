@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 
 import { Figtree, Nunito } from 'next/font/google'
 
-import { ToastProvider } from '@/components/ui/toast'
+import { AppProviders } from '@/providers'
 
 import './globals.css'
 
@@ -33,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html className={`${nunito.variable} ${figtree.variable} h-full antialiased`} lang="id">
       <body className="bg-surface-canvas text-ink-primary flex min-h-full flex-col">
-        <ToastProvider>{children}</ToastProvider>
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   )

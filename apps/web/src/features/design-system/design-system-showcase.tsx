@@ -53,6 +53,8 @@ import {
   PROPOSAL_STATUSES,
 } from '@/lib/status'
 
+import { SharedV2FeedbackSection } from './shared-v2-feedback-section'
+
 const USAGE_RIGHTS_OPTIONS = [
   { label: 'Penggunaan pribadi (tanpa biaya tambahan)', value: 'Personal' },
   { label: 'Penggunaan komersial (+50% dari harga dasar)', value: 'Commercial' },
@@ -876,6 +878,9 @@ export function DesignSystemShowcase() {
             </TabsContent>
           </Tabs>
         </section>
+
+        {/* 5. Shared HTTP v2 Providers, Transport & Indonesian Feedback */}
+        <SharedV2FeedbackSection />
       </main>
 
       <Dialog
