@@ -334,11 +334,41 @@ const V2_CODE_MESSAGES: Readonly<
     message:
       'Pendaftaran dengan email ini tidak dapat diselesaikan. Coba login atau atur ulang kata sandi.',
   },
+  registration_disabled: {
+    title: 'Pendaftaran belum dibuka',
+    message:
+      'Pendaftaran akun baru dengan kata sandi belum dibuka untuk publik saat ini. Jika sudah punya akun, masuk lewat tab Login atau atur ulang kata sandi lewat emailmu.',
+  },
   verification_token_expired: {
     title: 'Link verifikasi sudah kedaluwarsa',
     message:
       'Link verifikasi email berlaku 24 jam dan sudah kedaluwarsa. Login dulu lalu kirim ulang link verifikasi baru.',
   },
+}
+
+const EXPLICIT_503_ERROR_CODES = new Set(['email_unavailable', 'registration_disabled'])
+
+function normalize503AccountError(
+  error: ApiError,
+  fieldErrors: Readonly<Record<string, string>>,
+): NormalizedAccountError {
+  const mapped = EXPLICIT_503_ERROR_CODES.has(error.code) ? V2_CODE_MESSAGES[error.code] : undefined
+  if (mapped) {
+    return {
+      code: error.code,
+      fieldErrors,
+      message: mapped.message,
+      status: error.status,
+      title: mapped.title,
+    }
+  }
+  return {
+    code: error.code,
+    fieldErrors,
+    message: 'Server Beresin sedang tidak dapat dijangkau. Periksa koneksimu lalu coba lagi.',
+    status: error.status,
+    title: 'Koneksi terganggu',
+  }
 }
 
 export function normalizeAccountV2Error(
@@ -358,22 +388,7 @@ export function normalizeAccountV2Error(
   const fieldErrors = mapProblemFieldErrors(error.errors)
 
   if (error.isNetworkError || error.status === 503) {
-    if (error.code === 'email_unavailable') {
-      return {
-        code: error.code,
-        fieldErrors,
-        message: V2_CODE_MESSAGES.email_unavailable.message,
-        status: error.status,
-        title: V2_CODE_MESSAGES.email_unavailable.title,
-      }
-    }
-    return {
-      code: error.code,
-      fieldErrors,
-      message: 'Server Beresin sedang tidak dapat dijangkau. Periksa koneksimu lalu coba lagi.',
-      status: error.status,
-      title: 'Koneksi terganggu',
-    }
+    return normalize503AccountError(error, fieldErrors)
   }
 
   if (error.status === 429) {

@@ -146,4 +146,85 @@ describe('account-v2 HTTP transport and error normalization', () => {
       status: 405,
     })
   })
+
+  it('distinguishes 503 registration_disabled and email_unavailable from generic upstream outages', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: 'about:blank',
+            code: 'registration_disabled',
+            detail: 'Public password registration is currently disabled.',
+            status: 503,
+            title: 'Service Unavailable',
+          }),
+          {
+            status: 503,
+            headers: {
+              'cache-control': 'no-store',
+              'content-type': 'application/problem+json',
+            },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: 'about:blank',
+            code: 'email_unavailable',
+            detail: 'Mail delivery is temporarily unavailable.',
+            status: 503,
+            title: 'Service Unavailable',
+          }),
+          { headers: { 'content-type': 'application/problem+json' }, status: 503 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: 'about:blank',
+            code: 'upstream_unavailable',
+            detail: 'Upstream Go API unreachable.',
+            status: 503,
+            title: 'Service Unavailable',
+          }),
+          { headers: { 'content-type': 'application/problem+json' }, status: 503 },
+        ),
+      )
+
+    const api = createAccountV2Transport({ fetchImpl: fetchMock })
+
+    const registrationDisabledErr = await api
+      .registerPasswordAccount({
+        email: 'client@example.org',
+        password: 'password-aman-2027',
+      })
+      .catch(error => normalizeAccountV2Error(error, 'registration'))
+    expect(registrationDisabledErr).toMatchObject({
+      code: 'registration_disabled',
+      status: 503,
+      title: 'Pendaftaran belum dibuka',
+      message:
+        'Pendaftaran akun baru dengan kata sandi belum dibuka untuk publik saat ini. Jika sudah punya akun, masuk lewat tab Login atau atur ulang kata sandi lewat emailmu.',
+    })
+
+    const emailUnavailableErr = await api
+      .resendEmailVerification()
+      .catch(error => normalizeAccountV2Error(error, 'verify_resend'))
+    expect(emailUnavailableErr).toMatchObject({
+      code: 'email_unavailable',
+      status: 503,
+      title: 'Pengiriman email belum tersedia',
+    })
+
+    const generic503Err = await api
+      .getSession()
+      .catch(error => normalizeAccountV2Error(error, 'session'))
+    expect(generic503Err).toMatchObject({
+      code: 'upstream_unavailable',
+      status: 503,
+      title: 'Koneksi terganggu',
+    })
+  })
 })

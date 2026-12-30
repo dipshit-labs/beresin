@@ -11,6 +11,15 @@ const config = loadE2EConfig()
 
 const REFLOW_WIDTHS = [1440, 1024, 768, 320] as const
 
+/**
+ * Provisional test fixture helper for seeding fictional unverified Accounts.
+ *
+ * Per M01 Team Lead decision (#71#issuecomment-8209038054) and #145 handoff
+ * (#145#issuecomment-8209097299), default `POST /api/v2/accounts` returns `503
+ * registration_disabled` under M01.8 (#152) and public registration stays disabled. Real-stack
+ * execution awaits coordination with @azuraopal on #152 for the isolated test registration fixture
+ * (without any public bypass).
+ */
 async function registerFictionalFixtureAccount(
   email: string,
   password: string,
@@ -31,7 +40,7 @@ async function registerFictionalFixtureAccount(
   })
   if (response.status !== 201) {
     throw new Error(
-      `Failed to seed fictional Account fixture via real Go POST /api/v2/accounts (HTTP ${response.status}).`,
+      `Failed to seed fictional Account fixture via isolated Go registration fixture (HTTP ${response.status}). Coordinate isolated test provisioning with #152 before running real-stack E2E.`,
     )
   }
   const body = (await response.json()) as {
@@ -189,13 +198,27 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
         ctxB.page.getByRole('heading', { name: 'Link verifikasi tidak valid' }),
       ).toBeVisible()
 
-      // Record factual behavior of independent pre-existing session in Context A after verification
+      // Per M01 security decision (#71#issuecomment-8209038054, #145#issuecomment-8209097299):
+      // verification in Context B (without Context A's session cookie) MUST revoke the
+      // pre-existing independent session in Context A so it never inherits verified authority.
       const sessionAAfterVerify = await readSessionStatus(ctxA.page)
-      expect(sessionAAfterVerify.status).toBe(200)
-      expect(sessionAAfterVerify.body?.accountId).toBe(fixture.accountId)
-      expect(sessionAAfterVerify.body?.emailVerified).toBe(true)
+      expect(sessionAAfterVerify.status).toBe(401)
+      await ctxA.page.goto('/dashboard')
+      await expect(
+        ctxA.page.getByRole('heading', { name: 'Sesi akunmu sudah habis' }),
+      ).toBeVisible()
 
-      // 5. Establish a second active session in Context C before password reset
+      // 5. Re-establish two fresh active sessions in Context A and Context C before password reset
+      await ctxA.page.goto('/auth')
+      await ctxA.page.getByLabel(/^Email$/i).fill(email)
+      await ctxA.page.getByLabel(/^Kata sandi$/i).fill(initialPassword)
+      await ctxA.page.getByRole('button', { name: 'Login', exact: true }).click()
+      await expect(ctxA.page).toHaveURL(/\/dashboard$/)
+      const reSignedSessionA = await readSessionStatus(ctxA.page)
+      expect(reSignedSessionA.status).toBe(200)
+      expect(reSignedSessionA.body?.accountId).toBe(fixture.accountId)
+      expect(reSignedSessionA.body?.emailVerified).toBe(true)
+
       await ctxC.page.goto('/auth')
       await ctxC.page.getByLabel(/^Email$/i).fill(email)
       await ctxC.page.getByLabel(/^Kata sandi$/i).fill(initialPassword)
@@ -356,6 +379,114 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
       await ctxA.context.close()
       await ctxB.context.close()
       await ctxC.context.close()
+    }
+  })
+
+  test('retains only the presenting same-Account session on verification, revokes other sessions of that Account, and leaves unrelated Accounts untouched', async ({
+    browser,
+  }) => {
+    const tag = createUniqueRunTag()
+    const targetEmail = `m01-same-session-${tag}@example.org`
+    const targetPassword = `Beresin-Sandi-Target-${tag}`
+    const unrelatedEmail = `m01-unrelated-${tag}@example.org`
+    const unrelatedPassword = `Beresin-Sandi-Lain-${tag}`
+    const mailpitUrl = resolveMailpitBaseUrl()
+    const seenMailIds = new Set<string>()
+    const sensitiveTokens = new Set<string>()
+
+    // Seed target unverified Account and an unrelated Account via isolated fixture (#152)
+    const targetFixture = await registerFictionalFixtureAccount(targetEmail, targetPassword)
+    const verifyMail = await waitForAuthEmailLink({
+      expectedPath: '/auth/email-verification',
+      mailpitUrl,
+      recipient: targetEmail,
+      seenMessageIds: seenMailIds,
+    })
+    seenMailIds.add(verifyMail.messageId)
+    expect(verifyMail.hasQueryToken).toBe(false)
+    const verifyToken = extractRawTokenForLeakAssertion(verifyMail.url)
+    sensitiveTokens.add(verifyToken)
+
+    const unrelatedFixture = await registerFictionalFixtureAccount(
+      unrelatedEmail,
+      unrelatedPassword,
+    )
+
+    const presentingCtx = await openIsolatedContext(browser, config.baseUrl)
+    const otherSameAccountCtx = await openIsolatedContext(browser, config.baseUrl)
+    const unrelatedCtx = await openIsolatedContext(browser, config.baseUrl)
+
+    const guardPresenting = attachTokenAndErrorGuards(presentingCtx.page, sensitiveTokens)
+    const guardOther = attachTokenAndErrorGuards(otherSameAccountCtx.page, sensitiveTokens)
+
+    try {
+      // Sign in both sessions of target Account and one session of unrelated Account
+      for (const [ctx, email, password] of [
+        [presentingCtx, targetEmail, targetPassword],
+        [otherSameAccountCtx, targetEmail, targetPassword],
+        [unrelatedCtx, unrelatedEmail, unrelatedPassword],
+      ] as const) {
+        await ctx.page.goto('/auth')
+        await ctx.page.getByLabel(/^Email$/i).fill(email)
+        await ctx.page.getByLabel(/^Kata sandi$/i).fill(password)
+        await ctx.page.getByRole('button', { name: 'Login', exact: true }).click()
+        await expect(ctx.page).toHaveURL(/\/dashboard$/)
+        expect((await readSessionStatus(ctx.page)).status).toBe(200)
+      }
+
+      // Redeem verification proof inside presentingCtx (carries valid same-Account session cookie)
+      const verifyTarget = new URL(verifyMail.url)
+      const confirmResponsePromise = presentingCtx.page.waitForResponse(
+        res =>
+          res.url().includes('/api/v2/auth/email-verification/confirm') &&
+          res.request().method() === 'POST',
+      )
+
+      await presentingCtx.page.goto(`${config.baseUrl}${verifyTarget.pathname}${verifyTarget.hash}`)
+      const confirmResponse = await confirmResponsePromise
+      expect(confirmResponse.status()).toBe(200)
+      expect(confirmResponse.headers()['set-cookie']).toBeUndefined()
+      const confirmBody = (await confirmResponse.json()) as {
+        readonly sessionActive: boolean
+        readonly verified: boolean
+      }
+      expect(confirmBody.verified).toBe(true)
+      expect(confirmBody.sessionActive).toBe(true)
+
+      await expect(
+        presentingCtx.page.getByRole('heading', { name: 'Verifikasi selesai' }),
+      ).toBeVisible()
+      await expect(
+        presentingCtx.page.getByRole('button', { name: /Lanjut ke Dashboard Klien/i }),
+      ).toBeVisible()
+
+      // Presenting same-Account session remains valid & verified without issuing a new cookie
+      const presentingSession = await readSessionStatus(presentingCtx.page)
+      expect(presentingSession.status).toBe(200)
+      expect(presentingSession.body?.accountId).toBe(targetFixture.accountId)
+      expect(presentingSession.body?.emailVerified).toBe(true)
+
+      // Other pre-existing session of the SAME Account is revoked (401 -> Sesi habis)
+      const otherSameAccountSession = await readSessionStatus(otherSameAccountCtx.page)
+      expect(otherSameAccountSession.status).toBe(401)
+      await otherSameAccountCtx.page.reload()
+      await expect(
+        otherSameAccountCtx.page.getByRole('heading', { name: 'Sesi akunmu sudah habis' }),
+      ).toBeVisible()
+
+      // Unrelated Account session remains completely untouched (200)
+      const unrelatedSession = await readSessionStatus(unrelatedCtx.page)
+      expect(unrelatedSession.status).toBe(200)
+      expect(unrelatedSession.body?.accountId).toBe(unrelatedFixture.accountId)
+
+      expect(guardPresenting.tokenLeaks).toStrictEqual([])
+      expect(guardOther.tokenLeaks).toStrictEqual([])
+      expect(guardPresenting.pageErrors).toStrictEqual([])
+      expect(guardOther.pageErrors).toStrictEqual([])
+    } finally {
+      await presentingCtx.context.close()
+      await otherSameAccountCtx.context.close()
+      await unrelatedCtx.context.close()
     }
   })
 })
