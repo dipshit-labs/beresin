@@ -280,7 +280,19 @@ func TestPrivateRunQuoteBoundRevisionAndScopedRoles(t *testing.T) {
 		input["commissionId"], newer.ServiceRevision)
 	checkRunQuoteProblem(t, server, workerBearer, evidenceJSON(t, reordered), http.StatusConflict, "stale_run_input")
 	requireQuoteCount(t, database, 3)
+
+	// Exercise the database guard with the broader DELETE grant from the old role reconciler.
+	execEvidenceFixture(t, database, `GRANT DELETE ON public.run_quote_calculations TO beresin_api`)
+	_, err = api.Exec(t.Context(), `DELETE FROM public.run_quote_calculations WHERE id = $1`, first.QuoteRef.ID)
+	expectQuotePGError(t, err, "23514")
 	assertQuoteSnapshot(t, database, fixture, first, savedResponse)
+	requireQuoteCount(t, database, 3)
+
+	// Fixture cleanup can still remove evidence through the command's foreign key.
+	deleted, err := api.Exec(t.Context(), `DELETE FROM public.agent_commands WHERE id = $1`, fixture.Command["commandId"])
+	require.NoError(t, err)
+	require.EqualValues(t, 1, deleted.RowsAffected())
+	requireQuoteCount(t, database, 0)
 }
 
 func expectQuotePGError(t *testing.T, err error, code string) {

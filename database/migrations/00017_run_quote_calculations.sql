@@ -18,17 +18,25 @@ CREATE TABLE public.run_quote_calculations (
 CREATE INDEX run_quote_calculations_command_idx ON public.run_quote_calculations (command_id);
 
 -- +goose StatementBegin
-CREATE FUNCTION public.prevent_run_quote_calculation_update() RETURNS trigger
+CREATE FUNCTION public.protect_run_quote_calculation() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
+    -- The parent is already gone during an FK cascade. A direct delete
+    -- remains blocked even after an older reconciler grants table privileges.
+    IF TG_OP = 'DELETE' AND NOT EXISTS (
+        SELECT 1 FROM public.agent_commands
+        WHERE id = OLD.command_id AND schema_version = OLD.schema_version
+    ) THEN
+        RETURN OLD;
+    END IF;
     RAISE EXCEPTION 'Run Quote calculation snapshot is immutable' USING ERRCODE = '23514';
 END;
 $$;
 -- +goose StatementEnd
 
-CREATE TRIGGER prevent_run_quote_calculation_update
-BEFORE UPDATE ON public.run_quote_calculations
-FOR EACH ROW EXECUTE FUNCTION public.prevent_run_quote_calculation_update();
+CREATE TRIGGER protect_run_quote_calculation
+BEFORE UPDATE OR DELETE ON public.run_quote_calculations
+FOR EACH ROW EXECUTE FUNCTION public.protect_run_quote_calculation();
 
 -- +goose StatementBegin
 DO $$
@@ -56,4 +64,4 @@ $$;
 -- +goose StatementEnd
 
 DROP TABLE public.run_quote_calculations;
-DROP FUNCTION public.prevent_run_quote_calculation_update();
+DROP FUNCTION public.protect_run_quote_calculation();
