@@ -172,6 +172,106 @@ func TestV2ToolCallActivityMigrationAndRollbackGuard(t *testing.T) {
 	require.Equal(t, 1, preserved)
 }
 
+func TestServiceAuthoringV2MigrationAndRollbackGuard(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 16)
+
+	// Empty v2 Service authoring tables roll back cleanly from 16 to 15 and re-apply cleanly.
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 15))
+	testutil.MigrateUpTo(t, iso, 16)
+
+	// Existing v1 rows stay intact and archiving a Service does not increment revision.
+	g := seedMinimalCommission(t, ctx, iso.Pool, "svc-authoring-v2-mig")
+	var rev int64
+	require.NoError(t, iso.Pool.QueryRow(ctx, `UPDATE services SET archived_at = now(), updated_at = now() WHERE id = $1 RETURNING revision`, g.serviceID).Scan(&rev))
+	require.Equal(t, int64(1), rev, "archiving a Service must not increment serviceRevision")
+
+	// Archiving must also stay excluded from v1 Workspace default cascade.
+	_, err := iso.Pool.Exec(ctx, `UPDATE workspaces SET default_policy_included_revisions = 4 WHERE id = $1`, g.workspaceID)
+	require.NoError(t, err)
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT revision FROM services WHERE id = $1`, g.serviceID).Scan(&rev))
+	require.Equal(t, int64(1), rev, "Workspace default update must not advance archived Services")
+
+	// Insert v2 Workspace default policy and v2 Service with immutable snapshot + Commission basis.
+	policyID := uuid.New()
+	v2ServiceID := uuid.New()
+	v2CommissionID := uuid.New()
+
+	var policyRev int64
+	require.NoError(t, iso.Pool.QueryRow(ctx, `
+		INSERT INTO workspace_default_policies (
+			workspace_id, policy_id, public_designer_name, included_revision_count,
+			offered_usage_rights, terms_document, private_policy_guidance
+		) VALUES ($1, $2, 'Raka Studio', 2, 'Personal use.', '{}'::jsonb, NULL)
+		RETURNING policy_revision
+	`, g.workspaceID, policyID).Scan(&policyRev))
+	require.Equal(t, int64(1), policyRev)
+
+	// Trigger rejects policy_id mutation and monotonically bumps policy_revision.
+	_, err = iso.Pool.Exec(ctx, `UPDATE workspace_default_policies SET policy_id = $2 WHERE workspace_id = $1`, g.workspaceID, uuid.New())
+	requirePgErrorCode(t, err, "23514")
+
+	require.NoError(t, iso.Pool.QueryRow(ctx, `
+		INSERT INTO services (
+			id, workspace_id, authoring_schema_version, slug, title, description,
+			intake_open, base_price
+		) VALUES ($1, $2, 2, 'character-v2', 'Character V2', 'Structured service.', TRUE, 500000)
+		RETURNING revision
+	`, v2ServiceID, g.workspaceID).Scan(&rev))
+	require.Equal(t, int64(1), rev)
+
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO service_authoring_configs (
+			service_id, workspace_id, base_estimated_turnaround_working_days, service_override_policy_revision,
+			inherit_included_revision_count, inherit_offered_usage_rights,
+			inherit_terms_document, inherit_private_policy_guidance,
+			add_on_groups, policy_configuration, service_agent_guidance, request_form_config
+		) VALUES ($1, $2, 5, 0, TRUE, TRUE, TRUE, TRUE, '[]'::jsonb, '{}'::jsonb, NULL, '{}'::jsonb)
+	`, v2ServiceID, g.workspaceID)
+	require.NoError(t, err)
+
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO service_authoring_revisions (
+			service_id, service_revision, workspace_id, slug, name, summary,
+			service_intake_open, public_designer_name, base_price_currency, base_price_amount,
+			base_estimated_turnaround_working_days, pricing_basis, policy_configuration,
+			effective_policy, service_agent_guidance, request_form
+		) VALUES (
+			$1, 1, $2, 'character-v2', 'Character V2', 'Structured service.',
+			TRUE, 'Raka Studio', 'IDR', 500000, 5, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, NULL, '{}'::jsonb
+		)
+	`, v2ServiceID, g.workspaceID)
+	require.NoError(t, err)
+
+	// Revision snapshots are immutable.
+	_, err = iso.Pool.Exec(ctx, `UPDATE service_authoring_revisions SET name = 'Mutated' WHERE service_id = $1 AND service_revision = 1`, v2ServiceID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Commission submitted basis is immutable.
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot, status)
+		VALUES ($1, $2, $3, 'Character V2', 'Open')
+	`, v2CommissionID, g.workspaceID, v2ServiceID)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO commission_service_bases (commission_id, workspace_id, service_id, submitted_service_revision, active_service_revision)
+		VALUES ($1, $2, $3, 1, 1)
+	`, v2CommissionID, g.workspaceID, v2ServiceID)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `UPDATE commission_service_bases SET submitted_service_revision = 2 WHERE commission_id = $1`, v2CommissionID)
+	requirePgErrorCode(t, err, "23514")
+
+	// Rollback must be blocked while v2 authoring data exists.
+	requirePgErrorCode(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 15), "23514")
+
+	var preserved int
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT count(*) FROM service_authoring_revisions WHERE service_id = $1`, v2ServiceID).Scan(&preserved))
+	require.Equal(t, 1, preserved)
+}
+
 func TestMigrationsUpDownAndConstraints(t *testing.T) {
 	t.Parallel()
 

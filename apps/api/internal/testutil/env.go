@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -244,6 +245,7 @@ func NewTestEnv(t *testing.T) *TestEnv {
 
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB:             iso.Pool,
+		Contracts:      os.DirFS(filepath.Join(iso.MigrationsDir, "..", "..", "contracts")),
 		Email:          emailStub,
 		AccountEmail:   emailStub,
 		Storage:        storageStub,

@@ -131,6 +131,7 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	accountEmail, _ := email.(boundaries.AccountEmailSender)
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB:                      pool,
+		Contracts:               os.DirFS(filepath.Join(cfg.MigrationsDir, "..", "..", "contracts")),
 		DisableDemoAutoReset:    !cfg.DemoAutoReset,
 		DemoVerificationByEmail: cfg.DemoVerificationByEmail,
 		DemoOperatorToken:       cfg.DemoOperatorToken,
