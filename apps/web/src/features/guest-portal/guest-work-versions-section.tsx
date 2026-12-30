@@ -97,6 +97,7 @@ function GuestReviewPanel({
   const { toast } = useToast()
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
+  const [noteErrorFocusRequest, setNoteErrorFocusRequest] = useState(0)
   const [pendingDecision, setPendingDecision] = useState<ReviewDecision | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<{
@@ -105,6 +106,7 @@ function GuestReviewPanel({
     readonly title: string
   } | null>(null)
 
+  const reviewNoteRef = useRef<HTMLTextAreaElement>(null)
   const lockRef = useRef(false)
   const mountedRef = useRef(true)
 
@@ -114,6 +116,12 @@ function GuestReviewPanel({
       mountedRef.current = false
     }
   }, [])
+
+  useEffect(() => {
+    if (noteErrorFocusRequest > 0 && noteError && !submitting) {
+      reviewNoteRef.current?.focus()
+    }
+  }, [noteErrorFocusRequest, noteError, submitting])
 
   if (review.status !== 'Pending' || readOnly) {
     return <ResolvedReviewItem review={review} />
@@ -126,6 +134,7 @@ function GuestReviewPanel({
           ? 'Tuliskan catatan perubahan yang dibutuhkan sebelum meminta revisi.'
           : 'Tuliskan catatan singkat persetujuan Anda (wajib sesuai aturan tinjauan formal).',
       )
+      setNoteErrorFocusRequest(count => count + 1)
       return
     }
     setNoteError(null)
@@ -142,6 +151,7 @@ function GuestReviewPanel({
     if (!trimmedNote) {
       setPendingDecision(null)
       setNoteError('Catatan tinjauan wajib diisi.')
+      setNoteErrorFocusRequest(count => count + 1)
       return
     }
 
@@ -229,6 +239,7 @@ function GuestReviewPanel({
       ) : null}
 
       <Textarea
+        ref={reviewNoteRef}
         required
         disabled={submitting}
         error={noteError ?? undefined}
@@ -321,8 +332,10 @@ function GuestWorkVersionCard({
   const { toast } = useToast()
   const [commentBody, setCommentBody] = useState('')
   const [commentError, setCommentError] = useState<string | null>(null)
+  const [commentErrorFocusRequest, setCommentErrorFocusRequest] = useState(0)
   const [submittingComment, setSubmittingComment] = useState(false)
 
+  const commentTextareaRef = useRef<HTMLTextAreaElement>(null)
   const lockRef = useRef(false)
   const mountedRef = useRef(true)
 
@@ -333,6 +346,12 @@ function GuestWorkVersionCard({
     }
   }, [])
 
+  useEffect(() => {
+    if (commentErrorFocusRequest > 0 && commentError && !submittingComment) {
+      commentTextareaRef.current?.focus()
+    }
+  }, [commentErrorFocusRequest, commentError, submittingComment])
+
   async function handleSubmitComment() {
     if (lockRef.current || readOnly) {
       return
@@ -340,6 +359,7 @@ function GuestWorkVersionCard({
     const trimmed = commentBody.trim()
     if (!trimmed) {
       setCommentError('Tuliskan komentar sebelum mengirim.')
+      setCommentErrorFocusRequest(count => count + 1)
       return
     }
 
@@ -371,6 +391,7 @@ function GuestWorkVersionCard({
       }
       const normalized = normalizeApiError(error, 'guest_portal')
       setCommentError(normalized.message)
+      setCommentErrorFocusRequest(count => count + 1)
     } finally {
       lockRef.current = false
       if (mountedRef.current) {
@@ -476,6 +497,7 @@ function GuestWorkVersionCard({
         {!readOnly ? (
           <div className="space-y-2">
             <Textarea
+              ref={commentTextareaRef}
               disabled={submittingComment}
               error={commentError ?? undefined}
               id={`guest-comment-${version.id}`}

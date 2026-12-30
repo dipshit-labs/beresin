@@ -128,6 +128,13 @@ interface SharedFormErrors {
   timezone?: string
 }
 
+const CURRENCY_DISPLAY = {
+  IDR: { placeholder: '450000', prefix: 'Rp', zeroLabel: 'Rp0' },
+  USD: { placeholder: '150', prefix: '$', zeroLabel: '$0' },
+} as const
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
+
 export function DesignSystemShowcase() {
   const { toast } = useToast()
 
@@ -158,9 +165,20 @@ export function DesignSystemShowcase() {
   const basePriceRef = useRef<HTMLInputElement>(null)
 
   const currentSectionCopy = SECTION_COPY[workspaceSection]
+  const currencyDisplay = currency === 'USD' ? CURRENCY_DISPLAY.USD : CURRENCY_DISPLAY.IDR
 
-  function clearFieldError(field: keyof SharedFormErrors) {
-    if (formErrors[field]) {
+  function invalidateFormSuccess() {
+    if (formStatus !== 'idle') {
+      setFormStatus('idle')
+    }
+    if (statusAnnouncement) {
+      setStatusAnnouncement('')
+    }
+  }
+
+  function handleFormFieldChange(field?: keyof SharedFormErrors) {
+    invalidateFormSuccess()
+    if (field && formErrors[field]) {
       setFormErrors(prev => ({ ...prev, [field]: undefined }))
     }
   }
@@ -170,7 +188,7 @@ export function DesignSystemShowcase() {
 
     const nextErrors: SharedFormErrors = {}
     const trimmedEmail = email.trim()
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
       nextErrors.email = 'Masukkan alamat email yang valid agar tautan verifikasi bisa dikirim.'
     }
     if (!city.trim()) {
@@ -180,8 +198,8 @@ export function DesignSystemShowcase() {
       nextErrors.timezone = 'Pilih zona waktu yang sesuai.'
     }
     const parsedPrice = Number(basePrice)
-    if (!basePrice.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
-      nextErrors.basePrice = 'Masukkan harga dasar lebih besar dari Rp0.'
+    if (!basePrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      nextErrors.basePrice = `Masukkan harga dasar lebih besar dari ${currencyDisplay.zeroLabel}.`
     }
 
     setFormErrors(nextErrors)
@@ -195,8 +213,7 @@ export function DesignSystemShowcase() {
 
     for (const [key, element] of orderedFields) {
       if (nextErrors[key]) {
-        setFormStatus('idle')
-        setStatusAnnouncement('')
+        invalidateFormSuccess()
         element?.focus()
         return
       }
@@ -477,7 +494,7 @@ export function DesignSystemShowcase() {
                     value={email}
                     onChange={event => {
                       setEmail(event.target.value)
-                      clearFieldError('email')
+                      handleFormFieldChange('email')
                     }}
                   />
 
@@ -493,7 +510,7 @@ export function DesignSystemShowcase() {
                       value={city}
                       onChange={event => {
                         setCity(event.target.value)
-                        clearFieldError('city')
+                        handleFormFieldChange('city')
                       }}
                     />
 
@@ -508,7 +525,7 @@ export function DesignSystemShowcase() {
                       value={timezone}
                       onValueChange={nextValue => {
                         setTimezone(nextValue)
-                        clearFieldError('timezone')
+                        handleFormFieldChange('timezone')
                       }}
                     />
                   </div>
@@ -521,12 +538,12 @@ export function DesignSystemShowcase() {
                       inputMode="numeric"
                       label="Harga dasar"
                       name="serviceBasePrice"
-                      placeholder="450000"
-                      prefix="Rp"
+                      placeholder={currencyDisplay.placeholder}
+                      prefix={currencyDisplay.prefix}
                       value={basePrice}
                       onChange={event => {
                         setBasePrice(event.target.value)
-                        clearFieldError('basePrice')
+                        handleFormFieldChange('basePrice')
                       }}
                     />
 
@@ -535,7 +552,10 @@ export function DesignSystemShowcase() {
                       name="serviceCurrency"
                       options={CURRENCY_OPTIONS}
                       value={currency}
-                      onValueChange={setCurrency}
+                      onValueChange={nextValue => {
+                        setCurrency(nextValue)
+                        handleFormFieldChange('basePrice')
+                      }}
                     />
                   </div>
 
@@ -546,14 +566,20 @@ export function DesignSystemShowcase() {
                       name="turnaroundDays"
                       suffix="hari kerja"
                       value={turnaroundDays}
-                      onChange={event => setTurnaroundDays(event.target.value)}
+                      onChange={event => {
+                        setTurnaroundDays(event.target.value)
+                        handleFormFieldChange()
+                      }}
                     />
 
                     <Select
                       label="Hak penggunaan"
                       options={USAGE_RIGHTS_OPTIONS}
                       value={usageRights}
-                      onValueChange={setUsageRights}
+                      onValueChange={nextValue => {
+                        setUsageRights(nextValue)
+                        handleFormFieldChange()
+                      }}
                     />
                   </div>
 
@@ -562,7 +588,10 @@ export function DesignSystemShowcase() {
                     label="Judul layanan"
                     placeholder="Poster Konser A3, 300 DPI"
                     value={briefTitle}
-                    onChange={event => setBriefTitle(event.target.value)}
+                    onChange={event => {
+                      setBriefTitle(event.target.value)
+                      handleFormFieldChange()
+                    }}
                   />
 
                   <Textarea
@@ -572,7 +601,10 @@ export function DesignSystemShowcase() {
                     maxLength={300}
                     rows={3}
                     value={briefDescription}
-                    onChange={event => setBriefDescription(event.target.value)}
+                    onChange={event => {
+                      setBriefDescription(event.target.value)
+                      handleFormFieldChange()
+                    }}
                   />
 
                   <div className="border-border-subtle space-y-3 border-t pt-3">
@@ -580,13 +612,19 @@ export function DesignSystemShowcase() {
                       checked={agreeTerms}
                       description="Termasuk 2 kali revisi minor dan penyerahan berkas akhir resolusi tinggi."
                       label="Saya telah membaca aturan layanan dan jadwal estimasi"
-                      onCheckedChange={setAgreeTerms}
+                      onCheckedChange={checked => {
+                        setAgreeTerms(checked)
+                        handleFormFieldChange()
+                      }}
                     />
                     <Toggle
                       checked={intakeOpen}
                       description="Menutup penerimaan akan menghentikan permintaan baru tanpa mengganggu proyek aktif."
                       label="Buka penerimaan permintaan baru"
-                      onCheckedChange={setIntakeOpen}
+                      onCheckedChange={checked => {
+                        setIntakeOpen(checked)
+                        handleFormFieldChange()
+                      }}
                     />
                   </div>
 
@@ -609,8 +647,7 @@ export function DesignSystemShowcase() {
                         setEmail('')
                         setTimezone(null)
                         setFormErrors({})
-                        setFormStatus('idle')
-                        setStatusAnnouncement('')
+                        invalidateFormSuccess()
                       }}
                     >
                       Atur ulang contoh
