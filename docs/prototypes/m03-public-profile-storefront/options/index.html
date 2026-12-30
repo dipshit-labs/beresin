@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Perbandingan Struktur Profil Publik &amp; Storefront · Beresin</title>
+    <link rel="stylesheet" href="./options.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-stage">Lewati ke konten utama</a>
+
+    <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <nav
+      class="compare-bar"
+      aria-label="Kontrol perbandingan struktur profil publik dan storefront"
+    >
+      <div class="compare-bar-inner">
+        <div class="compare-row compare-row-primary">
+          <span class="compare-bar-title">Opsi struktur</span>
+          <div class="compare-group" role="group" aria-label="Pilih opsi Owner atau Visitor">
+            <button
+              type="button"
+              class="compare-btn"
+              id="switch-owner-a"
+              data-mode="owner-a"
+              aria-pressed="true"
+            >
+              Owner A · Split Preview
+            </button>
+            <button
+              type="button"
+              class="compare-btn"
+              id="switch-owner-b"
+              data-mode="owner-b"
+              aria-pressed="false"
+            >
+              Owner B · 1 Kolom + Tab
+            </button>
+            <button
+              type="button"
+              class="compare-btn"
+              id="switch-visitor-a"
+              data-mode="visitor-a"
+              aria-pressed="false"
+            >
+              Visitor A · Tab Editorial
+            </button>
+            <button
+              type="button"
+              class="compare-btn"
+              id="switch-visitor-b"
+              data-mode="visitor-b"
+              aria-pressed="false"
+            >
+              Visitor B · Gulir Vertikal
+            </button>
+            <button
+              type="button"
+              class="compare-btn compare-btn-poster"
+              id="switch-direct-service"
+              data-mode="direct-service"
+              aria-pressed="false"
+            >
+              Tautan Poster · Layanan Langsung
+            </button>
+          </div>
+        </div>
+
+        <div class="compare-row compare-row-states">
+          <span class="compare-bar-label">Status visibilitas</span>
+          <div
+            class="compare-group compare-group-states"
+            role="group"
+            aria-label="Simulasi status visibilitas dan penerimaan brief"
+          >
+            <button
+              type="button"
+              class="state-pill"
+              id="state-published-open"
+              data-visibility-state="published-open"
+              aria-pressed="true"
+            >
+              Tayang &amp; Buka
+            </button>
+            <button
+              type="button"
+              class="state-pill"
+              id="state-unpublished"
+              data-visibility-state="unpublished"
+              aria-pressed="false"
+            >
+              Belum tayang
+            </button>
+            <button
+              type="button"
+              class="state-pill"
+              id="state-workspace-closed"
+              data-visibility-state="workspace-closed"
+              aria-pressed="false"
+            >
+              Tutup semua brief
+            </button>
+            <button
+              type="button"
+              class="state-pill"
+              id="state-service-closed"
+              data-visibility-state="service-closed"
+              aria-pressed="false"
+            >
+              Tutup per layanan
+            </button>
+            <button
+              type="button"
+              class="state-pill"
+              id="state-archived"
+              data-visibility-state="archived"
+              aria-pressed="false"
+            >
+              Layanan diarsipkan
+            </button>
+          </div>
+
+          <div class="compare-link-sim" id="compare-link-sim" aria-label="Uji tautan publik">
+            <button
+              type="button"
+              class="link-sim-btn"
+              id="sim-link-current"
+              data-sim-link="current"
+            >
+              Link baru
+            </button>
+            <button type="button" class="link-sim-btn" id="sim-link-former" data-sim-link="former">
+              Link lama
+            </button>
+            <button type="button" class="link-sim-btn" id="sim-link-poster" data-sim-link="poster">
+              QR Poster
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div id="app-root"></div>
+
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden>
+      <div
+        id="mobile-drawer"
+        class="mobile-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-drawer-title"
+        tabindex="-1"
+      >
+        <div class="drawer-head">
+          <h2 id="mobile-drawer-title" class="drawer-title">Menu workspace</h2>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-drawer
+            aria-label="Tutup menu workspace"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="18"
+              height="18"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="drawer-body" id="mobile-drawer-body"></div>
+      </div>
+    </div>
+
+    <div id="toast-region" class="toast-region" aria-label="Notifikasi"></div>
+
+    <script src="./options.js"></script>
+  </body>
+</html>

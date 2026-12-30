@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Marka Studio Nadia">
+  <rect width="120" height="120" rx="28" fill="#e1efe6" />
+  <circle cx="60" cy="60" r="38" fill="#fcfbf7" stroke="#123e35" stroke-width="3" />
+  <path d="M60 28 L77 62 L60 90 L43 62 Z" fill="#14604b" />
+  <path d="M60 28 L77 62 L60 62 Z" fill="#123e35" />
+  <circle cx="60" cy="59" r="6" fill="#ffe895" />
+  <rect x="58" y="65" width="4" height="25" rx="2" fill="#fcfbf7" />
+  <circle cx="88" cy="34" r="7" fill="#ee926c" />
+</svg>

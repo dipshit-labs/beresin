@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Profil Publik &amp; Storefront · Beresin</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-stage">Lewati ke konten utama</a>
+
+    <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <div id="app-root"></div>
+
+    <!-- Mobile Workspace Navigation Drawer -->
+    <div id="nav-drawer-backdrop" class="overlay-backdrop" hidden>
+      <div
+        id="mobile-nav-drawer"
+        class="side-drawer side-drawer-start"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mobile-nav-title"
+        tabindex="-1"
+      >
+        <div class="drawer-head">
+          <h2 id="mobile-nav-title" class="drawer-title">Menu workspace</h2>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-nav-drawer
+            aria-label="Tutup menu workspace"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="18"
+              height="18"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="drawer-body" id="mobile-nav-body"></div>
+      </div>
+    </div>
+
+    <!-- Confirmation Dialog (Archive, Close Workspace Intake, Remove Portfolio) -->
+    <div id="confirm-backdrop" class="overlay-backdrop overlay-center" hidden>
+      <div
+        id="confirm-dialog"
+        class="confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-desc"
+        tabindex="-1"
+      >
+        <h2 id="confirm-title" class="confirm-title"></h2>
+        <p id="confirm-desc" class="confirm-desc"></p>
+        <div class="confirm-actions">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            id="confirm-cancel-btn"
+            data-confirm-cancel
+          >
+            Batal
+          </button>
+          <button type="button" class="btn btn-danger" id="confirm-accept-btn" data-confirm-accept>
+            Lanjutkan
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype Inspector Floating Trigger (Hidden in ?capture=clean) -->
+    <button
+      type="button"
+      id="inspector-trigger"
+      class="inspector-fab"
+      aria-haspopup="dialog"
+      aria-controls="inspector-drawer"
+      aria-expanded="false"
+      title="Buka Prototype Inspector (Alt+P)"
+    >
+      <span>Prototipe</span>
+      <span aria-hidden="true">▾</span>
+    </button>
+
+    <!-- Prototype Inspector Drawer (Collapsed by default, Alt+P) -->
+    <div id="inspector-backdrop" class="overlay-backdrop overlay-end" hidden>
+      <aside
+        id="inspector-drawer"
+        class="side-drawer side-drawer-end"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="inspector-title"
+        tabindex="-1"
+      >
+        <div class="drawer-head">
+          <div>
+            <h2 id="inspector-title" class="drawer-title">Prototype Inspector</h2>
+            <p class="drawer-sub">Simulasi lokal in-memory · Pintasan Alt+P</p>
+          </div>
+          <button
+            type="button"
+            class="icon-btn"
+            data-close-inspector
+            aria-label="Tutup Prototype Inspector"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              width="18"
+              height="18"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="drawer-body inspector-body" id="inspector-body"></div>
+      </aside>
+    </div>
+
+    <div id="toast-region" class="toast-region" aria-label="Notifikasi"></div>
+
+    <script src="./prototype.js"></script>
+  </body>
+</html>

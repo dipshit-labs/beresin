@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480" role="img" aria-label="Ilustrasi Paket Stiker Ekspresi 12 Pose">
+  <rect width="640" height="480" fill="#f4f2eb" />
+  <rect x="44" y="40" width="552" height="400" rx="24" fill="#fcfbf7" stroke="#123e35" stroke-width="2" stroke-opacity="0.14" />
+  <g transform="translate(88 86)">
+    <rect x="0" y="0" width="132" height="132" rx="24" fill="#e1efe6" />
+    <path fill="#123e35" d="M36 62 L40 36 Q42 28 50 33 L62 42 Q66 40 70 42 L82 33 Q90 28 92 36 L96 62 C108 106 24 106 36 62 Z" />
+    <circle cx="55" cy="64" r="4" fill="#fcfbf7" />
+    <circle cx="77" cy="64" r="4" fill="#fcfbf7" />
+    <path d="M57 76 Q66 84 75 76" stroke="#fcfbf7" stroke-width="3.5" stroke-linecap="round" fill="none" />
+    <circle cx="66" cy="70" r="3.5" fill="#ffd7c6" />
+  </g>
+  <g transform="translate(254 86)">
+    <rect x="0" y="0" width="132" height="132" rx="24" fill="#fff9e2" />
+    <circle cx="66" cy="68" r="34" fill="#14604b" />
+    <path d="M46 64 Q53 56 60 64 M72 64 Q79 56 86 64" stroke="#fcfbf7" stroke-width="3.5" stroke-linecap="round" fill="none" />
+    <path d="M54 78 Q66 88 78 78" stroke="#ffe895" stroke-width="4" stroke-linecap="round" fill="none" />
+    <path d="M98 30 L102 40 L112 44 L102 48 L98 58 L94 48 L84 44 L94 40 Z" fill="#ee926c" />
+  </g>
+  <g transform="translate(420 86)">
+    <rect x="0" y="0" width="132" height="132" rx="24" fill="#fff2eb" />
+    <rect x="30" y="34" width="72" height="64" rx="18" fill="#123e35" />
+    <circle cx="54" cy="62" r="5" fill="#ffe895" />
+    <circle cx="78" cy="62" r="5" fill="#ffe895" />
+    <rect x="52" y="77" width="28" height="5" rx="2.5" fill="#ffd7c6" />
+  </g>
+  <g transform="translate(88 250)">
+    <rect x="0" y="0" width="298" height="142" rx="20" fill="#eaf8ef" />
+    <rect x="24" y="28" width="128" height="14" rx="7" fill="#14604b" />
+    <rect x="24" y="54" width="224" height="10" rx="5" fill="#123e35" fill-opacity="0.28" />
+    <rect x="24" y="74" width="186" height="10" rx="5" fill="#123e35" fill-opacity="0.2" />
+    <rect x="24" y="100" width="84" height="22" rx="11" fill="#ffe895" />
+    <rect x="118" y="100" width="96" height="22" rx="11" fill="#ffd7c6" />
+  </g>
+  <g transform="translate(420 250)">
+    <rect x="0" y="0" width="132" height="142" rx="20" fill="#123e35" />
+    <circle cx="66" cy="58" r="24" fill="#ee926c" />
+    <circle cx="66" cy="58" r="10" fill="#fcfbf7" />
+    <rect x="28" y="100" width="76" height="10" rx="5" fill="#fcfbf7" fill-opacity="0.82" />
+    <rect x="40" y="118" width="52" height="8" rx="4" fill="#c2eed2" />
+  </g>
+</svg>

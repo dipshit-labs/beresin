@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480" role="img" aria-label="Ilustrasi Kemasan Keramik Lokal Dieline">
+  <rect width="640" height="480" fill="#eff7f1" />
+  <rect x="52" y="44" width="536" height="392" rx="24" fill="#fcfbf7" stroke="#123e35" stroke-width="2" stroke-opacity="0.14" />
+  <g transform="translate(96 86)">
+    <rect x="0" y="46" width="212" height="264" rx="18" fill="#14604b" />
+    <path d="M0 72 L212 72" stroke="#fcfbf7" stroke-width="2" stroke-dasharray="8 6" stroke-opacity="0.55" />
+    <circle cx="106" cy="176" r="56" fill="#fcfbf7" />
+    <path d="M84 198 C84 166 128 166 128 198 Z" fill="#ee926c" />
+    <circle cx="106" cy="154" r="16" fill="#ffe895" />
+    <rect x="44" y="256" width="124" height="12" rx="6" fill="#fcfbf7" />
+    <rect x="64" y="278" width="84" height="8" rx="4" fill="#c2eed2" />
+  </g>
+  <g transform="translate(342 104)">
+    <rect x="0" y="0" width="200" height="114" rx="16" fill="#f4f2eb" stroke="#123e35" stroke-width="2" stroke-opacity="0.18" />
+    <rect x="20" y="22" width="38" height="38" rx="10" fill="#123e35" />
+    <rect x="68" y="22" width="38" height="38" rx="10" fill="#14604b" />
+    <rect x="116" y="22" width="38" height="38" rx="10" fill="#ee926c" />
+    <rect x="20" y="76" width="118" height="10" rx="5" fill="#123e35" fill-opacity="0.32" />
+    <rect x="20" y="92" width="84" height="8" rx="4" fill="#123e35" fill-opacity="0.18" />
+  </g>
+  <g transform="translate(342 242)">
+    <rect x="0" y="0" width="200" height="154" rx="16" fill="#fff9e2" stroke="#123e35" stroke-width="2" stroke-dasharray="7 6" stroke-opacity="0.28" />
+    <path d="M36 42 H164 V112 H36 Z" fill="none" stroke="#14604b" stroke-width="2.5" />
+    <path d="M36 42 L62 20 H138 L164 42" fill="none" stroke="#14604b" stroke-width="2.5" />
+    <circle cx="100" cy="77" r="18" fill="#ffd7c6" />
+    <rect x="52" y="126" width="96" height="8" rx="4" fill="#123e35" fill-opacity="0.26" />
+  </g>
+</svg>
