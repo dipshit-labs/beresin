@@ -11,7 +11,7 @@
     <circle cx="564" cy="72" r="8" />
     <path d="M564 60v24M552 72h24" />
   </g>
-  <text x="100" y="76" fill="#14604b" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="11" letter-spacing="1.6">DETAIL PRODUKSI · CMYK 300 DPI · BLEED 3MM</text>
+  <text x="100" y="76" fill="#14604b" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="11" letter-spacing="1.6">DETAIL PRODUKSI, CMYK 300 DPI, BLEED 3MM</text>
   <line x1="72" y1="98" x2="568" y2="98" stroke="#122e27" stroke-opacity="0.14" stroke-width="1" />
   <!-- Enlarged typography specimen -->
   <text x="72" y="182" fill="#122e27" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="64" letter-spacing="-2.4">Aa Bb 24</text>
@@ -35,5 +35,5 @@
     <text x="396" y="100" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-size="10">C02 M10 Y52 K00</text>
   </g>
   <line x1="72" y1="384" x2="568" y2="384" stroke="#122e27" stroke-opacity="0.14" stroke-width="1" />
-  <text x="72" y="408" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="12">Trim: 297 × 420 mm · Safe margin: 12 mm · Bleed: 3 mm keliling</text>
+  <text x="72" y="408" fill="#425c54" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="12">Trim 297 × 420 mm, safe margin 12 mm, bleed 3 mm keliling</text>
 </svg>

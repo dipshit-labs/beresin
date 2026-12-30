@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">
-  <title>Sampul Zine Musik Indie — Pita Suara Edisi 04</title>
+  <title>Sampul Zine Musik Indie, Pita Suara Edisi 04</title>
   <defs>
     <pattern id="zine-grid" width="16" height="16" patternUnits="userSpaceOnUse">
       <path d="M16 0H0v16" fill="none" stroke="#122e27" stroke-opacity="0.06" stroke-width="1" />
@@ -36,7 +36,7 @@
     <text x="108" y="334">Spesifikasi Kertas &amp; Tinta Cetak</text>
     <text x="294" y="334" text-anchor="end" fill="#4a635b">28</text>
   </g>
-  <text x="78" y="408" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="10" letter-spacing="1.4">PDF CETAK · A5 · 32 HALAMAN</text>
+  <text x="78" y="408" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="10" letter-spacing="1.4">PDF CETAK, A5, 32 HALAMAN</text>
   <!-- Right page: Bold geometric cover art -->
   <rect x="344" y="68" width="220" height="260" fill="#14604b" />
   <circle cx="454" cy="198" r="78" fill="#fcfbf7" />
@@ -47,5 +47,5 @@
   <text x="386" y="362" text-anchor="middle" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-weight="700" font-size="11" letter-spacing="0.8">EDISI 04</text>
   <text x="564" y="362" text-anchor="end" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="12">2027</text>
   <line x1="344" y1="384" x2="564" y2="384" stroke="#122e27" stroke-opacity="0.16" stroke-width="1" />
-  <text x="344" y="408" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="11">Studio Garis Teduh · Cetakan Pertama</text>
+  <text x="344" y="408" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="11">Studio Garis Teduh, Cetakan Pertama</text>
 </svg>

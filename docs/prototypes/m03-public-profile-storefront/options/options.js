@@ -57,17 +57,18 @@
     // Explicitly public Studio Nadia profile fields (no Account email/phone/private data)
     profile: {
       bio: 'Ilustrator poster konser, sampul zine musik indie, dan kemasan lokal berbasis di Bandung. Fokus pada warna hangat dan garis cetak siap produksi.',
-      creatorLine: 'Nadia Prasetyo · Ilustrator Cetak & Kemasan',
+      creatorLine: 'Nadia Prasetyo, Ilustrator cetak dan kemasan',
       displayName: 'Studio Nadia',
       formerSlugs: ['nadia-ilustrasi'],
-      location: 'Bandung · WIB',
+      location: 'Bandung',
+      publicTimezone: 'WIB',
       published: true,
       slug: 'studio-nadia',
       slugDraft: 'studio-nadia',
       slugError: '',
       workspaceIntakeOpen: true,
       policySummary:
-        'Termasuk 2 kali revisi minor · File akhir cetak 300 DPI · Hak pakai komersial dibahas sesuai kebutuhan proyek.',
+        'Termasuk 2 kali revisi minor. File akhir siap cetak 300 DPI. Hak pakai komersial dibahas sesuai kebutuhan proyek.',
       publicLinks: [
         { label: 'Instagram', url: 'instagram.com/studionadia.id' },
         { label: 'Behance', url: 'behance.net/studionadia' },
@@ -77,7 +78,7 @@
     portfolio: [
       {
         id: 'pf-1',
-        category: 'Poster Konser A3 · 300 DPI',
+        category: 'Poster Konser A3, 300 DPI',
         image: '../assets/service-poster-konser.svg',
         title: 'Poster Tur Malam Minggu',
         visible: true,
@@ -85,7 +86,7 @@
       },
       {
         id: 'pf-2',
-        category: 'Sampul Zine Musik Indie · PDF cetak',
+        category: 'Sampul Zine Musik Indie, PDF cetak',
         image: '../assets/service-zine-musik.svg',
         title: 'Sampul Zine Suara Lokal',
         visible: true,
@@ -93,7 +94,7 @@
       },
       {
         id: 'pf-3',
-        category: 'Ilustrasi Stiker · PNG transparan',
+        category: 'Ilustrasi Stiker, PNG transparan',
         image: '../assets/portfolio-stiker-ekspresi.svg',
         title: 'Paket Stiker Ekspresi 12 Pose',
         visible: true,
@@ -101,7 +102,7 @@
       },
       {
         id: 'pf-4',
-        category: 'Kemasan & Dieline AI · Cetak Offset',
+        category: 'Kemasan dan Dieline AI, Cetak Offset',
         image: '../assets/portfolio-kemasan-keramik.svg',
         title: 'Kemasan Keramik Lokal',
         visible: true,
@@ -412,7 +413,7 @@
         </div>
 
         <div class="form-grid">
-          <div class="field">
+          <div class="field field-full">
             <label for="input-display-name">Nama tampil studio</label>
             <input
               id="input-display-name"
@@ -425,15 +426,25 @@
           </div>
 
           <div class="field">
-            <label for="input-location">Lokasi &amp; zona waktu publik</label>
+            <label for="input-location">Lokasi</label>
             <input
               id="input-location"
               class="input"
               type="text"
               value="${escapeHtml(p.location)}"
               data-field="location"
-              placeholder="Contoh: Bandung · WIB"
+              placeholder="Contoh: Bandung"
             />
+          </div>
+
+          <div class="field">
+            <label for="input-timezone">Zona waktu</label>
+            <select id="input-timezone" class="input" data-field="publicTimezone">
+              <option value=""${p.publicTimezone === '' ? ' selected' : ''}>Tidak ditampilkan</option>
+              <option value="WIB"${p.publicTimezone === 'WIB' ? ' selected' : ''}>WIB (UTC+7)</option>
+              <option value="WITA"${p.publicTimezone === 'WITA' ? ' selected' : ''}>WITA (UTC+8)</option>
+              <option value="WIT"${p.publicTimezone === 'WIT' ? ' selected' : ''}>WIT (UTC+9)</option>
+            </select>
           </div>
 
           <div class="field field-full">
@@ -526,7 +537,7 @@
               <img class="portfolio-thumb-sm" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" />
               <div class="portfolio-item-meta">
                 <div class="portfolio-item-title">${escapeHtml(item.title)}</div>
-                <div class="portfolio-item-sub">${escapeHtml(item.category)} · ${escapeHtml(item.year)} · ${item.visible ? 'Tampil di profil' : 'Disembunyikan'}</div>
+                <div class="portfolio-item-sub">${escapeHtml(item.category)}, ${escapeHtml(item.year)} (${item.visible ? 'Tampil di profil' : 'Disembunyikan'})</div>
               </div>
               <div class="portfolio-item-actions">
                 <button
@@ -627,7 +638,7 @@
               <div class="service-status-row">
                 <div class="service-status-info">
                   <div class="switch-title">${escapeHtml(svc.title)}</div>
-                  <div class="switch-desc tabular-nums">Mulai ${formatRupiah(svc.basePrice)} · ${svc.turnaroundDays} hari kerja · /services/${escapeHtml(svc.slug)}</div>
+                  <div class="switch-desc tabular-nums">Mulai ${formatRupiah(svc.basePrice)}, ${svc.turnaroundDays} hari kerja, /services/${escapeHtml(svc.slug)}</div>
                 </div>
                 <div class="service-status-controls">
                   <span class="status-badge ${info.tone}">${info.icon}<span>${escapeHtml(info.label)}</span></span>
@@ -728,7 +739,7 @@
             </div>
             <figcaption class="portfolio-caption">
               <span class="portfolio-caption-title">${escapeHtml(item.title)}</span>
-              <span class="portfolio-caption-meta">${escapeHtml(item.category)} · ${escapeHtml(item.year)}</span>
+              <span class="portfolio-caption-meta">${escapeHtml(item.category)}, ${escapeHtml(item.year)}</span>
             </figcaption>
           </figure>
         `,
@@ -759,7 +770,8 @@
               .map(
                 link => `
               <a class="public-link-chip" href="#public-link-${escapeHtml(link.label.toLowerCase())}" data-prevent-nav>
-                ${escapeHtml(link.label)} · ${escapeHtml(link.url)}
+                <span>${escapeHtml(link.label)}</span>
+                <span>${escapeHtml(link.url)}</span>
               </a>
             `,
               )
@@ -788,6 +800,15 @@
       </div>
       ${tabPanel}
     `
+  }
+
+  function formatLocationTimezone(p) {
+    const loc = String(p.location || '').trim()
+    const tz = String(p.publicTimezone || '').trim()
+    if (loc && tz) return `${loc}, ${tz}`
+    if (loc) return loc
+    if (tz) return `Zona waktu: ${tz}`
+    return ''
   }
 
   function renderStorefrontBody(layout, compact = false) {
@@ -828,7 +849,8 @@
             <h1>${escapeHtml(p.displayName)}</h1>
             ${getStudioStatusBadge()}
           </div>
-          <p class="studio-location">${escapeHtml(p.creatorLine)} · ${escapeHtml(p.location)}</p>
+          <p class="studio-location">${escapeHtml(p.creatorLine)}</p>
+          <p class="studio-location studio-location-tz"${formatLocationTimezone(p) ? '' : ' hidden'}>${escapeHtml(formatLocationTimezone(p))}</p>
           <p class="studio-bio">${escapeHtml(p.bio)}</p>
           <p class="studio-policy-line">${escapeHtml(p.policySummary)}</p>
         </div>
@@ -933,7 +955,7 @@
             ${ICONS.arrowLeft}
             <span>Lihat profil ${escapeHtml(p.displayName)}</span>
           </button>
-          <span class="section-hint">Halaman layanan langsung · Dapat dibuka tanpa login</span>
+          <span class="section-hint">Halaman layanan langsung, dapat dibuka tanpa login</span>
         </div>
 
         <div class="direct-service-grid">
@@ -979,7 +1001,7 @@
             <div>
               <div class="section-hint">Harga mulai</div>
               <div class="price-headline tabular-nums">${formatRupiah(svc.basePrice)}</div>
-              <div class="section-hint tabular-nums" style="margin-top: 4px;">Estimasi ${svc.turnaroundDays} hari kerja · Termasuk ${svc.includedRevisions} revisi minor</div>
+              <div class="section-hint tabular-nums" style="margin-top: 4px;">Estimasi ${svc.turnaroundDays} hari kerja, termasuk ${svc.includedRevisions} revisi minor</div>
             </div>
 
             ${
@@ -1006,7 +1028,7 @@
                   addon => `
                 <div class="addon-preview-row">
                   <span>${escapeHtml(addon.label)}</span>
-                  <span class="tabular-nums"><strong>+${formatRupiah(addon.price)}</strong>${addon.extraDays ? ` · +${addon.extraDays} hari` : ''}</span>
+                  <span class="tabular-nums"><strong>+${formatRupiah(addon.price)}</strong>${addon.extraDays ? ` (+${addon.extraDays} hari)` : ''}</span>
                 </div>
               `,
                 )
@@ -1166,7 +1188,7 @@
         </div>
 
         <div class="quick-summary-strip">
-          <span><strong>Alamat aktif:</strong> <span class="alias-url">/designers/${escapeHtml(p.slug)}</span> · ${activeServicesCount} layanan aktif</span>
+          <span>Alamat aktif <span class="alias-url">/designers/${escapeHtml(p.slug)}</span> (${activeServicesCount} layanan aktif)</span>
           ${getStudioStatusBadge()}
         </div>
 
@@ -1327,7 +1349,7 @@
     }
     if (kind === 'former') {
       state.mode = state.lastVisitorMode
-      state.visitedPathNote = `Dibuka lewat tautan lama /designers/${former} · Mengarah otomatis ke profil ${p.displayName} di /designers/${p.slug}.`
+      state.visitedPathNote = `Dibuka lewat tautan lama /designers/${former}, mengarah otomatis ke profil ${p.displayName} di /designers/${p.slug}.`
       render()
       announce(`Tautan lama ${former} diarahkan ke profil ${p.displayName}`)
       return
@@ -1336,7 +1358,7 @@
       state.selectedServiceSlug = 'poster-konser'
       state.directArtworkIndex = 0
       state.mode = 'direct-service'
-      state.visitedPathNote = `Dibuka langsung dari tautan poster /designers/${former}/services/poster-konser · Langsung mendarat di halaman layanan (bukan login, bukan profil umum).`
+      state.visitedPathNote = `Dibuka langsung dari tautan poster /designers/${former}/services/poster-konser, langsung mendarat di halaman layanan (bukan login, bukan profil umum).`
       render()
       announce('Membuka halaman layanan langsung dari tautan poster')
     }
@@ -1382,7 +1404,7 @@
       const nextNum = state.portfolio.length + 1
       state.portfolio.push({
         id: `pf-${nextNum}`,
-        category: 'Poster Cetak A3 · 300 DPI',
+        category: 'Poster Cetak A3, 300 DPI',
         image: '../assets/artwork-detail-cmyk.svg',
         title: `Poster Pameran Kolektif #${nextNum}`,
         visible: true,
@@ -1647,9 +1669,23 @@
     if (node) node.textContent = text
   }
 
-  document.addEventListener('input', event => {
+  function syncLiveLocationTimezonePreview() {
+    const node = document.querySelector('.live-preview-pane .studio-location-tz')
+    if (!node) return
+    const formatted = formatLocationTimezone(state.profile)
+    node.textContent = formatted
+    node.hidden = !formatted
+  }
+
+  function handleOptionFieldEvent(event) {
     const target = event.target
-    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return
+    if (!(
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement
+    )) {
+      return
+    }
     const field = target.getAttribute('data-field')
     if (!field) return
 
@@ -1665,10 +1701,10 @@
       )
     } else if (field === 'location') {
       state.profile.location = target.value
-      updatePreviewText(
-        '.live-preview-pane .studio-location',
-        `${state.profile.creatorLine} · ${target.value}`,
-      )
+      syncLiveLocationTimezonePreview()
+    } else if (field === 'publicTimezone') {
+      state.profile.publicTimezone = target.value
+      syncLiveLocationTimezonePreview()
     } else if (field === 'bio') {
       state.profile.bio = target.value
       updatePreviewText('.live-preview-pane .studio-bio', target.value)
@@ -1676,6 +1712,16 @@
       state.profile.policySummary = target.value
       updatePreviewText('.live-preview-pane .studio-policy-line', target.value)
     }
+  }
+
+  document.addEventListener('input', event => {
+    if (event.target instanceof HTMLSelectElement) return
+    handleOptionFieldEvent(event)
+  })
+
+  document.addEventListener('change', event => {
+    if (!(event.target instanceof HTMLSelectElement)) return
+    handleOptionFieldEvent(event)
   })
 
   document.addEventListener('keydown', event => {

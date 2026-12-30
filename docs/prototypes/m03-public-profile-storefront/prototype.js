@@ -2,6 +2,16 @@
   const TAKEN_ACTIVE_SLUGS = new Set(['karya-bima', 'ruang-sinta', 'studio-raka'])
   const RESERVED_FORMER_SLUGS = new Set(['bima-art', 'raka-ilustrasi', 'sinta-visual'])
 
+  const PUBLIC_TIMEZONE_OPTIONS = [
+    { label: 'Tidak ditampilkan', shortLabel: '', value: '' },
+    { label: 'WIB (UTC+7)', shortLabel: 'WIB', value: 'WIB' },
+    { label: 'WITA (UTC+8)', shortLabel: 'WITA', value: 'WITA' },
+    { label: 'WIT (UTC+9)', shortLabel: 'WIT', value: 'WIT' },
+    { label: 'SGT (UTC+8, Singapura)', shortLabel: 'SGT', value: 'SGT' },
+    { label: 'JST (UTC+9, Jepang)', shortLabel: 'JST', value: 'JST' },
+    { label: 'UTC (UTC+0)', shortLabel: 'UTC', value: 'UTC' },
+  ]
+
   const ICONS = {
     menu: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>',
     alertCircle:
@@ -44,7 +54,7 @@
     return [
       {
         id: 'pf-1',
-        category: 'Poster Konser A3 · 300 DPI',
+        category: 'Poster Konser A3, 300 DPI',
         image: './assets/service-poster-konser.svg',
         title: 'Poster Tur Malam Minggu',
         visible: true,
@@ -52,7 +62,7 @@
       },
       {
         id: 'pf-2',
-        category: 'Sampul Zine Musik Indie · PDF cetak',
+        category: 'Sampul Zine Musik Indie, PDF cetak',
         image: './assets/service-zine-musik.svg',
         title: 'Sampul Zine Suara Lokal',
         visible: true,
@@ -60,7 +70,7 @@
       },
       {
         id: 'pf-3',
-        category: 'Ilustrasi Stiker · PNG transparan',
+        category: 'Ilustrasi Stiker, PNG transparan',
         image: './assets/portfolio-stiker-ekspresi.svg',
         title: 'Paket Stiker Ekspresi 12 Pose',
         visible: true,
@@ -68,7 +78,7 @@
       },
       {
         id: 'pf-4',
-        category: 'Kemasan & Dieline AI · Cetak Offset',
+        category: 'Kemasan dan Dieline AI, Cetak Offset',
         image: './assets/portfolio-kemasan-keramik.svg',
         title: 'Kemasan Keramik Lokal',
         visible: true,
@@ -96,7 +106,7 @@
           'Estimasi pengerjaan 5 hari kerja dihitung sejak jadwal mulai disepakati.',
         ],
         publicAddons: [
-          { extraDays: 1, label: 'Variasi ukuran media sosial (IG Feed & Story)', price: 120000 },
+          { extraDays: 1, label: 'Variasi ukuran media sosial (IG Feed dan Story)', price: 120000 },
           { extraDays: 0, label: 'Lisensi cetak ulang edisi terbatas', price: 200000 },
         ],
         samples: [
@@ -172,34 +182,38 @@
     lastSavedAt: '11:20 WIB',
     lastTriggerEl: null,
     navDrawerOpen: false,
-    ownerState: 'published', // 'published' | 'loading' | 'empty-portfolio' | 'validation' | 'pending' | 'error' | 'save'
-    ownerTab: 'profile', // 'profile' | 'portfolio' | 'catalog' | 'preview'
+    ownerState: 'published',
+    ownerTab: 'profile',
     pendingTimer: null,
     portfolio: createInitialPortfolio(),
-    routeContext: null, // { activePath, formerPath, kind: 'poster' | 'former' | 'current' }
+    routeContext: null,
     selectedServiceSlug: 'poster-konser',
     services: createInitialServices(),
     sidebarExpanded: false,
     toastTimer: null,
-    view: 'owner', // 'owner' | 'visitor' | 'direct'
-    visitorTab: 'services', // 'services' | 'portfolio' | 'about'
+    view: 'owner',
+    visitorTab: 'services',
+    workspaceScheduleTimezone: 'WIB (UTC+7)',
     errors: {
       displayName: '',
       linkErrors: {},
+      portfolioYearErrors: {},
       slug: '',
     },
     profile: {
       bio: 'Ilustrator poster konser, sampul zine musik indie, dan kemasan lokal berbasis di Bandung. Fokus pada warna hangat dan garis cetak siap produksi.',
-      creatorLine: 'Nadia Prasetyo · Ilustrator Cetak & Kemasan',
+      creatorName: 'Nadia Prasetyo',
       displayName: 'Studio Nadia',
       formerSlugs: ['nadia-ilustrasi'],
-      location: 'Bandung · WIB',
+      location: 'Bandung',
+      publicTimezone: 'WIB',
       published: true,
       slug: 'studio-nadia',
       slugDraft: 'studio-nadia',
+      specialty: 'Ilustrator cetak dan kemasan',
       workspaceIntakeOpen: true,
       policySummary:
-        'Termasuk 2 kali revisi minor · File akhir cetak 300 DPI · Hak pakai komersial dibahas sesuai kebutuhan proyek.',
+        'Termasuk 2 kali revisi minor. File akhir siap cetak 300 DPI. Hak pakai komersial dibahas sesuai kebutuhan proyek.',
       publicLinks: [
         { id: 'lnk-1', label: 'Instagram', url: 'https://instagram.com/studionadia.id' },
         { id: 'lnk-2', label: 'Behance', url: 'https://behance.net/studionadia' },
@@ -224,6 +238,27 @@
 
   function formatDisplayUrl(rawUrl) {
     return String(rawUrl || '').replace(/^https?:\/\//i, '')
+  }
+
+  function getTimezoneShortLabel(code) {
+    const found = PUBLIC_TIMEZONE_OPTIONS.find(opt => opt.value === code)
+    return found ? found.shortLabel : ''
+  }
+
+  function formatVisitorIdentityLine(profile) {
+    const name = profile.creatorName.trim()
+    const spec = profile.specialty.trim()
+    if (name && spec) return `${name}, ${spec}`
+    return name || spec
+  }
+
+  function formatVisitorLocationTimezone(profile) {
+    const loc = profile.location.trim()
+    const tz = getTimezoneShortLabel(profile.publicTimezone)
+    if (loc && tz) return `${loc}, ${tz}`
+    if (loc) return loc
+    if (tz) return `Zona waktu: ${tz}`
+    return ''
   }
 
   function announce(message) {
@@ -347,8 +382,17 @@
     return { ok: true }
   }
 
+  function validatePortfolioYear(raw) {
+    const trimmed = String(raw || '').trim()
+    if (!trimmed) return { ok: true }
+    if (!/^(?:19|20)\d{2}$/.test(trimmed)) {
+      return { error: 'Gunakan 4 digit tahun, misalnya 2026.', ok: false }
+    }
+    return { ok: true }
+  }
+
   function validateOwnerForm() {
-    const errors = { displayName: '', linkErrors: {}, slug: '' }
+    const errors = { displayName: '', linkErrors: {}, portfolioYearErrors: {}, slug: '' }
     if (!state.profile.displayName.trim()) {
       errors.displayName = 'Isi nama tampil studio agar pengunjung dapat mengenalimu.'
     }
@@ -360,9 +404,14 @@
       const check = validatePublicUrl(link.url)
       if (!check.ok) errors.linkErrors[link.id] = check.error
     })
+    state.portfolio.forEach(item => {
+      const check = validatePortfolioYear(item.year)
+      if (!check.ok) errors.portfolioYearErrors[item.id] = check.error
+    })
     state.errors = errors
     const hasLinkErr = Object.keys(errors.linkErrors).length > 0
-    return !errors.displayName && !errors.slug && !hasLinkErr
+    const hasYearErr = Object.keys(errors.portfolioYearErrors).length > 0
+    return !errors.displayName && !errors.slug && !hasLinkErr && !hasYearErr
   }
 
   function focusFirstInvalidField() {
@@ -380,11 +429,17 @@
     if (firstLinkId) {
       const el = document.getElementById(`link-url-${firstLinkId}`)
       if (el instanceof HTMLElement) el.focus()
+      return
+    }
+    const firstPfYearId = Object.keys(state.errors.portfolioYearErrors)[0]
+    if (firstPfYearId) {
+      const el = document.getElementById(`pf-year-${firstPfYearId}`)
+      if (el instanceof HTMLElement) el.focus()
     }
   }
 
   function clearValidationErrors() {
-    state.errors = { displayName: '', linkErrors: {}, slug: '' }
+    state.errors = { displayName: '', linkErrors: {}, portfolioYearErrors: {}, slug: '' }
   }
 
   function getServiceStatusInfo(svc) {
@@ -434,7 +489,7 @@
     if (!state.profile.workspaceIntakeOpen) {
       return `<span class="status-badge status-warning">${ICONS.pauseCircle}<span>Brief ditutup sementara</span></span>`
     }
-    return `<span class="status-badge status-success">${ICONS.checkCircle}<span>Tayang · Menerima brief</span></span>`
+    return `<span class="status-badge status-success">${ICONS.checkCircle}<span>Tayang, menerima brief</span></span>`
   }
 
   function getVisitorStudioBadge() {
@@ -444,7 +499,7 @@
     if (!state.profile.workspaceIntakeOpen) {
       return `<span class="status-badge status-warning">${ICONS.pauseCircle}<span>Brief ditutup sementara</span></span>`
     }
-    return `<span class="open-quiet-cue"><span class="open-quiet-dot" aria-hidden="true"></span><span>Menerima brief</span></span>`
+    return `<span class="open-quiet-cue">${ICONS.checkCircle}<span>Menerima brief</span></span>`
   }
 
   /* ========================================================================
@@ -514,7 +569,7 @@
         <div class="banner banner-success" role="status">
           <div class="banner-copy">
             ${ICONS.checkCircle}
-            <span>Perubahan profil publik tersimpan pada ${escapeHtml(state.lastSavedAt)}.</span>
+            <span>Perubahan profil publik tersimpan pukul ${escapeHtml(state.lastSavedAt)}.</span>
           </div>
         </div>
       `)
@@ -525,15 +580,29 @@
 
   function renderValidationSummary() {
     const items = []
-    if (state.errors.displayName) items.push(state.errors.displayName)
-    if (state.errors.slug) items.push(state.errors.slug)
-    Object.values(state.errors.linkErrors).forEach(msg => items.push(msg))
+    if (state.errors.displayName) {
+      items.push({ fieldId: 'input-display-name', message: state.errors.displayName })
+    }
+    if (state.errors.slug) {
+      items.push({ fieldId: 'input-slug', message: state.errors.slug })
+    }
+    Object.entries(state.errors.linkErrors).forEach(([id, message]) => {
+      items.push({ fieldId: `link-url-${id}`, message })
+    })
+    Object.entries(state.errors.portfolioYearErrors).forEach(([id, message]) => {
+      items.push({ fieldId: `pf-year-${id}`, message })
+    })
     if (items.length === 0) return ''
 
     return `
       <div class="error-summary" role="alert" id="validation-summary">
         <div class="error-summary-title">${ICONS.alertCircle}<span>Periksa beberapa kolom sebelum menyimpan</span></div>
-        <ul>${items.map(msg => `<li>${escapeHtml(msg)}</li>`).join('')}</ul>
+        <ul>${items
+          .map(
+            item =>
+              `<li><a href="#${escapeHtml(item.fieldId)}">${escapeHtml(item.message)}</a></li>`,
+          )
+          .join('')}</ul>
       </div>
     `
   }
@@ -547,9 +616,12 @@
             <div class="skeleton-block" style="height: 44px;"></div>
             <div class="skeleton-block" style="height: 44px;"></div>
           </div>
+          <div class="form-grid">
+            <div class="skeleton-block" style="height: 44px;"></div>
+            <div class="skeleton-block" style="height: 44px;"></div>
+          </div>
           <div class="skeleton-block" style="height: 44px; width: 100%;"></div>
           <div class="skeleton-block" style="height: 86px; width: 100%;"></div>
-          <div class="skeleton-block" style="height: 68px; width: 100%;"></div>
         </div>
       </section>
     `
@@ -560,45 +632,51 @@
       <div class="field field-full" style="margin-top: 4px;">
         <div class="section-heading" style="margin-bottom: 6px;">
           <div>
-            <label>Tautan publik (opsional)</label>
-            <p class="section-hint">Tampil di tab Tentang &amp; Kebijakan sebagai referensi karya di luar Beresin.</p>
+            <span class="switch-title">Tautan publik (opsional)</span>
+            <p class="section-hint">Tampil di tab Tentang dan kebijakan sebagai referensi karya di luar Beresin.</p>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" data-action="add-public-link">Tambah tautan</button>
         </div>
 
         <div class="links-editor-list">
           ${state.profile.publicLinks
-            .map(link => {
+            .map((link, idx) => {
               const linkErr = state.errors.linkErrors[link.id] || ''
               return `
                 <div>
                   <div class="link-editor-row">
-                    <input
-                      type="text"
-                      class="input"
-                      aria-label="Label tautan publik"
-                      placeholder="Contoh: Instagram"
-                      value="${escapeHtml(link.label)}"
-                      data-link-field="label"
-                      data-link-id="${escapeHtml(link.id)}"
-                    />
-                    <input
-                      id="link-url-${escapeHtml(link.id)}"
-                      type="url"
-                      class="input"
-                      aria-label="URL tautan publik ${escapeHtml(link.label || 'baru')}"
-                      placeholder="https://behance.net/studionadia"
-                      value="${escapeHtml(link.url)}"
-                      data-link-field="url"
-                      data-link-id="${escapeHtml(link.id)}"
-                      aria-invalid="${linkErr ? 'true' : 'false'}"
-                      ${linkErr ? `aria-describedby="link-err-${escapeHtml(link.id)}"` : ''}
-                    />
+                    <div class="field-mini">
+                      <label for="link-label-${escapeHtml(link.id)}">Label tautan ${idx + 1}</label>
+                      <input
+                        id="link-label-${escapeHtml(link.id)}"
+                        type="text"
+                        class="input"
+                        placeholder="Contoh: Instagram"
+                        value="${escapeHtml(link.label)}"
+                        data-link-field="label"
+                        data-link-id="${escapeHtml(link.id)}"
+                      />
+                    </div>
+                    <div class="field-mini">
+                      <label for="link-url-${escapeHtml(link.id)}">URL tautan ${idx + 1}</label>
+                      <input
+                        id="link-url-${escapeHtml(link.id)}"
+                        type="url"
+                        class="input"
+                        placeholder="https://behance.net/studionadia"
+                        value="${escapeHtml(link.url)}"
+                        data-link-field="url"
+                        data-link-id="${escapeHtml(link.id)}"
+                        aria-invalid="${linkErr ? 'true' : 'false'}"
+                        ${linkErr ? `aria-describedby="link-err-${escapeHtml(link.id)}"` : ''}
+                      />
+                    </div>
                     <button
                       type="button"
                       class="chip-btn"
+                      style="align-self: end;"
                       data-remove-link="${escapeHtml(link.id)}"
-                      aria-label="Hapus tautan ${escapeHtml(link.label || 'ini')}"
+                      aria-label="Hapus tautan ${escapeHtml(link.label || String(idx + 1))}"
                     >Hapus</button>
                   </div>
                   ${
@@ -615,24 +693,32 @@
     `
   }
 
+  function renderTimezoneSelectOptions(selectedValue) {
+    return PUBLIC_TIMEZONE_OPTIONS.map(
+      opt =>
+        `<option value="${escapeHtml(opt.value)}"${opt.value === selectedValue ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`,
+    ).join('')
+  }
+
   function renderOwnerProfileTab() {
     const p = state.profile
     const nameErr = state.errors.displayName
     const slugErr = state.errors.slug
     const former = getPrimaryFormerSlug()
+    const previewLocTz = formatVisitorLocationTimezone(p)
 
     return `
       ${renderValidationSummary()}
       <section class="surface-card" aria-labelledby="sec-profile-heading">
         <div class="section-heading">
           <div>
-            <h2 id="sec-profile-heading">Identitas &amp; alamat profil publik</h2>
+            <h2 id="sec-profile-heading">Identitas dan alamat profil publik</h2>
             <p class="section-hint">Hanya informasi yang kamu isi di sini yang tampil untuk pengunjung.</p>
           </div>
         </div>
 
         <div class="form-grid">
-          <div class="field">
+          <div class="field field-full">
             <label for="input-display-name">Nama tampil studio</label>
             <input
               id="input-display-name"
@@ -652,15 +738,60 @@
           </div>
 
           <div class="field">
-            <label for="input-location">Lokasi &amp; zona waktu publik</label>
+            <label for="input-creator-name">Nama kreator (opsional)</label>
+            <input
+              id="input-creator-name"
+              class="input"
+              type="text"
+              value="${escapeHtml(p.creatorName)}"
+              data-field="creatorName"
+              placeholder="Contoh: Nadia Prasetyo"
+            />
+          </div>
+
+          <div class="field">
+            <label for="input-specialty">Bidang karya (opsional)</label>
+            <input
+              id="input-specialty"
+              class="input"
+              type="text"
+              value="${escapeHtml(p.specialty)}"
+              data-field="specialty"
+              placeholder="Contoh: Ilustrator cetak dan kemasan"
+            />
+          </div>
+
+          <div class="field">
+            <label for="input-location">Lokasi</label>
             <input
               id="input-location"
               class="input"
               type="text"
               value="${escapeHtml(p.location)}"
               data-field="location"
-              placeholder="Contoh: Bandung · WIB"
+              placeholder="Contoh: Bandung"
+              aria-describedby="location-help-msg"
             />
+            <p id="location-help-msg" class="field-help">Isi kota atau wilayah kerja publik tanpa pemisah khusus. Boleh dikosongkan.</p>
+          </div>
+
+          <div class="field">
+            <label for="input-public-timezone">Zona waktu</label>
+            <select
+              id="input-public-timezone"
+              class="select"
+              data-field="publicTimezone"
+              aria-describedby="timezone-help-msg"
+            >
+              ${renderTimezoneSelectOptions(p.publicTimezone)}
+            </select>
+            <p id="timezone-help-msg" class="field-help">Ditampilkan di profil publik agar calon klien mengetahui jam responsmu.</p>
+          </div>
+
+          <div class="field field-full">
+            <div class="workspace-tz-note" id="workspace-tz-boundary-note">
+              <strong>Terpisah dari jadwal Workspace.</strong> Zona waktu jadwal kerja Workspace tetap <strong>${escapeHtml(state.workspaceScheduleTimezone)}</strong> dan tidak berubah saat kamu mengganti zona waktu publik. Tampilan ringkas pengunjung saat ini <strong id="owner-location-preview">${escapeHtml(previewLocTz || 'tidak ditampilkan')}</strong>.
+            </div>
           </div>
 
           <div class="field field-full">
@@ -682,7 +813,7 @@
             </div>
             ${
               slugErr
-                ? `<p id="slug-error-msg" class="field-error" role="alert">${ICONS.alertCircle}<span>${escapeHtml(slugErr)}</span></p>`
+                ? `<p id="slug-error-msg" class="field-error">${ICONS.alertCircle}<span>${escapeHtml(slugErr)}</span></p>`
                 : `<p id="slug-help-msg" class="field-help">Saat alamat diganti, tautan lama tetap mengarah ke profil dan layanan studiamu tanpa bisa diambil studio lain.</p>`
             }
 
@@ -744,46 +875,65 @@
     }
 
     return `
+      ${renderValidationSummary()}
       <section class="surface-card" aria-labelledby="sec-portfolio-heading">
         <div class="section-heading">
           <div>
             <h2 id="sec-portfolio-heading">Portofolio publik (${visibleCount} dari ${state.portfolio.length} tayang)</h2>
-            <p class="section-hint">Atur judul, urutan, dan visibilitas karya contoh. File brief dan revisi klien tidak ditampilkan di halaman publik.</p>
+            <p class="section-hint">Atur judul, media, tahun, urutan, dan visibilitas karya contoh. File brief dan revisi klien tidak ditampilkan di halaman publik.</p>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" data-action="add-portfolio">Tambah karya contoh</button>
         </div>
 
         <div class="portfolio-editor-list">
           ${state.portfolio
-            .map(
-              (item, index) => `
+            .map((item, index) => {
+              const yearErr = state.errors.portfolioYearErrors[item.id] || ''
+              return `
             <div class="portfolio-editor-item">
               <img class="portfolio-thumb-sm" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" />
               <div class="portfolio-item-fields">
-                <input
-                  type="text"
-                  class="input"
-                  aria-label="Judul karya ${index + 1}"
-                  value="${escapeHtml(item.title)}"
-                  data-pf-field="title"
-                  data-pf-id="${escapeHtml(item.id)}"
-                />
-                <input
-                  type="text"
-                  class="input"
-                  aria-label="Kategori karya ${index + 1}"
-                  value="${escapeHtml(item.category)}"
-                  data-pf-field="category"
-                  data-pf-id="${escapeHtml(item.id)}"
-                />
-                <input
-                  type="text"
-                  class="input tabular-nums"
-                  aria-label="Tahun karya ${index + 1}"
-                  value="${escapeHtml(item.year)}"
-                  data-pf-field="year"
-                  data-pf-id="${escapeHtml(item.id)}"
-                />
+                <div class="field-mini field-mini-full">
+                  <label for="pf-title-${escapeHtml(item.id)}">Judul karya ${index + 1}</label>
+                  <input
+                    id="pf-title-${escapeHtml(item.id)}"
+                    type="text"
+                    class="input"
+                    value="${escapeHtml(item.title)}"
+                    data-pf-field="title"
+                    data-pf-id="${escapeHtml(item.id)}"
+                  />
+                </div>
+                <div class="field-mini">
+                  <label for="pf-category-${escapeHtml(item.id)}">Media atau kategori</label>
+                  <input
+                    id="pf-category-${escapeHtml(item.id)}"
+                    type="text"
+                    class="input"
+                    value="${escapeHtml(item.category)}"
+                    data-pf-field="category"
+                    data-pf-id="${escapeHtml(item.id)}"
+                  />
+                </div>
+                <div class="field-mini">
+                  <label for="pf-year-${escapeHtml(item.id)}">Tahun</label>
+                  <input
+                    id="pf-year-${escapeHtml(item.id)}"
+                    type="text"
+                    inputmode="numeric"
+                    class="input tabular-nums"
+                    value="${escapeHtml(item.year)}"
+                    data-pf-field="year"
+                    data-pf-id="${escapeHtml(item.id)}"
+                    aria-invalid="${yearErr ? 'true' : 'false'}"
+                    ${yearErr ? `aria-describedby="pf-year-err-${escapeHtml(item.id)}"` : ''}
+                  />
+                </div>
+                ${
+                  yearErr
+                    ? `<p id="pf-year-err-${escapeHtml(item.id)}" class="field-error field-mini-full">${ICONS.alertCircle}<span>${escapeHtml(yearErr)}</span></p>`
+                    : ''
+                }
               </div>
               <div class="portfolio-item-actions">
                 <button
@@ -814,8 +964,8 @@
                 >Hapus</button>
               </div>
             </div>
-          `,
-            )
+          `
+            })
             .join('')}
         </div>
       </section>
@@ -825,14 +975,18 @@
   function renderServiceRowForOwner(svc) {
     const info = getServiceStatusInfo(svc)
     const statusCue = info.canSubmit
-      ? `<span class="open-quiet-cue"><span class="open-quiet-dot" aria-hidden="true"></span><span>Buka</span></span>`
+      ? `<span class="open-quiet-cue">${ICONS.checkCircle}<span>Buka</span></span>`
       : `<span class="status-badge ${info.tone}">${info.icon}<span>${escapeHtml(info.label)}</span></span>`
 
     return `
       <div class="service-status-row">
         <div class="service-status-info">
           <div class="switch-title">${escapeHtml(svc.title)}</div>
-          <div class="switch-desc tabular-nums">Mulai ${formatRupiah(svc.basePrice)} · ${svc.turnaroundDays} hari kerja · /services/${escapeHtml(svc.slug)}</div>
+          <div class="meta-row tabular-nums" style="margin-top: 2px;">
+            <span class="meta-item">Mulai ${formatRupiah(svc.basePrice)}</span>
+            <span class="meta-item">Estimasi ${svc.turnaroundDays} hari kerja</span>
+            <span class="meta-item-code">/services/${escapeHtml(svc.slug)}</span>
+          </div>
         </div>
         <div class="service-status-controls">
           ${statusCue}
@@ -863,7 +1017,7 @@
         <section class="surface-card" aria-labelledby="sec-visibility-heading">
           <div class="section-heading">
             <div>
-              <h2 id="sec-visibility-heading">Publikasi &amp; penerimaan brief studio</h2>
+              <h2 id="sec-visibility-heading">Publikasi dan penerimaan brief studio</h2>
               <p class="section-hint">Menayangkan profil dan membuka penerimaan brief diatur terpisah agar katalog tetap terbaca saat kamu rehat.</p>
             </div>
           </div>
@@ -1022,7 +1176,7 @@
     const activeServicesCount = state.services.filter(s => !s.archived).length
     const saveMeta = state.dirty
       ? 'Ada perubahan belum disimpan'
-      : `Tersimpan · ${state.lastSavedAt}`
+      : `Tersimpan pukul ${state.lastSavedAt}`
     const tabBody = renderOwnerTabBody(tab)
 
     return `
@@ -1067,7 +1221,7 @@
           <main id="main-stage" class="ws-main" tabindex="-1">
             <div class="focused-wrap${isPreview ? ' is-wide-preview' : ''}">
               <div class="editor-header-band">
-                <h1 tabindex="-1">Profil &amp; portofolio publik</h1>
+                <h1 tabindex="-1">Profil dan portofolio publik</h1>
                 <span class="save-meta-text">${escapeHtml(saveMeta)}</span>
               </div>
 
@@ -1121,7 +1275,7 @@
           .map(svc => {
             const info = getServiceStatusInfo(svc)
             const statusMarkup = info.canSubmit
-              ? `<span class="open-quiet-cue"><span class="open-quiet-dot" aria-hidden="true"></span><span>Buka</span></span>`
+              ? `<span class="open-quiet-cue">${ICONS.checkCircle}<span>Buka</span></span>`
               : `<span class="status-badge ${info.tone}">${info.icon}<span>${escapeHtml(info.label)}</span></span>`
 
             return `
@@ -1174,19 +1328,20 @@
     return `
       <div class="portfolio-grid">
         ${visibleItems
-          .map(
-            item => `
+          .map(item => {
+            const metaText = [item.category.trim(), item.year.trim()].filter(Boolean).join(', ')
+            return `
           <figure class="portfolio-figure">
             <div class="portfolio-figure-media">
               <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" />
             </div>
             <figcaption class="portfolio-caption">
               <span class="portfolio-caption-title">${escapeHtml(item.title)}</span>
-              <span class="portfolio-caption-meta">${escapeHtml(item.category)} · ${escapeHtml(item.year)}</span>
+              ${metaText ? `<span class="portfolio-caption-meta tabular-nums">${escapeHtml(metaText)}</span>` : ''}
             </figcaption>
           </figure>
-        `,
-          )
+        `
+          })
           .join('')}
       </div>
     `
@@ -1206,7 +1361,7 @@
           </ul>
         </div>
         <div class="policy-box">
-          <h2>Tentang &amp; tautan publik</h2>
+          <h2>Tentang dan tautan publik</h2>
           <p class="section-hint" style="color: var(--ink-secondary);">${escapeHtml(p.bio)}</p>
           <div class="public-links-row">
             ${p.publicLinks
@@ -1214,7 +1369,8 @@
               .map(
                 link => `
               <a class="public-link-chip" href="#public-link-${escapeHtml(link.id)}" data-prevent-nav>
-                ${escapeHtml(link.label)} · ${escapeHtml(formatDisplayUrl(link.url))}
+                <span>${escapeHtml(link.label)}</span>
+                <span class="public-link-host">${escapeHtml(formatDisplayUrl(link.url))}</span>
               </a>
             `,
               )
@@ -1254,6 +1410,8 @@
     const tab = state.visitorTab
     const activeCount = state.services.filter(s => !s.archived).length
     const pfCount = state.portfolio.filter(item => item.visible).length
+    const identityLine = formatVisitorIdentityLine(p)
+    const locationTzLine = formatVisitorLocationTimezone(p)
 
     let tabPanel = ''
     if (tab === 'services') tabPanel = renderServiceCards()
@@ -1269,7 +1427,8 @@
             <h1 tabindex="-1">${escapeHtml(p.displayName)}</h1>
             ${getVisitorStudioBadge()}
           </div>
-          <p class="studio-location">${escapeHtml(p.creatorLine)} · ${escapeHtml(p.location)}</p>
+          ${identityLine ? `<p class="studio-identity-line" id="visitor-identity-line">${escapeHtml(identityLine)}</p>` : ''}
+          ${locationTzLine ? `<p class="studio-location" id="visitor-location-line">${escapeHtml(locationTzLine)}</p>` : ''}
           <p class="studio-bio">${escapeHtml(p.bio)}</p>
           <p class="studio-policy-line">${escapeHtml(p.policySummary)}</p>
         </div>
@@ -1278,7 +1437,7 @@
       <div class="storefront-tabs" role="tablist" aria-label="Bagian profil publik">
         <button type="button" role="tab" class="storefront-tab" data-visitor-tab="services" aria-selected="${tab === 'services' ? 'true' : 'false'}" tabindex="${tab === 'services' ? '0' : '-1'}">Layanan (${activeCount})</button>
         <button type="button" role="tab" class="storefront-tab" data-visitor-tab="portfolio" aria-selected="${tab === 'portfolio' ? 'true' : 'false'}" tabindex="${tab === 'portfolio' ? '0' : '-1'}">Portofolio (${pfCount})</button>
-        <button type="button" role="tab" class="storefront-tab" data-visitor-tab="about" aria-selected="${tab === 'about' ? 'true' : 'false'}" tabindex="${tab === 'about' ? '0' : '-1'}">Tentang &amp; Kebijakan</button>
+        <button type="button" role="tab" class="storefront-tab" data-visitor-tab="about" aria-selected="${tab === 'about' ? 'true' : 'false'}" tabindex="${tab === 'about' ? '0' : '-1'}">Tentang dan kebijakan</button>
       </div>
       ${tabPanel}
     `
@@ -1366,7 +1525,7 @@
     }
 
     const statusHeader = info.canSubmit
-      ? `<span class="open-quiet-cue"><span class="open-quiet-dot" aria-hidden="true"></span><span>Menerima brief</span></span>`
+      ? `<span class="open-quiet-cue">${ICONS.checkCircle}<span>Menerima brief</span></span>`
       : `<span class="status-badge ${info.tone}">${info.icon}<span>${escapeHtml(info.label)}</span></span>`
 
     return `
@@ -1422,7 +1581,7 @@
             <div>
               <div class="section-hint">Harga mulai</div>
               <div class="price-headline tabular-nums">${formatRupiah(svc.basePrice)}</div>
-              <div class="section-hint tabular-nums" style="margin-top: 4px;">Estimasi ${svc.turnaroundDays} hari kerja · Termasuk ${svc.includedRevisions} revisi minor</div>
+              <div class="section-hint tabular-nums" style="margin-top: 4px;">Estimasi ${svc.turnaroundDays} hari kerja, termasuk ${svc.includedRevisions} revisi minor</div>
             </div>
 
             ${
@@ -1448,7 +1607,7 @@
                   addon => `
                 <div class="addon-preview-row">
                   <span>${escapeHtml(addon.label)}</span>
-                  <span class="addon-price-meta tabular-nums"><strong>+${formatRupiah(addon.price)}</strong>${addon.extraDays ? ` · +${addon.extraDays} hari` : ''}</span>
+                  <span class="addon-price-meta tabular-nums"><strong>+${formatRupiah(addon.price)}</strong>${addon.extraDays ? ` (+${addon.extraDays} hari)` : ''}</span>
                 </div>
               `,
                 )
@@ -1504,11 +1663,11 @@
 
     return `
       <div class="inspector-meta">
-        <strong>Catatan simulasi:</strong> Data fiktif in-memory. Tidak terhubung ke backend/storage produksi. Pengunjung menelusuri publik tanpa login; halaman Direct Service me-reuse tata letak #93 &amp; #123.
+        <strong>Catatan simulasi.</strong> Data fiktif in-memory, tidak terhubung ke backend atau storage produksi. Field profil publik bersifat pilihan prototype sambil menunggu keputusan field publik M03.1 (#138), bukan kontrak API baru. Zona waktu publik terpisah dari jadwal Workspace (${escapeHtml(state.workspaceScheduleTimezone)}).
       </div>
 
       <div class="inspector-section">
-        <div class="inspector-section-title">Peran &amp; halaman</div>
+        <div class="inspector-section-title">Peran dan halaman</div>
         <div class="inspector-btn-grid">
           <button type="button" class="inspector-btn" data-insp-view="owner" aria-pressed="${state.view === 'owner' ? 'true' : 'false'}">Owner Editor (Opsi B)</button>
           <button type="button" class="inspector-btn" data-insp-view="visitor" aria-pressed="${state.view === 'visitor' ? 'true' : 'false'}">Visitor Storefront (Opsi A)</button>
@@ -1517,7 +1676,18 @@
       </div>
 
       <div class="inspector-section">
-        <div class="inspector-section-title">7 State Owner (Simulasi)</div>
+        <div class="inspector-section-title">State lokasi dan zona waktu</div>
+        <div class="inspector-btn-grid">
+          <button type="button" class="inspector-btn" data-insp-loctz="both">Bandung, WIB</button>
+          <button type="button" class="inspector-btn" data-insp-loctz="location-only">Hanya lokasi (Bandung)</button>
+          <button type="button" class="inspector-btn" data-insp-loctz="timezone-only">Hanya zona waktu (WIB)</button>
+          <button type="button" class="inspector-btn" data-insp-loctz="none">Keduanya kosong</button>
+          <button type="button" class="inspector-btn" data-insp-loctz="wita-split">Zona waktu publik WITA (Workspace tetap WIB)</button>
+        </div>
+      </div>
+
+      <div class="inspector-section">
+        <div class="inspector-section-title">7 state owner (simulasi)</div>
         <div class="inspector-btn-grid">
           <button type="button" class="inspector-btn" data-insp-owner-state="loading" aria-pressed="${state.ownerState === 'loading' ? 'true' : 'false'}">1. Loading</button>
           <button type="button" class="inspector-btn" data-insp-owner-state="empty-portfolio" aria-pressed="${state.ownerState === 'empty-portfolio' ? 'true' : 'false'}">2. Empty portfolio</button>
@@ -1530,24 +1700,24 @@
       </div>
 
       <div class="inspector-section">
-        <div class="inspector-section-title">Skenario Slug &amp; Tautan Poster</div>
+        <div class="inspector-section-title">Skenario slug dan tautan poster</div>
         <div class="inspector-btn-grid">
-          <button type="button" class="inspector-btn" data-insp-slug="nadia-karya">Rename ke &ldquo;nadia-karya&rdquo;</button>
-          <button type="button" class="inspector-btn" data-insp-slug="studio-raka">Benturan aktif (&ldquo;studio-raka&rdquo;)</button>
-          <button type="button" class="inspector-btn" data-insp-slug="raka-ilustrasi">Benturan slug lama (&ldquo;raka-ilustrasi&rdquo;)</button>
-          <button type="button" class="inspector-btn" data-insp-slug="studio-nadia">Reset &ldquo;studio-nadia&rdquo;</button>
+          <button type="button" class="inspector-btn" data-insp-slug="nadia-karya">Rename ke "nadia-karya"</button>
+          <button type="button" class="inspector-btn" data-insp-slug="studio-raka">Benturan aktif ("studio-raka")</button>
+          <button type="button" class="inspector-btn" data-insp-slug="raka-ilustrasi">Benturan slug lama ("raka-ilustrasi")</button>
+          <button type="button" class="inspector-btn" data-insp-slug="studio-nadia">Reset "studio-nadia"</button>
         </div>
         <div class="inspector-btn-grid">
           <button type="button" class="inspector-btn" data-insp-link="current">Buka link baru (/designers/${escapeHtml(state.profile.slug)})</button>
           <button type="button" class="inspector-btn" data-insp-link="former">Buka link lama (/designers/${escapeHtml(former)})</button>
-          <button type="button" class="inspector-btn" data-insp-link="poster">Buka QR Poster → Direct Service</button>
+          <button type="button" class="inspector-btn" data-insp-link="poster">Buka QR Poster ke Direct Service</button>
         </div>
       </div>
 
       <div class="inspector-section">
-        <div class="inspector-section-title">4 Status Visibilitas, Intake &amp; Arsip</div>
+        <div class="inspector-section-title">4 status visibilitas, Intake, dan arsip</div>
         <div class="inspector-btn-grid">
-          <button type="button" class="inspector-btn" data-insp-vis="published-open" aria-pressed="${preset === 'published-open' ? 'true' : 'false'}">Tayang &amp; Buka</button>
+          <button type="button" class="inspector-btn" data-insp-vis="published-open" aria-pressed="${preset === 'published-open' ? 'true' : 'false'}">Tayang dan buka</button>
           <button type="button" class="inspector-btn" data-insp-vis="unpublished" aria-pressed="${preset === 'unpublished' ? 'true' : 'false'}">Unpublished</button>
           <button type="button" class="inspector-btn" data-insp-vis="workspace-closed" aria-pressed="${preset === 'workspace-closed' ? 'true' : 'false'}">Workspace Intake closed</button>
           <button type="button" class="inspector-btn" data-insp-vis="service-closed" aria-pressed="${preset === 'service-closed' ? 'true' : 'false'}">Service Intake closed</button>
@@ -1557,7 +1727,7 @@
 
       <div class="inspector-section">
         <div class="inspector-section-title">Arsip perbandingan Tahap 1</div>
-        <a class="inspector-btn" href="./options/" style="text-decoration: none; display: inline-block;">Buka perbandingan Opsi A vs B →</a>
+        <a class="inspector-btn" href="./options/" style="text-decoration: none; display: inline-block;">Buka perbandingan Opsi A vs B</a>
       </div>
     `
   }
@@ -1690,13 +1860,36 @@
     }
   }
 
+  const LOC_TZ_PRESETS = {
+    both: { location: 'Bandung', publicTimezone: 'WIB' },
+    'location-only': { location: 'Bandung', publicTimezone: '' },
+    none: { location: '', publicTimezone: '' },
+    'timezone-only': { location: '', publicTimezone: 'WIB' },
+    'wita-split': { location: 'Bandung', publicTimezone: 'WITA' },
+  }
+
+  function applyLocationTimezonePreset(preset) {
+    clearToast()
+    const next = LOC_TZ_PRESETS[preset] || LOC_TZ_PRESETS.both
+    state.profile.location = next.location
+    state.profile.publicTimezone = next.publicTimezone
+    closeInspector()
+    render()
+  }
+
   function restoreCleanOwnerDefaults() {
     if (!state.profile.displayName) state.profile.displayName = 'Studio Nadia'
     state.profile.slugDraft = state.profile.slug
     if (state.profile.publicLinks[0]) {
       state.profile.publicLinks[0].url = 'https://instagram.com/studionadia.id'
     }
-    if (state.portfolio.length === 0) state.portfolio = createInitialPortfolio()
+    if (state.portfolio.length === 0) {
+      state.portfolio = createInitialPortfolio()
+    } else {
+      state.portfolio.forEach(item => {
+        if (!validatePortfolioYear(item.year).ok) item.year = '2026'
+      })
+    }
   }
 
   function applyOwnerStatePreset(preset) {
@@ -1720,8 +1913,9 @@
       state.dirty = true
       state.profile.displayName = ''
       state.profile.slugDraft = 'raka-ilustrasi'
-      if (state.profile.publicLinks[0])
+      if (state.profile.publicLinks[0]) {
         state.profile.publicLinks[0].url = 'instagram.com/studionadia'
+      }
       validateOwnerForm()
     } else if (preset === 'pending' || preset === 'error') {
       state.ownerState = preset
@@ -1743,7 +1937,11 @@
   function runSaveFlow() {
     if (!validateOwnerForm()) {
       state.ownerState = 'validation'
-      state.ownerTab = 'profile'
+      const hasProfileErr =
+        Boolean(state.errors.displayName) ||
+        Boolean(state.errors.slug) ||
+        Object.keys(state.errors.linkErrors).length > 0
+      state.ownerTab = hasProfileErr ? 'profile' : 'portfolio'
       render()
       focusFirstInvalidField()
       announce('Periksa kolom yang belum valid sebelum menyimpan.')
@@ -1809,9 +2007,9 @@
   }
 
   /* ========================================================================
-     MODULAR CLICK & INPUT HANDLERS (Cognitive complexity <= 15)
+     MODULAR CLICK, INPUT & CHANGE HANDLERS
      ======================================================================== */
-  function handleInspectorClick(target) {
+  function handleInspectorViewAndState(target) {
     const viewBtn = target.closest('[data-insp-view]')
     if (viewBtn) {
       const next = viewBtn.getAttribute('data-insp-view')
@@ -1828,6 +2026,12 @@
       return true
     }
 
+    const locTzBtn = target.closest('[data-insp-loctz]')
+    if (locTzBtn) {
+      applyLocationTimezonePreset(locTzBtn.getAttribute('data-insp-loctz') || 'both')
+      return true
+    }
+
     const stateBtn = target.closest('[data-insp-owner-state]')
     if (stateBtn) {
       const preset = stateBtn.getAttribute('data-insp-owner-state') || 'published'
@@ -1835,6 +2039,11 @@
       applyOwnerStatePreset(preset)
       return true
     }
+    return false
+  }
+
+  function handleInspectorClick(target) {
+    if (handleInspectorViewAndState(target)) return true
 
     const slugBtn = target.closest('[data-insp-slug]')
     if (slugBtn) {
@@ -1918,9 +2127,9 @@
       const nextNum = state.portfolio.length + 1
       state.portfolio.push({
         id: `pf-${Date.now()}`,
-        category: 'Poster Cetak A3 · 300 DPI',
+        category: 'Poster Cetak A3, 300 DPI',
         image: './assets/artwork-detail-cmyk.svg',
-        title: `Poster Pameran Kolektif #${nextNum}`,
+        title: `Poster Pameran Kolektif ${nextNum}`,
         visible: true,
         year: '2026',
       })
@@ -2080,6 +2289,7 @@
         triggerEl: pfDelete,
         onConfirm: () => {
           state.portfolio = state.portfolio.filter(pf => pf.id !== id)
+          delete state.errors.portfolioYearErrors[id]
           state.dirty = true
           if (state.portfolio.length === 0) state.ownerState = 'empty-portfolio'
           render()
@@ -2178,6 +2388,21 @@
     if (meta) meta.textContent = 'Ada perubahan belum disimpan'
   }
 
+  function syncOwnerLocationPreview() {
+    const previewEl = document.getElementById('owner-location-preview')
+    if (!previewEl) return
+    previewEl.textContent = formatVisitorLocationTimezone(state.profile) || 'tidak ditampilkan'
+  }
+
+  function handleSlugFieldInput(target) {
+    state.profile.slugDraft = target.value
+    const check = validateSlugCandidate(target.value)
+    state.errors.slug = check.ok ? '' : check.error
+    target.setAttribute('aria-invalid', check.ok ? 'false' : 'true')
+    const group = target.closest('.slug-input-group')
+    if (group) group.classList.toggle('is-invalid', !check.ok)
+  }
+
   function handleProfileFieldInput(target, field) {
     if (field === 'displayName') {
       state.profile.displayName = target.value
@@ -2185,57 +2410,68 @@
         ? ''
         : 'Isi nama tampil studio agar pengunjung dapat mengenalimu.'
       target.setAttribute('aria-invalid', state.errors.displayName ? 'true' : 'false')
-    } else if (field === 'location') {
-      state.profile.location = target.value
-    } else if (field === 'bio') {
-      state.profile.bio = target.value
-    } else if (field === 'policySummary') {
-      state.profile.policySummary = target.value
     } else if (field === 'slugDraft') {
-      state.profile.slugDraft = target.value
-      const check = validateSlugCandidate(target.value)
-      state.errors.slug = check.ok ? '' : check.error
-      target.setAttribute('aria-invalid', check.ok ? 'false' : 'true')
-      const group = target.closest('.slug-input-group')
-      if (group) group.classList.toggle('is-invalid', !check.ok)
+      handleSlugFieldInput(target)
+    } else {
+      state.profile[field] = target.value
+      if (field === 'location' || field === 'publicTimezone') syncOwnerLocationPreview()
     }
     markDirtyAndSyncHeader()
   }
 
-  document.addEventListener('input', event => {
+  function handleLinkFieldInput(target, linkField) {
+    const id = target.getAttribute('data-link-id')
+    const link = state.profile.publicLinks.find(l => l.id === id)
+    if (!link) return
+    link[linkField] = target.value
+    if (linkField === 'url' && validatePublicUrl(target.value).ok) {
+      delete state.errors.linkErrors[id]
+      target.setAttribute('aria-invalid', 'false')
+    }
+    markDirtyAndSyncHeader()
+  }
+
+  function handlePortfolioFieldInput(target, pfField) {
+    const id = target.getAttribute('data-pf-id')
+    const item = state.portfolio.find(pf => pf.id === id)
+    if (!item) return
+    item[pfField] = target.value
+    if (pfField === 'year' && validatePortfolioYear(target.value).ok) {
+      delete state.errors.portfolioYearErrors[id]
+      target.setAttribute('aria-invalid', 'false')
+    }
+    markDirtyAndSyncHeader()
+  }
+
+  function handleFieldValueEvent(event) {
     const target = event.target
-    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return
+    const isFieldEl =
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement
+    if (!isFieldEl) return
 
     const field = target.getAttribute('data-field')
     if (field) {
       handleProfileFieldInput(target, field)
       return
     }
-
     const linkField = target.getAttribute('data-link-field')
     if (linkField) {
-      const id = target.getAttribute('data-link-id')
-      const link = state.profile.publicLinks.find(l => l.id === id)
-      if (link) {
-        link[linkField] = target.value
-        if (linkField === 'url' && validatePublicUrl(target.value).ok) {
-          delete state.errors.linkErrors[id]
-          target.setAttribute('aria-invalid', 'false')
-        }
-        markDirtyAndSyncHeader()
-      }
+      handleLinkFieldInput(target, linkField)
       return
     }
-
     const pfField = target.getAttribute('data-pf-field')
-    if (pfField) {
-      const id = target.getAttribute('data-pf-id')
-      const item = state.portfolio.find(pf => pf.id === id)
-      if (item) {
-        item[pfField] = target.value
-        markDirtyAndSyncHeader()
-      }
-    }
+    if (pfField) handlePortfolioFieldInput(target, pfField)
+  }
+
+  document.addEventListener('input', event => {
+    if (event.target instanceof HTMLSelectElement) return
+    handleFieldValueEvent(event)
+  })
+  document.addEventListener('change', event => {
+    if (!(event.target instanceof HTMLSelectElement)) return
+    handleFieldValueEvent(event)
   })
 
   function handleTabArrowNavigation(event, tab) {
@@ -2279,7 +2515,7 @@
   })
 
   /* ========================================================================
-     QUERY PARAMETER PRESETS (?capture=clean, ?view=, ?tab=, ?ownerState=, etc.)
+     QUERY PARAMETER PRESETS (?capture=clean, ?view=, ?tab=, ?location=, ?timezone=)
      ======================================================================== */
   function hydrateFromQuery() {
     const params = new URLSearchParams(window.location.search)
@@ -2292,6 +2528,13 @@
 
     const ownerState = params.get('ownerState')
     if (ownerState) applyOwnerStatePreset(ownerState)
+
+    if (params.has('location')) {
+      state.profile.location = params.get('location') || ''
+    }
+    if (params.has('timezone')) {
+      state.profile.publicTimezone = params.get('timezone') || ''
+    }
 
     const view = params.get('view')
     if (view === 'owner' || view === 'visitor' || view === 'direct') {
