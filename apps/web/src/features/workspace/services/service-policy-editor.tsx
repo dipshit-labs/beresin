@@ -3,9 +3,10 @@
 import type { PolicySelectionDraft } from './service-form-helpers'
 import type { ServicePolicy } from '@/lib/api'
 
+import { cn } from 'cn'
+
 import { Textarea, TextInput, Toggle } from '@/components/ui'
 import { formatMoneyAmount } from '@/lib/catalog-helpers'
-import { cn } from '@/lib/cn'
 
 export interface ServicePolicyEditorProps {
   readonly currency: string

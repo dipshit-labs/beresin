@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 
+import { cn } from 'cn'
 import Link from 'next/link'
 
 import { BrandMark } from '@/components/brand/brand-mark'
-import { cn } from '@/lib/cn'
 
 export interface PublicServiceShellProps {
   aside?: ReactNode
@@ -50,7 +50,7 @@ export function PublicServiceShell({
   className,
   designerHandle,
   designerName,
-  footerMeta = 'Mata uang bawaan: IDR · Zona waktu WIB',
+  footerMeta = 'Mata uang bawaan: IDR, zona waktu WIB',
   footerNote = 'Halaman layanan publik oleh Beresin. Urusannya beres, fokusmu berkarya.',
   headerActions,
   homeHref = '/',
@@ -116,7 +116,7 @@ export function PublicServiceShell({
         {title || subtitle ? (
           <div className="mb-6 max-w-2xl space-y-2 sm:mb-8">
             {title ? (
-              <h1 className="text-ink-primary text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+              <h1 className="font-display text-ink-primary text-2xl font-bold tracking-[-0.025em] text-balance sm:text-3xl">
                 {title}
               </h1>
             ) : null}

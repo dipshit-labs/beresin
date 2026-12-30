@@ -1,9 +1,11 @@
 'use client'
 
+import type { FormEvent } from 'react'
+
 import type { DesignerNavSection } from '@/components/layouts'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { BrandMark } from '@/components/brand/brand-mark'
 import {
@@ -56,6 +58,17 @@ const USAGE_RIGHTS_OPTIONS = [
   { label: 'Penggunaan komersial (+50% dari harga dasar)', value: 'Commercial' },
 ] as const
 
+const TIMEZONE_OPTIONS = [
+  { label: 'WIB (UTC+7)', value: 'Asia/Jakarta' },
+  { label: 'WITA (UTC+8)', value: 'Asia/Makassar' },
+  { label: 'WIT (UTC+9)', value: 'Asia/Jayapura' },
+] as const
+
+const CURRENCY_OPTIONS = [
+  { label: 'IDR (Rupiah)', value: 'IDR' },
+  { label: 'USD (Dolar AS)', value: 'USD' },
+] as const
+
 const SAMPLE_NAV_ITEMS = DEFAULT_DESIGNER_NAV_ITEMS.map(item => {
   if (item.id === 'inbox') {
     return { ...item, badgeCount: 2 }
@@ -80,38 +93,51 @@ const SECTION_COPY: Record<DesignerNavSection, { description: string; title: str
     title: 'Layanan',
   },
   settings: {
-    description: 'Atur jam kerja, batas kapasitas lunak, dan buka/tutup penerimaan permintaan.',
+    description: 'Atur jam kerja, batas kapasitas lunak, dan status penerimaan permintaan.',
     title: 'Pengaturan',
   },
 }
 
 const COLOR_SWATCHES = [
-  { className: 'bg-brand-navy', label: 'Brand Navy', token: '--brand-navy' },
-  { className: 'bg-brand-primary', label: 'Brand Primary', token: '--brand-primary' },
-  { className: 'bg-brand-accent', label: 'Brand Accent', token: '--brand-accent' },
+  { className: 'bg-ink', label: 'Ink', token: '--ink' },
+  { className: 'bg-pine', label: 'Pine (Utama)', token: '--pine' },
+  { className: 'bg-mist border border-border-subtle', label: 'Mist', token: '--mist' },
   {
-    className: 'bg-surface-canvas border border-border-strong',
+    className: 'bg-canvas border border-border-strong',
     label: 'Canvas',
     token: '--surface-canvas',
   },
   {
-    className: 'bg-surface-card border border-border-strong',
-    label: 'Card',
-    token: '--surface-card',
+    className: 'bg-surface-work border border-border-strong',
+    label: 'Permukaan Kerja',
+    token: '--surface-work',
   },
   {
-    className: 'bg-surface-subtle border border-border-strong',
-    label: 'Subtle',
-    token: '--surface-subtle',
+    className: 'bg-paper border border-border-strong',
+    label: 'Paper',
+    token: '--paper',
   },
 ] as const
+
+interface SharedFormErrors {
+  basePrice?: string
+  city?: string
+  email?: string
+  timezone?: string
+}
 
 export function DesignSystemShowcase() {
   const { toast } = useToast()
 
-  const [briefTitle, setBriefTitle] = useState('Ilustrasi Karakter Maskot Kampanye')
+  const [email, setEmail] = useState('')
+  const [city, setCity] = useState('Bandung')
+  const [timezone, setTimezone] = useState<string | null>('Asia/Jakarta')
+  const [currency, setCurrency] = useState<string | null>('IDR')
+  const [basePrice, setBasePrice] = useState('450000')
+  const [turnaroundDays, setTurnaroundDays] = useState('5')
+  const [briefTitle, setBriefTitle] = useState('Poster Konser A3, 300 DPI')
   const [briefDescription, setBriefDescription] = useState(
-    'Butuh ilustrasi karakter full-body untuk kebutuhan poster dan media sosial.',
+    'Butuh ilustrasi poster konser musik independen untuk cetak A3 dan unggahan media sosial.',
   )
   const [usageRights, setUsageRights] = useState<string | null>('Commercial')
   const [agreeTerms, setAgreeTerms] = useState(true)
@@ -120,14 +146,71 @@ export function DesignSystemShowcase() {
   const [detailDialogOpen, setDetailDialogOpen] = useState(false)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [workspaceSection, setWorkspaceSection] = useState<DesignerNavSection>('inbox')
+  const [formErrors, setFormErrors] = useState<SharedFormErrors>({})
+  const [formStatus, setFormStatus] = useState<'idle' | 'saved'>('idle')
+  const [statusAnnouncement, setStatusAnnouncement] = useState('')
+
+  const emailRef = useRef<HTMLInputElement>(null)
+  const cityRef = useRef<HTMLInputElement>(null)
+  const timezoneTriggerRef = useRef<HTMLButtonElement>(null)
+  const basePriceRef = useRef<HTMLInputElement>(null)
 
   const currentSectionCopy = SECTION_COPY[workspaceSection]
 
+  function clearFieldError(field: keyof SharedFormErrors) {
+    if (formErrors[field]) {
+      setFormErrors(prev => ({ ...prev, [field]: undefined }))
+    }
+  }
+
+  function handleSharedFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const nextErrors: SharedFormErrors = {}
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      nextErrors.email = 'Masukkan alamat email yang valid agar tautan verifikasi bisa dikirim.'
+    }
+    if (!city.trim()) {
+      nextErrors.city = 'Isi nama kota atau wilayah studiomu.'
+    }
+    if (!timezone) {
+      nextErrors.timezone = 'Pilih zona waktu yang sesuai.'
+    }
+    const parsedPrice = Number(basePrice)
+    if (!basePrice.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
+      nextErrors.basePrice = 'Masukkan harga dasar lebih besar dari Rp0.'
+    }
+
+    setFormErrors(nextErrors)
+
+    const orderedFields: readonly [keyof SharedFormErrors, HTMLElement | null][] = [
+      ['email', emailRef.current],
+      ['city', cityRef.current],
+      ['timezone', timezoneTriggerRef.current],
+      ['basePrice', basePriceRef.current],
+    ]
+
+    for (const [key, element] of orderedFields) {
+      if (nextErrors[key]) {
+        setFormStatus('idle')
+        setStatusAnnouncement('')
+        element?.focus()
+        return
+      }
+    }
+
+    setFormStatus('saved')
+    setStatusAnnouncement(
+      'Formulir tervalidasi. Seluruh isian valid dan siap dikirim ke alur fitur terkait.',
+    )
+  }
+
   return (
     <div className="bg-surface-canvas text-ink-primary min-h-screen">
-      <header className="border-border-subtle bg-surface-card/90 sticky top-0 z-30 border-b backdrop-blur-md">
+      <header className="border-border-subtle bg-surface-card/92 sticky top-0 z-30 border-b backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Link
               aria-label="Kembali ke beranda"
               className="focus-visible:outline-ring-focus rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -135,12 +218,14 @@ export function DesignSystemShowcase() {
             >
               <BrandMark size="sm" />
             </Link>
-            <span aria-hidden="true" className="bg-border-strong h-4 w-px" />
-            <span className="text-ink-primary text-sm font-semibold">Pratinjau Sistem Desain</span>
+            <span aria-hidden="true" className="bg-border-strong h-4 w-px shrink-0" />
+            <span className="text-ink-primary truncate text-sm font-semibold">
+              Sistem Desain Beresin
+            </span>
           </div>
 
-          <span className="border-brand-primary-border bg-brand-primary-soft text-brand-primary rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium">
-            Issue #10 · D0
+          <span className="border-brand-primary-border bg-brand-primary-soft text-brand-primary hidden rounded-full border px-2.5 py-1 text-xs font-medium sm:inline-flex">
+            Token bersama
           </span>
         </div>
       </header>
@@ -149,22 +234,22 @@ export function DesignSystemShowcase() {
         {/* 1. Design Tokens & Formatting */}
         <section className="space-y-4">
           <div>
-            <h1 className="text-ink-primary text-2xl font-semibold tracking-tight">
-              1. Token Desain &amp; Format Bahasa Indonesia
+            <h1 className="font-display text-ink-primary text-2xl font-bold tracking-[-0.03em] text-balance sm:text-3xl">
+              1. Token desain dan format Bahasa Indonesia
             </h1>
-            <p className="text-ink-secondary mt-1 text-sm">
-              Palet warna dari aset merek Beresin, permukaan netral adaptif (terang/gelap), serta
-              format nominal IDR dan tanggal zona waktu WIB.
+            <p className="text-ink-secondary mt-1 text-sm leading-relaxed text-pretty">
+              Palet kertas hangat dan hijau hutan dari identitas Beresin, tipografi Nunito dan
+              Figtree, serta format nominal Rupiah dan tanggal zona waktu WIB.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Palet Merek &amp; Permukaan</CardTitle>
+                <CardTitle>Palet merek dan permukaan</CardTitle>
                 <CardDescription>
-                  Token CSS v4 di <code>globals.css</code> untuk konsistensi warna, radius, dan
-                  tipografi.
+                  Satu set token Tailwind v4 di <code>globals.css</code> untuk warna, radius,
+                  bayangan, dan tipografi.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -172,7 +257,7 @@ export function DesignSystemShowcase() {
                   {COLOR_SWATCHES.map(swatch => (
                     <div
                       key={swatch.token}
-                      className="border-border-subtle bg-surface-subtle/40 rounded-lg border p-2.5"
+                      className="border-border-subtle bg-surface-subtle/50 rounded-lg border p-2.5"
                     >
                       <div className={`h-11 w-full rounded-md ${swatch.className}`} />
                       <p className="text-ink-primary mt-2 text-xs font-semibold">{swatch.label}</p>
@@ -185,14 +270,16 @@ export function DesignSystemShowcase() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Format IDR &amp; Tanggal WIB</CardTitle>
-                <CardDescription>Helper terstandar tanpa pengalih bahasa (i18n).</CardDescription>
+                <CardTitle>Format IDR dan tanggal WIB</CardTitle>
+                <CardDescription>
+                  Helper terstandar Bahasa Indonesia dengan angka tabular.
+                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <div className="border-border-subtle flex items-center justify-between gap-2 border-b pb-2">
                   <span className="text-ink-secondary">Harga dasar</span>
                   <span className="text-ink-primary font-mono font-semibold tabular-nums">
-                    {formatIdr(750_000)}
+                    {formatIdr(450_000)}
                   </span>
                 </div>
                 <div className="border-border-subtle flex items-center justify-between gap-2 border-b pb-2">
@@ -219,21 +306,22 @@ export function DesignSystemShowcase() {
         {/* 2. Four Status Badge Families */}
         <section className="space-y-4">
           <div>
-            <h2 className="text-ink-primary text-xl font-semibold tracking-tight">
-              2. Pemisahan 4 Keluarga Status
+            <h2 className="font-display text-ink-primary text-xl font-bold tracking-[-0.025em]">
+              2. Pemisahan 4 keluarga status
             </h2>
-            <p className="text-ink-secondary mt-1 text-sm">
-              Masing-masing keluarga dibedakan melalui warna semantik, bentuk bingkai,
-              ikon/indikator, dan label keluarga yang jelas sesuai kontrak API.
+            <p className="text-ink-secondary mt-1 text-sm leading-relaxed text-pretty">
+              Masing-masing keluarga dibedakan melalui warna semantik, bentuk bingkai, ikon, dan
+              label keluarga sesuai kontrak API.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Eksekusi Agen (AgentRunStatus)</CardTitle>
+                <CardTitle>Eksekusi agen (AgentRunStatus)</CardTitle>
                 <CardDescription>
-                  Pil garis putus-putus + prefix monospasi <code>AGEN</code> dan ikon status teknis.
+                  Pil garis putus-putus dengan prefix monospasi <code>AGEN</code> dan ikon status
+                  teknis.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2">
@@ -246,7 +334,7 @@ export function DesignSystemShowcase() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Siklus Komisi (CommissionStatus)</CardTitle>
+                <CardTitle>Siklus komisi (CommissionStatus)</CardTitle>
                 <CardDescription>
                   Lencana lunak berbingkai solid dengan indikator titik geometris.
                 </CardDescription>
@@ -260,7 +348,7 @@ export function DesignSystemShowcase() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Versi Proposal (ProposalVersion.status)</CardTitle>
+                <CardTitle>Versi proposal (ProposalVersion.status)</CardTitle>
                 <CardDescription>
                   Tag dokumen berbingkai tegas 1,5px dengan nomor versi dan ikon penawaran.
                 </CardDescription>
@@ -274,9 +362,9 @@ export function DesignSystemShowcase() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Status Papan Proyek (ProjectStatus)</CardTitle>
+                <CardTitle>Status papan proyek (ProjectStatus)</CardTitle>
                 <CardDescription>
-                  Pil papan proyek dengan cincin progres 0% hingga selesai.
+                  Pil papan proyek dengan cincin progres dari awal hingga selesai.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2">
@@ -291,12 +379,12 @@ export function DesignSystemShowcase() {
         {/* 3. Core UI Primitives */}
         <section className="space-y-4">
           <div>
-            <h2 className="text-ink-primary text-xl font-semibold tracking-tight">
-              3. Komponen UI Inti Aksesibel
+            <h2 className="font-display text-ink-primary text-xl font-bold tracking-[-0.025em]">
+              3. Komponen UI inti dan pola formulir bersama
             </h2>
-            <p className="text-ink-secondary mt-1 text-sm">
-              Seluruh komponen mendukung navigasi keyboard, indikator fokus jelas, serta label dan
-              pesan validasi Bahasa Indonesia.
+            <p className="text-ink-secondary mt-1 text-sm leading-relaxed text-pretty">
+              Kontrol Base UI bersama untuk formulir akun dan layanan. Fakta yang diubah terpisah
+              memakai kontrol berlabel sendiri dengan pemulihan fokus saat validasi gagal.
             </p>
           </div>
 
@@ -304,9 +392,10 @@ export function DesignSystemShowcase() {
             {/* Buttons, Dialog, Toast */}
             <Card>
               <CardHeader>
-                <CardTitle>Tombol, Dialog &amp; Notifikasi Toast</CardTitle>
+                <CardTitle>Tombol, dialog, dan notifikasi toast</CardTitle>
                 <CardDescription>
-                  Variasi tombol, dialog informasi, modal konfirmasi, serta antrean toast.
+                  Variasi tombol Base UI, kondisi menunggu, dialog informasi, modal konfirmasi, dan
+                  antrean toast.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
@@ -316,8 +405,8 @@ export function DesignSystemShowcase() {
                   <Button variant="outline">Tinjau brief</Button>
                   <Button variant="ghost">Lewati</Button>
                   <Button variant="danger">Tutup komisi</Button>
-                  <Button loading loadingText="Memproses…" variant="primary">
-                    Kirim
+                  <Button loading loadingText="Menyimpan…" variant="primary">
+                    Simpan perubahan
                   </Button>
                 </div>
 
@@ -333,10 +422,9 @@ export function DesignSystemShowcase() {
                     variant="secondary"
                     onClick={() =>
                       toast({
+                        description: 'Draf proposal diperbarui tanpa memesan kapasitas jadwal.',
                         title: 'Draf tersimpan',
                         variant: 'success',
-                        description:
-                          'Draf proposal berhasil diperbarui tanpa memesan kapasitas jadwal.',
                       })
                     }
                   >
@@ -360,73 +448,182 @@ export function DesignSystemShowcase() {
               </CardContent>
             </Card>
 
-            {/* Form Controls */}
+            {/* Shared Form Controls with Separate Facts & Focus Recovery */}
             <Card>
               <CardHeader>
-                <CardTitle>Kontrol Formulir</CardTitle>
+                <CardTitle>Kontrol formulir dan pemulihan fokus</CardTitle>
                 <CardDescription>
-                  Input teks, textarea dengan penghitung karakter, select, checkbox, dan toggle.
+                  Uji validasi dengan menekan tombol Periksa validasi formulir tanpa mengisi email
+                  untuk melihat pesan galat dan perpindahan fokus otomatis.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <TextInput
-                  required
-                  hint="Gunakan judul ringkas agar mudah dicari di kotak masuk."
-                  label="Judul permintaan"
-                  placeholder="Contoh: Ilustrasi karakter untuk kemasan kopi"
-                  value={briefTitle}
-                  onChange={event => setBriefTitle(event.target.value)}
-                />
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <CardContent>
+                <div aria-atomic="true" aria-live="polite" className="sr-only" role="status">
+                  {statusAnnouncement}
+                </div>
+                <form noValidate className="space-y-4" onSubmit={handleSharedFormSubmit}>
                   <TextInput
-                    error="Nominal harus lebih besar dari Rp 0."
-                    label="Perkiraan anggaran (contoh galat)"
-                    placeholder="750000"
-                    prefix="Rp"
+                    ref={emailRef}
+                    required
+                    autoComplete="email"
+                    error={formErrors.email}
+                    hint="Gunakan email aktif untuk menerima tautan verifikasi."
+                    label="Email akun"
+                    name="accountEmail"
+                    placeholder="nama@studio.id"
+                    type="email"
+                    value={email}
+                    onChange={event => {
+                      setEmail(event.target.value)
+                      clearFieldError('email')
+                    }}
                   />
 
-                  <Select
-                    label="Hak penggunaan"
-                    options={USAGE_RIGHTS_OPTIONS}
-                    value={usageRights}
-                    onValueChange={setUsageRights}
-                  />
-                </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <TextInput
+                      ref={cityRef}
+                      required
+                      error={formErrors.city}
+                      hint="Kota atau wilayah studiomu."
+                      label="Lokasi"
+                      name="studioLocation"
+                      placeholder="Bandung"
+                      value={city}
+                      onChange={event => {
+                        setCity(event.target.value)
+                        clearFieldError('city')
+                      }}
+                    />
 
-                <Textarea
-                  showCount
-                  hint="Jelaskan tujuan penggunaan, gaya visual, dan referensi utama."
-                  label="Ringkasan brief"
-                  maxLength={300}
-                  rows={3}
-                  value={briefDescription}
-                  onChange={event => setBriefDescription(event.target.value)}
-                />
+                    <Select
+                      required
+                      error={formErrors.timezone}
+                      hint="Dipilih terpisah dari nama lokasi."
+                      label="Zona waktu"
+                      name="studioTimezone"
+                      options={TIMEZONE_OPTIONS}
+                      triggerRef={timezoneTriggerRef}
+                      value={timezone}
+                      onValueChange={nextValue => {
+                        setTimezone(nextValue)
+                        clearFieldError('timezone')
+                      }}
+                    />
+                  </div>
 
-                <div className="border-border-subtle space-y-3 border-t pt-3">
-                  <Checkbox
-                    checked={agreeTerms}
-                    description="Termasuk 2 kali revisi minor dan penyerahan berkas akhir resolusi tinggi."
-                    label="Saya telah membaca aturan layanan dan jadwal estimasi"
-                    onCheckedChange={setAgreeTerms}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <TextInput
+                      ref={basePriceRef}
+                      required
+                      error={formErrors.basePrice}
+                      inputMode="numeric"
+                      label="Harga dasar"
+                      name="serviceBasePrice"
+                      placeholder="450000"
+                      prefix="Rp"
+                      value={basePrice}
+                      onChange={event => {
+                        setBasePrice(event.target.value)
+                        clearFieldError('basePrice')
+                      }}
+                    />
+
+                    <Select
+                      label="Mata uang"
+                      name="serviceCurrency"
+                      options={CURRENCY_OPTIONS}
+                      value={currency}
+                      onValueChange={setCurrency}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <TextInput
+                      inputMode="numeric"
+                      label="Estimasi pengerjaan"
+                      name="turnaroundDays"
+                      suffix="hari kerja"
+                      value={turnaroundDays}
+                      onChange={event => setTurnaroundDays(event.target.value)}
+                    />
+
+                    <Select
+                      label="Hak penggunaan"
+                      options={USAGE_RIGHTS_OPTIONS}
+                      value={usageRights}
+                      onValueChange={setUsageRights}
+                    />
+                  </div>
+
+                  <TextInput
+                    hint="Gunakan judul ringkas agar mudah dicari di kotak masuk."
+                    label="Judul layanan"
+                    placeholder="Poster Konser A3, 300 DPI"
+                    value={briefTitle}
+                    onChange={event => setBriefTitle(event.target.value)}
                   />
-                  <Toggle
-                    checked={intakeOpen}
-                    description="Menutup penerimaan akan menghentikan permintaan baru tanpa mengganggu proyek aktif."
-                    label="Buka penerimaan permintaan baru"
-                    onCheckedChange={setIntakeOpen}
+
+                  <Textarea
+                    showCount
+                    hint="Jelaskan hasil akhir, ukuran berkas, dan batas revisi."
+                    label="Ringkasan layanan"
+                    maxLength={300}
+                    rows={3}
+                    value={briefDescription}
+                    onChange={event => setBriefDescription(event.target.value)}
                   />
-                </div>
+
+                  <div className="border-border-subtle space-y-3 border-t pt-3">
+                    <Checkbox
+                      checked={agreeTerms}
+                      description="Termasuk 2 kali revisi minor dan penyerahan berkas akhir resolusi tinggi."
+                      label="Saya telah membaca aturan layanan dan jadwal estimasi"
+                      onCheckedChange={setAgreeTerms}
+                    />
+                    <Toggle
+                      checked={intakeOpen}
+                      description="Menutup penerimaan akan menghentikan permintaan baru tanpa mengganggu proyek aktif."
+                      label="Buka penerimaan permintaan baru"
+                      onCheckedChange={setIntakeOpen}
+                    />
+                  </div>
+
+                  {formStatus === 'saved' ? (
+                    <Alert
+                      description="Seluruh isian valid dan siap dikirim ke alur fitur terkait."
+                      role="region"
+                      title="Formulir tervalidasi"
+                      variant="success"
+                    />
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Button type="submit" variant="primary">
+                      Periksa validasi formulir
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setEmail('')
+                        setTimezone(null)
+                        setFormErrors({})
+                        setFormStatus('idle')
+                        setStatusAnnouncement('')
+                      }}
+                    >
+                      Atur ulang contoh
+                    </Button>
+                  </div>
+                </form>
               </CardContent>
             </Card>
 
             {/* Tabs & Alerts */}
             <Card>
               <CardHeader>
-                <CardTitle>Tab &amp; Pemberitahuan (Alert)</CardTitle>
+                <CardTitle>Tab dan pemberitahuan (Alert)</CardTitle>
                 <CardDescription>
-                  Gunakan tombol panah kiri/kanan pada tab untuk menguji navigasi keyboard.
+                  Gunakan tombol panah kiri dan kanan pada tab untuk menguji navigasi keyboard.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -445,7 +642,7 @@ export function DesignSystemShowcase() {
                   </TabsContent>
                   <TabsContent value="agent">
                     <Alert
-                      description="Terdapat 2 proyek aktif yang beririsan dengan rentang 24–30 Desember 2026. Pengiriman proposal tetap diizinkan setelah konfirmasi eksplisit."
+                      description="Terdapat 2 proyek aktif yang beririsan pada 24 sampai 30 Desember 2026. Pengiriman proposal tetap diizinkan setelah konfirmasi eksplisit."
                       title="Kapasitas mendekati batas lunak"
                       variant="warning"
                     />
@@ -460,7 +657,7 @@ export function DesignSystemShowcase() {
                 </Tabs>
 
                 <Alert
-                  description="Analisis agen gagal terhubung ke layanan pekerja. Anda tetap dapat menyusun draf secara manual."
+                  description="Analisis agen gagal terhubung ke layanan pekerja. Kamu tetap bisa menyusun draf secara manual."
                   title="Analisis otomatis tidak tersedia"
                   variant="danger"
                 />
@@ -470,10 +667,10 @@ export function DesignSystemShowcase() {
             {/* File Dropzone Shell */}
             <Card>
               <CardHeader>
-                <CardTitle>File Dropzone Shell</CardTitle>
+                <CardTitle>Unggah lampiran referensi</CardTitle>
                 <CardDescription>
-                  Validasi sisi klien untuk format PNG/JPG/WebP/PDF, batas 10 MB per berkas, dan
-                  maksimal 5 berkas (tanpa unggah ke API).
+                  Validasi sisi klien untuk format PNG, JPG, WebP, atau PDF, batas 10 MB per berkas,
+                  dan maksimal 5 berkas.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -504,7 +701,7 @@ export function DesignSystemShowcase() {
             </div>
 
             <EmptyState
-              description="Belum ada permintaan masuk di kotak masuk Anda. Bagikan tautan halaman layanan publik agar klien dapat mengirim brief."
+              description="Belum ada permintaan masuk di kotak masukmu. Bagikan tautan halaman layanan publik agar klien bisa mengirim brief."
               title="Belum ada permintaan masuk"
               action={
                 <Button size="sm" variant="primary">
@@ -514,7 +711,7 @@ export function DesignSystemShowcase() {
             />
 
             <ErrorState
-              description="Tidak dapat memuat data komisi dari server. Perubahan yang belum terkonfirmasi tidak akan ditampilkan sebagai selesai."
+              description="Tidak bisa memuat data komisi dari server. Perubahan yang belum terkonfirmasi tidak akan ditampilkan sebagai selesai."
               errorCode="network_unreachable"
               title="Gagal memuat data komisi"
               onRetry={() =>
@@ -533,12 +730,12 @@ export function DesignSystemShowcase() {
           <Tabs defaultValue="designer">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="text-ink-primary text-xl font-semibold tracking-tight">
-                  4. Kerangka Tata Letak Responsif
+                <h2 className="font-display text-ink-primary text-xl font-bold tracking-[-0.025em]">
+                  4. Kerangka tata letak responsif
                 </h2>
-                <p className="text-ink-secondary mt-1 text-sm">
-                  Tiga layout shell utama untuk halaman publik layanan (QR), portal klien tamu
-                  privat, dan ruang kerja desainer.
+                <p className="text-ink-secondary mt-1 text-sm leading-relaxed text-pretty">
+                  Tiga layout shell utama untuk halaman layanan publik, portal klien privat, dan
+                  ruang kerja desainer.
                 </p>
               </div>
 
@@ -568,9 +765,9 @@ export function DesignSystemShowcase() {
               >
                 <Card>
                   <CardHeader>
-                    <CardTitle>Area Konten: {currentSectionCopy.title}</CardTitle>
+                    <CardTitle>Area konten: {currentSectionCopy.title}</CardTitle>
                     <CardDescription>
-                      Klik menu sidebar (desktop) atau bar navigasi atas/drawer (mobile) untuk
+                      Pilih menu sidebar di desktop atau bar navigasi di layar sempit untuk
                       berpindah antar Kotak Masuk, Pelacak Proyek, Layanan, dan Pengaturan.
                     </CardDescription>
                   </CardHeader>
@@ -589,17 +786,17 @@ export function DesignSystemShowcase() {
                   designerHandle="nalavisual"
                   designerName="Nala Visual"
                   intakeOpen={intakeOpen}
-                  subtitle="Halaman tujuan QR yang menampilkan katalog layanan, harga mulai, dan aturan layanan sebelum klien mengajukan brief."
-                  title="Ilustrasi Karakter & Maskot"
+                  subtitle="Halaman tujuan publik yang menampilkan katalog layanan, harga mulai, dan aturan layanan sebelum klien mengajukan brief."
+                  title="Poster Konser A3, 300 DPI"
                   aside={
                     <Card>
                       <CardHeader>
-                        <CardTitle>Ringkasan Layanan</CardTitle>
+                        <CardTitle>Ringkasan layanan</CardTitle>
                         <CardDescription>Estimasi pengerjaan 5 hari kerja</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-3">
-                        <p className="text-ink-primary font-mono text-2xl font-semibold">
-                          {formatIdr(750_000)}
+                        <p className="text-ink-primary font-mono text-2xl font-semibold tabular-nums">
+                          {formatIdr(450_000)}
                         </p>
                         <Button fullWidth variant="primary">
                           Ajukan brief layanan ini
@@ -610,7 +807,7 @@ export function DesignSystemShowcase() {
                 >
                   <Card>
                     <CardHeader>
-                      <CardTitle>Contoh Sampel &amp; Aturan Layanan</CardTitle>
+                      <CardTitle>Contoh sampel dan aturan layanan</CardTitle>
                       <CardDescription>
                         Slot utama dua kolom pada desktop dan satu kolom rapi di layar ponsel.
                       </CardDescription>
@@ -629,7 +826,7 @@ export function DesignSystemShowcase() {
                   className="min-h-[480px]"
                   designerName="Nala Visual"
                   referenceLabel="KOMISI #DEMO-01"
-                  serviceTitle="Ilustrasi Karakter Maskot Kampanye"
+                  serviceTitle="Poster Konser A3, 300 DPI"
                   banner={
                     <Alert
                       description="Tautan verifikasi sekali pakai berlaku 15 menit dan tidak memerlukan akun klien."
@@ -646,14 +843,14 @@ export function DesignSystemShowcase() {
                   summary={
                     <Card>
                       <CardHeader>
-                        <CardTitle>Ringkasan Penawaran</CardTitle>
+                        <CardTitle>Ringkasan penawaran</CardTitle>
                         <CardDescription>
                           Berlaku hingga 26 Desember 2026, 17.00 WIB
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-3">
-                        <p className="text-ink-primary font-mono text-xl font-semibold">
-                          {formatIdr(1_125_000)}
+                        <p className="text-ink-primary font-mono text-xl font-semibold tabular-nums">
+                          {formatIdr(675_000)}
                         </p>
                         <Button fullWidth variant="primary">
                           Setujui proposal
@@ -664,7 +861,7 @@ export function DesignSystemShowcase() {
                 >
                   <Card>
                     <CardHeader>
-                      <CardTitle>Konten Portal Privat</CardTitle>
+                      <CardTitle>Konten portal privat</CardTitle>
                       <CardDescription>
                         Menampung pertanyaan klarifikasi, penawaran proposal aktif, hingga pelacakan
                         milestone proyek pada satu URL yang stabil.
@@ -700,16 +897,16 @@ export function DesignSystemShowcase() {
       </Dialog>
 
       <ConfirmDialog
-        confirmLabel="Ya, tutup komisi"
+        confirmLabel="Tutup komisi"
         confirmVariant="danger"
-        description="Komisi yang ditutup sebelum kesepakatan tidak dapat menerima proposal baru, namun riwayatnya tetap tersimpan untuk audit."
+        description="Komisi yang ditutup sebelum kesepakatan tidak bisa menerima proposal baru, namun riwayatnya tetap tersimpan untuk audit."
         open={confirmDialogOpen}
         title="Tutup permintaan ini?"
         onClose={() => setConfirmDialogOpen(false)}
         onConfirm={() => {
           setConfirmDialogOpen(false)
           toast({
-            description: 'Aksi konfirmasi contoh dijalankan (tidak mengubah data backend).',
+            description: 'Aksi konfirmasi contoh dijalankan tanpa mengubah data server.',
             title: 'Konfirmasi diterima',
             variant: 'info',
           })

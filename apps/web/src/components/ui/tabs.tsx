@@ -3,8 +3,7 @@
 import type { ReactNode } from 'react'
 
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
-
-import { cn } from '@/lib/cn'
+import { cn } from 'cn'
 
 export interface TabsProps {
   children: ReactNode
@@ -77,7 +76,7 @@ export function TabsTrigger({
       value={value}
       className={cn(
         'text-ink-secondary hover:text-ink-primary data-active:text-ink-primary relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-[calc(var(--radius-lg)-0.25rem)] px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-150',
-        'focus-visible:outline-ring-focus focus-visible:outline-2 focus-visible:outline-offset-2',
+        'focus-visible:outline-ring-focus focus-visible:outline-3 focus-visible:outline-offset-2',
         'data-disabled:cursor-not-allowed data-disabled:opacity-50',
         className,
       )}

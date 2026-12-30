@@ -2,6 +2,7 @@
 
 import type { ApiTransport, PublicServiceList } from '@/lib/api'
 
+import { cn } from 'cn'
 import { ArrowRight, Briefcase, Clock, Image as ImageIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -20,7 +21,6 @@ import {
 } from '@/components/ui'
 import { getApiClient, isApiError, normalizeApiError } from '@/lib/api'
 import { formatMoneyAmount } from '@/lib/catalog-helpers'
-import { cn } from '@/lib/cn'
 
 export interface PublicDesignerCatalogViewProps {
   readonly api?: ApiTransport

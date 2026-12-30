@@ -1,78 +1,81 @@
+import { cn } from 'cn'
 import Image from 'next/image'
-
-import { cn } from '@/lib/cn'
 
 export interface BrandMarkProps {
   className?: string
+  inverted?: boolean
   priority?: boolean
   size?: 'sm' | 'md' | 'lg'
   variant?: 'wordmark' | 'logo'
 }
 
-const WORDMARK_DIMENSIONS: Record<
+const MARK_DIMENSIONS: Record<
   NonNullable<BrandMarkProps['size']>,
-  { height: number; width: number }
+  { badge: string; height: number; text: string; width: number }
 > = {
-  lg: { height: 34, width: 129 },
-  md: { height: 28, width: 106 },
-  sm: { height: 22, width: 83 },
-}
-
-const LOGO_DIMENSIONS: Record<NonNullable<BrandMarkProps['size']>, number> = {
-  lg: 44,
-  md: 36,
-  sm: 28,
+  lg: {
+    badge: 'size-10',
+    height: 26,
+    text: 'text-[1.55rem]',
+    width: 28,
+  },
+  md: {
+    badge: 'size-9',
+    height: 22,
+    text: 'text-[1.35rem]',
+    width: 24,
+  },
+  sm: {
+    badge: 'size-7.5',
+    height: 18,
+    text: 'text-[1.15rem]',
+    width: 20,
+  },
 }
 
 export function BrandMark({
   className,
+  inverted = false,
   priority = false,
   size = 'md',
   variant = 'wordmark',
 }: BrandMarkProps) {
+  const dimensions = MARK_DIMENSIONS[size]
+  const markImage = (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center justify-center rounded-full',
+        inverted ? 'bg-canvas p-1' : undefined,
+        inverted && dimensions.badge,
+      )}
+    >
+      <Image
+        alt={variant === 'logo' ? 'Logo Beresin' : ''}
+        aria-hidden={variant === 'logo' ? undefined : true}
+        className="block shrink-0"
+        height={dimensions.height}
+        priority={priority}
+        src="/brand/beresin-mark.svg"
+        width={dimensions.width}
+      />
+    </span>
+  )
+
   if (variant === 'logo') {
-    const dimension = LOGO_DIMENSIONS[size]
-    return (
-      <span className={cn('inline-flex shrink-0 items-center', className)}>
-        <Image
-          alt="Logo Beresin"
-          className="dark:hidden"
-          height={dimension}
-          priority={priority}
-          src="/brand/logo-light.svg"
-          width={dimension}
-        />
-        <Image
-          alt="Logo Beresin"
-          className="hidden dark:block"
-          height={dimension}
-          priority={priority}
-          src="/brand/logo-dark.svg"
-          width={dimension}
-        />
-      </span>
-    )
+    return <span className={cn('inline-flex shrink-0 items-center', className)}>{markImage}</span>
   }
 
-  const { height, width } = WORDMARK_DIMENSIONS[size]
   return (
-    <span className={cn('inline-flex shrink-0 items-center', className)}>
-      <Image
-        alt="Beresin"
-        className="dark:hidden"
-        height={height}
-        priority={priority}
-        src="/brand/wordmark-light.svg"
-        width={width}
-      />
-      <Image
-        alt="Beresin"
-        className="hidden dark:block"
-        height={height}
-        priority={priority}
-        src="/brand/wordmark-dark.svg"
-        width={width}
-      />
+    <span
+      className={cn(
+        'font-display inline-flex shrink-0 items-center gap-2 leading-none font-bold tracking-[-0.04em]',
+        inverted ? 'text-canvas' : 'text-ink-primary',
+        dimensions.text,
+        className,
+      )}
+    >
+      {markImage}
+      <span>beresin</span>
     </span>
   )
 }

@@ -1,293 +1,179 @@
 @import 'tailwindcss';
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
-  /* Brand palette (derived from Beresin SVG marks) */
-  --brand-navy: #172554;
-  --brand-primary: #2563eb;
-  --brand-primary-hover: #1d4ed8;
-  --brand-primary-active: #1e40af;
-  --brand-primary-soft: #eff6ff;
-  --brand-primary-border: #bfdbfe;
+  /* Core warm-paper brand palette (DESIGN.md + approved #93 / #99 / #123) */
+  --canvas: #fcfbf7;
+  --paper: #f4f2eb;
+  --white: #ffffff;
+  --ink: #123e35;
+  --pine: #14604b;
+  --mist: #e1efe6;
+  --mist-soft: #eff7f1;
+  --mist-scroll: #f3f8f5;
+  --mist-sidebar: #f7faf8;
+  --butter: #ffe895;
+  --butter-soft: #fff9e2;
+  --pink: #ffd7c6;
+  --pink-soft: #fff2eb;
+  --mint: #c2eed2;
+  --mint-soft: #eaf8ef;
+  --coral: #ee926c;
+
+  /* Brand semantic tokens */
+  --brand-primary: #14604b;
+  --brand-primary-hover: #0f4c3b;
+  --brand-primary-active: #0b3c2e;
+  --brand-primary-soft: #eaf4ee;
+  --brand-primary-border: rgb(20 96 75 / 0.28);
   --brand-primary-foreground: #ffffff;
-  --brand-accent: #14b8a6;
-  --brand-accent-soft: #f0fdfa;
-  --brand-accent-foreground: #0f766e;
+  --brand-accent: #14604b;
+  --brand-accent-soft: #e1efe6;
+  --brand-accent-foreground: #123e35;
 
-  /* Neutral surfaces & typography */
-  --surface-canvas: #f8fafc;
+  /* Neutral warm surfaces & ink hierarchy (WCAG 2.2 AA >= 4.5:1) */
+  --surface-canvas: #fcfbf7;
+  --surface-work: #f7f8f6;
   --surface-card: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --surface-muted: #e2e8f0;
-  --surface-overlay: rgb(15 23 42 / 0.56);
+  --surface-subtle: #f4f2eb;
+  --surface-muted: #e6ebe7;
+  --surface-private: #eef2ef;
+  --surface-hover: #eef4f0;
+  --surface-overlay: rgb(18 62 53 / 0.44);
 
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
-  --ink-inverse: #ffffff;
+  --ink-primary: #123e35;
+  --ink-secondary: #3c5951;
+  --ink-muted: #4c665e;
+  --ink-inverse: #fcfbf7;
 
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --ring-focus: #2563eb;
+  /* Structural & interactive borders (input border >= 3:1 against white/canvas) */
+  --border-subtle: rgb(18 62 53 / 0.12);
+  --border-strong: rgb(18 62 53 / 0.26);
+  --border-input: #6f8981;
+  --ring-focus: #14604b;
+  --focus-ring-color: var(--ring-focus);
+  --focus-ring-halo: #ffffff;
 
-  /* Semantic feedback */
-  --feedback-info-bg: #eff6ff;
-  --feedback-info-border: #bfdbfe;
-  --feedback-info-fg: #1e40af;
-  --feedback-info-icon: #2563eb;
+  /* Semantic feedback (WCAG 2.2 AA text >= 4.5:1, icons/borders >= 3:1) */
+  --feedback-info-bg: #eff7f1;
+  --feedback-info-border: rgb(20 96 75 / 0.28);
+  --feedback-info-fg: #123e35;
+  --feedback-info-icon: #14604b;
 
-  --feedback-success-bg: #ecfdf5;
-  --feedback-success-border: #a7f3d0;
-  --feedback-success-fg: #065f46;
-  --feedback-success-icon: #059669;
+  --feedback-success-bg: #eaf8ef;
+  --feedback-success-border: rgb(20 96 75 / 0.3);
+  --feedback-success-fg: #114f3c;
+  --feedback-success-icon: #14604b;
 
-  --feedback-warning-bg: #fffbeb;
-  --feedback-warning-border: #fde68a;
-  --feedback-warning-fg: #92400e;
-  --feedback-warning-icon: #d97706;
+  --feedback-warning-bg: #fff9e2;
+  --feedback-warning-border: #9a6700;
+  --feedback-warning-fg: #6b4500;
+  --feedback-warning-icon: #9a6700;
 
-  --feedback-danger-bg: #fff1f2;
-  --feedback-danger-border: #fecdd3;
-  --feedback-danger-fg: #9f1239;
-  --feedback-danger-icon: #e11d48;
+  --feedback-danger-bg: #fdf2f0;
+  --feedback-danger-border: #b42323;
+  --feedback-danger-fg: #8f1f1f;
+  --feedback-danger-icon: #b42323;
 
-  /* Action danger button pair (WCAG AA >= 4.5:1 on both themes) */
-  --action-danger-bg: #e11d48;
-  --action-danger-hover: #be123c;
-  --action-danger-active: #9f1239;
+  /* Action danger button pair (7.28:1 contrast) */
+  --action-danger-bg: #a62323;
+  --action-danger-hover: #881c1c;
+  --action-danger-active: #6f1616;
   --action-danger-fg: #ffffff;
 
   /* Status family 1: Agent execution (technical dashed pill) */
   --status-agent-queued-bg: #f5f3ff;
-  --status-agent-queued-border: #c4b5fd;
+  --status-agent-queued-border: #a78bfa;
   --status-agent-queued-fg: #5b21b6;
 
   --status-agent-running-bg: #ecfeff;
-  --status-agent-running-border: #67e8f9;
+  --status-agent-running-border: #22d3ee;
   --status-agent-running-fg: #0e7490;
 
-  --status-agent-waiting-bg: #fffbeb;
-  --status-agent-waiting-border: #fcd34d;
-  --status-agent-waiting-fg: #92400e;
+  --status-agent-waiting-bg: #fff9e2;
+  --status-agent-waiting-border: #d99b1e;
+  --status-agent-waiting-fg: #6b4500;
 
-  --status-agent-completed-bg: #ecfdf5;
-  --status-agent-completed-border: #6ee7b7;
-  --status-agent-completed-fg: #065f46;
+  --status-agent-completed-bg: #eaf8ef;
+  --status-agent-completed-border: #4aa879;
+  --status-agent-completed-fg: #114f3c;
 
-  --status-agent-failed-bg: #fff1f2;
-  --status-agent-failed-border: #fda4af;
-  --status-agent-failed-fg: #9f1239;
+  --status-agent-failed-bg: #fdf2f0;
+  --status-agent-failed-border: #d66a6a;
+  --status-agent-failed-fg: #8f1f1f;
 
   /* Status family 2: Commission lifecycle (soft structured badge) */
-  --status-commission-open-bg: #f0f9ff;
-  --status-commission-open-border: #bae6fd;
-  --status-commission-open-fg: #075985;
+  --status-commission-open-bg: #eff7f1;
+  --status-commission-open-border: #7cb59c;
+  --status-commission-open-fg: #14604b;
 
-  --status-commission-agreed-bg: #f0fdfa;
-  --status-commission-agreed-border: #99f6e4;
-  --status-commission-agreed-fg: #115e59;
+  --status-commission-agreed-bg: #e1efe6;
+  --status-commission-agreed-border: #5aa182;
+  --status-commission-agreed-fg: #123e35;
 
-  --status-commission-completed-bg: #ecfdf5;
-  --status-commission-completed-border: #a7f3d0;
-  --status-commission-completed-fg: #065f46;
+  --status-commission-completed-bg: #eaf8ef;
+  --status-commission-completed-border: #4aa879;
+  --status-commission-completed-fg: #114f3c;
 
-  --status-commission-closed-bg: #f1f5f9;
-  --status-commission-closed-border: #cbd5e1;
-  --status-commission-closed-fg: #334155;
+  --status-commission-closed-bg: #f4f2eb;
+  --status-commission-closed-border: #a9b5ae;
+  --status-commission-closed-fg: #3c5951;
 
   /* Status family 3: Proposal version (crisp bordered document tag) */
-  --status-proposal-valid-bg: #eff6ff;
-  --status-proposal-valid-border: #60a5fa;
-  --status-proposal-valid-fg: #1e40af;
+  --status-proposal-valid-bg: #eff7f1;
+  --status-proposal-valid-border: #14604b;
+  --status-proposal-valid-fg: #123e35;
 
-  --status-proposal-accepted-bg: #ecfdf5;
-  --status-proposal-accepted-border: #34d399;
-  --status-proposal-accepted-fg: #065f46;
+  --status-proposal-accepted-bg: #eaf8ef;
+  --status-proposal-accepted-border: #1f8a5b;
+  --status-proposal-accepted-fg: #114f3c;
 
-  --status-proposal-superseded-bg: #f5f5f4;
-  --status-proposal-superseded-border: #a8a29e;
-  --status-proposal-superseded-fg: #44403c;
+  --status-proposal-superseded-bg: #f4f2eb;
+  --status-proposal-superseded-border: #8d9c95;
+  --status-proposal-superseded-fg: #3c5951;
 
-  --status-proposal-declined-bg: #fff1f2;
-  --status-proposal-declined-border: #fb7185;
-  --status-proposal-declined-fg: #9f1239;
+  --status-proposal-declined-bg: #fdf2f0;
+  --status-proposal-declined-border: #c53b3b;
+  --status-proposal-declined-fg: #8f1f1f;
 
-  --status-proposal-expired-bg: #fff7ed;
-  --status-proposal-expired-border: #fb923c;
-  --status-proposal-expired-fg: #9a3412;
+  --status-proposal-expired-bg: #fff2eb;
+  --status-proposal-expired-border: #cc6d45;
+  --status-proposal-expired-fg: #7a3316;
 
   /* Status family 4: Project board status (progress indicator pill) */
-  --status-project-todo-bg: #f8fafc;
-  --status-project-todo-border: #cbd5e1;
-  --status-project-todo-fg: #334155;
+  --status-project-todo-bg: #f7f8f6;
+  --status-project-todo-border: #9db0a8;
+  --status-project-todo-fg: #3c5951;
 
-  --status-project-in-progress-bg: #eef2ff;
-  --status-project-in-progress-border: #a5b4fc;
-  --status-project-in-progress-fg: #3730a3;
+  --status-project-in-progress-bg: #eff7f1;
+  --status-project-in-progress-border: #6ba88e;
+  --status-project-in-progress-fg: #14604b;
 
-  --status-project-in-review-bg: #fefce8;
-  --status-project-in-review-border: #facc15;
-  --status-project-in-review-fg: #854d0e;
+  --status-project-in-review-bg: #fff9e2;
+  --status-project-in-review-border: #c78f16;
+  --status-project-in-review-fg: #6b4500;
 
-  --status-project-completed-bg: #ecfdf5;
-  --status-project-completed-border: #6ee7b7;
-  --status-project-completed-fg: #065f46;
+  --status-project-completed-bg: #eaf8ef;
+  --status-project-completed-border: #4aa879;
+  --status-project-completed-fg: #114f3c;
 
-  /* Elevation shadows */
-  --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
-  --shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.08), 0 1px 2px -1px rgb(15 23 42 / 0.06);
-  --shadow-md: 0 6px 16px -4px rgb(15 23 42 / 0.1), 0 2px 6px -2px rgb(15 23 42 / 0.06);
-  --shadow-lg: 0 20px 32px -10px rgb(15 23 42 / 0.18), 0 8px 14px -6px rgb(15 23 42 / 0.08);
+  /* Warm forest-tinted elevation shadows */
+  --shadow-xs: 0 1px 2px 0 rgb(18 62 53 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(18 62 53 / 0.08), 0 1px 2px -1px rgb(18 62 53 / 0.05);
+  --shadow-md: 0 12px 28px -14px rgb(18 62 53 / 0.16), 0 2px 6px -2px rgb(18 62 53 / 0.06);
+  --shadow-lg: 0 22px 44px -18px rgb(18 62 53 / 0.24), 0 8px 16px -6px rgb(18 62 53 / 0.08);
 
   /* Compatibility aliases */
   --background: var(--surface-canvas);
   --foreground: var(--ink-primary);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --brand-navy: #dbeafe;
-    --brand-primary: #60a5fa;
-    --brand-primary-hover: #93c5fd;
-    --brand-primary-active: #3b82f6;
-    --brand-primary-soft: rgb(37 99 235 / 0.16);
-    --brand-primary-border: rgb(96 165 250 / 0.38);
-    --brand-primary-foreground: #090d16;
-    --brand-accent: #2dd4bf;
-    --brand-accent-soft: rgb(20 184 166 / 0.16);
-    --brand-accent-foreground: #5eead4;
-
-    --surface-canvas: #090d16;
-    --surface-card: #111827;
-    --surface-subtle: #182234;
-    --surface-muted: #223049;
-    --surface-overlay: rgb(2 6 23 / 0.74);
-
-    --ink-primary: #f8fafc;
-    --ink-secondary: #cbd5e1;
-    --ink-muted: #94a3b8;
-    --ink-inverse: #0f172a;
-
-    --border-subtle: #24324a;
-    --border-strong: #374a6a;
-    --ring-focus: #60a5fa;
-
-    --feedback-info-bg: rgb(37 99 235 / 0.16);
-    --feedback-info-border: rgb(96 165 250 / 0.35);
-    --feedback-info-fg: #bfdbfe;
-    --feedback-info-icon: #60a5fa;
-
-    --feedback-success-bg: rgb(5 150 105 / 0.16);
-    --feedback-success-border: rgb(52 211 153 / 0.35);
-    --feedback-success-fg: #a7f3d0;
-    --feedback-success-icon: #34d399;
-
-    --feedback-warning-bg: rgb(217 119 6 / 0.16);
-    --feedback-warning-border: rgb(251 191 36 / 0.35);
-    --feedback-warning-fg: #fde68a;
-    --feedback-warning-icon: #fbbf24;
-
-    --feedback-danger-bg: rgb(225 29 72 / 0.16);
-    --feedback-danger-border: rgb(251 113 133 / 0.38);
-    --feedback-danger-fg: #fecdd3;
-    --feedback-danger-icon: #fb7185;
-
-    --action-danger-bg: #e11d48;
-    --action-danger-hover: #be123c;
-    --action-danger-active: #9f1239;
-    --action-danger-fg: #ffffff;
-
-    --status-agent-queued-bg: rgb(124 58 237 / 0.18);
-    --status-agent-queued-border: rgb(167 139 250 / 0.45);
-    --status-agent-queued-fg: #ddd6fe;
-
-    --status-agent-running-bg: rgb(6 182 212 / 0.18);
-    --status-agent-running-border: rgb(34 211 238 / 0.45);
-    --status-agent-running-fg: #a5f3fc;
-
-    --status-agent-waiting-bg: rgb(217 119 6 / 0.18);
-    --status-agent-waiting-border: rgb(251 191 36 / 0.45);
-    --status-agent-waiting-fg: #fde68a;
-
-    --status-agent-completed-bg: rgb(5 150 105 / 0.18);
-    --status-agent-completed-border: rgb(52 211 153 / 0.45);
-    --status-agent-completed-fg: #a7f3d0;
-
-    --status-agent-failed-bg: rgb(225 29 72 / 0.18);
-    --status-agent-failed-border: rgb(251 113 133 / 0.45);
-    --status-agent-failed-fg: #fecdd3;
-
-    --status-commission-open-bg: rgb(2 132 199 / 0.18);
-    --status-commission-open-border: rgb(56 189 248 / 0.38);
-    --status-commission-open-fg: #bae6fd;
-
-    --status-commission-agreed-bg: rgb(13 148 136 / 0.18);
-    --status-commission-agreed-border: rgb(45 212 191 / 0.38);
-    --status-commission-agreed-fg: #99f6e4;
-
-    --status-commission-completed-bg: rgb(5 150 105 / 0.18);
-    --status-commission-completed-border: rgb(52 211 153 / 0.38);
-    --status-commission-completed-fg: #a7f3d0;
-
-    --status-commission-closed-bg: rgb(100 116 139 / 0.22);
-    --status-commission-closed-border: rgb(148 163 184 / 0.35);
-    --status-commission-closed-fg: #cbd5e1;
-
-    --status-proposal-valid-bg: rgb(37 99 235 / 0.18);
-    --status-proposal-valid-border: rgb(96 165 250 / 0.55);
-    --status-proposal-valid-fg: #bfdbfe;
-
-    --status-proposal-accepted-bg: rgb(5 150 105 / 0.18);
-    --status-proposal-accepted-border: rgb(52 211 153 / 0.55);
-    --status-proposal-accepted-fg: #a7f3d0;
-
-    --status-proposal-superseded-bg: rgb(120 113 108 / 0.2);
-    --status-proposal-superseded-border: rgb(168 162 158 / 0.45);
-    --status-proposal-superseded-fg: #d6d3d1;
-
-    --status-proposal-declined-bg: rgb(225 29 72 / 0.18);
-    --status-proposal-declined-border: rgb(251 113 133 / 0.55);
-    --status-proposal-declined-fg: #fecdd3;
-
-    --status-proposal-expired-bg: rgb(234 88 12 / 0.18);
-    --status-proposal-expired-border: rgb(251 146 60 / 0.55);
-    --status-proposal-expired-fg: #fed7aa;
-
-    --status-project-todo-bg: rgb(100 116 139 / 0.2);
-    --status-project-todo-border: rgb(148 163 184 / 0.38);
-    --status-project-todo-fg: #cbd5e1;
-
-    --status-project-in-progress-bg: rgb(79 70 229 / 0.22);
-    --status-project-in-progress-border: rgb(129 140 248 / 0.45);
-    --status-project-in-progress-fg: #c7d2fe;
-
-    --status-project-in-review-bg: rgb(202 138 4 / 0.2);
-    --status-project-in-review-border: rgb(250 204 21 / 0.45);
-    --status-project-in-review-fg: #fef08a;
-
-    --status-project-completed-bg: rgb(5 150 105 / 0.18);
-    --status-project-completed-border: rgb(52 211 153 / 0.42);
-    --status-project-completed-fg: #a7f3d0;
-
-    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.35);
-    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.45), 0 1px 2px -1px rgb(0 0 0 / 0.35);
-    --shadow-md: 0 8px 20px -4px rgb(0 0 0 / 0.5), 0 2px 8px -2px rgb(0 0 0 / 0.35);
-    --shadow-lg: 0 24px 40px -12px rgb(0 0 0 / 0.65), 0 8px 16px -6px rgb(0 0 0 / 0.45);
-  }
-}
-
 @theme inline {
   /* Typography */
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  /* Spacing rhythm tokens */
-  --spacing-section: 2rem;
-  --spacing-card: 1.5rem;
-  --spacing-field: 1rem;
-  --spacing-topbar: 4rem;
-  --spacing-sidebar: 16rem;
+  --font-sans: var(--figtree), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--nunito), ui-rounded, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Border radii */
   --radius-sm: 0.375rem;
@@ -303,8 +189,24 @@
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
 
-  /* Brand colors */
-  --color-brand-navy: var(--brand-navy);
+  /* DESIGN.md palette tokens */
+  --color-canvas: var(--canvas);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-pine: var(--pine);
+  --color-mist: var(--mist);
+  --color-mist-soft: var(--mist-soft);
+  --color-mist-scroll: var(--mist-scroll);
+  --color-mist-sidebar: var(--mist-sidebar);
+  --color-butter: var(--butter);
+  --color-butter-soft: var(--butter-soft);
+  --color-pink: var(--pink);
+  --color-pink-soft: var(--pink-soft);
+  --color-mint: var(--mint);
+  --color-mint-soft: var(--mint-soft);
+  --color-coral: var(--coral);
+
+  /* Brand semantic colors */
   --color-brand-primary: var(--brand-primary);
   --color-brand-primary-hover: var(--brand-primary-hover);
   --color-brand-primary-active: var(--brand-primary-active);
@@ -319,9 +221,12 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface-canvas: var(--surface-canvas);
+  --color-surface-work: var(--surface-work);
   --color-surface-card: var(--surface-card);
   --color-surface-subtle: var(--surface-subtle);
   --color-surface-muted: var(--surface-muted);
+  --color-surface-private: var(--surface-private);
+  --color-surface-hover: var(--surface-hover);
   --color-surface-overlay: var(--surface-overlay);
 
   --color-ink-primary: var(--ink-primary);
@@ -331,7 +236,8 @@
 
   --color-border-subtle: var(--border-subtle);
   --color-border-strong: var(--border-strong);
-  --color-ring-focus: var(--ring-focus);
+  --color-border-input: var(--border-input);
+  --color-ring-focus: var(--focus-ring-color);
 
   /* Semantic feedback */
   --color-feedback-info-bg: var(--feedback-info-bg);
@@ -387,37 +293,37 @@
   --color-status-commission-open-fg: var(--status-commission-open-fg);
 
   --color-status-commission-agreed-bg: var(--status-commission-agreed-bg);
-  --status-commission-agreed-border: var(--status-commission-agreed-border);
+  --color-status-commission-agreed-border: var(--status-commission-agreed-border);
   --color-status-commission-agreed-fg: var(--status-commission-agreed-fg);
 
   --color-status-commission-completed-bg: var(--status-commission-completed-bg);
-  --status-commission-completed-border: var(--status-commission-completed-border);
-  --status-commission-completed-fg: var(--status-commission-completed-fg);
+  --color-status-commission-completed-border: var(--status-commission-completed-border);
+  --color-status-commission-completed-fg: var(--status-commission-completed-fg);
 
   --color-status-commission-closed-bg: var(--status-commission-closed-bg);
-  --status-commission-closed-border: var(--status-commission-closed-border);
-  --status-commission-closed-fg: var(--status-commission-closed-fg);
+  --color-status-commission-closed-border: var(--status-commission-closed-border);
+  --color-status-commission-closed-fg: var(--status-commission-closed-fg);
 
   /* Status family 3: Proposal version */
   --color-status-proposal-valid-bg: var(--status-proposal-valid-bg);
   --color-status-proposal-valid-border: var(--status-proposal-valid-border);
-  --status-proposal-valid-fg: var(--status-proposal-valid-fg);
+  --color-status-proposal-valid-fg: var(--status-proposal-valid-fg);
 
   --color-status-proposal-accepted-bg: var(--status-proposal-accepted-bg);
   --color-status-proposal-accepted-border: var(--status-proposal-accepted-border);
-  --status-proposal-accepted-fg: var(--status-proposal-accepted-fg);
+  --color-status-proposal-accepted-fg: var(--status-proposal-accepted-fg);
 
   --color-status-proposal-superseded-bg: var(--status-proposal-superseded-bg);
-  --status-proposal-superseded-border: var(--status-proposal-superseded-border);
-  --status-proposal-superseded-fg: var(--status-proposal-superseded-fg);
+  --color-status-proposal-superseded-border: var(--status-proposal-superseded-border);
+  --color-status-proposal-superseded-fg: var(--status-proposal-superseded-fg);
 
   --color-status-proposal-declined-bg: var(--status-proposal-declined-bg);
-  --status-proposal-declined-border: var(--status-proposal-declined-border);
-  --status-proposal-declined-fg: var(--status-proposal-declined-fg);
+  --color-status-proposal-declined-border: var(--status-proposal-declined-border);
+  --color-status-proposal-declined-fg: var(--status-proposal-declined-fg);
 
   --color-status-proposal-expired-bg: var(--status-proposal-expired-bg);
-  --status-proposal-expired-border: var(--status-proposal-expired-border);
-  --status-proposal-expired-fg: var(--status-proposal-expired-fg);
+  --color-status-proposal-expired-border: var(--status-proposal-expired-border);
+  --color-status-proposal-expired-fg: var(--status-proposal-expired-fg);
 
   /* Status family 4: Project board */
   --color-status-project-todo-bg: var(--status-project-todo-bg);
@@ -429,12 +335,12 @@
   --color-status-project-in-progress-fg: var(--status-project-in-progress-fg);
 
   --color-status-project-in-review-bg: var(--status-project-in-review-bg);
-  --status-project-in-review-border: var(--status-project-in-review-border);
+  --color-status-project-in-review-border: var(--status-project-in-review-border);
   --color-status-project-in-review-fg: var(--status-project-in-review-fg);
 
   --color-status-project-completed-bg: var(--status-project-completed-bg);
   --color-status-project-completed-border: var(--status-project-completed-border);
-  --status-project-completed-fg: var(--status-project-completed-fg);
+  --color-status-project-completed-fg: var(--status-project-completed-fg);
 }
 
 @layer base {
@@ -449,7 +355,16 @@
     background-color: var(--surface-canvas);
     color: var(--ink-primary);
     font-family: var(--font-sans);
+    overflow-x: clip;
+    overflow-wrap: anywhere;
     text-rendering: optimizeLegibility;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
   }
 
   button,
@@ -460,9 +375,25 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  :focus-visible {
+    outline: 3px solid var(--focus-ring-color);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--focus-ring-halo);
+  }
+
+  .surface-ink {
+    --focus-ring-color: var(--butter);
+    --focus-ring-halo: var(--ink);
+  }
+
+  [tabindex='-1']:focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
+  }
+
   ::selection {
-    background-color: var(--brand-primary-soft);
-    color: var(--ink-primary);
+    background-color: var(--butter);
+    color: var(--ink);
   }
 }
 

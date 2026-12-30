@@ -9,6 +9,7 @@ import type {
   WorkVersionComment,
 } from '@/lib/api'
 
+import { cn } from 'cn'
 import { Check, ClipboardCheck, FileCheck2, MessageSquare, RefreshCw, Send } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -27,7 +28,6 @@ import {
 import { PrivateFileList } from '@/features/workspace/projects/private-file-list'
 import { REVIEW_STATUS_LABELS } from '@/features/workspace/projects/project-helpers'
 import { isApiError, normalizeApiError } from '@/lib/api'
-import { cn } from '@/lib/cn'
 import { formatDateTimeWib } from '@/lib/format'
 
 export interface GuestWorkVersionsSectionProps {

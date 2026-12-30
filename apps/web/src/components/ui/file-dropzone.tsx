@@ -4,10 +4,10 @@ import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react'
 
 import type { FileValidationError } from '@/lib/file-validation'
 
+import { cn } from 'cn'
 import { FileText, Trash2, UploadCloud } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 
-import { cn } from '@/lib/cn'
 import {
   ATTACHMENT_ACCEPT_ATTRIBUTE,
   MAX_ATTACHMENT_COUNT,
@@ -34,7 +34,7 @@ export interface FileDropzoneProps {
 
 export function FileDropzone({
   className,
-  description = 'Seret dan lepaskan berkas ke sini, atau pilih dari perangkat Anda.',
+  description = 'Seret dan lepaskan berkas ke sini, atau pilih dari perangkatmu.',
   disabled = false,
   error,
   files,
@@ -158,10 +158,10 @@ export function FileDropzone({
         onKeyDown={handleTriggerKeyDown}
         className={cn(
           'flex flex-col items-center justify-center rounded-xl border border-dashed px-5 py-7 text-center transition-[border-color,background-color] duration-150',
-          'focus-visible:outline-ring-focus focus-visible:outline-2 focus-visible:outline-offset-2',
+          'focus-visible:outline-ring-focus focus-visible:outline-3 focus-visible:outline-offset-2',
           disabled || isAtLimit
             ? 'border-border-subtle bg-surface-subtle/60 cursor-not-allowed opacity-65'
-            : 'border-border-strong bg-surface-card hover:border-brand-primary hover:bg-brand-primary-soft/40 cursor-pointer',
+            : 'border-border-input bg-surface-card hover:border-brand-primary hover:bg-brand-primary-soft/50 cursor-pointer',
           isDragging && 'border-brand-primary bg-brand-primary-soft/70',
           (error || validationErrors.length > 0) && 'border-feedback-danger-icon',
         )}
@@ -188,8 +188,8 @@ export function FileDropzone({
 
         <p className="text-ink-muted mt-1 text-xs leading-relaxed text-pretty" id={hintId}>
           Format didukung:{' '}
-          <span className="text-ink-secondary font-medium">PNG, JPG, WebP, PDF</span> &middot; Maks.{' '}
-          {formatFileSizeId(maxSizeBytes)} per berkas &middot; Hingga {maxFiles} berkas
+          <span className="text-ink-secondary font-medium">PNG, JPG, WebP, PDF</span>. Maksimal{' '}
+          {formatFileSizeId(maxSizeBytes)} per berkas, hingga {maxFiles} berkas.
         </p>
       </div>
 
@@ -232,7 +232,7 @@ export function FileDropzone({
 
               <button
                 aria-label={`Hapus berkas ${file.name}`}
-                className="text-ink-muted hover:bg-feedback-danger-bg hover:text-feedback-danger-icon focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                className="text-ink-muted hover:bg-feedback-danger-bg hover:text-feedback-danger-icon focus-visible:outline-ring-focus inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-3 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
                 disabled={disabled}
                 type="button"
                 onClick={() => handleRemoveFile(index)}
