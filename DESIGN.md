@@ -336,8 +336,9 @@ Follow these prose and copywriting rules across UI copy, headings, labels, and d
 - Avoid bold labels followed by a colon that restate the line. A bold lead-in ending in a period that adds new detail works when needed.
 - When a broad label hides what the reader needs to do, name the specific task.
 - Keep live surfaces free of prototype chrome, debug notes, or scroll-instruction labels.
+- Never use middle-dot separators, U+00B7, or lookalike decorative bullets in product-authored UI, metadata, examples, or prototypes. Prefer labels, layout, or ordinary punctuation such as commas and periods. Preserve user-entered data as submitted.
 - Describe every commission, file, and quote using varied, grounded Indonesian creative work:
-  - `Poster Konser A3 · 300 DPI`, `Ilustrasi Chibi 3 Pose · PNG 2048px`, `Sampul Zine Musik Indie · PDF cetak`, `Paket Stiker Ekspresi 12 Pose`, `Kemasan Keramik Lokal · Dieline AI`, `moodboard.pdf`, `aset-brand.zip`, `sketsa-awal.png`.
+  - `Poster Konser A3, 300 DPI`, `Ilustrasi Chibi 3 Pose, PNG 2048px`, `Sampul Zine Musik Indie, PDF cetak`, `Paket Stiker Ekspresi 12 Pose`, `Kemasan Keramik Lokal, Dieline AI`, `moodboard.pdf`, `aset-brand.zip`, `sketsa-awal.png`.
 - Never use recycled generic placeholder names (`Kopi Senja`, `Kedai Kopi`, `Kedai Rani`, `Toko Roti Pagi`, `Kebun Kota`, `Teh Sore`, `Acme`, `John Doe`).
 
 ## Components
@@ -350,6 +351,7 @@ Follow these prose and copywriting rules across UI copy, headings, labels, and d
 - **Pricing card**: 2-column horizontal `bg-canvas` `rounded-[36px]` card with `Rp79.000` / `per bulan` and primary CTA on the left, `Sudah termasuk` and 4 concise sparkle bullets on the right, and dual-side `PeekingCat` reveals on desktop.
 - **WorkspaceMockup**: Calm, low-fidelity schematic view inside `#alur` showing only `Inbox` and `[ Terima order ]` as readable labels, paired with clean neutral placeholder bars and zero noisy metrics.
 - **Headless interactive primitives**: Use `@base-ui/react` `Accordion`, `Dialog`, `Tabs`, `Field`, and `Switch` styled with `@theme` tokens and Motion transitions.
+- **Shared UI system.** Reuse and adapt existing components in `apps/web/src/components/ui` before adding new ones. Keep form labels, descriptions, error links, and keyboard focus accessible, and separate independently validated inputs such as location and timezone. See [docs/FRONTEND_STANDARDS.md](docs/FRONTEND_STANDARDS.md) for class-name joining, state, proxy, localization, and testing standards.
 
 ## Do's and Don'ts
 
