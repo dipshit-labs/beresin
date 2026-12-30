@@ -432,11 +432,11 @@ type evidenceHTTPResult struct {
 	err    error
 }
 
-func startEvidenceRead(t *testing.T, server *httptest.Server, body []byte) <-chan evidenceHTTPResult {
+func startWorkerRequest(t *testing.T, server *httptest.Server, request *http.Request) <-chan evidenceHTTPResult {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	request := evidenceRequest(t, server, workerBearer, body).WithContext(ctx)
+	request = request.WithContext(ctx)
 	result := make(chan evidenceHTTPResult, 1)
 	go func() {
 		resp, err := server.Client().Do(request)
@@ -451,19 +451,17 @@ func startEvidenceRead(t *testing.T, server *httptest.Server, body []byte) <-cha
 	return result
 }
 
-func waitForEvidenceLock(t *testing.T, db *testutil.IsolatedDB, blocker uint32) {
+func waitForEvidenceLock(t *testing.T, db *testutil.IsolatedDB, blocker uint32) uint32 {
 	t.Helper()
+	var blocked uint32
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		var blocked bool
 		err := db.Pool.QueryRow(t.Context(), `
-			SELECT EXISTS (
-			    SELECT FROM pg_stat_activity
-			    WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid))
-			)
+			SELECT pid FROM pg_stat_activity
+			WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid))
 		`, int32(blocker)).Scan(&blocked)
-		require.NoError(c, err)
-		require.True(c, blocked, "the HTTP read must wait for the competing transaction")
+		require.NoError(c, err, "the operation must wait for the competing transaction")
 	}, 3*time.Second, 10*time.Millisecond)
+	return blocked
 }
 
 func TestPrivateBriefEvidenceSerializesWithReset(t *testing.T) {
@@ -480,7 +478,7 @@ func TestPrivateBriefEvidenceSerializesWithReset(t *testing.T) {
 	defer func() { _ = commissionWriter.Rollback(ctx) }()
 	_, err = commissionWriter.Exec(ctx, "SELECT 1 FROM commissions WHERE id = $1 FOR UPDATE", commissionID)
 	require.NoError(t, err)
-	readerFirst := startEvidenceRead(t, server, body)
+	readerFirst := startWorkerRequest(t, server, evidenceRequest(t, server, workerBearer, body))
 	waitForEvidenceLock(t, db, commissionWriter.Conn().PgConn().PID())
 	_, err = db.Pool.Exec(ctx, "SELECT 1 FROM analysis_queue_generations WHERE deployment = $1 FOR UPDATE NOWAIT", fixture.Deployment)
 	var lockErr *pgconn.PgError
@@ -503,7 +501,7 @@ func TestPrivateBriefEvidenceSerializesWithReset(t *testing.T) {
 	_, err = reset.Exec(ctx, "UPDATE analysis_queue_generations SET fixture_generation = $2 WHERE deployment = $1",
 		fixture.Deployment, fixture.Generation+1)
 	require.NoError(t, err)
-	resetFirst := startEvidenceRead(t, server, body)
+	resetFirst := startWorkerRequest(t, server, evidenceRequest(t, server, workerBearer, body))
 	waitForEvidenceLock(t, db, reset.Conn().PgConn().PID())
 	require.NoError(t, reset.Commit(ctx))
 	stale := <-resetFirst

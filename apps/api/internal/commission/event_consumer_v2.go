@@ -793,6 +793,57 @@ func (c *V2EventConsumer) applyEventOnce(ctx context.Context, tx pgx.Tx, row que
 	}
 }
 
+func matchesV2ServicePolicy(input v2EventRunInput) bool {
+	for _, ref := range input.SelectedSources {
+		if ref.Kind == "ServicePolicy" && (ref.ID != input.ServiceID || ref.Revision == nil || *ref.Revision != input.ServiceRevision) {
+			return false
+		}
+	}
+	return true
+}
+
+// currentV2DraftAndReplies checks mutable input under the caller's Commission lock.
+func currentV2DraftAndReplies(ctx context.Context, tx pgx.Tx, input v2EventRunInput) (bool, error) {
+	current := true
+	for _, reply := range input.Replies {
+		var matched bool
+		err := tx.QueryRow(ctx, `
+			SELECT true FROM public.clarifications
+			WHERE id = $1 AND commission_id = $2 AND status = 'Answered' AND reply_revision = $3
+		`, reply.ClarificationID, input.CommissionID, int32(reply.ReplyRevision)).Scan(&matched)
+		if errors.Is(err, pgx.ErrNoRows) {
+			current = false
+			break
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	if len(input.Replies) == 0 {
+		// A Bypassed round still permits a fresh subsequent run.
+		err := tx.QueryRow(ctx, `
+			SELECT NOT EXISTS (
+				SELECT 1 FROM public.clarifications
+				WHERE commission_id = $1 AND status IN ('Pending', 'Answered')
+			)
+		`, input.CommissionID).Scan(&current)
+		if err != nil {
+			return false, err
+		}
+	}
+
+	if input.DraftRevision != nil {
+		var revision int32
+		err := tx.QueryRow(ctx, `SELECT revision FROM public.drafts WHERE commission_id = $1`, input.CommissionID).Scan(&revision)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && revision != int32(*input.DraftRevision)) {
+			current = false
+		} else if err != nil {
+			return false, err
+		}
+	}
+	return current, nil
+}
+
 func lockCurrentV2Run(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -840,71 +891,22 @@ func lockCurrentV2Run(
 	// Verify exact Brief and ServicePolicy references in selectedSources.
 	var briefSourceCount int
 	for _, ref := range input.SelectedSources {
-		switch ref.Kind {
-		case "Brief":
+		if ref.Kind == "Brief" {
 			briefSourceCount++
 			if ref.ID != briefID || ref.Revision == nil || int64(*ref.Revision) != int64(input.BriefVersion) {
 				return boundV2Run{}, false, nil
 			}
-		case "ServicePolicy":
-			if ref.ID != input.ServiceID || ref.Revision == nil || int64(*ref.Revision) != int64(input.ServiceRevision) {
-				return boundV2Run{}, false, nil
-			}
 		}
 	}
-	if briefSourceCount != 1 {
+	if briefSourceCount != 1 || !matchesV2ServicePolicy(input) || (len(input.Replies) > 0 && input.AutonomousRoundAvailable) {
 		return boundV2Run{}, false, nil
 	}
 
-	// Verify Clarification replies bound in RunInput still match live state.
-	// Drift on an otherwise current latest run marks staleInput so terminal events
-	// settle the run with StaleInput instead of leaving it stuck Queued/Running.
-	if len(input.Replies) > 0 {
-		if input.AutonomousRoundAvailable {
-			return boundV2Run{}, false, nil
-		}
-		for _, reply := range input.Replies {
-			var matched bool
-			err := tx.QueryRow(ctx, `
-				SELECT true
-				FROM public.clarifications
-				WHERE id = $1 AND commission_id = $2 AND status = 'Answered' AND reply_revision = $3
-			`, reply.ClarificationID, input.CommissionID, int32(reply.ReplyRevision)).Scan(&matched)
-			if errors.Is(err, pgx.ErrNoRows) {
-				staleInput = true
-				break
-			}
-			if err != nil {
-				return boundV2Run{}, false, err
-			}
-		}
-	} else {
-		// A pre-reply run is stale if a Clarification round is already Pending or Answered.
-		// A Bypassed round still permits a fresh subsequent run.
-		var hasBlockingClarification bool
-		if err := tx.QueryRow(ctx, `
-			SELECT EXISTS (
-				SELECT 1 FROM public.clarifications
-				WHERE commission_id = $1 AND status IN ('Pending', 'Answered')
-			)
-		`, input.CommissionID).Scan(&hasBlockingClarification); err != nil {
-			return boundV2Run{}, false, err
-		}
-		if hasBlockingClarification {
-			staleInput = true
-		}
+	current, err := currentV2DraftAndReplies(ctx, tx, input)
+	if err != nil {
+		return boundV2Run{}, false, err
 	}
-
-	// If the run explicitly bound a Draft revision, verify the Designer has not edited it.
-	if input.DraftRevision != nil {
-		var currentDraftRev int32
-		err := tx.QueryRow(ctx, `SELECT revision FROM public.drafts WHERE commission_id = $1`, input.CommissionID).Scan(&currentDraftRev)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && currentDraftRev != int32(*input.DraftRevision)) {
-			staleInput = true
-		} else if err != nil {
-			return boundV2Run{}, false, err
-		}
-	}
+	staleInput = staleInput || !current
 
 	bound := boundV2Run{
 		runStatus:                runStatus,
