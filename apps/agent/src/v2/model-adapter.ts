@@ -2,6 +2,7 @@ import type { Agent } from '@mastra/core/agent'
 
 import type { RunRetryBudget } from '../queue/retry-budget/types.ts'
 import type { ReadBriefEvidenceTool } from './brief-evidence-tool.ts'
+import type { CalculateRunQuoteTool, CalculateRunScheduleTool } from './calculation-tools.ts'
 import type { V2AnalysisResult, V2ClarificationQuestion } from './events.ts'
 import type { V2CommissionRequestContext } from './request-context.ts'
 import type { TrustedV2Invocation } from './types.ts'
@@ -13,12 +14,25 @@ import { BRIEF_GAP_TOPICS } from '../contracts/messages.ts'
 import { InvalidRecommendationError } from '../errors/stage-errors.ts'
 import { UUID_PATTERN } from '../lib/clarification.ts'
 import { generateStructuredObject } from '../mastra/agents/model-adapter/budgeted-generation.ts'
-import { NON_EMPTY_JSON_POINTER_PATTERN } from './brief-evidence-client.ts'
-import { abortOnV2EvidenceDenial, READ_BRIEF_EVIDENCE_TOOL_ID } from './brief-evidence-tool.ts'
+import { v2CitationSchema } from './calculation-schemas.ts'
 import { validateV2AnalysisResult } from './events.ts'
-import { CALCULATION_SOURCE_KINDS, VERSIONED_SOURCE_KINDS } from './types.ts'
+import { readV2CommissionRequestContext } from './request-context.ts'
+import {
+  abortOnV2ToolDenial,
+  CALCULATE_RUN_QUOTE_TOOL_ID,
+  CALCULATE_RUN_SCHEDULE_TOOL_ID,
+  READ_BRIEF_EVIDENCE_TOOL_ID,
+} from './tool-runtime.ts'
 
 export type V2BriefEvidenceTool = ReadBriefEvidenceTool
+export type V2QuoteCalculationTool = CalculateRunQuoteTool
+export type V2ScheduleCalculationTool = CalculateRunScheduleTool
+
+export interface V2WorkerTools {
+  calculateRunQuote?: V2QuoteCalculationTool
+  calculateRunSchedule?: V2ScheduleCalculationTool
+  readBriefEvidence?: V2BriefEvidenceTool
+}
 
 export type V2CommissionAnalysisOutcome =
   | { kind: 'Completed'; result: V2AnalysisResult }
@@ -35,9 +49,7 @@ export interface AnalyzeV2CommissionContext {
   requestContext: V2CommissionRequestContext
   retryBaseDelayMs?: number
   retryBudget?: RunRetryBudget
-  tools?: {
-    readBriefEvidence?: V2BriefEvidenceTool
-  }
+  tools?: V2WorkerTools
 }
 
 export interface V2CommissionModelAdapter {
@@ -46,86 +58,6 @@ export interface V2CommissionModelAdapter {
 }
 
 const nonEmptyText = z.string().min(1)
-const positiveSafeInt = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
-const coordinateSchema = z.number().min(0).max(1)
-const jsonPointerSchema = z.string().min(1).regex(NON_EMPTY_JSON_POINTER_PATTERN)
-
-const v2VersionedSourceRefSchema = z
-  .object({
-    id: z.uuid(),
-    kind: z.enum(VERSIONED_SOURCE_KINDS),
-    revision: positiveSafeInt,
-  })
-  .strict()
-
-const v2FileSourceRefSchema = z
-  .object({
-    id: z.uuid(),
-    kind: z.literal('File'),
-    revision: positiveSafeInt,
-  })
-  .strict()
-
-const v2CalculationRefSchema = z
-  .object({
-    id: z.uuid(),
-    kind: z.enum(CALCULATION_SOURCE_KINDS),
-  })
-  .strict()
-
-const v2FieldLocatorSchema = z
-  .object({
-    kind: z.literal('Field'),
-    pointer: jsonPointerSchema,
-  })
-  .strict()
-
-const v2BlockLocatorSchema = z
-  .object({
-    blockId: z.uuid(),
-    kind: z.literal('Block'),
-    quote: nonEmptyText,
-  })
-  .strict()
-
-const v2FileRegionLocatorSchema = z
-  .object({
-    bottom: coordinateSchema,
-    kind: z.literal('FileRegion'),
-    left: coordinateSchema,
-    page: positiveSafeInt.optional(),
-    right: coordinateSchema,
-    top: coordinateSchema,
-  })
-  .strict()
-
-const v2CalculationLineLocatorSchema = z
-  .object({
-    kind: z.literal('CalculationLine'),
-    pointer: jsonPointerSchema,
-  })
-  .strict()
-
-const v2CitationSchema = z.union([
-  z
-    .object({
-      locator: z.union([v2FieldLocatorSchema, v2BlockLocatorSchema]),
-      source: v2VersionedSourceRefSchema,
-    })
-    .strict(),
-  z
-    .object({
-      locator: v2FileRegionLocatorSchema,
-      source: v2FileSourceRefSchema,
-    })
-    .strict(),
-  z
-    .object({
-      locator: v2CalculationLineLocatorSchema,
-      source: v2CalculationRefSchema,
-    })
-    .strict(),
-])
 
 const v2FindingSchema = z
   .object({
@@ -262,7 +194,8 @@ function buildV2AnalysisPrompt(invocation: TrustedV2Invocation, referenceTime: D
       ? 'Analyze the bound Commission Brief and return either decision="ClarificationNeeded" with concise fact-gathering questions or decision="Completed" with a cited private analysis result.'
       : 'Analyze the bound Commission Brief and return decision="Completed" with a cited private analysis result. Do not request Clarification.',
     'Use readBriefEvidence with a typed Field or Block locator to read permitted evidence from the exact bound Brief revision.',
-    'Never guess prices, dates, or access URLs, and never override or restate run identity fields.',
+    'Use calculateRunQuote and calculateRunSchedule when available for deterministic Go pricing and scheduling calculations.',
+    'Never guess prices, dates, or access URLs, never supply custom charges, workload settings, or send confirmations, and never override or restate run identity fields.',
     `Reference timestamp: ${referenceTime.toISOString()}`,
     `Bound Brief revision: ${invocation.input.briefVersion}`,
     `Prior Clarification replies: ${invocation.input.replies.length}`,
@@ -330,18 +263,27 @@ export function createV2MastraModelAdapter(
   return {
     managesRetryBudget: true,
     async analyze(context: AnalyzeV2CommissionContext): Promise<V2CommissionAnalysisOutcome> {
+      readV2CommissionRequestContext(context.requestContext)
       const prompt = buildV2AnalysisPrompt(context.invocation, context.referenceTime)
       const readBriefEvidence = context.tools?.readBriefEvidence
-      const decision = await abortOnV2EvidenceDenial(context.abortSignal, abortSignal =>
+      const calculateRunQuote = context.tools?.calculateRunQuote
+      const calculateRunSchedule = context.tools?.calculateRunSchedule
+      const v2Tools = {
+        ...(readBriefEvidence ? { [READ_BRIEF_EVIDENCE_TOOL_ID]: readBriefEvidence } : {}),
+        ...(calculateRunQuote ? { [CALCULATE_RUN_QUOTE_TOOL_ID]: calculateRunQuote } : {}),
+        ...(calculateRunSchedule ? { [CALCULATE_RUN_SCHEDULE_TOOL_ID]: calculateRunSchedule } : {}),
+      }
+      const hasV2Tools = Object.keys(v2Tools).length > 0
+      const decision = await abortOnV2ToolDenial(context.abortSignal, abortSignal =>
         generateStructuredObject(agent, prompt, v2ModelDecisionSchema, {
           abortSignal,
           requestContext: context.requestContext,
           retryBaseDelayMs: context.retryBaseDelayMs,
           retryBudget: context.retryBudget,
           runId: context.invocation.input.runId,
-          ...(readBriefEvidence
+          ...(hasV2Tools
             ? {
-                toolsets: { v2BriefEvidence: { [READ_BRIEF_EVIDENCE_TOOL_ID]: readBriefEvidence } },
+                toolsets: { v2WorkerTools: v2Tools },
               }
             : {}),
         }),

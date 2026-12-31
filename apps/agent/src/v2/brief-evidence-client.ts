@@ -1,3 +1,4 @@
+import type { CreateInternalV2HttpClientOptions, ParsedInternalV2Problem } from './internal-http.ts'
 import type {
   BriefSourceRef,
   RunInput,
@@ -7,32 +8,32 @@ import type {
 
 import { z } from 'zod'
 
+import {
+  createInternalV2JsonPoster,
+  DEFAULT_INTERNAL_V2_TIMEOUT_MS,
+  mapInternalV2ErrorToFailure,
+  NON_EMPTY_JSON_POINTER_PATTERN,
+  parseInternalV2Problem,
+  resolveInternalV2EndpointUrl,
+  validateBearerToken,
+} from './internal-http.ts'
 import { cloneAndFreezeRunInput } from './invocation.ts'
 import { getBoundBriefSourceRef, v2CommissionRequestContextSchema } from './request-context.ts'
 import {
-  createV2NonRetryableFailure,
-  isV2NonRetryableError,
   V2_COMMISSION_AGENT_MODE,
   V2_SCHEMA_VERSION,
   V2AuthorizationDeniedError,
-  V2InputUnavailableError,
-  V2StaleInputError,
   V2ToolFailedError,
 } from './types.ts'
 
-export const BRIEF_EVIDENCE_ENDPOINT_PATH = '/internal/v2/analysis-runs/brief-evidence'
-export const DEFAULT_BRIEF_EVIDENCE_TIMEOUT_MS = 10_000
+export { NON_EMPTY_JSON_POINTER_PATTERN, validateBearerToken }
 
-/**
- * Non-empty RFC 6901 JSON Pointer matching `ajv-formats` `json-pointer` + `minLength: 1`.
- */
-export const NON_EMPTY_JSON_POINTER_PATTERN = /^(?:\/(?:[^~/]|~0|~1)*)+$/
+export const BRIEF_EVIDENCE_ENDPOINT_PATH = '/internal/v2/analysis-runs/brief-evidence'
+export const DEFAULT_BRIEF_EVIDENCE_TIMEOUT_MS = DEFAULT_INTERNAL_V2_TIMEOUT_MS
 
 const POSITIVE_SAFE_INT = z.number().int().min(1)
 const NONNEGATIVE_SAFE_INT = z.number().int().min(0)
 const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/
-const OPAQUE_BEARER_TOKEN_PATTERN = /^[\x21-\x7E]+$/
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 export interface BriefFieldReadLocator {
   readonly kind: 'Field'
@@ -101,18 +102,17 @@ export type BriefEvidenceProblemCode =
   | 'invalid_evidence_locator'
   | 'service_unavailable'
 
-export interface ParsedBriefEvidenceProblem {
-  readonly httpStatus: number
-  readonly problemCode: BriefEvidenceProblemCode | 'unexpected_error'
-}
+export type ParsedBriefEvidenceProblem = ParsedInternalV2Problem<BriefEvidenceProblemCode>
 
-const EXPECTED_PROBLEM_CODE_BY_STATUS: Readonly<Record<number, BriefEvidenceProblemCode>> = {
-  400: 'invalid_request',
-  401: 'worker_authentication_required',
-  403: 'evidence_access_denied',
-  409: 'stale_run_input',
-  422: 'invalid_evidence_locator',
-  503: 'service_unavailable',
+const EXPECTED_PROBLEM_CODES_BY_STATUS: Readonly<
+  Record<number, ReadonlySet<BriefEvidenceProblemCode>>
+> = {
+  400: new Set(['invalid_request']),
+  401: new Set(['worker_authentication_required']),
+  403: new Set(['evidence_access_denied']),
+  409: new Set(['stale_run_input']),
+  422: new Set(['invalid_evidence_locator']),
+  503: new Set(['service_unavailable']),
 }
 
 export const briefSourceRefSchema = z
@@ -194,26 +194,7 @@ export const briefEvidenceReadResponseSchema = z.union([
   briefBlockEvidenceSchema,
 ])
 
-export interface CreateBriefEvidenceClientOptions {
-  /**
-   * Explicit test-only escape hatch permitting `http://` ONLY for loopback hosts (`127.0.0.1`,
-   * `localhost`, `[::1]`). Production configuration must keep this false.
-   */
-  readonly allowInsecureLoopbackHttp?: boolean
-  /**
-   * Dedicated per-environment Bearer service credential sourced from worker environment config.
-   * Sent strictly in the `Authorization: Bearer` HTTP header.
-   */
-  readonly bearerToken: string | (() => string)
-  readonly fetch?: typeof globalThis.fetch
-  readonly internalOrigin: string
-  readonly timeoutMs?: number
-  /**
-   * Non-retryable failure code mapped when the internal Go endpoint returns unrecovered `503` or is
-   * unreachable. Defaults to `InputUnavailable`.
-   */
-  readonly unavailableFailureCode?: 'InputUnavailable' | 'ToolFailed'
-}
+export type CreateBriefEvidenceClientOptions = CreateInternalV2HttpClientOptions
 
 export interface BriefEvidenceClient {
   readonly endpointUrl: string
@@ -228,43 +209,12 @@ export function resolveInternalBriefEvidenceUrl(
   internalOrigin: string,
   allowInsecureLoopbackHttp = false,
 ): URL {
-  let parsed: URL
-  try {
-    parsed = new URL(internalOrigin)
-  } catch {
-    throw new Error('Internal Brief evidence origin must be a valid HTTPS origin URL')
-  }
-
-  if (parsed.username !== '' || parsed.password !== '') {
-    throw new Error('Internal Brief evidence origin must not embed URL credentials')
-  }
-  if (parsed.search !== '' || parsed.hash !== '') {
-    throw new Error('Internal Brief evidence origin must not include a query string or fragment')
-  }
-  if (parsed.pathname !== '/') {
-    throw new Error('Internal Brief evidence origin must be a bare private origin without a path')
-  }
-
-  const isAllowedLoopback =
-    allowInsecureLoopbackHttp &&
-    parsed.protocol === 'http:' &&
-    LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())
-
-  if (parsed.protocol !== 'https:' && !isAllowedLoopback) {
-    throw new Error(
-      allowInsecureLoopbackHttp
-        ? 'Internal Brief evidence origin must use https:, or loopback http: in test mode'
-        : 'Internal Brief evidence origin must use https:',
-    )
-  }
-  return new URL(BRIEF_EVIDENCE_ENDPOINT_PATH, parsed.origin)
-}
-
-export function validateBearerToken(token: unknown): string {
-  if (typeof token !== 'string' || !OPAQUE_BEARER_TOKEN_PATTERN.test(token)) {
-    throw new Error('Worker Bearer service credential must be a non-empty opaque ASCII token')
-  }
-  return token
+  return resolveInternalV2EndpointUrl(
+    internalOrigin,
+    BRIEF_EVIDENCE_ENDPOINT_PATH,
+    allowInsecureLoopbackHttp,
+    'Internal Brief evidence',
+  )
 }
 
 export function buildBriefEvidenceReadRequest(
@@ -298,25 +248,7 @@ export function parseBriefEvidenceProblem(
   httpStatus: number,
   rawBody: string,
 ): ParsedBriefEvidenceProblem {
-  const expectedCode = EXPECTED_PROBLEM_CODE_BY_STATUS[httpStatus]
-  if (!expectedCode) {
-    return { httpStatus, problemCode: 'unexpected_error' }
-  }
-  try {
-    const parsed: unknown = JSON.parse(rawBody)
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      !Array.isArray(parsed) &&
-      (parsed as Record<string, unknown>).code === expectedCode &&
-      (parsed as Record<string, unknown>).status === httpStatus
-    ) {
-      return { httpStatus, problemCode: expectedCode }
-    }
-  } catch {
-    // Discard malformed problem bodies without leaking raw text.
-  }
-  return { httpStatus, problemCode: 'unexpected_error' }
+  return parseInternalV2Problem(httpStatus, rawBody, EXPECTED_PROBLEM_CODES_BY_STATUS)
 }
 
 export function validateBriefEvidenceReadResponse(
@@ -353,92 +285,24 @@ export function validateBriefEvidenceReadResponse(
 }
 
 export function mapBriefEvidenceErrorToFailure(error: unknown): V2NonRetryableFailure {
-  if (isV2NonRetryableError(error)) {
-    return error.failure
-  }
-  return createV2NonRetryableFailure('ToolFailed')
+  return mapInternalV2ErrorToFailure(error)
 }
 
 export function createBriefEvidenceClient(
   options: CreateBriefEvidenceClientOptions,
 ): BriefEvidenceClient {
-  const endpoint = resolveInternalBriefEvidenceUrl(
-    options.internalOrigin,
-    options.allowInsecureLoopbackHttp ?? false,
-  )
-  const timeoutMs = options.timeoutMs ?? DEFAULT_BRIEF_EVIDENCE_TIMEOUT_MS
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) {
-    throw new Error('Brief evidence timeoutMs must be a positive integer')
-  }
-
-  const staticToken =
-    typeof options.bearerToken === 'string' ? validateBearerToken(options.bearerToken) : undefined
-  const getBearerToken = typeof options.bearerToken === 'function' ? options.bearerToken : undefined
-  const fetchImpl = options.fetch ?? globalThis.fetch
-  const UnavailableError =
-    options.unavailableFailureCode === 'ToolFailed' ? V2ToolFailedError : V2InputUnavailableError
+  const poster = createInternalV2JsonPoster(options, {
+    endpointPath: BRIEF_EVIDENCE_ENDPOINT_PATH,
+    expectedCodesByStatus: EXPECTED_PROBLEM_CODES_BY_STATUS,
+    label: 'Internal Brief evidence',
+    timeoutLabel: 'Brief evidence',
+  })
 
   return {
-    endpointUrl: endpoint.toString(),
+    endpointUrl: poster.endpointUrl,
     async readBriefEvidence(context, locator, callOptions) {
       const request = buildBriefEvidenceReadRequest(context, locator)
-      let token: string
-      if (staticToken !== undefined) {
-        token = staticToken
-      } else {
-        try {
-          token = validateBearerToken(getBearerToken?.())
-        } catch {
-          // Fail closed on missing/malformed/throwing dynamic credentials without leaking secrets or transport codes.
-          throw new V2AuthorizationDeniedError()
-        }
-      }
-
-      let response: Response
-      try {
-        const timeoutSignal = AbortSignal.timeout(timeoutMs)
-        response = await fetchImpl(endpoint, {
-          body: JSON.stringify(request),
-          credentials: 'omit',
-          method: 'POST',
-          redirect: 'error',
-          headers: {
-            accept: 'application/json, application/problem+json',
-            authorization: `Bearer ${token}`,
-            'content-type': 'application/json',
-          },
-          signal: callOptions?.signal
-            ? AbortSignal.any([callOptions.signal, timeoutSignal])
-            : timeoutSignal,
-        })
-      } catch {
-        // Never attach raw transport/fetch causes so credentials or provider classifiers cannot leak/retry.
-        throw new UnavailableError({ problemCode: 'service_unavailable' })
-      }
-
-      const rawBody = await response.text().catch(() => '')
-      if (response.status !== 200) {
-        const problem = parseBriefEvidenceProblem(response.status, rawBody)
-        switch (problem.httpStatus) {
-          case 401:
-          case 403:
-            throw new V2AuthorizationDeniedError(problem)
-          case 409:
-            throw new V2StaleInputError(problem)
-          case 503:
-            throw new UnavailableError(problem)
-          default:
-            // 400, 422, and unexpected statuses fail closed as ToolFailed.
-            throw new V2ToolFailedError(problem)
-        }
-      }
-
-      let parsedBody: unknown
-      try {
-        parsedBody = JSON.parse(rawBody)
-      } catch {
-        throw new V2ToolFailedError({ httpStatus: 200 })
-      }
+      const parsedBody = await poster.post(request, callOptions?.signal)
       return validateBriefEvidenceReadResponse(parsedBody, request)
     },
   }

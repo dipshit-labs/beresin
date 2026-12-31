@@ -5,7 +5,6 @@ import type {
 } from '../errors/classification.ts'
 import type { RetryBudgetSnapshot } from '../queue/retry-budget/types.ts'
 import type { V2QueueCommand, V2TerminalOutcome } from '../queue/v2-command-queue.ts'
-import type { V2ToolCallCollector } from '../v2/brief-evidence-tool.ts'
 import type {
   V2AgentEvent,
   V2ClarificationQuestion,
@@ -16,6 +15,7 @@ import type {
   V2FailurePayload,
 } from '../v2/events.ts'
 import type { V2CommissionAnalysisOutcome } from '../v2/model-adapter.ts'
+import type { V2ToolCallCollector } from '../v2/tool-runtime.ts'
 import type { TrustedV2Invocation, V2NonRetryableFailureCode } from '../v2/types.ts'
 import type { FailureBudgetMeta } from './types.ts'
 
@@ -28,7 +28,6 @@ import {
   toBlockedFailureCode,
 } from '../errors/stage-errors.ts'
 import { UUID_PATTERN } from '../lib/clarification.ts'
-import { toV2ToolCallRecordedEvent } from '../v2/brief-evidence-tool.ts'
 import {
   V2_RETRYABLE_SAFE_MESSAGES,
   validateV2AnalysisResult,
@@ -36,6 +35,7 @@ import {
 } from '../v2/events.ts'
 import { cloneAndFreezeRunInput } from '../v2/invocation.ts'
 import { validateV2ClarificationQuestions } from '../v2/model-adapter.ts'
+import { toV2ToolCallRecordedEvent } from '../v2/tool-runtime.ts'
 import {
   createV2NonRetryableFailure,
   isV2NonRetryableError,

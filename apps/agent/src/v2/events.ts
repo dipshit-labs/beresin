@@ -1,7 +1,7 @@
 import type { ValidateFunction } from 'ajv'
 
 import type { BriefGapTopic, RetryableFailureCode, UsageRightsKind } from '../contracts/messages.ts'
-import type { V2CommissionToolCallRecordedEvent } from './brief-evidence-tool.ts'
+import type { V2CommissionToolCallRecordedEvent } from './tool-runtime.ts'
 import type {
   CalculationRef,
   RunInput,
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { ContractValidationError } from '../contracts/messages.ts'
 import { isValidV2RunInput } from './invocation.ts'
 
-export type { V2CommissionToolCallRecordedEvent } from './brief-evidence-tool.ts'
+export type { V2CommissionToolCallRecordedEvent } from './tool-runtime.ts'
 
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
 const CANONICAL_POSITIVE_INT_RE = /^[1-9]\d*$/
@@ -205,6 +205,9 @@ function getV2Validator(schemaName: string): ValidateFunction {
 }
 
 const analysisResultValidator = getV2Validator('analysis-result.schema.json')
+const citationValidator = getV2Validator(
+  'https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/Citation',
+)
 const eventValidators = new Map<string, ValidateFunction>()
 for (const eventType of discoveredEventTypes) {
   eventValidators.set(eventType, getV2Validator(`${eventType}.schema.json`))
@@ -225,7 +228,7 @@ export function parseExactPositiveSafeBigInt(raw: unknown): number | null {
   return null
 }
 
-function isStrictJsonEqual(a: unknown, b: unknown): boolean {
+export function isStrictJsonEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
     return false
@@ -289,6 +292,10 @@ function assertValidV2Payload(
   if (!validator(payload)) {
     throw new ContractValidationError(`v2/${schemaName}`, v2EventsAjv.errorsText(validator.errors))
   }
+}
+
+export function isValidV2Citation(value: unknown): value is V2Citation {
+  return !hasPrivateQueueMetadata(value) && citationValidator(value) === true
 }
 
 export function validateV2AnalysisResult(payload: unknown): V2AnalysisResult {
