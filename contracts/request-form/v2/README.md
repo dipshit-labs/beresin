@@ -6,14 +6,14 @@ This specification covers [M05.1 #127](https://github.com/dipshit-labs/beresin/i
 
 The schemas define [`RequestFormConfiguration`](schemas/request-form.schema.json) and [`RevisionCompatibilityResult`](schemas/revision-compatibility.schema.json). The [conformance suite](contract.test.mjs) checks both schemas, the preserved HTTP v2 contract, and the semantic rules against [fixtures](conformance-cases.json).
 
-These checks prove the specification, not runtime enforcement. This task changes no HTTP operations or application code. Module #76 still requires integrated runtime evidence on `dev` before closure.
+These checks prove the specification, not runtime enforcement. The #173 amendment updates only the HTTP v2 `submitBrief` 422 response schema and keeps all other HTTP operations and application code unchanged. Module #76 still requires integrated runtime evidence on `dev` before closure.
 
 ## Preserved HTTP v2 and M01.3 contracts
 
 This specification preserves the published HTTP v2 operations and schemas in [`contracts/http/v2/openapi.yaml`](../../http/v2/openapi.yaml) and the examples in [`contracts/http/v2/examples.json`](../../http/v2/examples.json):
 
 - Operations `createBriefUpload` and `calculatePublicEstimate` keep their paths, request shapes, response shapes, and `Cache-Control: no-store` headers.
-- `submitBrief` keeps its path, request shape, `201 BriefReceipt`, `Cache-Control: no-store` headers, and non-422 outcomes. Its `422` response now uses `BriefSubmissionUnprocessable` (`BriefSubmissionUnprocessableProblem`, `BriefMissingRequiredFieldProblem`, and `BriefInvalidFieldAnswerProblem`).
+- `submitBrief` keeps its path, request shape, `201 BriefReceipt`, `Cache-Control: no-store` headers, and non-422 outcomes. Its `422` response uses `BriefSubmissionUnprocessable`, which wraps `BriefSubmissionUnprocessableProblem`, `BriefMissingRequiredFieldProblem`, and `BriefInvalidFieldAnswerProblem`.
 - `submitBrief` requires an `accountSession` cookie and one `Idempotency-Key` header matching `IdempotencyKey`, an unprefixed hyphenated RFC 9562 UUIDv4 string of length 36.
 - `createBriefUpload` keeps `security: []` so a visitor can upload files before authentication.
 - The unchanged request and response schemas are `BriefUploadRequest`, `BriefUploadReservation`, `BriefAttachmentClaim`, `BriefAnswerInput`, `BriefAddOnSelection`, `BriefSubmission`, `BriefReceipt`, `LinkedFormChoiceRef`, `PublicAddOnOption`, `PublicServicePricingBasis`, `AuthorizedServicePricingBasis`, and `Problem`.
@@ -166,7 +166,7 @@ Every error response uses RFC 9457 `Problem` with `Cache-Control: no-store`. `co
 
 When a submission contains both expired claims and other invalid claims, return top-level `422 invalid_attachment_claim`, point each expired entry at `/attachments/<index>/claimToken` with `"Upload this attachment again."`, and point each other invalid entry at `/attachments/<index>`.
 
-`422 missing_required_field` and `422 invalid_field_answer` are published in `contracts/http/v2/openapi.yaml` through `BriefSubmissionUnprocessable`. `422 missing_required_field` (`BriefMissingRequiredFieldProblem`) **MUST** omit `errors` because no request body value exists to point at. `422 invalid_field_answer` (`BriefInvalidFieldAnswerProblem`) omits `errors` or points each entry to `/answers/<index>` (optionally `/fieldId`, `/type`, `/value`, or `/value/<itemIndex>`).
+`contracts/http/v2/openapi.yaml` publishes `422 missing_required_field` and `422 invalid_field_answer` through `BriefSubmissionUnprocessable`. `422 missing_required_field` uses `BriefMissingRequiredFieldProblem` and **MUST** omit `errors` because no request body value exists to point at. `422 invalid_field_answer` uses `BriefInvalidFieldAnswerProblem` and omits `errors` or points each entry to `/answers/<index>`, optionally followed by `/fieldId`, `/type`, `/value`, or `/value/<itemIndex>`.
 
 | Status | Code                               | Pointer                                  | Condition                                                                                                          |
 | ------ | ---------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |

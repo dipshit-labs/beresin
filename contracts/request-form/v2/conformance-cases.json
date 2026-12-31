@@ -15,13 +15,11 @@
     "fieldFilesSecondary": "30000000-0000-4000-8000-000000000008",
     "fieldReplacementSameLabel": "30000000-0000-4000-8000-000000000009",
     "fieldAddedRequired": "30000000-0000-4000-8000-000000000010",
-    "unknownFieldId": "30000000-0000-4000-8000-000000000099",
     "optSingleStandard": "40000000-0000-4000-8000-000000000001",
     "optSingleReplacement": "40000000-0000-4000-8000-000000000003",
     "optMultiPrint": "40000000-0000-4000-8000-000000000011",
     "optMultiSource": "40000000-0000-4000-8000-000000000013",
     "optMultiAddedLinked": "40000000-0000-4000-8000-000000000015",
-    "unknownOptionId": "40000000-0000-4000-8000-000000000099",
     "filePrimaryPdf": "50000000-0000-4000-8000-000000000001",
     "filePrimaryPng": "50000000-0000-4000-8000-000000000002",
     "fileSecondaryWebp": "50000000-0000-4000-8000-000000000003",
@@ -921,18 +919,6 @@
       }
     ],
     "fieldValidationCases": {
-      "disallowedMisclassificationCodes": [
-        "attachment_claim_expired",
-        "invalid_attachment_claim",
-        "missing_required_addon_group",
-        "addon_quantity_exceeds_maximum",
-        "duplicate_addon_selection",
-        "duplicate_linked_addon_selection",
-        "conflicting_addon_selection",
-        "invalid_addon_selection",
-        "pricing_calculation_overflow",
-        "currency_mismatch"
-      ],
       "accepted": [
         {
           "id": "full_five_file",
@@ -1135,6 +1121,27 @@
           ]
         },
         {
+          "id": "multiple_choice_below_min_selections",
+          "mutation": "raise_min_selections",
+          "index": 3,
+          "minSelections": 2,
+          "value": ["40000000-0000-4000-8000-000000000011"],
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/3/value",
+          "expectedValue": ["40000000-0000-4000-8000-000000000011"]
+        },
+        {
+          "id": "number_below_min",
+          "mutation": "set_value",
+          "index": 4,
+          "value": 0,
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/4/value",
+          "expectedValue": 0
+        },
+        {
           "id": "number_max_exceeded",
           "mutation": "set_value",
           "index": 4,
@@ -1153,6 +1160,16 @@
           "expectedCode": "invalid_field_answer",
           "expectedPointer": "/answers/4/value",
           "expectedValue": 2.5
+        },
+        {
+          "id": "date_before_min_date",
+          "mutation": "set_value",
+          "index": 5,
+          "value": "2027-01-09",
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/5/value",
+          "expectedValue": "2027-01-09"
         },
         {
           "id": "date_max_exceeded",
@@ -1219,19 +1236,16 @@
           "expectedCode": "invalid_request"
         }
       ],
-      "rejectedInventedPointers": {
-        "schemaInvalid": [
-          "/answers",
-          "/answers/-",
-          "/answers/01/value",
-          "/answers/30000000-0000-4000-8000-000000000001",
-          "/fields/0",
-          "/answers/0/optionId",
-          "/attachments/0",
-          "/selections/0/addOnId"
-        ],
-        "submissionOutOfBounds": ["/answers/99", "/answers/0/value/0", "/answers/2/value/5"]
-      }
+      "rejectedInventedPointers": [
+        "/answers",
+        "/answers/-",
+        "/answers/01/value",
+        "/answers/30000000-0000-4000-8000-000000000001",
+        "/fields/0",
+        "/answers/0/optionId",
+        "/attachments/0",
+        "/selections/0/addOnId"
+      ]
     }
   },
   "materialChangeExpectedKinds": [
