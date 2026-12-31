@@ -82,6 +82,7 @@ Temporary Items
 /coverage
 test-results/
 playwright-report/
+e2e-evidence/
 playwright/.cache/
 blob-report/
 

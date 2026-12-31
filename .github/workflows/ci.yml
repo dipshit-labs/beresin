@@ -27,6 +27,7 @@ jobs:
       agent: ${{ github.event_name != 'pull_request' || steps.filter.outputs.agent == 'true' }}
       format: ${{ github.event_name != 'pull_request' || steps.filter.outputs.format == 'true' }}
       api_go: ${{ github.event_name != 'pull_request' || steps.filter.outputs.api_go == 'true' }}
+      web_e2e: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && steps.filter.outputs.web_e2e == 'true') }}
     steps:
       - name: Check changed files
         if: github.event_name == 'pull_request'
@@ -81,6 +82,18 @@ jobs:
               - 'docker-compose.yml'
               - 'contracts/**'
               - '.github/workflows/ci.yml'
+            web_e2e:
+              - 'apps/web/**'
+              - 'apps/api/**'
+              - 'database/**'
+              - 'packages/**'
+              - 'contracts/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'tsconfig.base.json'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
 
   typescript:
     name: TypeScript
@@ -224,9 +237,129 @@ jobs:
       - name: Review dependency changes
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
 
+  web-e2e:
+    name: Web E2E
+    needs: changes
+    if: needs.changes.outputs.web_e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgres://beresin:beresin@127.0.0.1:5432/beresin_web_e2e?sslmode=disable
+      E2E_DATABASE_URL: postgres://beresin:beresin@127.0.0.1:5432/beresin_web_e2e?sslmode=disable
+      E2E_ACCOUNT_EMAIL: e2e-designer@beresin.test
+      E2E_BASE_URL: http://localhost:3000
+      E2E_API_URL: http://127.0.0.1:8080
+      E2E_MAILPIT_URL: http://127.0.0.1:8025
+      E2E_SKIP_DEMO_RESET: 'true'
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: beresin
+          POSTGRES_PASSWORD: beresin
+          POSTGRES_DB: beresin_web_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U beresin -d beresin_web_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.35.1
+        ports:
+          - 1025:1025
+          - 8025:8025
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Require existing hosted journeys on the PR merge revision
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --exit-code --no-renames --diff-filter=D "$BASE_SHA" HEAD -- \
+            apps/web/e2e/05-m01-password-account-entry.spec.ts \
+            apps/web/e2e/06-m04-service-authoring.spec.ts
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-pnpm
+        with:
+          save-cache: 'false'
+
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: |
+            apps/api/go.mod
+            apps/api/go.sum
+
+      - name: Install Chromium
+        run: pnpm --filter web exec playwright install --with-deps chromium
+
+      - name: Generate synthetic E2E credentials
+        run: |
+          pw="$(openssl rand -hex 24)"
+          echo "::add-mask::$pw"
+          echo "E2E_ACCOUNT_PASSWORD=$pw" >> "$GITHUB_ENV"
+
+      - name: Build Go API
+        working-directory: apps/api
+        run: go build -o "$RUNNER_TEMP/beresin-api" .
+
+      - name: Build Web
+        env:
+          NEXT_PUBLIC_API_MODE: live
+        run: pnpm --filter web build
+
+      - name: Prepare disposable demo and v2 Designer
+        working-directory: apps/api
+        run: |
+          "$RUNNER_TEMP/beresin-api" migrate up
+          "$RUNNER_TEMP/beresin-api" seed >/dev/null
+          go run ./cmd/web-e2e-seed
+
+      - name: Start the private test stack
+        env:
+          API_ADDR: 127.0.0.1:8080
+          API_ORIGIN: ${{ env.E2E_API_URL }}
+          WEB_BASE_URL: ${{ env.E2E_BASE_URL }}
+          ALLOWED_ORIGINS: ${{ env.E2E_BASE_URL }}
+          SMTP_ADDR: 127.0.0.1:1025
+          EMAIL_FROM: noreply@beresin.test
+          DEMO_AUTO_RESET: 'false'
+          NEXT_PUBLIC_API_MODE: live
+        run: |
+          (cd apps/api && exec "$RUNNER_TEMP/beresin-api" serve) >/dev/null 2>&1 &
+          pnpm --filter web start >/dev/null 2>&1 &
+          for url in "$E2E_MAILPIT_URL/readyz" "$E2E_API_URL/healthz" "$E2E_BASE_URL/demo"; do
+            curl --fail --silent --show-error --output /dev/null --max-time 5 \
+              --retry 15 --retry-delay 1 --retry-connrefused "$url"
+          done
+
+      - name: Run Playwright E2E
+        id: playwright
+        run: pnpm --filter web exec playwright test --config=playwright.ci.config.ts
+
+      - name: Upload E2E evidence
+        if: always() && steps.playwright.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-e2e-evidence
+          path: |
+            apps/web/e2e-evidence/results.txt
+            apps/web/e2e-evidence/*.png
+          retention-days: 7
+          if-no-files-found: error
+
   ci:
     name: CI
-    needs: [changes, typescript, api-go, agent-test, dependency-review]
+    needs: [changes, typescript, api-go, agent-test, dependency-review, web-e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -238,6 +371,7 @@ jobs:
           GO_RESULT: ${{ needs.api-go.result }}
           AGENT_RESULT: ${{ needs.agent-test.result }}
           DEPENDENCY_REVIEW_RESULT: ${{ needs.dependency-review.result }}
+          WEB_E2E_RESULT: ${{ needs.web-e2e.result }}
         run: |
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "changes failed ($CHANGES_RESULT)"
@@ -247,9 +381,9 @@ jobs:
             echo "dependency-review failed ($DEPENDENCY_REVIEW_RESULT)"
             exit 1
           fi
-          for result in "$TS_RESULT" "$GO_RESULT" "$AGENT_RESULT"; do
+          for result in "$TS_RESULT" "$GO_RESULT" "$AGENT_RESULT" "$WEB_E2E_RESULT"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
-              echo "checks failed (typescript=$TS_RESULT, api-go=$GO_RESULT, agent-test=$AGENT_RESULT)"
+              echo "checks failed (typescript=$TS_RESULT, api-go=$GO_RESULT, agent-test=$AGENT_RESULT, web-e2e=$WEB_E2E_RESULT)"
               exit 1
             fi
           done
