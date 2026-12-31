@@ -44,6 +44,10 @@ SELECT to_regclass('public.commission_service_bases') IS NOT NULL AS has_commiss
 \if :has_commission_service_bases
 REVOKE DELETE ON public.commission_service_bases FROM beresin_api;
 \endif
+SELECT to_regclass('public.run_quote_calculations') IS NOT NULL AS has_run_quote_calculations \gset
+\if :has_run_quote_calculations
+REVOKE UPDATE, DELETE, TRUNCATE ON public.run_quote_calculations FROM beresin_api;
+\endif
 GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
 GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
 

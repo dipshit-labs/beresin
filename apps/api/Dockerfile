@@ -18,6 +18,7 @@ COPY contracts/messaging/v1/schemas/ ./contracts/messaging/v1/schemas/
 COPY contracts/messaging/v2/schemas/ ./contracts/messaging/v2/schemas/
 COPY contracts/request-form/v2/schemas/ ./contracts/request-form/v2/schemas/
 COPY contracts/http/internal/v2/openapi.yaml ./contracts/http/internal/v2/openapi.yaml
+COPY contracts/http/v2/openapi.yaml ./contracts/http/v2/openapi.yaml
 
 USER beresin
 EXPOSE 8080

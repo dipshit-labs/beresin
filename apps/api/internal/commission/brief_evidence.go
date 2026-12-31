@@ -44,23 +44,29 @@ type BriefEvidence struct {
 }
 
 type evidenceScope struct {
-	run, workspace, commission, brief uuid.UUID
-	revision                          int64
-	deployment                        string
-	generation                        int64
+	run, workspace, commission, brief, service uuid.UUID
+	revision                                   int64
+	deployment                                 string
+	generation                                 int64
 }
 
 // ReadBriefEvidence authorizes a wire-validated request and reads the selected
 // value while its run and fixture generation are still current.
 func (s *Store) ReadBriefEvidence(ctx context.Context, deployment string, read BriefEvidenceRead) (BriefEvidence, error) {
+	if len(read.Source) == 0 {
+		return BriefEvidence{}, ErrEvidenceAccessDenied
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return BriefEvidence{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	scope, err := bindBriefEvidence(ctx, tx, read)
+	scope, err := bindWorkerRun(ctx, tx, read.CommandID, read.Input, read.Mode, read.Source)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = ErrEvidenceAccessDenied
+		}
 		return BriefEvidence{}, err
 	}
 	if err := scope.lockCurrent(ctx, tx, deployment); err != nil {
@@ -76,12 +82,12 @@ func (s *Store) ReadBriefEvidence(ctx context.Context, deployment string, read B
 	return evidence, nil
 }
 
-func bindBriefEvidence(ctx context.Context, tx pgx.Tx, read BriefEvidenceRead) (evidenceScope, error) {
+func bindWorkerRun(ctx context.Context, tx pgx.Tx, commandID uuid.UUID, input json.RawMessage, mode string, source json.RawMessage) (evidenceScope, error) {
 	var scope evidenceScope
 	// JSONB equality allows object key order to vary and preserves array order.
 	// Check the entire immutable command and require exactly one bound Brief.
 	err := tx.QueryRow(ctx, `
-		SELECT cmd.run_id, cmd.workspace_id, cmd.commission_id, b.id,
+		SELECT cmd.run_id, cmd.workspace_id, cmd.commission_id, b.id, c.service_id,
 		       (cmd.payload #>> '{input,briefVersion}')::numeric::bigint, cmd.deployment, cmd.fixture_generation
 		FROM agent_commands cmd
 		JOIN commissions c ON c.id = cmd.commission_id AND c.workspace_id = cmd.workspace_id
@@ -92,18 +98,16 @@ func bindBriefEvidence(ctx context.Context, tx pgx.Tx, read BriefEvidenceRead) (
 		  AND cmd.run_id::text = ($2::jsonb ->> 'runId')
 		  AND cmd.workspace_id::text = ($2::jsonb ->> 'workspaceId')
 		  AND cmd.commission_id::text = ($2::jsonb ->> 'commissionId')
-		  AND b.id::text = ($4::jsonb ->> 'id')
-		  AND ($2::jsonb -> 'briefVersion') = ($4::jsonb -> 'revision')
+		  AND ($4::jsonb IS NULL OR $4::jsonb = jsonb_build_object(
+		      'kind', 'Brief', 'id', b.id, 'revision', $2::jsonb -> 'briefVersion'
+		  ))
 		  AND (
 		      SELECT jsonb_agg(source)
 		      FROM jsonb_array_elements($2::jsonb -> 'selectedSources') AS source
 		      WHERE source ->> 'kind' = 'Brief'
-		  ) = jsonb_build_array($4::jsonb)
-	`, read.CommandID, read.Input, read.Mode, read.Source).
-		Scan(&scope.run, &scope.workspace, &scope.commission, &scope.brief, &scope.revision, &scope.deployment, &scope.generation)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrEvidenceAccessDenied
-	}
+		  ) = jsonb_build_array(jsonb_build_object('kind', 'Brief', 'id', b.id, 'revision', $2::jsonb -> 'briefVersion'))
+	`, commandID, input, mode, source).
+		Scan(&scope.run, &scope.workspace, &scope.commission, &scope.brief, &scope.service, &scope.revision, &scope.deployment, &scope.generation)
 	return scope, err
 }
 

@@ -43,11 +43,11 @@ func CalculatePublicEstimate(basis ServiceBasis, currentCatalogRevision int64, r
 	if !isSafePositiveInt(req.ServiceRevision) {
 		return PublicEstimateResult{}, invalidRequestErr("/serviceRevision", "serviceRevision must be a positive safe integer.")
 	}
-	parsedAnswers, err := validateAndParseAnswers(req.Answers)
+	parsedAnswers, err := validateAndParseAnswers(req.Answers, false)
 	if err != nil {
 		return PublicEstimateResult{}, err
 	}
-	if err := validateStandaloneSelectionsWire(req.Selections); err != nil {
+	if err := validateStandaloneSelectionsWire(req.Selections, false); err != nil {
 		return PublicEstimateResult{}, err
 	}
 
@@ -86,10 +86,11 @@ func CalculatePublicEstimate(basis ServiceBasis, currentCatalogRevision int64, r
 }
 
 // CalculateWorkerQuote computes a deterministic Quote for a scoped Commission Agent
-// Analysis Run using the exact same arithmetic over the bound ServiceBasis while
-// structurally forbidding worker-confirmed custom items.
+// Analysis Run using the same arithmetic over the bound ServiceBasis. The
+// internal HTTP schema validates exact duplicates before decoding; any repeat
+// found after decoding is a semantic duplicate.
 func CalculateWorkerQuote(basis ServiceBasis, input WorkerQuoteInput) (AuthorizedQuoteResult, error) {
-	return CalculateAuthorizedQuote(basis, AuthorizedQuoteInput{
+	return calculateAuthorizedQuote(basis, AuthorizedQuoteInput{
 		CalculationID:          input.CalculationID,
 		CommissionID:           input.CommissionID,
 		BoundServiceRevision:   input.BoundServiceRevision,
@@ -104,13 +105,17 @@ func CalculateWorkerQuote(basis ServiceBasis, input WorkerQuoteInput) (Authorize
 		},
 		PolicySuggestions:      input.PolicySuggestions,
 		UndocumentedConditions: input.UndocumentedConditions,
-	})
+	}, true)
 }
 
 // CalculateAuthorizedQuote computes a deterministic Quote against the immutable
 // ServiceBasis bound to a Commission, permitting quote_only options and
 // Designer-confirmed commission-only custom items without mutating the catalog.
 func CalculateAuthorizedQuote(basis ServiceBasis, input AuthorizedQuoteInput) (AuthorizedQuoteResult, error) {
+	return calculateAuthorizedQuote(basis, input, false)
+}
+
+func calculateAuthorizedQuote(basis ServiceBasis, input AuthorizedQuoteInput, wireValidated bool) (AuthorizedQuoteResult, error) {
 	if !isSafePositiveInt(input.BoundServiceRevision) {
 		return AuthorizedQuoteResult{}, fmt.Errorf("%w: boundServiceRevision out of safe positive range", ErrInvalidServiceBasis)
 	}
@@ -136,11 +141,11 @@ func CalculateAuthorizedQuote(basis ServiceBasis, input AuthorizedQuoteInput) (A
 	if !isSafePositiveInt(input.Request.ServiceRevision) {
 		return AuthorizedQuoteResult{}, invalidRequestErr("/serviceRevision", "serviceRevision must be a positive safe integer.")
 	}
-	parsedAnswers, err := validateAndParseAnswers(input.Request.Answers)
+	parsedAnswers, err := validateAndParseAnswers(input.Request.Answers, wireValidated)
 	if err != nil {
 		return AuthorizedQuoteResult{}, err
 	}
-	if err := validateStandaloneSelectionsWire(input.Request.Selections); err != nil {
+	if err := validateStandaloneSelectionsWire(input.Request.Selections, wireValidated); err != nil {
 		return AuthorizedQuoteResult{}, err
 	}
 	if err := validateCustomItemsWire(input.Request.CustomItems); err != nil {
