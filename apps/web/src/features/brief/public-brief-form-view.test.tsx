@@ -70,7 +70,9 @@ describe('PublicBriefFormView', () => {
     )
 
     expect(
-      await screen.findByRole('heading', { name: /Ajukan brief · Ilustrasi Editorial Kustom/i }),
+      await screen.findByRole('heading', {
+        name: /Ajukan brief untuk Ilustrasi Editorial Kustom/i,
+      }),
     ).toBeInTheDocument()
     expect(screen.getByText('Mengirim brief belum mengonfirmasi pemesanan')).toBeInTheDocument()
     expect(screen.getByText('Mata uang layanan: USD')).toBeInTheDocument()
@@ -395,7 +397,7 @@ describe('PublicBriefFormView', () => {
     )
 
     // Brief fields & saved attachments restored, ZERO auto-submit on return
-    expect(await screen.findByText('Draft brief dipulihkan')).toBeInTheDocument()
+    expect(await screen.findByText('Draf brief dipulihkan')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Raka Mahendra')).toBeInTheDocument()
     expect(
       screen.getByDisplayValue('Poster konser akustik ukuran A3 300 DPI dengan palet hangat.'),
@@ -480,7 +482,7 @@ describe('PublicBriefFormView', () => {
       />,
     )
 
-    expect(await screen.findByText('Draft brief dipulihkan')).toBeInTheDocument()
+    expect(await screen.findByText('Draf brief dipulihkan')).toBeInTheDocument()
     expect(screen.getByText('referensi-utama.png')).toBeInTheDocument()
     expect(screen.getByText('Siap dipakai')).toBeInTheDocument()
 

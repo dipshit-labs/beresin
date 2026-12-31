@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createAccountV2Transport, normalizeAccountV2Error } from './account-v2'
+import { createHttpV2Transport } from './http-v2-transport'
 
 describe('account-v2 HTTP transport and error normalization', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('sends credentials: include and cache: no-store across all v2 auth endpoints', async () => {
+  it('delegates to shared HttpV2Transport with credentials: include, cache: no-store, and matches #151 sign-out and return-destination contracts', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -32,9 +33,22 @@ describe('account-v2 HTTP transport and error normalization', () => {
           { headers: { 'content-type': 'application/json' }, status: 200 },
         ),
       )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ fallbackApplied: false, path: '/workspace/inbox' }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ fallbackApplied: true, path: '/dashboard' }), {
+          headers: { 'content-type': 'application/json' },
+          status: 200,
+        }),
+      )
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
 
-    const api = createAccountV2Transport({ fetchImpl: fetchMock })
+    const sharedTransport = createHttpV2Transport({ fetchImpl: fetchMock })
+    const api = createAccountV2Transport({ transport: sharedTransport })
 
     const session = await api.getSession()
     expect(session.emailVerified).toBe(false)
@@ -45,6 +59,13 @@ describe('account-v2 HTTP transport and error normalization', () => {
       returnTo: '/dashboard',
     })
     expect(auth.returnTo.path).toBe('/dashboard')
+
+    const allowedReturn = await api.resolveReturnDestination('/workspace/inbox')
+    expect(allowedReturn).toStrictEqual({ fallbackApplied: false, path: '/workspace/inbox' })
+
+    // Empty/whitespace returnTo omits the field ({}) to satisfy Go #151 strict JSON contract
+    const omittedReturn = await api.resolveReturnDestination('   ')
+    expect(omittedReturn).toStrictEqual({ fallbackApplied: true, path: '/dashboard' })
 
     await api.signOut()
 
@@ -60,9 +81,88 @@ describe('account-v2 HTTP transport and error normalization', () => {
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
       3,
+      '/api/v2/session/return-destination',
+      expect.objectContaining({
+        body: JSON.stringify({ returnTo: '/workspace/inbox' }),
+        cache: 'no-store',
+        credentials: 'include',
+        method: 'POST',
+      }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      4,
+      '/api/v2/session/return-destination',
+      expect.objectContaining({
+        body: JSON.stringify({}),
+        cache: 'no-store',
+        credentials: 'include',
+        method: 'POST',
+      }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      5,
       '/api/v2/session',
       expect.objectContaining({ cache: 'no-store', credentials: 'include', method: 'DELETE' }),
     )
+  })
+
+  it('suppresses session-expiry notifications on POST /session/password and anonymous GET /session probes, while propagating 401 on authenticated mutations', async () => {
+    const onSessionExpired = vi.fn()
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: 'about:blank',
+            code: 'unauthorized',
+            detail: 'A valid Account session is required.',
+            status: 401,
+            title: 'Unauthorized',
+          }),
+          { headers: { 'content-type': 'application/problem+json' }, status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: 'about:blank',
+            code: 'invalid_credentials',
+            detail: 'Invalid email or password.',
+            status: 401,
+            title: 'Unauthorized',
+          }),
+          { headers: { 'content-type': 'application/problem+json' }, status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: 'about:blank',
+            code: 'unauthorized',
+            detail: 'A valid Account session is required.',
+            status: 401,
+            title: 'Unauthorized',
+          }),
+          { headers: { 'content-type': 'application/problem+json' }, status: 401 },
+        ),
+      )
+
+    const api = createAccountV2Transport({ fetchImpl: fetchMock, onSessionExpired })
+
+    await expect(api.getSession()).rejects.toMatchObject({ status: 401 })
+    await expect(
+      api.signInWithPassword({ email: 'nala@studio-visual.id', password: 'wrong-password-123' }),
+    ).rejects.toMatchObject({ code: 'invalid_credentials', status: 401 })
+    expect(onSessionExpired).not.toHaveBeenCalled()
+
+    await expect(api.signOut()).rejects.toMatchObject({ code: 'unauthorized', status: 401 })
+    expect(onSessionExpired).toHaveBeenCalledTimes(1)
+    expect(onSessionExpired).toHaveBeenCalledWith({
+      code: 'unauthorized',
+      method: 'DELETE',
+      path: '/session',
+      status: 401,
+    })
   })
 
   it('decodes HTTP RFC 9457 application/problem+json and Retry-After headers into actionable Indonesian messages', async () => {
@@ -110,7 +210,18 @@ describe('account-v2 HTTP transport and error normalization', () => {
           },
         ),
       )
-      .mockResolvedValueOnce(new Response(null, { status: 405, statusText: 'Method Not Allowed' }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            type: 'about:blank',
+            code: 'cross_origin_forbidden',
+            detail: 'Cross-origin mutation rejected.',
+            status: 403,
+            title: 'Forbidden',
+          }),
+          { headers: { 'content-type': 'application/problem+json' }, status: 403 },
+        ),
+      )
 
     const api = createAccountV2Transport({ fetchImpl: fetchMock })
 
@@ -119,7 +230,7 @@ describe('account-v2 HTTP transport and error normalization', () => {
       .catch(error => normalizeAccountV2Error(error, 'verify_confirm'))
     expect(expiredErr).toMatchObject({
       code: 'verification_token_expired',
-      title: 'Link verifikasi sudah kedaluwarsa',
+      title: 'Tautan verifikasi sudah kedaluwarsa',
     })
 
     const invalidResetErr = await api
@@ -127,7 +238,7 @@ describe('account-v2 HTTP transport and error normalization', () => {
       .catch(error => normalizeAccountV2Error(error, 'password_reset_confirm'))
     expect(invalidResetErr).toMatchObject({
       code: 'invalid_password_reset_token',
-      title: 'Link reset tidak valid',
+      title: 'Tautan reset tidak valid',
     })
 
     const rateLimitedErr = await api
@@ -138,12 +249,13 @@ describe('account-v2 HTTP transport and error normalization', () => {
       retryAfterSeconds: 42,
     })
 
-    const signOutMissingErr = await api
+    const forbiddenErr = await api
       .signOut()
       .catch(error => normalizeAccountV2Error(error, 'sign_out'))
-    expect(signOutMissingErr).toMatchObject({
-      code: 'sign_out_unavailable',
-      status: 405,
+    expect(forbiddenErr).toMatchObject({
+      code: 'cross_origin_forbidden',
+      status: 403,
+      title: 'Permintaan ditolak',
     })
   })
 
@@ -206,7 +318,7 @@ describe('account-v2 HTTP transport and error normalization', () => {
       status: 503,
       title: 'Pendaftaran belum dibuka',
       message:
-        'Pendaftaran akun baru dengan kata sandi belum dibuka untuk publik saat ini. Jika sudah punya akun, masuk lewat tab Login atau atur ulang kata sandi lewat emailmu.',
+        'Pendaftaran akun baru dengan kata sandi belum dibuka untuk publik saat ini. Jika sudah punya akun, masuk lewat tab Masuk atau atur ulang kata sandi lewat emailmu.',
     })
 
     const emailUnavailableErr = await api

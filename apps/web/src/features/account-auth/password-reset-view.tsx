@@ -1,15 +1,20 @@
 'use client'
 
-import type { FormEvent, RefObject } from 'react'
+import type { FormEvent, ReactNode, RefObject } from 'react'
 
 import type { AccountV2Transport } from '@/lib/api/account-v2'
 
-import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, ShieldAlert } from 'lucide-react'
+import { cn } from 'cn'
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, ShieldAlert } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
-import { getAccountV2Client, normalizeAccountV2Error } from '@/lib/api/account-v2'
+import { Alert, Button, Card, TextInput } from '@/components/ui'
+import { accountAuthMessages } from '@/features/account/messages/auth.id'
+import { normalizeAccountV2Error } from '@/lib/api/account-v2'
+import { FeatureMessagesProvider, useSessionBoundary } from '@/providers'
 
 import {
   buildAuthPath,
@@ -20,7 +25,14 @@ import {
   validateNewPasswordPolicy,
 } from './account-return'
 import { AccountShell } from './account-shell'
-import { M01_STYLES } from './m01-styles'
+import {
+  ACCOUNT_BACK_LINK_CLASS,
+  ACCOUNT_HEADING_CLASS,
+  ACCOUNT_OUTLINE_LINK_CLASS,
+  ACCOUNT_PRIMARY_LINK_CLASS,
+  accountBadgeClass,
+} from './account-ui'
+import { useAccountV2Client } from './use-account-v2-client'
 
 export interface PasswordResetViewProps {
   readonly api?: AccountV2Transport
@@ -38,110 +50,89 @@ type ResetStep =
       readonly returnToPath: string
     }
   | {
-      readonly code: string
       readonly kind: 'token_error'
       readonly message: string
       readonly title: string
     }
 
+type ResetFocusTarget = 'confirmPassword' | 'email' | 'formError' | 'heading' | 'newPassword'
+
 const RESET_EMAIL_ID = 'password-reset-email'
 const NEW_PASSWORD_ID = 'password-reset-new'
 const CONFIRM_PASSWORD_ID = 'password-reset-confirm'
 
-function validateResetPasswordFields(
-  newPassword: string,
-  confirmPassword: string,
-): { confirmPassword?: string; newPassword?: string } {
-  const errors: { confirmPassword?: string; newPassword?: string } = {}
-  const policyError = validateNewPasswordPolicy(newPassword)
-  if (policyError) {
-    errors.newPassword = policyError
-  }
-  if (!confirmPassword) {
-    errors.confirmPassword = 'Ulangi kata sandi barumu.'
-  } else if (confirmPassword !== newPassword) {
-    errors.confirmPassword = 'Konfirmasi kata sandi belum sama.'
-  }
-  return errors
+function renderStrongEmail(chunks: ReactNode) {
+  return <strong className="text-ink-primary">{chunks}</strong>
 }
 
 function ResetRequestPanel({
   email,
   emailError,
+  emailInputRef,
   errorAlertRef,
   formError,
+  headingRef,
   onEmailChange,
   onSubmit,
   submitting,
 }: {
   readonly email: string
   readonly emailError: string | undefined
+  readonly emailInputRef: RefObject<HTMLInputElement | null>
   readonly errorAlertRef: RefObject<HTMLDivElement | null>
   readonly formError: { readonly message: string; readonly title: string } | null
+  readonly headingRef: RefObject<HTMLHeadingElement | null>
   readonly submitting: boolean
   readonly onEmailChange: (value: string) => void
   readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }) {
+  const t = useTranslations('accountAuth.passwordReset.requestForm')
+
   return (
     <div className="flex flex-col gap-4">
       <div className="space-y-1.5">
-        <h1 className={`${M01_STYLES.displayHeading} text-2xl`} id="reset-heading" tabIndex={-1}>
-          Atur ulang kata sandi
+        <h1 ref={headingRef} className={ACCOUNT_HEADING_CLASS} id="reset-heading" tabIndex={-1}>
+          {t('heading')}
         </h1>
-        <p className="text-warm-ink-secondary text-sm leading-relaxed">
-          Masukkan email akunmu untuk menerima link reset sekali pakai yang berlaku 30 menit.
-        </p>
+        <p className="text-ink-secondary text-sm leading-relaxed text-pretty">{t('description')}</p>
       </div>
 
       {formError ? (
-        <div ref={errorAlertRef} className={M01_STYLES.noticeDanger} role="alert" tabIndex={-1}>
-          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-          <div className="space-y-0.5">
-            <p className="font-semibold">{formError.title}</p>
-            <p>{formError.message}</p>
-          </div>
-        </div>
+        <Alert
+          ref={errorAlertRef}
+          description={formError.message}
+          tabIndex={-1}
+          title={formError.title}
+          variant="danger"
+        />
       ) : null}
 
       <form noValidate className="flex flex-col gap-4" onSubmit={onSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-semibold" htmlFor={RESET_EMAIL_ID}>
-            Email
-          </label>
-          <input
-            required
-            aria-describedby={emailError ? `${RESET_EMAIL_ID}-err` : undefined}
-            aria-invalid={emailError ? true : undefined}
-            autoComplete="email"
-            className={M01_STYLES.input}
-            disabled={submitting}
-            id={RESET_EMAIL_ID}
-            inputMode="email"
-            name="email"
-            placeholder="nama@studio.id"
-            type="email"
-            value={email}
-            onChange={event => onEmailChange(event.currentTarget.value)}
-          />
-          {emailError ? (
-            <p
-              className="text-warm-danger-fg text-xs font-medium"
-              id={`${RESET_EMAIL_ID}-err`}
-              role="alert"
-            >
-              {emailError}
-            </p>
-          ) : null}
-        </div>
-
-        <button
-          aria-busy={submitting || undefined}
-          className={`${M01_STYLES.btnPrimary} w-full`}
+        <TextInput
+          ref={emailInputRef}
+          required
+          autoComplete="email"
           disabled={submitting}
+          error={emailError}
+          id={RESET_EMAIL_ID}
+          inputMode="email"
+          label={t('emailLabel')}
+          name="email"
+          placeholder={t('emailPlaceholder')}
+          type="email"
+          value={email}
+          onChange={event => onEmailChange(event.currentTarget.value)}
+        />
+
+        <Button
+          fullWidth
+          loading={submitting}
+          loadingText={t('submitting')}
           type="submit"
+          variant="primary"
         >
-          {submitting ? 'Mengirim permintaan…' : 'Kirim link reset'}
-        </button>
+          {t('submit')}
+        </Button>
       </form>
     </div>
   )
@@ -149,9 +140,12 @@ function ResetRequestPanel({
 
 function ResetConfirmPanel({
   confirmPassword,
+  confirmPasswordInputRef,
   errorAlertRef,
   formError,
+  headingRef,
   newPassword,
+  newPasswordInputRef,
   onConfirmPasswordChange,
   onNewPasswordChange,
   onRestart,
@@ -162,9 +156,12 @@ function ResetConfirmPanel({
   submitting,
 }: {
   readonly confirmPassword: string
+  readonly confirmPasswordInputRef: RefObject<HTMLInputElement | null>
   readonly errorAlertRef: RefObject<HTMLDivElement | null>
   readonly formError: { readonly message: string; readonly title: string } | null
+  readonly headingRef: RefObject<HTMLHeadingElement | null>
   readonly newPassword: string
+  readonly newPasswordInputRef: RefObject<HTMLInputElement | null>
   readonly passwordErrors: { readonly confirmPassword?: string; readonly newPassword?: string }
   readonly showNewPassword: boolean
   readonly submitting: boolean
@@ -174,63 +171,49 @@ function ResetConfirmPanel({
   readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void
   readonly onToggleShowPassword: () => void
 }) {
+  const t = useTranslations('accountAuth.passwordReset.confirmForm')
+
   return (
     <div className="flex flex-col gap-4">
       <div className="space-y-1.5">
-        <h1 className={`${M01_STYLES.displayHeading} text-2xl`} id="reset-heading" tabIndex={-1}>
-          Buat kata sandi baru
+        <h1 ref={headingRef} className={ACCOUNT_HEADING_CLASS} id="reset-heading" tabIndex={-1}>
+          {t('heading')}
         </h1>
-        <p className="text-warm-ink-secondary text-sm leading-relaxed">
-          Menyimpan kata sandi baru akan mencabut semua sesi aktif di semua perangkat. Kamu perlu
-          login ulang ke akun asal setelahnya.
-        </p>
+        <p className="text-ink-secondary text-sm leading-relaxed text-pretty">{t('description')}</p>
       </div>
 
       {formError ? (
-        <div ref={errorAlertRef} className={M01_STYLES.noticeDanger} role="alert" tabIndex={-1}>
-          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-          <div className="space-y-0.5">
-            <p className="font-semibold">{formError.title}</p>
-            <p>{formError.message}</p>
-          </div>
-        </div>
+        <Alert
+          ref={errorAlertRef}
+          description={formError.message}
+          tabIndex={-1}
+          title={formError.title}
+          variant="danger"
+        />
       ) : null}
 
       <form noValidate className="flex flex-col gap-4" onSubmit={onSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-semibold" htmlFor={NEW_PASSWORD_ID}>
-            Kata sandi baru
-          </label>
-          <p className="text-warm-ink-muted text-xs" id={`${NEW_PASSWORD_ID}-hint`}>
-            Minimal 12 karakter, maksimal 128 karakter, bukan spasi saja.
-          </p>
-          <div className="relative">
-            <input
-              required
-              aria-invalid={passwordErrors.newPassword ? true : undefined}
-              autoComplete="new-password"
-              className={`${M01_STYLES.input} pe-11`}
-              disabled={submitting}
-              id={NEW_PASSWORD_ID}
-              name="newPassword"
-              type={showNewPassword ? 'text' : 'password'}
-              value={newPassword}
-              onChange={event => onNewPasswordChange(event.currentTarget.value)}
-              aria-describedby={
-                passwordErrors.newPassword
-                  ? `${NEW_PASSWORD_ID}-hint ${NEW_PASSWORD_ID}-err`
-                  : `${NEW_PASSWORD_ID}-hint`
-              }
-            />
+        <TextInput
+          ref={newPasswordInputRef}
+          required
+          autoComplete="new-password"
+          disabled={submitting}
+          error={passwordErrors.newPassword}
+          hint={t('newPasswordHint')}
+          id={NEW_PASSWORD_ID}
+          label={t('newPasswordLabel')}
+          name="newPassword"
+          type={showNewPassword ? 'text' : 'password'}
+          value={newPassword}
+          onChange={event => onNewPasswordChange(event.currentTarget.value)}
+          suffix={
             <button
+              aria-label={t('togglePasswordVisibility')}
               aria-pressed={showNewPassword}
-              className="text-warm-ink-muted absolute inset-y-1 inset-e-1 inline-flex w-9 items-center justify-center rounded-md"
+              className="text-ink-muted hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-8 cursor-pointer items-center justify-center rounded-md focus-visible:outline-3 focus-visible:outline-offset-2 disabled:cursor-not-allowed"
               disabled={submitting}
               type="button"
               onClick={onToggleShowPassword}
-              aria-label={
-                showNewPassword ? 'Sembunyikan kata sandi baru' : 'Tampilkan kata sandi baru'
-              }
             >
               {showNewPassword ? (
                 <EyeOff aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
@@ -238,76 +221,49 @@ function ResetConfirmPanel({
                 <Eye aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
               )}
             </button>
-          </div>
-          {passwordErrors.newPassword ? (
-            <p
-              className="text-warm-danger-fg text-xs font-medium"
-              id={`${NEW_PASSWORD_ID}-err`}
-              role="alert"
-            >
-              {passwordErrors.newPassword}
-            </p>
-          ) : null}
-        </div>
+          }
+        />
 
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-semibold" htmlFor={CONFIRM_PASSWORD_ID}>
-            Ulangi kata sandi baru
-          </label>
-          <input
-            required
-            aria-invalid={passwordErrors.confirmPassword ? true : undefined}
-            autoComplete="new-password"
-            className={M01_STYLES.input}
-            disabled={submitting}
-            id={CONFIRM_PASSWORD_ID}
-            name="confirmPassword"
-            type={showNewPassword ? 'text' : 'password'}
-            value={confirmPassword}
-            onChange={event => onConfirmPasswordChange(event.currentTarget.value)}
-            aria-describedby={
-              passwordErrors.confirmPassword ? `${CONFIRM_PASSWORD_ID}-err` : undefined
-            }
-          />
-          {passwordErrors.confirmPassword ? (
-            <p
-              className="text-warm-danger-fg text-xs font-medium"
-              id={`${CONFIRM_PASSWORD_ID}-err`}
-              role="alert"
-            >
-              {passwordErrors.confirmPassword}
-            </p>
-          ) : null}
-        </div>
-
-        <button
-          aria-busy={submitting || undefined}
-          className={`${M01_STYLES.btnPrimary} w-full`}
+        <TextInput
+          ref={confirmPasswordInputRef}
+          required
+          autoComplete="new-password"
           disabled={submitting}
+          error={passwordErrors.confirmPassword}
+          id={CONFIRM_PASSWORD_ID}
+          label={t('confirmPasswordLabel')}
+          name="confirmPassword"
+          type={showNewPassword ? 'text' : 'password'}
+          value={confirmPassword}
+          onChange={event => onConfirmPasswordChange(event.currentTarget.value)}
+        />
+
+        <Button
+          fullWidth
+          loading={submitting}
+          loadingText={t('submitting')}
           type="submit"
+          variant="primary"
         >
-          {submitting ? 'Menyimpan kata sandi…' : 'Simpan kata sandi baru'}
-        </button>
+          {t('submit')}
+        </Button>
 
-        <button
-          className={`${M01_STYLES.btnOutline} w-full`}
-          disabled={submitting}
-          type="button"
-          onClick={onRestart}
-        >
-          Minta link reset baru
-        </button>
+        <Button fullWidth disabled={submitting} type="button" variant="outline" onClick={onRestart}>
+          {t('requestNewLink')}
+        </Button>
       </form>
     </div>
   )
 }
 
-export function PasswordResetView({
+function PasswordResetViewContent({
   api,
   initialReturnTo = null,
   initialToken = null,
 }: PasswordResetViewProps) {
-  const client = api ?? getAccountV2Client()
+  const t = useTranslations('accountAuth.passwordReset')
+  const client = useAccountV2Client(api)
+  const { clearSessionBoundary } = useSessionBoundary()
 
   const [step, setStep] = useState<ResetStep>(() =>
     initialToken?.trim() ? { kind: 'confirm' } : { kind: 'request' },
@@ -332,9 +288,17 @@ export function PasswordResetView({
     readonly title: string
   } | null>(null)
   const [liveMessage, setLiveMessage] = useState('')
+  const [focusRequest, setFocusRequest] = useState<{
+    readonly seq: number
+    readonly target: ResetFocusTarget
+  } | null>(null)
 
   const mountedRef = useRef(true)
   const tokenRef = useRef<string | null>(initialToken?.trim() || null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const emailInputRef = useRef<HTMLInputElement>(null)
+  const newPasswordInputRef = useRef<HTMLInputElement>(null)
+  const confirmPasswordInputRef = useRef<HTMLInputElement>(null)
   const errorAlertRef = useRef<HTMLDivElement>(null)
   const prevStepKindRef = useRef<ResetStep['kind']>(step.kind)
 
@@ -354,10 +318,37 @@ export function PasswordResetView({
 
   useEffect(() => {
     if (prevStepKindRef.current !== step.kind) {
-      document.getElementById('reset-heading')?.focus()
+      headingRef.current?.focus()
     }
     prevStepKindRef.current = step.kind
   }, [step.kind])
+
+  useEffect(() => {
+    if (!focusRequest) {
+      return
+    }
+    switch (focusRequest.target) {
+      case 'email':
+        emailInputRef.current?.focus()
+        break
+      case 'newPassword':
+        newPasswordInputRef.current?.focus()
+        break
+      case 'confirmPassword':
+        confirmPasswordInputRef.current?.focus()
+        break
+      case 'formError':
+        errorAlertRef.current?.focus()
+        break
+      case 'heading':
+        headingRef.current?.focus()
+        break
+    }
+  }, [focusRequest])
+
+  function requestFocus(target: ResetFocusTarget) {
+    setFocusRequest(prev => ({ seq: (prev?.seq ?? 0) + 1, target }))
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -372,11 +363,9 @@ export function PasswordResetView({
       if (extracted.queryTokenRejected && !initialToken?.trim()) {
         tokenRef.current = null
         setStep({
-          code: 'invalid_password_reset_token',
           kind: 'token_error',
-          title: 'Link reset tidak valid',
-          message:
-            'Link atur ulang kata sandi ini tidak valid. Buka link lengkap langsung dari email atau minta link baru.',
+          message: t('tokenError.queryRejectedMessage'),
+          title: t('tokenError.queryRejectedTitle'),
         })
         return
       }
@@ -391,10 +380,24 @@ export function PasswordResetView({
     return () => {
       cancelled = true
     }
-  }, [hashRevision, initialToken])
+  }, [hashRevision, initialToken, t])
 
   const safePreview = resolveSafeReturnPath(returnCandidate, { allowPrivate: false })
   const normalizedReturnTo = normalizeReturnToRequestInput(returnCandidate)
+
+  function validateResetPasswordFields(): { confirmPassword?: string; newPassword?: string } {
+    const errors: { confirmPassword?: string; newPassword?: string } = {}
+    const policyError = validateNewPasswordPolicy(newPassword)
+    if (policyError) {
+      errors.newPassword = policyError
+    }
+    if (!confirmPassword) {
+      errors.confirmPassword = t('validation.confirmRequired')
+    } else if (confirmPassword !== newPassword) {
+      errors.confirmPassword = t('validation.confirmMismatch')
+    }
+    return errors
+  }
 
   async function handleRequestSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -404,19 +407,19 @@ export function PasswordResetView({
     setFormError(null)
     const trimmed = email.trim()
     if (!trimmed) {
-      setEmailError('Masukkan alamat email akunmu.')
-      document.getElementById(RESET_EMAIL_ID)?.focus()
+      setEmailError(t('validation.emailRequired'))
+      requestFocus('email')
       return
     }
     if (!isValidAccountEmail(trimmed)) {
-      setEmailError('Format email belum valid. Contoh: nama@studio.id.')
-      document.getElementById(RESET_EMAIL_ID)?.focus()
+      setEmailError(t('validation.emailInvalid'))
+      requestFocus('email')
       return
     }
 
     setEmailError(undefined)
     setSubmitting(true)
-    setLiveMessage('Mengirim permintaan atur ulang kata sandi…')
+    setLiveMessage(t('requestForm.liveSending'))
 
     try {
       await client.requestPasswordReset({
@@ -427,16 +430,14 @@ export function PasswordResetView({
         return
       }
       setStep({ email: trimmed, kind: 'sent' })
-      setLiveMessage('Permintaan atur ulang kata sandi diterima. Periksa kotak masukmu.')
+      setLiveMessage(t('requestForm.liveSent'))
     } catch (error) {
       if (!mountedRef.current) {
         return
       }
       const normalized = normalizeAccountV2Error(error, 'password_reset_request')
       setFormError({ message: normalized.message, title: normalized.title })
-      queueMicrotask(() => {
-        errorAlertRef.current?.focus()
-      })
+      requestFocus('formError')
     } finally {
       if (mountedRef.current) {
         setSubmitting(false)
@@ -452,7 +453,6 @@ export function PasswordResetView({
     ) {
       tokenRef.current = null
       setStep({
-        code: normalized.code,
         kind: 'token_error',
         message: normalized.message,
         title: normalized.title,
@@ -461,18 +461,16 @@ export function PasswordResetView({
     }
     if (normalized.code === 'invalid_password') {
       setPasswordErrors({ newPassword: normalized.message })
-      document.getElementById(NEW_PASSWORD_ID)?.focus()
+      requestFocus('newPassword')
       return
     }
     if (normalized.fieldErrors.newPassword) {
       setPasswordErrors({ newPassword: normalized.fieldErrors.newPassword })
-      document.getElementById(NEW_PASSWORD_ID)?.focus()
+      requestFocus('newPassword')
       return
     }
     setFormError({ message: normalized.message, title: normalized.title })
-    queueMicrotask(() => {
-      errorAlertRef.current?.focus()
-    })
+    requestFocus('formError')
   }
 
   async function handleConfirmSubmit(event: FormEvent<HTMLFormElement>) {
@@ -484,28 +482,27 @@ export function PasswordResetView({
     const activeToken = tokenRef.current
     if (!activeToken) {
       setStep({
-        code: 'invalid_password_reset_token',
         kind: 'token_error',
-        message: 'Link atur ulang kata sandi tidak ditemukan atau sudah dipakai. Minta link baru.',
-        title: 'Link reset tidak valid',
+        message: t('tokenError.missingMessage'),
+        title: t('tokenError.queryRejectedTitle'),
       })
       return
     }
 
     setFormError(null)
-    const nextErrors = validateResetPasswordFields(newPassword, confirmPassword)
+    const nextErrors = validateResetPasswordFields()
     setPasswordErrors(nextErrors)
     if (nextErrors.newPassword) {
-      document.getElementById(NEW_PASSWORD_ID)?.focus()
+      requestFocus('newPassword')
       return
     }
     if (nextErrors.confirmPassword) {
-      document.getElementById(CONFIRM_PASSWORD_ID)?.focus()
+      requestFocus('confirmPassword')
       return
     }
 
     setSubmitting(true)
-    setLiveMessage('Menyimpan kata sandi baru dan mencabut sesi aktif…')
+    setLiveMessage(t('confirmForm.liveSaving'))
 
     try {
       const result = await client.confirmPasswordReset({
@@ -519,6 +516,7 @@ export function PasswordResetView({
       tokenRef.current = null
       setNewPassword('')
       setConfirmPassword('')
+      clearSessionBoundary()
 
       const safeDest = resolveSafeReturnPath(result.returnTo.path, { allowPrivate: false })
       setStep({
@@ -528,7 +526,7 @@ export function PasswordResetView({
           Boolean(normalizedReturnTo) &&
           (result.returnTo.fallbackApplied || safeDest.fallbackApplied),
       })
-      setLiveMessage('Kata sandi diperbarui. Semua sesi aktif sudah dicabut.')
+      setLiveMessage(t('confirmForm.liveDone'))
     } catch (error) {
       if (mountedRef.current) {
         handleConfirmError(error)
@@ -543,172 +541,189 @@ export function PasswordResetView({
   const loginBackHref = buildAuthPath({ returnTo: safePreview.path })
 
   return (
-    <AccountShell liveMessage={liveMessage} routeLabel="Atur ulang kata sandi" surface="public">
+    <AccountShell liveMessage={liveMessage} routeLabel={t('routeLabel')} surface="public">
       <div className="mx-auto flex w-full max-w-[440px] flex-col gap-4">
         {step.kind === 'request' || step.kind === 'sent' ? (
           <div>
-            <Link className={M01_STYLES.backLink} href={loginBackHref}>
+            <Link className={ACCOUNT_BACK_LINK_CLASS} href={loginBackHref}>
               <ArrowLeft aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-              <span>Kembali ke login</span>
+              <span>{t('backToLogin')}</span>
             </Link>
           </div>
         ) : null}
 
-        <section aria-labelledby="reset-heading" className={`${M01_STYLES.card} p-5 sm:p-6`}>
-          {step.kind === 'request' ? (
-            <ResetRequestPanel
-              email={email}
-              emailError={emailError}
-              errorAlertRef={errorAlertRef}
-              formError={formError}
-              submitting={submitting}
-              onEmailChange={next => {
-                setEmail(next)
-                if (emailError) {
-                  setEmailError(undefined)
-                }
-              }}
-              onSubmit={event => void handleRequestSubmit(event)}
-            />
-          ) : null}
+        <Card padding="md">
+          <section aria-labelledby="reset-heading">
+            {step.kind === 'request' ? (
+              <ResetRequestPanel
+                email={email}
+                emailError={emailError}
+                emailInputRef={emailInputRef}
+                errorAlertRef={errorAlertRef}
+                formError={formError}
+                headingRef={headingRef}
+                submitting={submitting}
+                onEmailChange={next => {
+                  setEmail(next)
+                  if (emailError) {
+                    setEmailError(undefined)
+                  }
+                }}
+                onSubmit={event => void handleRequestSubmit(event)}
+              />
+            ) : null}
 
-          {step.kind === 'sent' ? (
-            <div className="flex flex-col gap-4">
-              <span className={`${M01_STYLES.chipSuccess} self-start`}>
-                <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-                <span>Permintaan diterima</span>
-              </span>
-              <div className="space-y-1.5">
-                <h1
-                  className={`${M01_STYLES.displayHeading} text-2xl`}
-                  id="reset-heading"
-                  tabIndex={-1}
-                >
-                  Cek kotak masukmu
-                </h1>
-                <p className="text-warm-ink-secondary text-sm leading-relaxed">
-                  Jika <strong>{step.email}</strong> terdaftar dengan kata sandi di Beresin, link
-                  reset 30 menit sudah kami kirim.
-                </p>
-                <p className="text-warm-ink-muted text-xs leading-relaxed">
-                  Link reset tidak membuatmu otomatis login dan akan mencabut semua sesi aktif
-                  setelah kata sandi diganti. Draft briefmu tetap aman.
-                </p>
-              </div>
-              <Link className={`${M01_STYLES.btnOutline} w-full`} href={loginBackHref}>
-                Kembali ke halaman login
-              </Link>
-            </div>
-          ) : null}
-
-          {step.kind === 'confirm' ? (
-            <ResetConfirmPanel
-              confirmPassword={confirmPassword}
-              errorAlertRef={errorAlertRef}
-              formError={formError}
-              newPassword={newPassword}
-              passwordErrors={passwordErrors}
-              showNewPassword={showNewPassword}
-              submitting={submitting}
-              onConfirmPasswordChange={next => {
-                setConfirmPassword(next)
-                if (passwordErrors.confirmPassword) {
-                  setPasswordErrors(prev => ({ ...prev, confirmPassword: undefined }))
-                }
-              }}
-              onNewPasswordChange={next => {
-                setNewPassword(next)
-                if (passwordErrors.newPassword) {
-                  setPasswordErrors(prev => ({ ...prev, newPassword: undefined }))
-                }
-              }}
-              onRestart={() => {
-                tokenRef.current = null
-                setFormError(null)
-                setPasswordErrors({})
-                setStep({ kind: 'request' })
-              }}
-              onSubmit={event => void handleConfirmSubmit(event)}
-              onToggleShowPassword={() => setShowNewPassword(prev => !prev)}
-            />
-          ) : null}
-
-          {step.kind === 'done' ? (
-            <div className="flex flex-col gap-4">
-              <span className={`${M01_STYLES.chipSuccess} self-start`}>
-                <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-                <span>Kata sandi diperbarui</span>
-              </span>
-              <div className="space-y-1.5">
-                <h1
-                  className={`${M01_STYLES.displayHeading} text-2xl`}
-                  id="reset-heading"
-                  tabIndex={-1}
-                >
-                  Semua sesi aktif sudah dicabut
-                </h1>
-                <p className="text-warm-ink-secondary text-sm leading-relaxed">
-                  Link reset tidak membuatmu otomatis login. Login ulang ke akun asal dengan kata
-                  sandi barumu. Draft brief dan lampiran valid tetap aman.
-                </p>
-              </div>
-              {step.fallbackApplied ? (
-                <div className={M01_STYLES.noticeInfo} role="status">
-                  <p>
-                    Tujuan sebelumnya tidak tersedia, jadi lanjutan diarahkan ke Dashboard Klien.
+            {step.kind === 'sent' ? (
+              <div className="flex flex-col gap-4">
+                <span className={accountBadgeClass('success')}>
+                  <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
+                  <span>{t('sent.badge')}</span>
+                </span>
+                <div className="space-y-1.5">
+                  <h1
+                    ref={headingRef}
+                    className={ACCOUNT_HEADING_CLASS}
+                    id="reset-heading"
+                    tabIndex={-1}
+                  >
+                    {t('sent.heading')}
+                  </h1>
+                  <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+                    {t.rich('sent.description', {
+                      email: step.email,
+                      strong: renderStrongEmail,
+                    })}
+                  </p>
+                  <p className="text-ink-muted text-xs leading-relaxed text-pretty">
+                    {t('sent.note')}
                   </p>
                 </div>
-              ) : null}
-              <Link
-                className={`${M01_STYLES.btnPrimary} w-full`}
-                href={buildAuthPath({
-                  fallback: step.fallbackApplied,
-                  reason: 'password_reset',
-                  returnTo: step.returnToPath,
-                })}
-              >
-                Login ulang dengan kata sandi baru
-              </Link>
-            </div>
-          ) : null}
-
-          {step.kind === 'token_error' ? (
-            <div className="flex flex-col gap-4">
-              <span className={`${M01_STYLES.chipDanger} self-start`}>
-                <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-                <span>Reset gagal</span>
-              </span>
-              <div className="space-y-1.5">
-                <h1
-                  className={`${M01_STYLES.displayHeading} text-2xl`}
-                  id="reset-heading"
-                  tabIndex={-1}
-                >
-                  {step.title}
-                </h1>
-                <p className="text-warm-ink-secondary text-sm leading-relaxed">{step.message}</p>
-              </div>
-              <div className="flex flex-col gap-2.5 pt-1">
-                <button
-                  className={`${M01_STYLES.btnPrimary} w-full`}
-                  type="button"
-                  onClick={() => {
-                    setFormError(null)
-                    setPasswordErrors({})
-                    setStep({ kind: 'request' })
-                  }}
-                >
-                  Minta link reset baru
-                </button>
-                <Link className={`${M01_STYLES.btnOutline} w-full`} href={loginBackHref}>
-                  Kembali ke halaman login
+                <Link className={cn(ACCOUNT_OUTLINE_LINK_CLASS, 'w-full')} href={loginBackHref}>
+                  {t('backToLoginPage')}
                 </Link>
               </div>
-            </div>
-          ) : null}
-        </section>
+            ) : null}
+
+            {step.kind === 'confirm' ? (
+              <ResetConfirmPanel
+                confirmPassword={confirmPassword}
+                confirmPasswordInputRef={confirmPasswordInputRef}
+                errorAlertRef={errorAlertRef}
+                formError={formError}
+                headingRef={headingRef}
+                newPassword={newPassword}
+                newPasswordInputRef={newPasswordInputRef}
+                passwordErrors={passwordErrors}
+                showNewPassword={showNewPassword}
+                submitting={submitting}
+                onConfirmPasswordChange={next => {
+                  setConfirmPassword(next)
+                  if (passwordErrors.confirmPassword) {
+                    setPasswordErrors(prev => ({ ...prev, confirmPassword: undefined }))
+                  }
+                }}
+                onNewPasswordChange={next => {
+                  setNewPassword(next)
+                  if (passwordErrors.newPassword) {
+                    setPasswordErrors(prev => ({ ...prev, newPassword: undefined }))
+                  }
+                }}
+                onRestart={() => {
+                  tokenRef.current = null
+                  setFormError(null)
+                  setPasswordErrors({})
+                  setStep({ kind: 'request' })
+                }}
+                onSubmit={event => void handleConfirmSubmit(event)}
+                onToggleShowPassword={() => setShowNewPassword(prev => !prev)}
+              />
+            ) : null}
+
+            {step.kind === 'done' ? (
+              <div className="flex flex-col gap-4">
+                <span className={accountBadgeClass('success')}>
+                  <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
+                  <span>{t('done.badge')}</span>
+                </span>
+                <div className="space-y-1.5">
+                  <h1
+                    ref={headingRef}
+                    className={ACCOUNT_HEADING_CLASS}
+                    id="reset-heading"
+                    tabIndex={-1}
+                  >
+                    {t('done.heading')}
+                  </h1>
+                  <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+                    {t('done.description')}
+                  </p>
+                </div>
+                {step.fallbackApplied ? (
+                  <Alert description={t('done.fallbackNotice')} variant="info" />
+                ) : null}
+                <Link
+                  className={cn(ACCOUNT_PRIMARY_LINK_CLASS, 'w-full')}
+                  href={buildAuthPath({
+                    fallback: step.fallbackApplied,
+                    reason: 'password_reset',
+                    returnTo: step.returnToPath,
+                  })}
+                >
+                  {t('done.signInAction')}
+                </Link>
+              </div>
+            ) : null}
+
+            {step.kind === 'token_error' ? (
+              <div className="flex flex-col gap-4">
+                <span className={accountBadgeClass('danger')}>
+                  <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
+                  <span>{t('tokenError.badge')}</span>
+                </span>
+                <div className="space-y-1.5">
+                  <h1
+                    ref={headingRef}
+                    className={ACCOUNT_HEADING_CLASS}
+                    id="reset-heading"
+                    tabIndex={-1}
+                  >
+                    {step.title}
+                  </h1>
+                  <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+                    {step.message}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2.5 pt-1">
+                  <Button
+                    fullWidth
+                    type="button"
+                    variant="primary"
+                    onClick={() => {
+                      setFormError(null)
+                      setPasswordErrors({})
+                      setStep({ kind: 'request' })
+                    }}
+                  >
+                    {t('tokenError.requestNewLink')}
+                  </Button>
+                  <Link className={cn(ACCOUNT_OUTLINE_LINK_CLASS, 'w-full')} href={loginBackHref}>
+                    {t('backToLoginPage')}
+                  </Link>
+                </div>
+              </div>
+            ) : null}
+          </section>
+        </Card>
       </div>
     </AccountShell>
+  )
+}
+
+export function PasswordResetView(props: PasswordResetViewProps) {
+  return (
+    <FeatureMessagesProvider messages={accountAuthMessages}>
+      <PasswordResetViewContent {...props} />
+    </FeatureMessagesProvider>
   )
 }
 

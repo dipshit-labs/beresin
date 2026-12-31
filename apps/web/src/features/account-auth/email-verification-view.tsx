@@ -1,14 +1,23 @@
 'use client'
 
+import type { RefObject } from 'react'
+
 import type { AccountSessionV2, AccountV2Transport } from '@/lib/api/account-v2'
 
-import { AlertCircle, ArrowLeft, CheckCircle2, Mail, RefreshCw, ShieldAlert } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { cn } from 'cn'
+import { ArrowLeft, CheckCircle2, Mail, RefreshCw, ShieldAlert } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
+import { Alert, Button, Card } from '@/components/ui'
+import { accountAuthMessages } from '@/features/account/messages/auth.id'
 import { markReturnedFromAuth } from '@/features/brief/brief-draft-storage'
-import { getAccountV2Client, normalizeAccountV2Error } from '@/lib/api/account-v2'
+import { isSessionExpiredError } from '@/lib/api'
+import { normalizeAccountV2Error } from '@/lib/api/account-v2'
+import { FeatureMessagesProvider, SESSION_QUERY_ROOT_KEY, useSessionBoundary } from '@/providers'
 
 import {
   buildAuthPath,
@@ -20,7 +29,14 @@ import {
   resolveSafeReturnPath,
 } from './account-return'
 import { AccountShell } from './account-shell'
-import { M01_STYLES } from './m01-styles'
+import {
+  ACCOUNT_BACK_LINK_CLASS,
+  ACCOUNT_HEADING_CLASS,
+  ACCOUNT_OUTLINE_LINK_CLASS,
+  ACCOUNT_PRIMARY_LINK_CLASS,
+  accountBadgeClass,
+} from './account-ui'
+import { useAccountV2Client } from './use-account-v2-client'
 
 export interface EmailVerificationViewProps {
   readonly api?: AccountV2Transport
@@ -39,13 +55,16 @@ type VerificationViewState =
       readonly sessionActive: boolean
     }
   | {
-      readonly code: string
       readonly message: string
       readonly mode: 'confirm_error'
       readonly title: string
     }
   | { readonly mode: 'unverified_session'; readonly session: AccountSessionV2 }
-  | { readonly mode: 'already_verified_session'; readonly session: AccountSessionV2 }
+  | {
+      readonly mode: 'already_verified_session'
+      readonly resolvedReturnPath: string
+      readonly session: AccountSessionV2
+    }
   | { readonly mode: 'session_required' }
   | { readonly message: string; readonly mode: 'session_error'; readonly title: string }
 
@@ -86,63 +105,94 @@ function confirmTokenOnce(
   return promise
 }
 
+async function resolveAuthorizedReturnForActiveSession(
+  client: AccountV2Transport,
+  rawReturn: string | null,
+): Promise<string> {
+  const normalizedReturn = normalizeReturnToRequestInput(rawReturn)
+  if (!normalizedReturn) {
+    return DASHBOARD_PATH
+  }
+  const publicPreview = resolveSafeReturnPath(normalizedReturn, { allowPrivate: false })
+  if (!publicPreview.fallbackApplied) {
+    return publicPreview.path
+  }
+  try {
+    const resolved = await client.resolveReturnDestination(normalizedReturn)
+    if (resolved && typeof resolved.path === 'string') {
+      return resolveSafeReturnPath(resolved.path, { allowPrivate: true }).path
+    }
+    return DASHBOARD_PATH
+  } catch {
+    return DASHBOARD_PATH
+  }
+}
+
+function getContinueCtaLabel(
+  path: string,
+  t: ReturnType<typeof useTranslations<'accountAuth.verification.confirmed'>>,
+): string {
+  if (parseBriefReturnPath(path)) {
+    return t('continueBrief')
+  }
+  if (path === DASHBOARD_PATH) {
+    return t('continueDashboard')
+  }
+  return t('continueDefault')
+}
+
 function ConfirmedPanel({
   fallbackApplied,
+  headingRef,
   onContinue,
   returnToPath,
   sessionActive,
 }: {
   readonly fallbackApplied: boolean
+  readonly headingRef: RefObject<HTMLHeadingElement | null>
   readonly returnToPath: string
   readonly sessionActive: boolean
   readonly onContinue: () => void
 }) {
+  const t = useTranslations('accountAuth.verification.confirmed')
   const isBrief = Boolean(parseBriefReturnPath(returnToPath))
-  const ctaLabel = isBrief
-    ? 'Kembali ke brief'
-    : returnToPath === DASHBOARD_PATH
-      ? 'Buka Dashboard Klien'
-      : 'Lanjutkan'
+  const ctaLabel = getContinueCtaLabel(returnToPath, t)
   const description = sessionActive
     ? isBrief
-      ? 'Emailmu sudah terverifikasi. Lanjut ke briefmu. Brief baru terkirim setelah kamu klik Kirim brief.'
-      : 'Emailmu sudah terverifikasi. Kamu bisa melanjutkan di Beresin.'
-    : 'Emailmu sudah terverifikasi. Link verifikasi 24 jam tidak membuatmu otomatis login, jadi login dulu untuk melanjutkan.'
+      ? t('descriptionActiveBrief')
+      : t('descriptionActiveDefault')
+    : t('descriptionInactive')
 
   return (
     <div className="flex flex-col gap-4">
-      <span className={`${M01_STYLES.chipSuccess} self-start`}>
+      <span className={accountBadgeClass('success')}>
         <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-        <span>Email terverifikasi</span>
+        <span>{t('badge')}</span>
       </span>
 
       <div className="space-y-1.5">
-        <h1 className={`${M01_STYLES.displayHeading} text-2xl`} id="verify-heading" tabIndex={-1}>
-          Verifikasi selesai
+        <h1 ref={headingRef} className={ACCOUNT_HEADING_CLASS} id="verify-heading" tabIndex={-1}>
+          {t('heading')}
         </h1>
-        <p className="text-warm-ink-secondary text-sm leading-relaxed">{description}</p>
+        <p className="text-ink-secondary text-sm leading-relaxed text-pretty">{description}</p>
       </div>
 
-      {fallbackApplied ? (
-        <div className={M01_STYLES.noticeInfo} role="status">
-          <p>Tujuan sebelumnya tidak tersedia, jadi lanjutan diarahkan ke Dashboard Klien.</p>
-        </div>
-      ) : null}
+      {fallbackApplied ? <Alert description={t('fallbackNotice')} variant="info" /> : null}
 
       {sessionActive ? (
-        <button className={`${M01_STYLES.btnPrimary} w-full`} type="button" onClick={onContinue}>
+        <Button fullWidth type="button" variant="primary" onClick={onContinue}>
           {ctaLabel}
-        </button>
+        </Button>
       ) : (
         <Link
-          className={`${M01_STYLES.btnPrimary} w-full`}
+          className={cn(ACCOUNT_PRIMARY_LINK_CLASS, 'w-full')}
           href={buildAuthPath({
             fallback: fallbackApplied,
             reason: 'verified',
             returnTo: returnToPath,
           })}
         >
-          Login ke akun
+          {t('signInAction')}
         </Link>
       )}
     </div>
@@ -151,6 +201,7 @@ function ConfirmedPanel({
 
 function UnverifiedResendPanel({
   cooldownSeconds,
+  headingRef,
   onResend,
   resendError,
   resendSuccess,
@@ -158,72 +209,57 @@ function UnverifiedResendPanel({
   safeReturnPath,
 }: {
   readonly cooldownSeconds: number
+  readonly headingRef: RefObject<HTMLHeadingElement | null>
   readonly resendError: { readonly message: string; readonly title: string } | null
   readonly resending: boolean
   readonly resendSuccess: string | null
   readonly safeReturnPath: string
   readonly onResend: () => void
 }) {
-  const buttonLabel = resending
-    ? 'Mengirim ulang…'
-    : cooldownSeconds > 0
-      ? `Kirim ulang dalam ${cooldownSeconds} dtk`
-      : 'Kirim ulang link verifikasi'
+  const t = useTranslations('accountAuth.verification.unverified')
+  const buttonLabel =
+    cooldownSeconds > 0 ? t('cooldownAction', { seconds: cooldownSeconds }) : t('resendAction')
 
   return (
     <div className="flex flex-col gap-4">
-      <span className={`${M01_STYLES.chipWarning} self-start`}>
+      <span className={accountBadgeClass('warning')}>
         <Mail aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-        <span>Menunggu verifikasi</span>
+        <span>{t('badge')}</span>
       </span>
 
       <div className="space-y-1.5">
-        <h1 className={`${M01_STYLES.displayHeading} text-2xl`} id="verify-heading" tabIndex={-1}>
-          Cek email untuk verifikasi akun
+        <h1 ref={headingRef} className={ACCOUNT_HEADING_CLASS} id="verify-heading" tabIndex={-1}>
+          {t('heading')}
         </h1>
-        <p className="text-warm-ink-secondary text-sm leading-relaxed">
-          Buka link verifikasi sekali pakai dari kotak masukmu (berlaku 24 jam) supaya akunmu siap
-          mengirim brief.
-        </p>
-        <p className="text-warm-ink-muted text-xs leading-relaxed">
-          Membuka link verifikasi tidak membuatmu otomatis login di browser lain. Draft brief dan
-          lampiran valid tetap tersimpan.
-        </p>
+        <p className="text-ink-secondary text-sm leading-relaxed text-pretty">{t('description')}</p>
+        <p className="text-ink-muted text-xs leading-relaxed text-pretty">{t('note')}</p>
       </div>
 
-      {resendSuccess ? (
-        <div className={M01_STYLES.noticeSuccess} role="status">
-          <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-          <p>{resendSuccess}</p>
-        </div>
-      ) : null}
+      {resendSuccess ? <Alert description={resendSuccess} variant="success" /> : null}
 
       {resendError ? (
-        <div className={M01_STYLES.noticeDanger} role="alert">
-          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-          <div className="space-y-0.5">
-            <p className="font-semibold">{resendError.title}</p>
-            <p>{resendError.message}</p>
-          </div>
-        </div>
+        <Alert description={resendError.message} title={resendError.title} variant="danger" />
       ) : null}
 
       <div className="flex flex-col gap-2.5 pt-1">
-        <button
-          aria-busy={resending || undefined}
-          className={`${M01_STYLES.btnPrimary} w-full tabular-nums`}
-          disabled={resending || cooldownSeconds > 0}
+        <Button
+          fullWidth
+          className="tabular-nums"
+          disabled={cooldownSeconds > 0}
+          leftIcon={<RefreshCw aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />}
+          loading={resending}
+          loadingText={t('resendingAction')}
           type="button"
+          variant="primary"
           onClick={onResend}
         >
-          <RefreshCw aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-          <span>{buttonLabel}</span>
-        </button>
+          {buttonLabel}
+        </Button>
         <Link
-          className={`${M01_STYLES.btnOutline} w-full`}
+          className={cn(ACCOUNT_OUTLINE_LINK_CLASS, 'w-full')}
           href={buildAuthPath({ returnTo: safeReturnPath })}
         >
-          Ganti akun atau login ulang
+          {t('switchAccountAction')}
         </Link>
       </div>
     </div>
@@ -232,6 +268,7 @@ function UnverifiedResendPanel({
 
 function VerificationCardBody({
   cooldownSeconds,
+  headingRef,
   isBrief,
   onContinueAfterConfirm,
   onResend,
@@ -242,6 +279,7 @@ function VerificationCardBody({
   state,
 }: {
   readonly cooldownSeconds: number
+  readonly headingRef: RefObject<HTMLHeadingElement | null>
   readonly isBrief: boolean
   readonly resendError: { readonly message: string; readonly title: string } | null
   readonly resending: boolean
@@ -251,20 +289,20 @@ function VerificationCardBody({
   readonly onContinueAfterConfirm: (returnToPath: string, fallbackApplied: boolean) => void
   readonly onResend: () => void
 }) {
+  const t = useTranslations('accountAuth.verification')
+  const tConfirmed = useTranslations('accountAuth.verification.confirmed')
+
   switch (state.mode) {
     case 'loading':
     case 'confirming':
       return (
         <div aria-busy="true" className="flex flex-col gap-3" role="status">
-          <span className={`${M01_STYLES.chipNeutral} self-start`}>Memeriksa verifikasi</span>
-          <h1 className={`${M01_STYLES.displayHeading} text-2xl`} id="verify-heading" tabIndex={-1}>
+          <h1 ref={headingRef} className={ACCOUNT_HEADING_CLASS} id="verify-heading" tabIndex={-1}>
             {state.mode === 'confirming'
-              ? 'Memverifikasi link emailmu…'
-              : 'Memeriksa status verifikasi…'}
+              ? t('loading.confirmingHeading')
+              : t('loading.statusHeading')}
           </h1>
-          <p className="text-warm-ink-secondary text-sm leading-relaxed">
-            Tunggu sebentar. Proses ini tidak membuatmu otomatis login.
-          </p>
+          <p className="text-ink-secondary text-sm leading-relaxed">{t('loading.description')}</p>
         </div>
       )
 
@@ -272,6 +310,7 @@ function VerificationCardBody({
       return (
         <ConfirmedPanel
           fallbackApplied={state.fallbackApplied}
+          headingRef={headingRef}
           returnToPath={state.returnToPath}
           sessionActive={state.sessionActive}
           onContinue={() => onContinueAfterConfirm(state.returnToPath, state.fallbackApplied)}
@@ -281,33 +320,34 @@ function VerificationCardBody({
     case 'confirm_error':
       return (
         <div className="flex flex-col gap-4">
-          <span className={`${M01_STYLES.chipDanger} self-start`}>
+          <span className={accountBadgeClass('danger')}>
             <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-            <span>Verifikasi gagal</span>
+            <span>{t('confirmError.badge')}</span>
           </span>
           <div className="space-y-1.5">
             <h1
-              className={`${M01_STYLES.displayHeading} text-2xl`}
+              ref={headingRef}
+              className={ACCOUNT_HEADING_CLASS}
               id="verify-heading"
               tabIndex={-1}
             >
               {state.title}
             </h1>
-            <p className="text-warm-ink-secondary text-sm leading-relaxed">{state.message}</p>
+            <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+              {state.message}
+            </p>
           </div>
-          <p className="text-warm-ink-muted text-xs leading-relaxed">
-            Draft brief dan lampiran valid di browser ini tidak berubah.
-          </p>
+          <p className="text-ink-muted text-xs leading-relaxed">{t('confirmError.draftNote')}</p>
           <div className="flex flex-col gap-2.5 pt-1">
             <Link
-              className={`${M01_STYLES.btnPrimary} w-full`}
+              className={cn(ACCOUNT_PRIMARY_LINK_CLASS, 'w-full')}
               href={buildAuthPath({ returnTo: safeReturnPath })}
             >
-              Login untuk kirim ulang verifikasi
+              {t('confirmError.signInToResend')}
             </Link>
             {isBrief ? (
-              <Link className={`${M01_STYLES.btnOutline} w-full`} href={safeReturnPath}>
-                Kembali ke draft brief
+              <Link className={cn(ACCOUNT_OUTLINE_LINK_CLASS, 'w-full')} href={safeReturnPath}>
+                {t('confirmError.backToDraft')}
               </Link>
             ) : null}
           </div>
@@ -318,6 +358,7 @@ function VerificationCardBody({
       return (
         <UnverifiedResendPanel
           cooldownSeconds={cooldownSeconds}
+          headingRef={headingRef}
           resendError={resendError}
           resending={resending}
           resendSuccess={resendSuccess}
@@ -329,28 +370,28 @@ function VerificationCardBody({
     case 'already_verified_session':
       return (
         <div className="flex flex-col gap-4">
-          <span className={`${M01_STYLES.chipSuccess} self-start`}>
+          <span className={accountBadgeClass('success')}>
             <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-            <span>Email terverifikasi</span>
+            <span>{t('alreadyVerified.badge')}</span>
           </span>
           <div className="space-y-1.5">
             <h1
-              className={`${M01_STYLES.displayHeading} text-2xl`}
+              ref={headingRef}
+              className={ACCOUNT_HEADING_CLASS}
               id="verify-heading"
               tabIndex={-1}
             >
-              Email akunmu sudah terverifikasi
+              {t('alreadyVerified.heading')}
             </h1>
-            <p className="text-warm-ink-secondary text-sm leading-relaxed">
-              Kamu tidak perlu mengirim ulang link verifikasi lagi.
+            <p className="text-ink-secondary text-sm leading-relaxed">
+              {t('alreadyVerified.description')}
             </p>
           </div>
-          <Link className={`${M01_STYLES.btnPrimary} w-full`} href={safeReturnPath}>
-            {isBrief
-              ? 'Kembali ke brief'
-              : safeReturnPath === DASHBOARD_PATH
-                ? 'Buka Dashboard Klien'
-                : 'Lanjutkan'}
+          <Link
+            className={cn(ACCOUNT_PRIMARY_LINK_CLASS, 'w-full')}
+            href={state.resolvedReturnPath}
+          >
+            {getContinueCtaLabel(state.resolvedReturnPath, tConfirmed)}
           </Link>
         </div>
       )
@@ -358,25 +399,25 @@ function VerificationCardBody({
     case 'session_required':
       return (
         <div className="flex flex-col gap-4">
-          <span className={`${M01_STYLES.chipWarning} self-start`}>Sesi diperlukan</span>
+          <span className={accountBadgeClass('warning')}>{t('sessionRequired.badge')}</span>
           <div className="space-y-1.5">
             <h1
-              className={`${M01_STYLES.displayHeading} text-2xl`}
+              ref={headingRef}
+              className={ACCOUNT_HEADING_CLASS}
               id="verify-heading"
               tabIndex={-1}
             >
-              Login dulu untuk mengirim ulang verifikasi
+              {t('sessionRequired.heading')}
             </h1>
-            <p className="text-warm-ink-secondary text-sm leading-relaxed">
-              Pengiriman ulang link verifikasi membutuhkan sesi akun yang aktif. Draft brief di
-              browser ini tetap tersimpan.
+            <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+              {t('sessionRequired.description')}
             </p>
           </div>
           <Link
-            className={`${M01_STYLES.btnPrimary} w-full`}
+            className={cn(ACCOUNT_PRIMARY_LINK_CLASS, 'w-full')}
             href={buildAuthPath({ reason: 'session_expired', returnTo: safeReturnPath })}
           >
-            Login ke akun
+            {t('sessionRequired.signInAction')}
           </Link>
         </div>
       )
@@ -384,35 +425,38 @@ function VerificationCardBody({
     case 'session_error':
       return (
         <div className="flex flex-col gap-4">
-          <div className={M01_STYLES.noticeDanger} role="alert">
-            <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-            <div className="space-y-0.5">
-              <p className="font-semibold">{state.title}</p>
-              <p>{state.message}</p>
-            </div>
-          </div>
-          <h1 className={`${M01_STYLES.displayHeading} text-xl`} id="verify-heading" tabIndex={-1}>
-            Tidak dapat memuat status verifikasi
+          <Alert description={state.message} title={state.title} variant="danger" />
+          <h1
+            ref={headingRef}
+            className="font-display text-ink-primary text-xl leading-snug font-bold tracking-[-0.02em] focus:outline-none"
+            id="verify-heading"
+            tabIndex={-1}
+          >
+            {t('sessionError.heading')}
           </h1>
-          <button
-            className={`${M01_STYLES.btnOutline} w-full`}
+          <Button
+            fullWidth
             type="button"
+            variant="outline"
             onClick={() => globalThis.window.location.reload()}
           >
-            Muat ulang halaman
-          </button>
+            {t('sessionError.reloadAction')}
+          </Button>
         </div>
       )
   }
 }
 
-export function EmailVerificationView({
+function EmailVerificationViewContent({
   api,
   initialReturnTo = null,
   initialToken = null,
   onNavigate,
 }: EmailVerificationViewProps) {
-  const client = api ?? getAccountV2Client()
+  const t = useTranslations('accountAuth.verification')
+  const client = useAccountV2Client(api)
+  const queryClient = useQueryClient()
+  const { activateSessionScope, clearSessionBoundary } = useSessionBoundary()
   const router = useRouter()
 
   const [state, setState] = useState<VerificationViewState>({ mode: 'loading' })
@@ -428,6 +472,7 @@ export function EmailVerificationView({
   const [liveMessage, setLiveMessage] = useState('')
 
   const mountedRef = useRef(true)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const pendingUrlTokenRef = useRef<{
     readonly queryTokenRejected: boolean
     readonly returnTo: string | null
@@ -456,7 +501,7 @@ export function EmailVerificationView({
       state.mode !== 'loading' &&
       state.mode !== 'confirming'
     ) {
-      document.getElementById('verify-heading')?.focus()
+      headingRef.current?.focus()
     }
     prevModeRef.current = state.mode
   }, [state.mode])
@@ -477,11 +522,17 @@ export function EmailVerificationView({
     let cancelled = false
 
     async function confirmToken(activeToken: string, rawReturn: string | null) {
+      setState({ mode: 'confirming' })
       const normalizedReturnTo = normalizeReturnToRequestInput(rawReturn)
       try {
         const result = await confirmTokenOnce(client, activeToken, normalizedReturnTo)
         if (cancelled || !mountedRef.current) {
           return
+        }
+        if (result.sessionActive) {
+          void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
+        } else {
+          clearSessionBoundary()
         }
         const safeDest = resolveSafeReturnPath(result.returnTo.path, {
           allowPrivate: result.sessionActive,
@@ -495,9 +546,7 @@ export function EmailVerificationView({
             (result.returnTo.fallbackApplied || safeDest.fallbackApplied),
         })
         setLiveMessage(
-          result.sessionActive
-            ? 'Emailmu sudah terverifikasi.'
-            : 'Emailmu sudah terverifikasi. Login dulu untuk melanjutkan.',
+          result.sessionActive ? t('confirmed.liveActive') : t('confirmed.liveInactive'),
         )
       } catch (error) {
         if (cancelled || !mountedRef.current) {
@@ -505,7 +554,6 @@ export function EmailVerificationView({
         }
         const normalized = normalizeAccountV2Error(error, 'verify_confirm')
         setState({
-          code: normalized.code,
           message: normalized.message,
           mode: 'confirm_error',
           title: normalized.title,
@@ -513,27 +561,36 @@ export function EmailVerificationView({
       }
     }
 
-    async function loadSession() {
+    async function loadSession(rawReturn: string | null) {
       try {
-        const session = await client.getSession()
+        const session = await client.getSession({ suppressSessionExpiryNotification: true })
         if (cancelled || !mountedRef.current) {
           return
         }
-        setState(
-          session.emailVerified
-            ? { mode: 'already_verified_session', session }
-            : { mode: 'unverified_session', session },
-        )
+        activateSessionScope(session.accountId)
+        if (session.emailVerified) {
+          const resolvedReturnPath = await resolveAuthorizedReturnForActiveSession(
+            client,
+            rawReturn,
+          )
+          if (cancelled || !mountedRef.current) {
+            return
+          }
+          setState({ mode: 'already_verified_session', resolvedReturnPath, session })
+        } else {
+          setState({ mode: 'unverified_session', session })
+        }
       } catch (error) {
         if (cancelled || !mountedRef.current) {
           return
         }
+        if (isSessionExpiredError(error)) {
+          clearSessionBoundary()
+          setState({ mode: 'session_required' })
+          return
+        }
         const normalized = normalizeAccountV2Error(error, 'session')
-        setState(
-          normalized.status === 401
-            ? { mode: 'session_required' }
-            : { message: normalized.message, mode: 'session_error', title: normalized.title },
-        )
+        setState({ message: normalized.message, mode: 'session_error', title: normalized.title })
       }
     }
 
@@ -548,11 +605,9 @@ export function EmailVerificationView({
       if (extracted.queryTokenRejected && !token) {
         pendingUrlTokenRef.current = null
         setState({
-          code: 'invalid_verification_token',
+          message: t('confirmError.queryRejectedMessage'),
           mode: 'confirm_error',
-          title: 'Link verifikasi tidak valid',
-          message:
-            'Link verifikasi ini tidak valid. Buka link lengkap langsung dari email verifikasi terbarumu.',
+          title: t('confirmError.queryRejectedTitle'),
         })
         return
       }
@@ -560,7 +615,7 @@ export function EmailVerificationView({
         await confirmToken(token, rawReturn)
         pendingUrlTokenRef.current = null
       } else {
-        await loadSession()
+        await loadSession(rawReturn)
       }
     }
 
@@ -568,7 +623,16 @@ export function EmailVerificationView({
     return () => {
       cancelled = true
     }
-  }, [client, hashRevision, initialReturnTo, initialToken])
+  }, [
+    activateSessionScope,
+    clearSessionBoundary,
+    client,
+    hashRevision,
+    initialReturnTo,
+    initialToken,
+    queryClient,
+    t,
+  ])
 
   function navigateTo(destination: string) {
     if (onNavigate) {
@@ -578,6 +642,42 @@ export function EmailVerificationView({
     }
   }
 
+  async function handleResendError(error: unknown) {
+    const normalized = normalizeAccountV2Error(error, 'verify_resend')
+    if (isSessionExpiredError(error) || normalized.status === 401) {
+      clearSessionBoundary()
+      setState({ mode: 'session_required' })
+      setLiveMessage(normalized.message)
+      return
+    }
+    if (normalized.code === 'email_already_verified') {
+      void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
+      const resolvedReturnPath = await resolveAuthorizedReturnForActiveSession(
+        client,
+        returnCandidate,
+      )
+      if (!mountedRef.current) {
+        return
+      }
+      setState(prev =>
+        prev.mode === 'unverified_session'
+          ? {
+              mode: 'already_verified_session',
+              resolvedReturnPath,
+              session: { ...prev.session, emailVerified: true },
+            }
+          : prev,
+      )
+      setLiveMessage(normalized.message)
+      return
+    }
+    if (normalized.retryAfterSeconds) {
+      setCooldownSeconds(normalized.retryAfterSeconds)
+    }
+    setResendError({ message: normalized.message, title: normalized.title })
+    setLiveMessage('')
+  }
+
   async function handleResendVerification() {
     if (resending || cooldownSeconds > 0) {
       return
@@ -585,7 +685,7 @@ export function EmailVerificationView({
     setResending(true)
     setResendError(null)
     setResendSuccess(null)
-    setLiveMessage('Mengirim ulang link verifikasi…')
+    setLiveMessage(t('unverified.liveResending'))
 
     const safeReturn = resolveSafeReturnPath(returnCandidate)
     try {
@@ -595,37 +695,14 @@ export function EmailVerificationView({
       if (!mountedRef.current) {
         return
       }
-      const successMessage = 'Link verifikasi baru sudah dikirim ke emailmu. Link berlaku 24 jam.'
+      const successMessage = t('unverified.resendSuccess')
       setResendSuccess(successMessage)
       setLiveMessage(successMessage)
       setCooldownSeconds(RESEND_DEFAULT_COOLDOWN_SECONDS)
     } catch (error) {
-      if (!mountedRef.current) {
-        return
+      if (mountedRef.current) {
+        await handleResendError(error)
       }
-      const normalized = normalizeAccountV2Error(error, 'verify_resend')
-      if (normalized.status === 401) {
-        setState({ mode: 'session_required' })
-        setLiveMessage(normalized.message)
-        return
-      }
-      if (normalized.code === 'email_already_verified') {
-        setState(prev =>
-          prev.mode === 'unverified_session'
-            ? {
-                mode: 'already_verified_session',
-                session: { ...prev.session, emailVerified: true },
-              }
-            : prev,
-        )
-        setLiveMessage(normalized.message)
-        return
-      }
-      if (normalized.retryAfterSeconds) {
-        setCooldownSeconds(normalized.retryAfterSeconds)
-      }
-      setResendError({ message: normalized.message, title: normalized.title })
-      setLiveMessage('')
     } finally {
       if (mountedRef.current) {
         setResending(false)
@@ -636,45 +713,56 @@ export function EmailVerificationView({
   const safePreview = resolveSafeReturnPath(returnCandidate, { allowPrivate: false })
   const briefTarget = parseBriefReturnPath(safePreview.path)
   const backHref = briefTarget ? safePreview.path : DASHBOARD_PATH
-  const backLabel = briefTarget ? 'Kembali edit draft brief' : 'Kembali ke Dashboard Klien'
+  const backLabel = briefTarget ? t('backToBrief') : t('backToDashboard')
 
   return (
-    <AccountShell liveMessage={liveMessage} routeLabel="Verifikasi email" surface="public">
+    <AccountShell liveMessage={liveMessage} routeLabel={t('routeLabel')} surface="public">
       <div className="mx-auto flex w-full max-w-[440px] flex-col gap-4">
         {state.mode === 'unverified_session' || state.mode === 'already_verified_session' ? (
           <div>
-            <Link className={M01_STYLES.backLink} href={backHref}>
+            <Link className={ACCOUNT_BACK_LINK_CLASS} href={backHref}>
               <ArrowLeft aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
               <span>{backLabel}</span>
             </Link>
           </div>
         ) : null}
 
-        <section aria-labelledby="verify-heading" className={`${M01_STYLES.card} p-5 sm:p-6`}>
-          <VerificationCardBody
-            cooldownSeconds={cooldownSeconds}
-            isBrief={Boolean(briefTarget)}
-            resendError={resendError}
-            resending={resending}
-            resendSuccess={resendSuccess}
-            safeReturnPath={safePreview.path}
-            state={state}
-            onContinueAfterConfirm={(returnToPath, fallbackApplied) => {
-              const targetBrief = parseBriefReturnPath(returnToPath)
-              if (targetBrief) {
-                markReturnedFromAuth(targetBrief.designerSlug, targetBrief.serviceSlug)
-              }
-              const nextUrl =
-                returnToPath === DASHBOARD_PATH && fallbackApplied
-                  ? buildDashboardReturnUrl(true)
-                  : returnToPath
-              navigateTo(nextUrl)
-            }}
-            onResend={() => void handleResendVerification()}
-          />
-        </section>
+        <Card padding="md">
+          <section aria-labelledby="verify-heading">
+            <VerificationCardBody
+              cooldownSeconds={cooldownSeconds}
+              headingRef={headingRef}
+              isBrief={Boolean(briefTarget)}
+              resendError={resendError}
+              resending={resending}
+              resendSuccess={resendSuccess}
+              safeReturnPath={safePreview.path}
+              state={state}
+              onContinueAfterConfirm={(returnToPath, fallbackApplied) => {
+                const targetBrief = parseBriefReturnPath(returnToPath)
+                if (targetBrief) {
+                  markReturnedFromAuth(targetBrief.designerSlug, targetBrief.serviceSlug)
+                }
+                const nextUrl =
+                  returnToPath === DASHBOARD_PATH && fallbackApplied
+                    ? buildDashboardReturnUrl(true)
+                    : returnToPath
+                navigateTo(nextUrl)
+              }}
+              onResend={() => void handleResendVerification()}
+            />
+          </section>
+        </Card>
       </div>
     </AccountShell>
+  )
+}
+
+export function EmailVerificationView(props: EmailVerificationViewProps) {
+  return (
+    <FeatureMessagesProvider messages={accountAuthMessages}>
+      <EmailVerificationViewContent {...props} />
+    </FeatureMessagesProvider>
   )
 }
 

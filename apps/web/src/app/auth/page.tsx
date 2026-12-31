@@ -6,14 +6,14 @@ import { AccountEntryRouteClient } from '@/features/account-auth/account-entry-v
 
 export const metadata: Metadata = {
   referrer: 'no-referrer',
-  title: 'Login akun',
+  title: 'Masuk akun',
   description:
     'Masuk ke akun Beresin dengan email dan kata sandi untuk memantau brief dan proyekmu.',
 }
 
 export default function AccountAuthPage() {
   return (
-    <Suspense fallback={<div className="bg-warm-canvas min-h-dvh" data-m01-surface="public" />}>
+    <Suspense fallback={<div className="bg-surface-canvas min-h-dvh" />}>
       <AccountEntryRouteClient />
     </Suspense>
   )

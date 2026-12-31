@@ -1,4 +1,7 @@
-import { ApiError, isApiError, mapProblemFieldErrors, parseProblemResponse } from './problem'
+import type { HttpV2Transport, HttpV2TransportOptions } from './http-v2-transport'
+
+import { createHttpV2Transport } from './http-v2-transport'
+import { classifyHttpV2Problem } from './v2-problem'
 
 export interface AccountSessionV2 {
   readonly accountId: string
@@ -71,6 +74,11 @@ export interface PasswordResetConfirmResultV2 {
   readonly signInRequired: boolean
 }
 
+export interface GetSessionOptionsV2 {
+  readonly signal?: AbortSignal
+  readonly suppressSessionExpiryNotification?: boolean
+}
+
 export interface AccountV2Transport {
   readonly confirmEmailVerification: (
     input: EmailVerificationConfirmInputV2,
@@ -78,7 +86,9 @@ export interface AccountV2Transport {
   readonly confirmPasswordReset: (
     input: PasswordResetConfirmInputV2,
   ) => Promise<PasswordResetConfirmResultV2>
-  readonly getSession: (signal?: AbortSignal) => Promise<AccountSessionV2>
+  readonly getSession: (
+    signalOrOptions?: AbortSignal | GetSessionOptionsV2,
+  ) => Promise<AccountSessionV2>
   readonly registerPasswordAccount: (
     input: PasswordRegistrationInputV2,
   ) => Promise<AccountAuthResultV2>
@@ -88,89 +98,69 @@ export interface AccountV2Transport {
   readonly resendEmailVerification: (
     input?: EmailVerificationResendInputV2,
   ) => Promise<EmailVerificationResendReceiptV2>
-  readonly resolveReturnDestination: (returnTo: string) => Promise<ReturnDestinationV2>
+  readonly resolveReturnDestination: (returnTo?: string | null) => Promise<ReturnDestinationV2>
   readonly signInWithPassword: (input: PasswordSignInInputV2) => Promise<AccountAuthResultV2>
   readonly signOut: () => Promise<void>
 }
 
-export interface AccountV2TransportOptions {
-  readonly baseUrl?: string
-  readonly fetchImpl?: typeof fetch
+export interface AccountV2TransportOptions extends HttpV2TransportOptions {
+  readonly transport?: HttpV2Transport
 }
 
-function isAbortError(error: unknown): boolean {
-  return (
-    (typeof DOMException !== 'undefined' &&
-      error instanceof DOMException &&
-      error.name === 'AbortError') ||
-    (error instanceof Error && error.name === 'AbortError')
-  )
+const MAX_RETURN_TO_CODE_POINTS = 512
+
+function normalizeOptionalReturnTo(returnTo: string | null | undefined): string | undefined {
+  if (!returnTo) {
+    return undefined
+  }
+  const trimmed = returnTo.trim()
+  if (trimmed.length === 0 || [...trimmed].length > MAX_RETURN_TO_CODE_POINTS) {
+    return undefined
+  }
+  return trimmed
 }
 
-function createNetworkError(): ApiError {
-  return new ApiError({
-    code: 'network_error',
-    detail: 'Gagal terhubung ke server Beresin.',
-    isNetworkError: true,
-    status: 503,
-    title: 'Network Error',
-  })
+function resolveGetSessionOptions(
+  signalOrOptions: AbortSignal | GetSessionOptionsV2 | undefined,
+): GetSessionOptionsV2 {
+  if (!signalOrOptions) {
+    return { suppressSessionExpiryNotification: true }
+  }
+  if (typeof AbortSignal !== 'undefined' && signalOrOptions instanceof AbortSignal) {
+    return {
+      signal: signalOrOptions,
+      suppressSessionExpiryNotification: true,
+    }
+  }
+  const opts = signalOrOptions as GetSessionOptionsV2
+  return {
+    signal: opts.signal,
+    suppressSessionExpiryNotification: opts.suppressSessionExpiryNotification ?? true,
+  }
 }
 
 export function createAccountV2Transport(
   options: AccountV2TransportOptions = {},
 ): AccountV2Transport {
-  const baseUrl = (options.baseUrl ?? '/api/v2').replace(/\/+$/, '')
-  const fetchFn = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
-
-  async function requestJson<T>(
-    method: 'GET' | 'POST' | 'DELETE',
-    path: string,
-    body?: unknown,
-    signal?: AbortSignal,
-  ): Promise<T> {
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-    }
-    if (body !== undefined) {
-      headers['Content-Type'] = 'application/json'
-    }
-
-    let response: Response
-    try {
-      response = await fetchFn(`${baseUrl}${path}`, {
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        cache: 'no-store',
-        credentials: 'include',
-        headers,
-        method,
-        ...(signal ? { signal } : {}),
-      })
-    } catch (error) {
-      if (isAbortError(error)) {
-        throw error
-      }
-      throw createNetworkError()
-    }
-
-    if (!response.ok) {
-      throw await parseProblemResponse(response)
-    }
-
-    if (response.status === 204) {
-      return undefined as T
-    }
-
-    return (await response.json()) as T
-  }
+  const http =
+    options.transport ??
+    createHttpV2Transport({
+      baseUrl: options.baseUrl,
+      fetchImpl: options.fetchImpl,
+      onSessionExpired: options.onSessionExpired,
+    })
 
   return {
-    getSession(signal?: AbortSignal): Promise<AccountSessionV2> {
-      return requestJson<AccountSessionV2>('GET', '/session', undefined, signal)
+    getSession(signalOrOptions?: AbortSignal | GetSessionOptionsV2): Promise<AccountSessionV2> {
+      const resolved = resolveGetSessionOptions(signalOrOptions)
+      return http.get<AccountSessionV2>('/session', {
+        signal: resolved.signal,
+        suppressSessionExpiryNotification: resolved.suppressSessionExpiryNotification,
+      })
     },
 
     signOut(): Promise<void> {
-      return requestJson<void>('DELETE', '/session')
+      return http.delete<void>('/session')
     },
 
     signInWithPassword(input: PasswordSignInInputV2): Promise<AccountAuthResultV2> {
@@ -178,10 +168,13 @@ export function createAccountV2Transport(
         email: input.email,
         password: input.password,
       }
-      if (input.returnTo) {
-        payload.returnTo = input.returnTo
+      const returnTo = normalizeOptionalReturnTo(input.returnTo)
+      if (returnTo) {
+        payload.returnTo = returnTo
       }
-      return requestJson<AccountAuthResultV2>('POST', '/session/password', payload)
+      return http.post<AccountAuthResultV2>('/session/password', payload, {
+        suppressSessionExpiryNotification: true,
+      })
     },
 
     registerPasswordAccount(input: PasswordRegistrationInputV2): Promise<AccountAuthResultV2> {
@@ -189,24 +182,24 @@ export function createAccountV2Transport(
         email: input.email,
         password: input.password,
       }
-      if (input.returnTo) {
-        payload.returnTo = input.returnTo
+      const returnTo = normalizeOptionalReturnTo(input.returnTo)
+      if (returnTo) {
+        payload.returnTo = returnTo
       }
-      return requestJson<AccountAuthResultV2>('POST', '/accounts', payload)
+      return http.post<AccountAuthResultV2>('/accounts', payload, {
+        suppressSessionExpiryNotification: true,
+      })
     },
 
     resendEmailVerification(
       input?: EmailVerificationResendInputV2,
     ): Promise<EmailVerificationResendReceiptV2> {
       const payload: Record<string, string> = {}
-      if (input?.returnTo) {
-        payload.returnTo = input.returnTo
+      const returnTo = normalizeOptionalReturnTo(input?.returnTo)
+      if (returnTo) {
+        payload.returnTo = returnTo
       }
-      return requestJson<EmailVerificationResendReceiptV2>(
-        'POST',
-        '/auth/email-verification/resend',
-        payload,
-      )
+      return http.post<EmailVerificationResendReceiptV2>('/auth/email-verification/resend', payload)
     },
 
     confirmEmailVerification(
@@ -215,13 +208,14 @@ export function createAccountV2Transport(
       const payload: Record<string, string> = {
         token: input.token,
       }
-      if (input.returnTo) {
-        payload.returnTo = input.returnTo
+      const returnTo = normalizeOptionalReturnTo(input.returnTo)
+      if (returnTo) {
+        payload.returnTo = returnTo
       }
-      return requestJson<EmailVerificationConfirmResultV2>(
-        'POST',
+      return http.post<EmailVerificationConfirmResultV2>(
         '/auth/email-verification/confirm',
         payload,
+        { suppressSessionExpiryNotification: true },
       )
     },
 
@@ -231,14 +225,13 @@ export function createAccountV2Transport(
       const payload: Record<string, string> = {
         email: input.email,
       }
-      if (input.returnTo) {
-        payload.returnTo = input.returnTo
+      const returnTo = normalizeOptionalReturnTo(input.returnTo)
+      if (returnTo) {
+        payload.returnTo = returnTo
       }
-      return requestJson<PasswordResetRequestReceiptV2>(
-        'POST',
-        '/auth/password-reset/request',
-        payload,
-      )
+      return http.post<PasswordResetRequestReceiptV2>('/auth/password-reset/request', payload, {
+        suppressSessionExpiryNotification: true,
+      })
     },
 
     confirmPasswordReset(
@@ -248,27 +241,21 @@ export function createAccountV2Transport(
         newPassword: input.newPassword,
         token: input.token,
       }
-      if (input.returnTo) {
-        payload.returnTo = input.returnTo
+      const returnTo = normalizeOptionalReturnTo(input.returnTo)
+      if (returnTo) {
+        payload.returnTo = returnTo
       }
-      return requestJson<PasswordResetConfirmResultV2>(
-        'POST',
-        '/auth/password-reset/confirm',
-        payload,
-      )
+      return http.post<PasswordResetConfirmResultV2>('/auth/password-reset/confirm', payload, {
+        suppressSessionExpiryNotification: true,
+      })
     },
 
-    resolveReturnDestination(returnTo: string): Promise<ReturnDestinationV2> {
-      return requestJson<ReturnDestinationV2>('POST', '/session/return-destination', { returnTo })
+    resolveReturnDestination(returnTo?: string | null): Promise<ReturnDestinationV2> {
+      const normalized = normalizeOptionalReturnTo(returnTo)
+      const payload = normalized ? { returnTo: normalized } : {}
+      return http.post<ReturnDestinationV2>('/session/return-destination', payload)
     },
   }
-}
-
-let cachedDefaultClient: AccountV2Transport | null = null
-
-export function getAccountV2Client(): AccountV2Transport {
-  cachedDefaultClient ??= createAccountV2Transport()
-  return cachedDefaultClient
 }
 
 export type AccountV2ErrorContext =
@@ -306,7 +293,7 @@ const V2_CODE_MESSAGES: Readonly<
     title: 'Pengiriman email belum tersedia',
   },
   invalid_credentials: {
-    message: 'Email atau kata sandi tidak cocok. Periksa kembali lalu coba login lagi.',
+    message: 'Email atau kata sandi tidak cocok. Periksa kembali lalu coba masuk lagi.',
     title: 'Email atau kata sandi salah',
   },
   invalid_password: {
@@ -315,152 +302,135 @@ const V2_CODE_MESSAGES: Readonly<
       'Kata sandi harus 12 sampai 128 karakter, tanpa karakter kontrol, dan bukan spasi saja.',
   },
   invalid_password_reset_token: {
-    title: 'Link reset tidak valid',
+    title: 'Tautan reset tidak valid',
     message:
-      'Link atur ulang kata sandi ini tidak valid, sudah pernah dipakai, atau bukan untuk atur ulang kata sandi. Minta link baru untuk melanjutkan.',
+      'Tautan atur ulang kata sandi ini tidak valid, sudah pernah dipakai, atau bukan untuk atur ulang kata sandi. Minta tautan baru untuk melanjutkan.',
   },
   invalid_verification_token: {
-    title: 'Link verifikasi tidak valid',
+    title: 'Tautan verifikasi tidak valid',
     message:
-      'Link verifikasi ini tidak valid, sudah pernah dipakai, atau bukan untuk verifikasi email. Minta link baru dari akunmu.',
+      'Tautan verifikasi ini tidak valid, sudah pernah dipakai, atau bukan untuk verifikasi email. Minta tautan baru dari akunmu.',
   },
   password_reset_token_expired: {
-    title: 'Link reset sudah kedaluwarsa',
+    title: 'Tautan reset sudah kedaluwarsa',
     message:
-      'Link atur ulang kata sandi berlaku 30 menit dan sudah kedaluwarsa. Minta link baru untuk mengganti kata sandi.',
+      'Tautan atur ulang kata sandi berlaku 30 menit dan sudah kedaluwarsa. Minta tautan baru untuk mengganti kata sandi.',
   },
   registration_conflict: {
     title: 'Pendaftaran tidak dapat diproses',
     message:
-      'Pendaftaran dengan email ini tidak dapat diselesaikan. Coba login atau atur ulang kata sandi.',
+      'Pendaftaran dengan email ini tidak dapat diselesaikan. Coba masuk atau atur ulang kata sandi.',
   },
   registration_disabled: {
     title: 'Pendaftaran belum dibuka',
     message:
-      'Pendaftaran akun baru dengan kata sandi belum dibuka untuk publik saat ini. Jika sudah punya akun, masuk lewat tab Login atau atur ulang kata sandi lewat emailmu.',
+      'Pendaftaran akun baru dengan kata sandi belum dibuka untuk publik saat ini. Jika sudah punya akun, masuk lewat tab Masuk atau atur ulang kata sandi lewat emailmu.',
   },
   verification_token_expired: {
-    title: 'Link verifikasi sudah kedaluwarsa',
+    title: 'Tautan verifikasi sudah kedaluwarsa',
     message:
-      'Link verifikasi email berlaku 24 jam dan sudah kedaluwarsa. Login dulu lalu kirim ulang link verifikasi baru.',
+      'Tautan verifikasi email berlaku 24 jam dan sudah kedaluwarsa. Masuk dulu lalu kirim ulang tautan verifikasi baru.',
   },
-}
-
-const EXPLICIT_503_ERROR_CODES = new Set(['email_unavailable', 'registration_disabled'])
-
-function normalize503AccountError(
-  error: ApiError,
-  fieldErrors: Readonly<Record<string, string>>,
-): NormalizedAccountError {
-  const mapped = EXPLICIT_503_ERROR_CODES.has(error.code) ? V2_CODE_MESSAGES[error.code] : undefined
-  if (mapped) {
-    return {
-      code: error.code,
-      fieldErrors,
-      message: mapped.message,
-      status: error.status,
-      title: mapped.title,
-    }
-  }
-  return {
-    code: error.code,
-    fieldErrors,
-    message: 'Server Beresin sedang tidak dapat dijangkau. Periksa koneksimu lalu coba lagi.',
-    status: error.status,
-    title: 'Koneksi terganggu',
-  }
 }
 
 export function normalizeAccountV2Error(
   error: unknown,
   context: AccountV2ErrorContext,
 ): NormalizedAccountError {
-  if (!isApiError(error)) {
+  const summary = classifyHttpV2Problem(error)
+
+  if (summary.category === 'registration_disabled') {
+    const copy = V2_CODE_MESSAGES.registration_disabled
     return {
-      code: 'unexpected_error',
-      fieldErrors: {},
-      message: 'Permintaan belum dapat diproses. Periksa koneksimu lalu coba lagi.',
-      status: 500,
-      title: 'Terjadi kendala',
+      code: summary.code,
+      fieldErrors: summary.fieldErrors,
+      message: copy.message,
+      status: summary.status,
+      title: copy.title,
     }
   }
 
-  const fieldErrors = mapProblemFieldErrors(error.errors)
-
-  if (error.isNetworkError || error.status === 503) {
-    return normalize503AccountError(error, fieldErrors)
+  if (summary.category === 'network' || summary.category === 'unavailable') {
+    if (summary.code === 'email_unavailable') {
+      const copy = V2_CODE_MESSAGES.email_unavailable
+      return {
+        code: summary.code,
+        fieldErrors: summary.fieldErrors,
+        message: copy.message,
+        status: summary.status,
+        title: copy.title,
+      }
+    }
+    return {
+      code: summary.code,
+      fieldErrors: summary.fieldErrors,
+      message: 'Server Beresin sedang tidak dapat dijangkau. Periksa koneksimu lalu coba lagi.',
+      retryAfterSeconds: summary.retryAfterSeconds,
+      status: summary.status,
+      title: 'Koneksi terganggu',
+    }
   }
 
-  if (error.status === 429) {
-    const waitCopy = error.retryAfterSeconds
-      ? `Tunggu ${error.retryAfterSeconds} detik sebelum mencoba lagi.`
+  if (summary.category === 'rate_limited') {
+    const waitCopy = summary.retryAfterSeconds
+      ? `Tunggu ${summary.retryAfterSeconds} detik sebelum mencoba lagi.`
       : 'Tunggu sebentar sebelum mencoba lagi.'
     return {
-      code: error.code,
-      fieldErrors,
+      code: summary.code,
+      fieldErrors: summary.fieldErrors,
       message: `Terlalu banyak percobaan dalam waktu singkat. ${waitCopy}`,
-      retryAfterSeconds: error.retryAfterSeconds,
+      retryAfterSeconds: summary.retryAfterSeconds,
       status: 429,
       title: 'Batas percobaan tercapai',
     }
   }
 
-  if (error.status === 405 && context === 'sign_out') {
-    return {
-      code: 'sign_out_unavailable',
-      fieldErrors,
-      status: 405,
-      title: 'Keluar sesi belum tersedia saat ini',
-      message:
-        'Fitur keluar sesi belum aktif di server saat ini. Tutup jendela browser atau bersihkan cookie untuk mengakhiri sesi di perangkat ini.',
-    }
-  }
-
-  const mapped = V2_CODE_MESSAGES[error.code]
+  const mapped = V2_CODE_MESSAGES[summary.code]
   if (mapped) {
     return {
-      code: error.code,
-      fieldErrors,
+      code: summary.code,
+      fieldErrors: summary.fieldErrors,
       message: mapped.message,
-      status: error.status,
+      status: summary.status,
       title: mapped.title,
     }
   }
 
-  if (error.status === 401) {
-    if (context === 'sign_in') {
-      return {
-        code: error.code,
-        fieldErrors,
-        message: V2_CODE_MESSAGES.invalid_credentials.message,
-        status: 401,
-        title: V2_CODE_MESSAGES.invalid_credentials.title,
-      }
-    }
+  if (summary.category === 'credentials' || (summary.status === 401 && context === 'sign_in')) {
     return {
-      code: error.code,
-      fieldErrors,
-      message: 'Sesi akunmu sudah habis atau tidak aktif. Login ulang untuk melanjutkan.',
+      code: summary.code,
+      fieldErrors: summary.fieldErrors,
+      message: V2_CODE_MESSAGES.invalid_credentials.message,
+      status: 401,
+      title: V2_CODE_MESSAGES.invalid_credentials.title,
+    }
+  }
+
+  if (summary.isSessionExpired) {
+    return {
+      code: summary.code,
+      fieldErrors: summary.fieldErrors,
+      message: 'Sesi akunmu sudah habis atau tidak aktif. Masuk ulang untuk melanjutkan.',
       status: 401,
       title: 'Sesi akun habis',
     }
   }
 
-  if (error.status === 400 || error.status === 422) {
+  if (summary.category === 'validation') {
     return {
-      code: error.code,
-      fieldErrors,
+      code: summary.code,
+      fieldErrors: summary.fieldErrors,
       message: 'Periksa kembali isian yang ditandai lalu coba lagi.',
-      status: error.status,
+      status: summary.status,
       title: 'Periksa kembali isianmu',
     }
   }
 
   return {
-    code: error.code,
-    fieldErrors,
-    message: 'Terjadi kendala saat memproses permintaan. Coba beberapa saat lagi.',
-    status: error.status,
+    code: summary.code,
+    fieldErrors: summary.fieldErrors,
+    message: 'Permintaan belum dapat diproses saat ini. Coba beberapa saat lagi.',
+    status: summary.status,
     title: 'Terjadi kendala',
   }
 }

@@ -922,14 +922,14 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       footerMeta={`Mata uang layanan: ${currency}`}
       intakeOpen={effectiveIntakeOpen}
       subtitle="Ceritakan kebutuhan proyek Anda secara singkat. Anda tidak perlu membuat akun untuk mengajukan brief."
-      title={`Ajukan brief · ${service.title}`}
+      title={`Ajukan brief untuk ${service.title}`}
       headerActions={
         <div className="flex flex-wrap items-center gap-2">
           <Link
             className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-9 items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
             href={authReturnHref}
           >
-            Login akun
+            Masuk akun
           </Link>
           <Link
             className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-subtle focus-visible:outline-ring-focus inline-flex min-h-9 items-center justify-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -1089,7 +1089,9 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
               <CardContent className="space-y-4">
                 <SavedBriefAttachmentsSection
                   disabled={!effectiveIntakeOpen || submitting}
+                  errorId="brief-saved-attachments-error"
                   firstExpiredInputRef={firstExpiredInputRef}
+                  hasError={Boolean(fieldErrors.attachments)}
                   replacingFileId={replacingFileId}
                   savedAttachments={savedAttachments}
                   onRemove={fileId =>
@@ -1117,7 +1119,10 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
                     }}
                   />
                 ) : fieldErrors.attachments ? (
-                  <p className="text-feedback-danger-fg text-xs font-medium" role="alert">
+                  <p
+                    className="text-feedback-danger-fg text-xs font-medium"
+                    id="brief-saved-attachments-error"
+                  >
                     {fieldErrors.attachments}
                   </p>
                 ) : null}

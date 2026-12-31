@@ -1,3 +1,5 @@
+import { expect } from '@playwright/test'
+
 export interface MailpitMessageSummary {
   readonly ID: string
   readonly Subject: string
@@ -29,13 +31,13 @@ export function resolveMailpitBaseUrl(): string {
   return stripTrailingSlashes(process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8025')
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
+async function fetchJson<T>(url: string, label: string): Promise<T> {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(5000),
   })
   if (!response.ok) {
-    throw new Error(`Mailpit request to ${url} failed with HTTP ${response.status}`)
+    throw new Error(`Mailpit ${label} request failed with HTTP ${response.status}`)
   }
   return (await response.json()) as T
 }
@@ -46,7 +48,12 @@ function extractMatchingLink(
 ): CapturedAuthEmailLink | null {
   const urls = detail.Text.match(URL_PATTERN) ?? []
   for (const candidate of urls) {
-    const parsed = new URL(candidate)
+    let parsed: URL
+    try {
+      parsed = new URL(candidate)
+    } catch {
+      continue
+    }
     if (parsed.pathname !== expectedPath) {
       continue
     }
@@ -75,6 +82,7 @@ async function findMatchingMessage(
 ): Promise<CapturedAuthEmailLink | null> {
   const list = await fetchJson<{ readonly messages?: readonly MailpitMessageSummary[] }>(
     `${mailpitUrl}/api/v1/messages?limit=50`,
+    'message list',
   )
   const messages = list.messages ?? []
   for (const msg of messages) {
@@ -87,6 +95,7 @@ async function findMatchingMessage(
     }
     const detail = await fetchJson<MailpitMessageDetail>(
       `${mailpitUrl}/api/v1/message/${encodeURIComponent(msg.ID)}`,
+      'message detail',
     )
     const found = extractMatchingLink(detail, expectedPath)
     if (found) {
@@ -96,6 +105,12 @@ async function findMatchingMessage(
   return null
 }
 
+/**
+ * Polls the Mailpit HTTP API via Playwright's `expect.poll` until a matching auth email arrives.
+ *
+ * Security invariant: only a sanitized boolean flows through `expect.poll`'s assertion value so raw
+ * verification/reset proofs and links never appear in Playwright failure diagnostics.
+ */
 export async function waitForAuthEmailLink(options: {
   readonly expectedPath: '/auth/email-verification' | '/auth/password-reset'
   readonly mailpitUrl?: string
@@ -104,25 +119,34 @@ export async function waitForAuthEmailLink(options: {
   readonly timeoutMs?: number
 }): Promise<CapturedAuthEmailLink> {
   const mailpitUrl = stripTrailingSlashes(options.mailpitUrl ?? resolveMailpitBaseUrl())
-  const deadline = Date.now() + (options.timeoutMs ?? 15_000)
   const normalizedRecipient = options.recipient.trim().toLowerCase()
+  const timeoutMs = options.timeoutMs ?? 15_000
+  let capturedMatch: CapturedAuthEmailLink | null = null
 
-  while (Date.now() < deadline) {
-    const match = await findMatchingMessage(
-      mailpitUrl,
-      normalizedRecipient,
-      options.expectedPath,
-      options.seenMessageIds,
+  await expect
+    .poll(
+      async () => {
+        capturedMatch = await findMatchingMessage(
+          mailpitUrl,
+          normalizedRecipient,
+          options.expectedPath,
+          options.seenMessageIds,
+        )
+        return capturedMatch !== null
+      },
+      {
+        intervals: [250, 500, 1000],
+        message: `Timed out waiting for controlled mail (${options.expectedPath}) to ${normalizedRecipient} at ${mailpitUrl}.`,
+        timeout: timeoutMs,
+      },
     )
-    if (match) {
-      return match
-    }
-    await new Promise(resolve => {
-      setTimeout(resolve, 250)
-    })
+    .toBe(true)
+
+  if (!capturedMatch) {
+    throw new Error(
+      `Controlled mail (${options.expectedPath}) for ${normalizedRecipient} was not captured.`,
+    )
   }
 
-  throw new Error(
-    `Timed out waiting for controlled mail (${options.expectedPath}) to ${normalizedRecipient} at ${mailpitUrl}.`,
-  )
+  return capturedMatch
 }

@@ -5,14 +5,14 @@ import { Suspense } from 'react'
 import { ClientDashboardRouteClient } from '@/features/account-auth/client-dashboard-view'
 
 export const metadata: Metadata = {
-  description: 'Pantau brief, Proposal, dan proyekmu di Dashboard Klien Beresin.',
+  description: 'Pantau brief, Proposal, dan proyekmu di Dashboard klien Beresin.',
   referrer: 'no-referrer',
-  title: 'Dashboard Klien',
+  title: 'Dashboard klien',
 }
 
 export default function ClientDashboardPage() {
   return (
-    <Suspense fallback={<div className="bg-warm-work min-h-dvh" data-m01-surface="work" />}>
+    <Suspense fallback={<div className="bg-surface-work min-h-dvh" />}>
       <ClientDashboardRouteClient />
     </Suspense>
   )

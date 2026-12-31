@@ -1,26 +1,44 @@
 'use client'
 
-import type { AccountSessionV2, AccountV2Transport } from '@/lib/api/account-v2'
+import type { AccountV2Transport } from '@/lib/api/account-v2'
 
-import {
-  AlertCircle,
-  ArrowRight,
-  CheckCircle2,
-  Info,
-  LogOut,
-  Mail,
-  ShieldAlert,
-} from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { cn } from 'cn'
+import { ArrowRight, CheckCircle2, FileText, LogOut, Mail, ShieldAlert } from 'lucide-react'
+import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
-import { ConfirmDialog } from '@/components/ui/dialog'
-import { getAccountV2Client, normalizeAccountV2Error } from '@/lib/api/account-v2'
+import {
+  Alert,
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Skeleton,
+  SkeletonCard,
+} from '@/components/ui'
+import { accountAuthMessages } from '@/features/account/messages/auth.id'
+import { isSessionExpiredError } from '@/lib/api'
+import { normalizeAccountV2Error } from '@/lib/api/account-v2'
+import {
+  ANONYMOUS_SESSION_SCOPE,
+  createSessionScopedKey,
+  FeatureMessagesProvider,
+  useSessionBoundary,
+} from '@/providers'
 
 import { buildAuthPath, DASHBOARD_PATH } from './account-return'
 import { AccountShell } from './account-shell'
-import { M01_STYLES } from './m01-styles'
+import {
+  ACCOUNT_HEADING_CLASS,
+  ACCOUNT_OUTLINE_LINK_CLASS,
+  ACCOUNT_PRIMARY_LINK_CLASS,
+  accountBadgeClass,
+} from './account-ui'
+import { useAccountV2Client } from './use-account-v2-client'
 
 export interface ClientDashboardViewProps {
   readonly api?: AccountV2Transport
@@ -28,80 +46,73 @@ export interface ClientDashboardViewProps {
   readonly onNavigate?: (destination: string) => void
 }
 
-type DashboardState =
-  | { readonly status: 'loading' }
-  | { readonly status: 'expired' }
-  | { readonly message: string; readonly status: 'error'; readonly title: string }
-  | { readonly session: AccountSessionV2; readonly status: 'ready' }
-
-export function ClientDashboardView({
+function ClientDashboardViewContent({
   api,
   initialFallback = false,
   onNavigate,
 }: ClientDashboardViewProps) {
-  const client = api ?? getAccountV2Client()
+  const t = useTranslations('accountAuth.dashboard')
+  const client = useAccountV2Client(api)
+  const queryClient = useQueryClient()
+  const { activateSessionScope, clearSessionBoundary, sessionScope } = useSessionBoundary()
   const router = useRouter()
 
-  const [state, setState] = useState<DashboardState>({ status: 'loading' })
-  const [reloadCount, setReloadCount] = useState(0)
+  const [sessionEnded, setSessionEnded] = useState(false)
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState<{
     readonly message: string
     readonly title: string
   } | null>(null)
   const [liveMessage, setLiveMessage] = useState('')
 
-  const mountedRef = useRef(true)
-  const prevStatusRef = useRef<DashboardState['status']>('loading')
+  const expiredHeadingRef = useRef<HTMLHeadingElement>(null)
+  const wasExpiredRef = useRef(false)
 
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (prevStatusRef.current !== state.status && state.status === 'expired') {
-      document.getElementById('expired-heading')?.focus()
-    }
-    prevStatusRef.current = state.status
-  }, [state.status])
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function loadSession() {
+  const sessionQueryKey = createSessionScopedKey(sessionScope, 'account-session')
+  const sessionQuery = useQuery({
+    enabled: !sessionEnded,
+    queryKey: sessionQueryKey,
+    retry: false,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
       try {
-        const session = await client.getSession(controller.signal)
-        if (!mountedRef.current || controller.signal.aborted) {
-          return
-        }
-        setState({ session, status: 'ready' })
-      } catch (error) {
-        if (!mountedRef.current || controller.signal.aborted) {
-          return
-        }
-        const normalized = normalizeAccountV2Error(error, 'session')
-        if (normalized.status === 401) {
-          setState({ status: 'expired' })
-          setLiveMessage('Sesi akunmu sudah habis. Login ulang untuk melanjutkan.')
-          return
-        }
-        setState({
-          message: normalized.message,
-          status: 'error',
-          title: normalized.title,
+        return await client.getSession({
+          signal,
+          suppressSessionExpiryNotification: true,
         })
+      } catch (error) {
+        if (isSessionExpiredError(error)) {
+          setSessionEnded(true)
+          if (sessionScope !== ANONYMOUS_SESSION_SCOPE) {
+            clearSessionBoundary()
+          }
+          setLiveMessage(t('expired.liveMessage'))
+        }
+        throw error
       }
-    }
+    },
+  })
 
-    void loadSession()
-    return () => {
-      controller.abort()
+  useEffect(() => {
+    const resolvedSession = sessionQuery.data
+    if (resolvedSession && resolvedSession.accountId !== sessionScope) {
+      activateSessionScope(resolvedSession.accountId)
+      queryClient.setQueryData(
+        createSessionScopedKey(resolvedSession.accountId, 'account-session'),
+        resolvedSession,
+      )
     }
-  }, [client, reloadCount])
+  }, [activateSessionScope, queryClient, sessionQuery.data, sessionScope])
+
+  const sessionExpired =
+    sessionEnded || (sessionQuery.isError && isSessionExpiredError(sessionQuery.error))
+
+  useEffect(() => {
+    if (sessionExpired && !wasExpiredRef.current) {
+      expiredHeadingRef.current?.focus()
+    }
+    wasExpiredRef.current = sessionExpired
+  }, [sessionExpired])
 
   function navigateTo(destination: string) {
     if (onNavigate) {
@@ -111,31 +122,14 @@ export function ClientDashboardView({
     }
   }
 
-  async function handleConfirmSignOut() {
-    if (signingOut) {
-      return
-    }
-    setSigningOut(true)
-    setSignOutError(null)
-    setLiveMessage('Mengakhiri sesi akun…')
-
-    try {
-      await client.signOut()
-      if (!mountedRef.current) {
-        return
-      }
-      setSignOutDialogOpen(false)
-      setState({ status: 'expired' })
-      setLiveMessage('Kamu sudah keluar dari akun ini.')
-      navigateTo(buildAuthPath({ reason: 'signed_out' }))
-    } catch (error) {
-      if (!mountedRef.current) {
-        return
-      }
+  const signOutMutation = useMutation({
+    mutationFn: () => client.signOut(),
+    onError: error => {
       const normalized = normalizeAccountV2Error(error, 'sign_out')
-      if (normalized.status === 401) {
+      if (isSessionExpiredError(error) || normalized.status === 401) {
         setSignOutDialogOpen(false)
-        setState({ status: 'expired' })
+        setSessionEnded(true)
+        clearSessionBoundary()
         navigateTo(buildAuthPath({ reason: 'session_expired' }))
         return
       }
@@ -144,149 +138,139 @@ export function ClientDashboardView({
         message: normalized.message,
         title: normalized.title,
       })
-    } finally {
-      if (mountedRef.current) {
-        setSigningOut(false)
-      }
-    }
+    },
+    onMutate: () => {
+      setSignOutError(null)
+      setLiveMessage(t('signOutDialog.liveEnding'))
+    },
+    onSuccess: () => {
+      setSignOutDialogOpen(false)
+      setSessionEnded(true)
+      clearSessionBoundary()
+      setLiveMessage(t('signOutDialog.liveEnded'))
+      navigateTo(buildAuthPath({ reason: 'signed_out' }))
+    },
+  })
+
+  if (sessionExpired) {
+    return (
+      <AccountShell liveMessage={liveMessage} routeLabel={t('expired.routeLabel')} surface="public">
+        <div className="mx-auto w-full max-w-[440px]">
+          <Card padding="md">
+            <section aria-labelledby="expired-heading" className="flex flex-col gap-4">
+              <span className={accountBadgeClass('danger')}>
+                <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
+                <span>{t('expired.badge')}</span>
+              </span>
+
+              <div className="space-y-1.5">
+                <h1
+                  ref={expiredHeadingRef}
+                  className={ACCOUNT_HEADING_CLASS}
+                  id="expired-heading"
+                  tabIndex={-1}
+                >
+                  {t('expired.heading')}
+                </h1>
+                <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+                  {t('expired.description')}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2.5 pt-1">
+                <Link
+                  className={cn(ACCOUNT_PRIMARY_LINK_CLASS, 'w-full')}
+                  href={buildAuthPath({
+                    reason: 'session_expired',
+                    returnTo: DASHBOARD_PATH,
+                  })}
+                >
+                  {t('actions.signInAgain')}
+                </Link>
+                <Link className={cn(ACCOUNT_OUTLINE_LINK_CLASS, 'w-full')} href="/">
+                  {t('actions.backHome')}
+                </Link>
+              </div>
+            </section>
+          </Card>
+        </div>
+      </AccountShell>
+    )
   }
 
-  if (state.status === 'loading') {
+  if (sessionQuery.isPending) {
     return (
-      <AccountShell liveMessage={liveMessage} routeLabel="Dashboard Klien" surface="work">
+      <AccountShell liveMessage={liveMessage} routeLabel={t('routeLabel')} surface="work">
         <div
           aria-busy="true"
-          className="mx-auto flex w-full max-w-[1120px] flex-col gap-4"
+          className="mx-auto flex w-full max-w-[1120px] flex-col gap-5"
           role="status"
         >
-          <span className={`${M01_STYLES.chipNeutral} self-start`}>Memeriksa sesi</span>
-          <h1 className={`${M01_STYLES.displayHeading} text-2xl`} tabIndex={-1}>
-            Memuat Dashboard Klien…
-          </h1>
-          <p className="text-warm-ink-secondary text-sm">
-            Memastikan sesi akunmu masih aktif di server.
-          </p>
-        </div>
-      </AccountShell>
-    )
-  }
-
-  if (state.status === 'expired') {
-    return (
-      <AccountShell liveMessage={liveMessage} routeLabel="Sesi habis" surface="public">
-        <div className="mx-auto w-full max-w-[440px]">
-          <section
-            aria-labelledby="expired-heading"
-            className={`${M01_STYLES.card} flex flex-col gap-4 p-5 sm:p-6`}
-          >
-            <span className={`${M01_STYLES.chipDanger} self-start`}>
-              <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-              <span>Sesi habis</span>
-            </span>
-
-            <div className="space-y-1.5">
-              <h1
-                className={`${M01_STYLES.displayHeading} text-2xl`}
-                id="expired-heading"
-                tabIndex={-1}
-              >
-                Sesi akunmu sudah habis
-              </h1>
-              <p className="text-warm-ink-secondary text-sm leading-relaxed">
-                Login ulang untuk membuka Dashboard Klien. Draft brief dan file valid di browser ini
-                tetap tersimpan.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-2.5 pt-1">
-              <Link
-                className={`${M01_STYLES.btnPrimary} w-full`}
-                href={buildAuthPath({
-                  reason: 'session_expired',
-                  returnTo: DASHBOARD_PATH,
-                })}
-              >
-                Login ulang
-              </Link>
-              <Link className={`${M01_STYLES.btnOutline} w-full`} href="/">
-                Kembali ke beranda
-              </Link>
-            </div>
-          </section>
-        </div>
-      </AccountShell>
-    )
-  }
-
-  if (state.status === 'error') {
-    return (
-      <AccountShell liveMessage={liveMessage} routeLabel="Dashboard Klien" surface="work">
-        <div className="mx-auto w-full max-w-[440px]">
-          <section
-            aria-labelledby="dash-error-heading"
-            className={`${M01_STYLES.card} flex flex-col gap-4 p-5 sm:p-6`}
-          >
-            <div className={M01_STYLES.noticeDanger} role="alert">
-              <AlertCircle
-                aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0"
-                strokeWidth={1.75}
-              />
-              <div className="space-y-0.5">
-                <p className="font-semibold">{state.title}</p>
-                <p>{state.message}</p>
-              </div>
-            </div>
-            <h1
-              className={`${M01_STYLES.displayHeading} text-xl`}
-              id="dash-error-heading"
-              tabIndex={-1}
-            >
-              Dashboard Klien belum dapat dimuat
+          <div className="space-y-1.5">
+            <h1 className={ACCOUNT_HEADING_CLASS} tabIndex={-1}>
+              {t('loading.heading')}
             </h1>
-            <button
-              className={`${M01_STYLES.btnPrimary} w-full`}
-              type="button"
-              onClick={() => {
-                setState({ status: 'loading' })
-                setReloadCount(count => count + 1)
-              }}
-            >
-              Coba lagi
-            </button>
-          </section>
+            <p className="text-ink-secondary text-sm">{t('loading.description')}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div className="lg:col-span-8">
+              <SkeletonCard />
+            </div>
+            <div className="lg:col-span-4">
+              <Skeleton className="h-36 w-full rounded-xl" />
+            </div>
+          </div>
         </div>
       </AccountShell>
     )
   }
 
-  const { session } = state
+  if (sessionQuery.isError || !sessionQuery.data) {
+    const normalized = normalizeAccountV2Error(sessionQuery.error, 'session')
+    return (
+      <AccountShell liveMessage={liveMessage} routeLabel={t('routeLabel')} surface="work">
+        <div className="mx-auto w-full max-w-[480px]">
+          <ErrorState
+            description={normalized.message}
+            retryLabel={t('actions.retry')}
+            title={normalized.title}
+            onRetry={() => void sessionQuery.refetch()}
+          />
+        </div>
+      </AccountShell>
+    )
+  }
+
+  const session = sessionQuery.data
   const hasWorkspace = Boolean(session.workspaceId)
 
   return (
     <AccountShell
       liveMessage={liveMessage}
-      routeLabel="Dashboard Klien"
+      routeLabel={t('routeLabel')}
       surface="work"
       headerRight={
         <>
           {hasWorkspace ? (
             <Link
-              className={`${M01_STYLES.btnOutline} min-h-9 px-3 py-1.5 text-xs sm:text-sm`}
+              className="border-border-strong bg-surface-card text-ink-primary hover:bg-surface-hover focus-visible:outline-ring-focus inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap no-underline shadow-xs transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 sm:text-sm"
               href="/workspace/inbox"
             >
-              <span>Workspace</span>
+              <span>{t('actions.openWorkspace')}</span>
               <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
             </Link>
           ) : null}
-          <button
-            className={`${M01_STYLES.btnOutline} min-h-9 px-3 py-1.5 text-xs sm:text-sm`}
+          <Button
+            size="sm"
             type="button"
+            variant="outline"
             onClick={() => setSignOutDialogOpen(true)}
+            leftIcon={
+              <LogOut aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+            }
           >
-            <LogOut aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
-            <span>Keluar</span>
-          </button>
+            {t('actions.signOut')}
+          </Button>
         </>
       }
     >
@@ -294,123 +278,124 @@ export function ClientDashboardView({
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
             <h1
-              className={`${M01_STYLES.displayHeading} text-[1.75rem]`}
+              className="font-display text-ink-primary text-[1.75rem] leading-[1.15] font-bold tracking-[-0.025em] text-balance focus:outline-none"
               id="dashboard-heading"
               tabIndex={-1}
             >
-              Dashboard Klien
+              {t('heading')}
             </h1>
-            <p className="text-warm-ink-secondary text-sm">
-              Pantau brief, Proposal, dan proyekmu di satu tempat.
-            </p>
+            <p className="text-ink-secondary text-sm">{t('subtitle')}</p>
           </div>
-          <Link className={M01_STYLES.btnPrimary} href="/">
-            Kembali ke beranda
+          <Link className={ACCOUNT_PRIMARY_LINK_CLASS} href="/">
+            {t('actions.backHome')}
           </Link>
         </div>
 
-        {initialFallback ? (
-          <div className={M01_STYLES.noticeInfo} role="status">
-            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-            <p>
-              Tujuan halaman sebelumnya tidak bisa dibuka dengan akun ini, jadi kamu diarahkan ke
-              Dashboard Klien.
-            </p>
-          </div>
-        ) : null}
+        {initialFallback ? <Alert description={t('fallbackNotice')} variant="info" /> : null}
 
         {signOutError ? (
-          <div className={M01_STYLES.noticeDanger} role="alert">
-            <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-            <div className="space-y-0.5">
-              <p className="font-semibold">{signOutError.title}</p>
-              <p>{signOutError.message}</p>
-            </div>
-          </div>
+          <Alert description={signOutError.message} title={signOutError.title} variant="danger" />
         ) : null}
 
         {!session.emailVerified ? (
-          <div className={M01_STYLES.noticeWarning} role="status">
-            <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-            <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <p className="font-semibold">Verifikasi email belum selesai</p>
-                <p>
-                  Email akun ini belum terverifikasi. Verifikasi emailmu dulu sebelum mengirim brief
-                  baru.
-                </p>
-              </div>
+          <Alert
+            description={t('unverifiedBanner.description')}
+            role="status"
+            title={t('unverifiedBanner.title')}
+            variant="warning"
+            action={
               <Link
-                className={`${M01_STYLES.btnPrimary} min-h-9 px-3.5 py-1.5 text-sm`}
+                className="bg-brand-primary text-brand-primary-foreground hover:bg-brand-primary-hover focus-visible:outline-ring-focus inline-flex min-h-9 items-center justify-center rounded-lg border border-transparent px-3.5 py-1.5 text-sm font-medium no-underline shadow-xs transition-colors focus-visible:outline-3 focus-visible:outline-offset-2"
                 href="/auth/email-verification"
               >
-                Verifikasi email
+                {t('actions.verifyEmail')}
               </Link>
-            </div>
-          </div>
+            }
+          />
         ) : null}
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <section
-            aria-labelledby="commissions-heading"
-            className={`${M01_STYLES.card} p-5 lg:col-span-8`}
-          >
-            <div className="border-warm-ink/11 flex items-center justify-between gap-2 border-b pb-3">
-              <h2 className={`${M01_STYLES.displayHeading} text-base`} id="commissions-heading">
-                Komisi milikmu
-              </h2>
-              <span className="text-warm-ink-muted text-xs tabular-nums">0 aktif</span>
-            </div>
-            <div className="py-6">
-              <p className="text-sm font-semibold">Belum ada komisi</p>
-              <p className="text-warm-ink-secondary mt-1 text-sm leading-relaxed">
-                Brief yang kamu kirim secara eksplisit akan tampil di sini bersama status
-                Proposalnya. Login saja tidak pernah mengirim brief secara otomatis.
-              </p>
-            </div>
-          </section>
+          <Card className="lg:col-span-8" padding="md">
+            <section aria-labelledby="commissions-heading">
+              <div className="border-border-subtle flex items-center justify-between gap-2 border-b pb-3">
+                <h2
+                  className="font-display text-ink-primary text-base leading-snug font-bold tracking-[-0.02em]"
+                  id="commissions-heading"
+                >
+                  {t('commissions.heading')}
+                </h2>
+                <span className="text-ink-muted text-xs tabular-nums">
+                  {t('commissions.activeCount', { count: 0 })}
+                </span>
+              </div>
+              <EmptyState
+                className="border-0 bg-transparent px-2 py-6 shadow-none"
+                description={t('commissions.emptyDescription')}
+                title={t('commissions.emptyTitle')}
+                icon={
+                  <FileText aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
+                }
+              />
+            </section>
+          </Card>
 
-          <aside className={`${M01_STYLES.card} flex flex-col gap-3 p-5 lg:col-span-4`}>
-            <h2 className={`${M01_STYLES.displayHeading} text-base`}>Status akun</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              {session.emailVerified ? (
-                <span className={M01_STYLES.chipSuccess}>
-                  <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-                  <span>Email terverifikasi</span>
-                </span>
-              ) : (
-                <span className={M01_STYLES.chipWarning}>
-                  <Mail aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-                  <span>Belum terverifikasi</span>
-                </span>
-              )}
-            </div>
-            <p className="text-warm-ink-secondary text-sm leading-relaxed">
-              {hasWorkspace
-                ? 'Akun ini juga memiliki Workspace Desainer. Kamu bisa berpindah kapan saja tanpa login ulang.'
-                : 'Akun Klien siap dipakai lintas desainer tanpa perlu membuat Workspace.'}
-            </p>
-          </aside>
+          <Card className="flex flex-col gap-3 lg:col-span-4" padding="md">
+            <aside className="flex flex-col gap-3">
+              <h2 className="font-display text-ink-primary text-base leading-snug font-bold tracking-[-0.02em]">
+                {t('accountStatus.heading')}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                {session.emailVerified ? (
+                  <span className={accountBadgeClass('success')}>
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0"
+                      strokeWidth={2}
+                    />
+                    <span>{t('accountStatus.verifiedBadge')}</span>
+                  </span>
+                ) : (
+                  <span className={accountBadgeClass('warning')}>
+                    <Mail aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
+                    <span>{t('accountStatus.unverifiedBadge')}</span>
+                  </span>
+                )}
+              </div>
+              <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
+                {hasWorkspace
+                  ? t('accountStatus.workspaceNote')
+                  : t('accountStatus.clientOnlyNote')}
+              </p>
+            </aside>
+          </Card>
         </div>
       </div>
 
       <ConfirmDialog
-        cancelLabel="Tetap login"
-        confirmLabel="Keluar"
+        cancelLabel={t('signOutDialog.cancel')}
+        confirmLabel={t('signOutDialog.confirm')}
         confirmVariant="danger"
-        description="Sesi di browser ini akan dicabut di server. Kamu perlu login ulang untuk membuka halaman privat."
-        loading={signingOut}
+        description={t('signOutDialog.description')}
+        details={<p className="text-sm leading-relaxed">{t('signOutDialog.details')}</p>}
+        loading={signOutMutation.isPending}
         open={signOutDialogOpen}
-        title="Keluar dari akun ini?"
+        title={t('signOutDialog.title')}
         onClose={() => setSignOutDialogOpen(false)}
-        onConfirm={() => void handleConfirmSignOut()}
-        details={
-          <p className="text-sm leading-relaxed">
-            Draft brief yang belum dikirim di tab ini tetap tersimpan sampai tab ditutup.
-          </p>
-        }
+        onConfirm={() => {
+          if (!signOutMutation.isPending) {
+            signOutMutation.mutate()
+          }
+        }}
       />
     </AccountShell>
+  )
+}
+
+export function ClientDashboardView(props: ClientDashboardViewProps) {
+  return (
+    <FeatureMessagesProvider messages={accountAuthMessages}>
+      <ClientDashboardViewContent {...props} />
+    </FeatureMessagesProvider>
   )
 }
 

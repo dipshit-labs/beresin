@@ -2,10 +2,11 @@
 
 import type { ReactNode } from 'react'
 
-import Image from 'next/image'
+import { cn } from 'cn'
+import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 
-import { M01_STYLES } from './m01-styles'
+import { BrandMark } from '@/components/brand/brand-mark'
 
 export interface AccountShellProps {
   readonly children: ReactNode
@@ -22,19 +23,21 @@ export function AccountShell({
   routeLabel,
   surface = 'public',
 }: AccountShellProps) {
+  const t = useTranslations('accountAuth.shell')
   const isWork = surface === 'work'
 
   return (
     <div
-      data-m01-surface={surface}
-      className={
-        isWork
-          ? 'bg-warm-work text-warm-ink flex min-h-dvh flex-col'
-          : 'bg-warm-canvas text-warm-ink flex min-h-dvh flex-col'
-      }
+      className={cn(
+        'text-ink-primary flex min-h-dvh flex-col',
+        isWork ? 'bg-surface-work' : 'bg-surface-canvas',
+      )}
     >
-      <a className={M01_STYLES.skipLink} href="#main-content">
-        Lewati ke konten utama
+      <a
+        className="bg-ink text-ink-inverse focus-visible:outline-ring-focus fixed inset-s-4 -top-24 z-50 rounded-lg px-4 py-2.5 text-sm font-semibold no-underline focus-visible:top-3 focus-visible:outline-3 focus-visible:outline-offset-2"
+        href="#main-content"
+      >
+        {t('skipToMain')}
       </a>
 
       {/* Pre-mounted polite live region for dynamic status announcements */}
@@ -43,44 +46,33 @@ export function AccountShell({
       </div>
 
       <header
-        className={
-          isWork
-            ? 'border-warm-ink/11 sticky top-0 z-40 border-b bg-white/96 backdrop-blur-md'
-            : 'border-warm-ink/11 bg-warm-canvas/94 sticky top-0 z-40 border-b backdrop-blur-md'
-        }
+        className={cn(
+          'border-border-subtle sticky top-0 z-40 border-b backdrop-blur-md',
+          isWork ? 'bg-surface-card/95' : 'bg-surface-canvas/95',
+        )}
       >
         <div
-          className={
-            isWork
-              ? 'mx-auto flex h-14 w-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6'
-              : 'mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6'
-          }
+          className={cn(
+            'mx-auto flex w-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6',
+            isWork ? 'h-14' : 'h-16',
+          )}
         >
           <div className="flex min-w-0 items-center gap-3">
             <Link
-              aria-label="Beranda Beresin"
-              className="font-display text-warm-ink inline-flex shrink-0 items-center gap-2 rounded-md px-0.5 py-1 text-[1.35rem] leading-none font-extrabold tracking-[-0.045em] no-underline"
+              aria-label={t('brandAriaLabel')}
+              className="focus-visible:outline-ring-focus inline-flex shrink-0 items-center rounded-md px-0.5 py-1 no-underline focus-visible:outline-3 focus-visible:outline-offset-2"
               href="/"
             >
-              <Image
-                priority
-                alt=""
-                aria-hidden="true"
-                className="block h-[22px] w-6 shrink-0"
-                height={22}
-                src="/brand/beresin-mark-warm.svg"
-                width={24}
-              />
-              <span>beresin</span>
+              <BrandMark priority size="md" />
             </Link>
 
             {routeLabel ? (
               <>
                 <span
                   aria-hidden="true"
-                  className="bg-warm-ink/11 hidden h-5 w-px shrink-0 sm:inline-block"
+                  className="bg-border-subtle hidden h-5 w-px shrink-0 sm:inline-block"
                 />
-                <span className="text-warm-ink-secondary hidden truncate text-sm font-semibold sm:inline">
+                <span className="text-ink-secondary hidden truncate text-sm font-semibold sm:inline">
                   {routeLabel}
                 </span>
               </>
@@ -93,7 +85,11 @@ export function AccountShell({
         </div>
       </header>
 
-      <main className="flex-1 px-4 py-8 sm:px-6 sm:py-10" id="main-content" tabIndex={-1}>
+      <main
+        className="flex-1 px-4 py-8 focus:outline-none sm:px-6 sm:py-10"
+        id="main-content"
+        tabIndex={-1}
+      >
         {children}
       </main>
     </div>

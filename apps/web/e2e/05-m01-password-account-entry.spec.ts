@@ -14,11 +14,10 @@ const REFLOW_WIDTHS = [1440, 1024, 768, 320] as const
 /**
  * Provisional test fixture helper for seeding fictional unverified Accounts.
  *
- * Per M01 Team Lead decision (#71#issuecomment-8209038054) and #145 handoff
- * (#145#issuecomment-8209097299), default `POST /api/v2/accounts` returns `503
- * registration_disabled` under M01.8 (#152) and public registration stays disabled. Real-stack
- * execution awaits coordination with @azuraopal on #152 for the isolated test registration fixture
- * (without any public bypass).
+ * Per M01 Team Lead decision (#71#issuecomment-8209038054) and #152 backend fixture handoff (#145),
+ * default `POST /api/v2/accounts` returns `503 registration_disabled` and public registration stays
+ * disabled. Real-stack execution provisions disposable unverified fixtures in PostgreSQL (without
+ * enabling public registration in production).
  */
 async function registerFictionalFixtureAccount(
   email: string,
@@ -40,7 +39,7 @@ async function registerFictionalFixtureAccount(
   })
   if (response.status !== 201) {
     throw new Error(
-      `Failed to seed fictional Account fixture via isolated Go registration fixture (HTTP ${response.status}). Coordinate isolated test provisioning with #152 before running real-stack E2E.`,
+      `Failed to seed fictional Account fixture via isolated Go registration fixture (HTTP ${response.status}). Provision a disposable PostgreSQL unverified fixture per #152 handoff while keeping public registration disabled.`,
     )
   }
   const body = (await response.json()) as {
@@ -110,8 +109,8 @@ function extractRawTokenForLeakAssertion(rawUrl: string): string {
   return fragment.get('token')?.trim() ?? ''
 }
 
-test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, and Safe Return', () => {
-  test('enforces gated registration, single-use verification & reset without auto-login, cross-session revocation, safe return, and Brief recovery', async ({
+test.describe('Flow 5: M01.6 Password Account Entry, Verification, Recovery, and Safe Return', () => {
+  test('enforces gated registration, single-use verification & reset without auto-login, cross-session revocation, sign-out, safe return, and Brief recovery', async ({
     browser,
   }) => {
     const tag = createUniqueRunTag()
@@ -142,28 +141,51 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
     const guardB = attachTokenAndErrorGuards(ctxB.page, sensitiveTokens)
 
     try {
-      // 1. Gated registration stays closed in Web UI
+      // 1. Gated registration stays closed in Web UI AND default POST /api/v2/accounts returns 503 registration_disabled (#152)
       await ctxA.page.goto('/auth?tab=register')
       await expect(ctxA.page.getByTestId('registration-gated-panel')).toBeVisible()
       await expect(ctxA.page.getByText('Pendaftaran belum dibuka')).toBeVisible()
+      const disabledRegRes = await ctxA.page.evaluate(async candidateEmail => {
+        const res = await fetch('/api/v2/accounts', {
+          cache: 'no-store',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          method: 'POST',
+          body: JSON.stringify({
+            email: candidateEmail,
+            password: 'sandi-fiktif-terlarang-2027',
+          }),
+        })
+        const body = (await res.json().catch(() => null)) as { readonly code?: string } | null
+        return {
+          cacheControl: res.headers.get('cache-control'),
+          code: body?.code ?? null,
+          status: res.status,
+        }
+      }, `disabled-check-${tag}@example.org`)
+      expect(disabledRegRes.status).toBe(503)
+      expect(disabledRegRes.code).toBe('registration_disabled')
+      expect(disabledRegRes.cacheControl).toContain('no-store')
 
       // 2. Invalid credentials show generic error, then valid sign-in lands on /dashboard
-      await ctxA.page.getByRole('button', { name: 'Masuk ke tab Login' }).click()
-      await ctxA.page.getByLabel(/^Email$/i).fill(email)
-      await ctxA.page.getByLabel(/^Kata sandi$/i).fill('kata-sandi-keliru-1234')
-      await ctxA.page.getByRole('button', { name: 'Login', exact: true }).click()
+      await ctxA.page.getByRole('button', { name: 'Buka tab Masuk' }).click()
+      await ctxA.page.getByLabel(/^Email/i).fill(email)
+      await ctxA.page.getByLabel(/^Kata sandi/i).fill('kata-sandi-keliru-1234')
+      await ctxA.page.getByRole('button', { name: 'Masuk', exact: true }).click()
       await expect(ctxA.page.getByRole('alert')).toContainText('Email atau kata sandi tidak cocok')
 
-      await ctxA.page.getByLabel(/^Kata sandi$/i).fill(initialPassword)
-      await ctxA.page.getByRole('button', { name: 'Login', exact: true }).click()
+      await ctxA.page.getByLabel(/^Kata sandi/i).fill(initialPassword)
+      await ctxA.page.getByRole('button', { name: 'Masuk', exact: true }).click()
       await expect(ctxA.page).toHaveURL(/\/dashboard$/)
       await expect(ctxA.page.getByText('Verifikasi email belum selesai')).toBeVisible()
 
       // 3. Resend verification from signed-in unverified session
       await ctxA.page.getByRole('link', { name: 'Verifikasi email' }).click()
       await expect(ctxA.page).toHaveURL(/\/auth\/email-verification$/)
-      await ctxA.page.getByRole('button', { name: /Kirim ulang link verifikasi/i }).click()
-      await expect(ctxA.page.getByText(/Link verifikasi baru sudah dikirim/i)).toBeVisible()
+      await ctxA.page.getByRole('button', { name: /Kirim ulang tautan verifikasi/i }).click()
+      await expect(
+        ctxA.page.locator('#main-content').getByText(/Tautan verifikasi baru sudah dikirim/i),
+      ).toBeVisible()
 
       const freshVerifyMail = await waitForAuthEmailLink({
         expectedPath: '/auth/email-verification',
@@ -180,13 +202,14 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
       const verifyTarget = new URL(freshVerifyMail.url)
       await ctxB.page.goto(`${config.baseUrl}${verifyTarget.pathname}${verifyTarget.hash}`)
       await expect(ctxB.page.getByRole('heading', { name: 'Verifikasi selesai' })).toBeVisible()
-      await expect(ctxB.page.getByRole('link', { name: 'Login ke akun' })).toBeVisible()
+      await expect(ctxB.page.getByRole('link', { name: 'Masuk ke akun' })).toBeVisible()
 
-      // Assert URL scrubbed & zero token in URL/DOM
+      // Assert URL scrubbed & zero token in URL/DOM (boolean check so raw proof never enters Playwright output)
       const currentB = new URL(ctxB.page.url())
       expect(currentB.hash).toBe('')
       expect(currentB.search).toBe('')
-      expect(await ctxB.page.locator('body').textContent()).not.toContain(freshVerifyToken)
+      const bodyTextB = (await ctxB.page.locator('body').textContent()) ?? ''
+      expect(bodyTextB.includes(freshVerifyToken)).toBe(false)
 
       // Context B remains unauthenticated (401)
       const sessionB = await readSessionStatus(ctxB.page)
@@ -195,7 +218,7 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
       // Replay of consumed verification token fails with 422
       await ctxB.page.goto(`${config.baseUrl}${verifyTarget.pathname}${verifyTarget.hash}`)
       await expect(
-        ctxB.page.getByRole('heading', { name: 'Link verifikasi tidak valid' }),
+        ctxB.page.getByRole('heading', { name: 'Tautan verifikasi tidak valid' }),
       ).toBeVisible()
 
       // Per M01 security decision (#71#issuecomment-8209038054, #145#issuecomment-8209097299):
@@ -210,9 +233,9 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
 
       // 5. Re-establish two fresh active sessions in Context A and Context C before password reset
       await ctxA.page.goto('/auth')
-      await ctxA.page.getByLabel(/^Email$/i).fill(email)
-      await ctxA.page.getByLabel(/^Kata sandi$/i).fill(initialPassword)
-      await ctxA.page.getByRole('button', { name: 'Login', exact: true }).click()
+      await ctxA.page.getByLabel(/^Email/i).fill(email)
+      await ctxA.page.getByLabel(/^Kata sandi/i).fill(initialPassword)
+      await ctxA.page.getByRole('button', { name: 'Masuk', exact: true }).click()
       await expect(ctxA.page).toHaveURL(/\/dashboard$/)
       const reSignedSessionA = await readSessionStatus(ctxA.page)
       expect(reSignedSessionA.status).toBe(200)
@@ -220,16 +243,16 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
       expect(reSignedSessionA.body?.emailVerified).toBe(true)
 
       await ctxC.page.goto('/auth')
-      await ctxC.page.getByLabel(/^Email$/i).fill(email)
-      await ctxC.page.getByLabel(/^Kata sandi$/i).fill(initialPassword)
-      await ctxC.page.getByRole('button', { name: 'Login', exact: true }).click()
+      await ctxC.page.getByLabel(/^Email/i).fill(email)
+      await ctxC.page.getByLabel(/^Kata sandi/i).fill(initialPassword)
+      await ctxC.page.getByRole('button', { name: 'Masuk', exact: true }).click()
       await expect(ctxC.page).toHaveURL(/\/dashboard$/)
       expect((await readSessionStatus(ctxC.page)).status).toBe(200)
 
       // 6. Request password reset from Context B (neutral receipt)
       await ctxB.page.goto('/auth/password-reset')
-      await ctxB.page.getByLabel(/^Email$/i).fill(email)
-      await ctxB.page.getByRole('button', { name: 'Kirim link reset' }).click()
+      await ctxB.page.getByLabel(/^Email/i).fill(email)
+      await ctxB.page.getByRole('button', { name: 'Kirim tautan reset' }).click()
       await expect(ctxB.page.getByRole('heading', { name: 'Cek kotak masukmu' })).toBeVisible()
 
       const resetMail = await waitForAuthEmailLink({
@@ -248,16 +271,18 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
         `${config.baseUrl}/auth/email-verification#token=${encodeURIComponent(resetToken)}`,
       )
       await expect(
-        ctxB.page.getByRole('heading', { name: 'Link verifikasi tidak valid' }),
+        ctxB.page.getByRole('heading', { name: 'Tautan verifikasi tidak valid' }),
       ).toBeVisible()
 
       await ctxB.page.goto(
         `${config.baseUrl}/auth/password-reset#token=${encodeURIComponent(freshVerifyToken)}`,
       )
-      await ctxB.page.getByLabel('Kata sandi baru', { exact: true }).fill(updatedPassword)
-      await ctxB.page.getByLabel('Ulangi kata sandi baru', { exact: true }).fill(updatedPassword)
+      await ctxB.page.getByLabel(/^Kata sandi baru/i).fill(updatedPassword)
+      await ctxB.page.getByLabel(/^Ulangi kata sandi baru/i).fill(updatedPassword)
       await ctxB.page.getByRole('button', { name: 'Simpan kata sandi baru' }).click()
-      await expect(ctxB.page.getByRole('heading', { name: 'Link reset tidak valid' })).toBeVisible()
+      await expect(
+        ctxB.page.getByRole('heading', { name: 'Tautan reset tidak valid' }),
+      ).toBeVisible()
 
       // Confirm password reset in Context B -> revokes ALL sessions without auto-login
       const resetTarget = new URL(resetMail.url)
@@ -268,8 +293,8 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
       expect(scrubbedResetUrl.hash).toBe('')
       expect(scrubbedResetUrl.search).toBe('')
 
-      await ctxB.page.getByLabel('Kata sandi baru', { exact: true }).fill(updatedPassword)
-      await ctxB.page.getByLabel('Ulangi kata sandi baru', { exact: true }).fill(updatedPassword)
+      await ctxB.page.getByLabel(/^Kata sandi baru/i).fill(updatedPassword)
+      await ctxB.page.getByLabel(/^Ulangi kata sandi baru/i).fill(updatedPassword)
       await ctxB.page.getByRole('button', { name: 'Simpan kata sandi baru' }).click()
       await expect(
         ctxB.page.getByRole('heading', { name: 'Semua sesi aktif sudah dicabut' }),
@@ -293,18 +318,18 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
 
       // Replay of consumed password reset token fails
       await ctxB.page.goto(`${config.baseUrl}${resetTarget.pathname}${resetTarget.hash}`)
-      await ctxB.page.getByLabel('Kata sandi baru', { exact: true }).fill(`${updatedPassword}-2`)
-      await ctxB.page
-        .getByLabel('Ulangi kata sandi baru', { exact: true })
-        .fill(`${updatedPassword}-2`)
+      await ctxB.page.getByLabel(/^Kata sandi baru/i).fill(`${updatedPassword}-2`)
+      await ctxB.page.getByLabel(/^Ulangi kata sandi baru/i).fill(`${updatedPassword}-2`)
       await ctxB.page.getByRole('button', { name: 'Simpan kata sandi baru' }).click()
-      await expect(ctxB.page.getByRole('heading', { name: 'Link reset tidak valid' })).toBeVisible()
+      await expect(
+        ctxB.page.getByRole('heading', { name: 'Tautan reset tidak valid' }),
+      ).toBeVisible()
 
       // Fresh sign-in with updated password lands on original Account
       await ctxB.page.goto('/auth')
-      await ctxB.page.getByLabel(/^Email$/i).fill(email)
-      await ctxB.page.getByLabel(/^Kata sandi$/i).fill(updatedPassword)
-      await ctxB.page.getByRole('button', { name: 'Login', exact: true }).click()
+      await ctxB.page.getByLabel(/^Email/i).fill(email)
+      await ctxB.page.getByLabel(/^Kata sandi/i).fill(updatedPassword)
+      await ctxB.page.getByRole('button', { name: 'Masuk', exact: true }).click()
       await expect(ctxB.page).toHaveURL(/\/dashboard$/)
       const freshSessionB = await readSessionStatus(ctxB.page)
       expect(freshSessionB.status).toBe(200)
@@ -317,9 +342,9 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
         '/workspace/inbox',
       ]) {
         await ctxB.page.goto(`/auth?returnTo=${encodeURIComponent(unsafeReturn)}`)
-        await ctxB.page.getByLabel(/^Email$/i).fill(email)
-        await ctxB.page.getByLabel(/^Kata sandi$/i).fill(updatedPassword)
-        await ctxB.page.getByRole('button', { name: 'Login', exact: true }).click()
+        await ctxB.page.getByLabel(/^Email/i).fill(email)
+        await ctxB.page.getByLabel(/^Kata sandi/i).fill(updatedPassword)
+        await ctxB.page.getByRole('button', { name: 'Masuk', exact: true }).click()
         await expect(ctxB.page).toHaveURL(/\/dashboard(?:\?fallback=1)?$/)
       }
 
@@ -331,20 +356,28 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
       await ctxB.page.getByLabel(/Alamat email/i).fill(email)
       await ctxB.page.getByLabel(/Deskripsi proyek/i).fill(draftDesc)
 
-      await ctxB.page.getByRole('link', { name: 'Login akun' }).click()
+      await ctxB.page.getByRole('link', { name: 'Masuk akun' }).click()
       await expect(ctxB.page).toHaveURL(/\/auth\?returnTo=/)
-      await expect(ctxB.page.getByText('Login dulu untuk kirim brief')).toBeVisible()
+      await expect(ctxB.page.getByText('Masuk dulu untuk kirim brief')).toBeVisible()
 
-      await ctxB.page.getByLabel(/^Email$/i).fill(email)
-      await ctxB.page.getByLabel(/^Kata sandi$/i).fill(updatedPassword)
-      await ctxB.page.getByRole('button', { name: 'Login', exact: true }).click()
+      await ctxB.page.getByLabel(/^Email/i).fill(email)
+      await ctxB.page.getByLabel(/^Kata sandi/i).fill(updatedPassword)
+      await ctxB.page.getByRole('button', { name: 'Masuk', exact: true }).click()
 
       await expect(ctxB.page).toHaveURL(new RegExp(`${briefPath}$`))
-      await expect(ctxB.page.getByText('Draft brief dipulihkan')).toBeVisible()
+      await expect(ctxB.page.getByText('Draf brief dipulihkan')).toBeVisible()
       await expect(ctxB.page.getByLabel(/Deskripsi proyek/i)).toHaveValue(draftDesc)
       await expect(ctxB.page.getByText('Brief Anda telah diterima')).toHaveCount(0)
 
-      // 9. Reflow at 1440, 1024, 768, 320 px under normal & reduced motion (0px horizontal overflow)
+      // 9. Sign-out via ConfirmDialog calls real DELETE /api/v2/session (#151) and revokes only this session
+      await ctxB.page.goto('/dashboard')
+      await expect(ctxB.page.getByRole('heading', { name: 'Dashboard klien' })).toBeVisible()
+      await ctxB.page.getByRole('button', { name: 'Keluar', exact: true }).click()
+      await ctxB.page.getByRole('button', { name: 'Keluar', exact: true }).last().click()
+      await expect(ctxB.page).toHaveURL(/\/auth\?reason=signed_out$/)
+      expect((await readSessionStatus(ctxB.page)).status).toBe(401)
+
+      // 10. Reflow at 1440, 1024, 768, 320 px under normal & reduced motion (0px horizontal overflow)
       for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         await ctxB.page.emulateMedia({ reducedMotion })
         for (const width of REFLOW_WIDTHS) {
@@ -427,9 +460,9 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
         [unrelatedCtx, unrelatedEmail, unrelatedPassword],
       ] as const) {
         await ctx.page.goto('/auth')
-        await ctx.page.getByLabel(/^Email$/i).fill(email)
-        await ctx.page.getByLabel(/^Kata sandi$/i).fill(password)
-        await ctx.page.getByRole('button', { name: 'Login', exact: true }).click()
+        await ctx.page.getByLabel(/^Email/i).fill(email)
+        await ctx.page.getByLabel(/^Kata sandi/i).fill(password)
+        await ctx.page.getByRole('button', { name: 'Masuk', exact: true }).click()
         await expect(ctx.page).toHaveURL(/\/dashboard$/)
         expect((await readSessionStatus(ctx.page)).status).toBe(200)
       }
@@ -457,7 +490,7 @@ test.describe('Flow 5 — M01.6 Password Account Entry, Verification, Recovery, 
         presentingCtx.page.getByRole('heading', { name: 'Verifikasi selesai' }),
       ).toBeVisible()
       await expect(
-        presentingCtx.page.getByRole('button', { name: /Lanjut ke Dashboard Klien/i }),
+        presentingCtx.page.getByRole('button', { name: /Buka Dashboard klien/i }),
       ).toBeVisible()
 
       // Presenting same-Account session remains valid & verified without issuing a new cookie

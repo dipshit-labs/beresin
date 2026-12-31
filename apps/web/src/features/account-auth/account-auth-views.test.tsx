@@ -1,10 +1,15 @@
+import type { ReactNode } from 'react'
+
 import type { AccountV2Transport } from '@/lib/api/account-v2'
 
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { accountAuthMessages } from '@/features/account/messages/auth.id'
 import { ApiError } from '@/lib/api'
+import { CoreAppProviders, createAppQueryClient, createSessionScopedKey } from '@/providers'
 
 import { AccountEntryView } from './account-entry-view'
 import { ClientDashboardView } from './client-dashboard-view'
@@ -35,15 +40,51 @@ function createStubAccountTransport(
   }
 }
 
-describe('M01.6 Account auth views', () => {
+function renderWithAppProviders(
+  ui: ReactNode,
+  options: {
+    readonly initialSessionScope?: string
+    readonly queryClient?: ReturnType<typeof createAppQueryClient>
+    readonly searchParams?: string
+    readonly onUrlUpdate?: (event: { readonly queryString: string }) => void
+  } = {},
+) {
+  const handleUrlUpdate = options.onUrlUpdate
+  return render(
+    <NuqsTestingAdapter searchParams={options.searchParams ?? ''} onUrlUpdate={handleUrlUpdate}>
+      <CoreAppProviders
+        initialSessionScope={options.initialSessionScope}
+        queryClient={options.queryClient}
+      >
+        {ui}
+      </CoreAppProviders>
+    </NuqsTestingAdapter>,
+  )
+}
+
+function collectStringValues(value: unknown): string[] {
+  if (typeof value === 'string') {
+    return [value]
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap(collectStringValues)
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.values(value).flatMap(collectStringValues)
+  }
+  return []
+}
+
+describe('M01.6 Account auth views on shared #158 and #159 foundations', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     window.sessionStorage.clear()
     window.history.replaceState(null, '', '/')
   })
 
-  it('validates login fields with focus recovery, shows gated registration via keyboard ArrowRight without public signup, and enforces safe return fallback', async () => {
+  it('validates login fields with post-commit focus recovery, syncs shareable ?tab via nuqs without public signup, and enforces safe return fallback', async () => {
     const user = userEvent.setup()
+    const onUrlUpdate = vi.fn()
     const signInWithPassword = vi.fn().mockResolvedValue({
       returnTo: { fallbackApplied: true, path: '/dashboard' },
       session: { accountId: '10000000-0000-4000-8000-000000000001', emailVerified: true },
@@ -53,37 +94,48 @@ describe('M01.6 Account auth views', () => {
     const onNavigate = vi.fn()
     const api = createStubAccountTransport({ registerPasswordAccount, signInWithPassword })
 
-    render(
+    renderWithAppProviders(
       <AccountEntryView
         api={api}
         initialReturnTo="https://evil.example/steal"
         onNavigate={onNavigate}
       />,
+      { onUrlUpdate },
     )
 
     expect(screen.getByText(/Tujuan halaman sebelumnya tidak valid/i)).toBeInTheDocument()
 
-    // Gated registration tab activates on keyboard ArrowRight and shows closed message without public signup
-    const loginTab = screen.getByRole('tab', { name: 'Login' })
+    // Gated registration tab activates via keyboard and syncs non-sensitive ?tab=register via nuqs
+    const loginTab = screen.getByRole('tab', { name: 'Masuk' })
     loginTab.focus()
-    await user.keyboard('{ArrowRight}')
-    expect(screen.getByTestId('registration-gated-panel')).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}{Enter}')
+    expect(await screen.findByTestId('registration-gated-panel')).toBeInTheDocument()
     expect(
       screen.getByText(/Pendaftaran akun baru dengan kata sandi belum dibuka untuk publik/i),
     ).toBeInTheDocument()
     expect(registerPasswordAccount).not.toHaveBeenCalled()
+    expect(onUrlUpdate).toHaveBeenCalled()
+    expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({ queryString: '?tab=register' })
 
-    await user.click(screen.getByRole('button', { name: 'Masuk ke tab Login' }))
-    const emailInput = screen.getByLabelText(/^Email$/i)
-    expect(emailInput).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Buka tab Masuk' }))
+    const emailInput = screen.getByLabelText(/^Email/i)
+    await waitFor(() => {
+      expect(emailInput).toHaveFocus()
+    })
 
-    await user.click(screen.getByRole('button', { name: 'Login' }))
+    // Validation sets aria-invalid + aria-describedby with post-commit focus recovery and zero inline role="alert" spam
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
     expect(screen.getByText('Masukkan alamat email akunmu.')).toBeInTheDocument()
-    expect(emailInput).toHaveFocus()
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+    expect(emailInput).toHaveAttribute('aria-describedby', expect.stringContaining('error'))
+    expect(screen.queryAllByRole('alert')).toHaveLength(0)
+    await waitFor(() => {
+      expect(emailInput).toHaveFocus()
+    })
 
     await user.type(emailInput, 'client@example.org')
-    await user.type(screen.getByLabelText(/^Kata sandi$/i), 'sandi-aman-2027')
-    await user.click(screen.getByRole('button', { name: 'Login' }))
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
 
     await waitFor(() => {
       expect(onNavigate).toHaveBeenCalledWith('/dashboard?fallback=1')
@@ -99,13 +151,13 @@ describe('M01.6 Account auth views', () => {
     // Query-only token is scrubbed and rejected without calling confirm API
     window.history.replaceState(null, '', '/auth/email-verification?token=leaked-in-query')
     const confirmSpy = vi.fn()
-    const queryView = render(
+    const queryView = renderWithAppProviders(
       <EmailVerificationView
         api={createStubAccountTransport({ confirmEmailVerification: confirmSpy })}
       />,
     )
     expect(
-      await screen.findByRole('heading', { name: 'Link verifikasi tidak valid' }),
+      await screen.findByRole('heading', { name: 'Tautan verifikasi tidak valid' }),
     ).toBeInTheDocument()
     expect(window.location.search).toBe('')
     expect(confirmSpy).not.toHaveBeenCalled()
@@ -127,16 +179,16 @@ describe('M01.6 Account auth views', () => {
     })
     const api = createStubAccountTransport({ confirmEmailVerification })
 
-    render(<EmailVerificationView api={api} />)
+    renderWithAppProviders(<EmailVerificationView api={api} />)
 
     expect(await screen.findByRole('heading', { name: 'Verifikasi selesai' })).toBeInTheDocument()
     expect(window.location.hash).toBe('')
     expect(window.location.search).toBe('')
     expect(document.body.textContent).not.toContain('secret-verify-tok-123')
     expect(
-      screen.getByText(/Link verifikasi 24 jam tidak membuatmu otomatis login/i),
+      screen.getByText(/Tautan verifikasi 24 jam tidak membuatmu otomatis masuk/i),
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Login ke akun' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Masuk ke akun' })).toHaveAttribute(
       'href',
       expect.stringContaining('/auth?'),
     )
@@ -158,9 +210,9 @@ describe('M01.6 Account auth views', () => {
         }),
       ),
     })
-    const expiredView = render(<EmailVerificationView api={expiredApi} />)
+    const expiredView = renderWithAppProviders(<EmailVerificationView api={expiredApi} />)
     expect(
-      await screen.findByRole('heading', { name: 'Link verifikasi sudah kedaluwarsa' }),
+      await screen.findByRole('heading', { name: 'Tautan verifikasi sudah kedaluwarsa' }),
     ).toBeInTheDocument()
     expect(window.location.hash).toBe('')
     expiredView.unmount()
@@ -175,9 +227,9 @@ describe('M01.6 Account auth views', () => {
         }),
       ),
     })
-    render(<EmailVerificationView api={invalidApi} />)
+    renderWithAppProviders(<EmailVerificationView api={invalidApi} />)
     expect(
-      await screen.findByRole('heading', { name: 'Link verifikasi tidak valid' }),
+      await screen.findByRole('heading', { name: 'Tautan verifikasi tidak valid' }),
     ).toBeInTheDocument()
   })
 
@@ -191,7 +243,7 @@ describe('M01.6 Account auth views', () => {
       expiresAt: '2026-12-31T00:00:00Z',
       purpose: 'email_verification',
     })
-    const firstView = render(
+    const firstView = renderWithAppProviders(
       <EmailVerificationView
         api={createStubAccountTransport({ getSession, resendEmailVerification })}
       />,
@@ -201,12 +253,16 @@ describe('M01.6 Account auth views', () => {
       await screen.findByRole('heading', { name: 'Cek email untuk verifikasi akun' }),
     ).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /Kirim ulang link verifikasi/i }))
+    await user.click(screen.getByRole('button', { name: /Kirim ulang tautan verifikasi/i }))
     expect(screen.getByRole('button', { name: /Kirim ulang dalam/i })).toBeDisabled()
     firstView.unmount()
 
+    const resolveReturnDestination = vi
+      .fn()
+      .mockResolvedValue({ fallbackApplied: true, path: '/dashboard' })
     const alreadyVerifiedApi = createStubAccountTransport({
       getSession,
+      resolveReturnDestination,
       resendEmailVerification: vi.fn().mockRejectedValue(
         new ApiError({
           code: 'email_already_verified',
@@ -215,22 +271,25 @@ describe('M01.6 Account auth views', () => {
         }),
       ),
     })
-    render(<EmailVerificationView api={alreadyVerifiedApi} initialReturnTo="/workspace/inbox" />)
+    renderWithAppProviders(
+      <EmailVerificationView api={alreadyVerifiedApi} initialReturnTo="/workspace/inbox" />,
+    )
     expect(
       await screen.findByRole('heading', { name: 'Cek email untuk verifikasi akun' }),
     ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Kirim ulang link verifikasi/i }))
+    await user.click(screen.getByRole('button', { name: /Kirim ulang tautan verifikasi/i }))
     expect(
       await screen.findByRole('heading', { name: 'Email akunmu sudah terverifikasi' }),
     ).toBeInTheDocument()
-    // Private client-only preview never links directly to /workspace/inbox without server authorization
-    expect(screen.getByRole('link', { name: 'Buka Dashboard Klien' })).toHaveAttribute(
+    expect(resolveReturnDestination).toHaveBeenCalledWith('/workspace/inbox')
+    // Server-authorized return falls back to /dashboard when account lacks workspace access
+    expect(screen.getByRole('link', { name: 'Buka Dashboard klien' })).toHaveAttribute(
       'href',
       '/dashboard',
     )
   })
 
-  it('scrubs password reset token from fragment, validates NewPassword, revokes all sessions without auto-login, and handles expired/invalid tokens', async () => {
+  it('scrubs password reset token from fragment, validates NewPassword with focus recovery, revokes all sessions without auto-login, and handles expired tokens', async () => {
     const user = userEvent.setup()
     window.history.replaceState(
       null,
@@ -246,29 +305,38 @@ describe('M01.6 Account auth views', () => {
     })
     const api = createStubAccountTransport({ confirmPasswordReset })
 
-    const happyView = render(<PasswordResetView api={api} />)
+    const happyView = renderWithAppProviders(<PasswordResetView api={api} />)
 
     expect(await screen.findByRole('heading', { name: 'Buat kata sandi baru' })).toBeInTheDocument()
     expect(window.location.hash).toBe('')
     expect(document.body.textContent).not.toContain('secret-reset-tok-999')
 
-    await user.type(screen.getByLabelText('Kata sandi baru'), 'pendek')
-    await user.type(screen.getByLabelText('Ulangi kata sandi baru'), 'pendek')
+    const newPasswordInput = screen.getByLabelText(/^Kata sandi baru/i)
+    const confirmPasswordInput = screen.getByLabelText(/^Ulangi kata sandi baru/i)
+
+    await user.type(newPasswordInput, 'pendek')
+    await user.type(confirmPasswordInput, 'pendek')
     await user.click(screen.getByRole('button', { name: 'Simpan kata sandi baru' }))
-    expect(screen.getByRole('alert')).toHaveTextContent(/minimal 12 karakter/i)
+    expect(
+      screen.getByText('Gunakan minimal 12 karakter untuk kata sandi baru.'),
+    ).toBeInTheDocument()
+    expect(newPasswordInput).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => {
+      expect(newPasswordInput).toHaveFocus()
+    })
     expect(confirmPasswordReset).not.toHaveBeenCalled()
 
-    await user.clear(screen.getByLabelText('Kata sandi baru'))
-    await user.clear(screen.getByLabelText('Ulangi kata sandi baru'))
-    await user.type(screen.getByLabelText('Kata sandi baru'), 'sandi-baru-aman-2027')
-    await user.type(screen.getByLabelText('Ulangi kata sandi baru'), 'sandi-baru-aman-2027')
+    await user.clear(newPasswordInput)
+    await user.clear(confirmPasswordInput)
+    await user.type(newPasswordInput, 'sandi-baru-aman-2027')
+    await user.type(confirmPasswordInput, 'sandi-baru-aman-2027')
     await user.click(screen.getByRole('button', { name: 'Simpan kata sandi baru' }))
 
     expect(
       await screen.findByRole('heading', { name: 'Semua sesi aktif sudah dicabut' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: 'Login ulang dengan kata sandi baru' }),
+      screen.getByRole('link', { name: 'Masuk ulang dengan kata sandi baru' }),
     ).toHaveAttribute('href', expect.stringContaining('reason=password_reset'))
     expect(document.body.textContent).not.toContain('secret-reset-tok-999')
     happyView.unmount()
@@ -284,18 +352,22 @@ describe('M01.6 Account auth views', () => {
         }),
       ),
     })
-    render(<PasswordResetView api={expiredResetApi} />)
+    renderWithAppProviders(<PasswordResetView api={expiredResetApi} />)
     expect(await screen.findByRole('heading', { name: 'Buat kata sandi baru' })).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Kata sandi baru'), 'sandi-baru-aman-2027')
-    await user.type(screen.getByLabelText('Ulangi kata sandi baru'), 'sandi-baru-aman-2027')
+    await user.type(screen.getByLabelText(/^Kata sandi baru/i), 'sandi-baru-aman-2027')
+    await user.type(screen.getByLabelText(/^Ulangi kata sandi baru/i), 'sandi-baru-aman-2027')
     await user.click(screen.getByRole('button', { name: 'Simpan kata sandi baru' }))
     expect(
-      await screen.findByRole('heading', { name: 'Link reset sudah kedaluwarsa' }),
+      await screen.findByRole('heading', { name: 'Tautan reset sudah kedaluwarsa' }),
     ).toBeInTheDocument()
   })
 
-  it('handles Dashboard 401 session expiry calmly and surfaces honest error if DELETE /session returns 405', async () => {
+  it('handles Dashboard 401 session expiry calmly and clears session-scoped TanStack Query cache on real DELETE /session sign-out', async () => {
     const user = userEvent.setup()
+    const expiredQueryClient = createAppQueryClient()
+    expiredQueryClient.setQueryData(createSessionScopedKey('acct-stale', 'commissions', 'list'), [
+      { id: 'comm-1' },
+    ])
     const expiredApi = createStubAccountTransport({
       getSession: vi
         .fn()
@@ -304,27 +376,33 @@ describe('M01.6 Account auth views', () => {
         ),
     })
 
-    const { unmount } = render(<ClientDashboardView api={expiredApi} />)
+    const { unmount } = renderWithAppProviders(<ClientDashboardView api={expiredApi} />, {
+      initialSessionScope: 'acct-stale',
+      queryClient: expiredQueryClient,
+    })
     expect(
       await screen.findByRole('heading', { name: 'Sesi akunmu sudah habis' }),
     ).toBeInTheDocument()
+    expect(
+      expiredQueryClient.getQueryData(createSessionScopedKey('acct-stale', 'commissions', 'list')),
+    ).toBeUndefined()
     unmount()
 
-    const activeApi = createStubAccountTransport({
-      getSession: vi.fn().mockResolvedValue({
-        accountId: '10000000-0000-4000-8000-000000000001',
-        emailVerified: false,
-      }),
-      signOut: vi
-        .fn()
-        .mockRejectedValue(
-          new ApiError({ code: 'unexpected_error', status: 405, title: 'Method Not Allowed' }),
-        ),
+    const activeQueryClient = createAppQueryClient()
+    const onNavigate = vi.fn()
+    const signOut = vi.fn().mockResolvedValue(undefined)
+    const getSession = vi.fn().mockResolvedValue({
+      accountId: '10000000-0000-4000-8000-000000000001',
+      emailVerified: false,
     })
+    const activeApi = createStubAccountTransport({ getSession, signOut })
 
-    render(<ClientDashboardView api={activeApi} />)
-    expect(await screen.findByRole('heading', { name: 'Dashboard Klien' })).toBeInTheDocument()
+    renderWithAppProviders(<ClientDashboardView api={activeApi} onNavigate={onNavigate} />, {
+      queryClient: activeQueryClient,
+    })
+    expect(await screen.findByRole('heading', { name: 'Dashboard klien' })).toBeInTheDocument()
     expect(screen.getByText('Verifikasi email belum selesai')).toBeInTheDocument()
+    expect(getSession).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: 'Keluar' }))
     const confirmButtons = screen.getAllByRole('button', { name: 'Keluar' })
@@ -332,8 +410,22 @@ describe('M01.6 Account auth views', () => {
     expect(confirmButton).toBeDefined()
     await user.click(confirmButton!)
 
+    await waitFor(() => {
+      expect(signOut).toHaveBeenCalledTimes(1)
+      expect(onNavigate).toHaveBeenCalledWith('/auth?reason=signed_out')
+    })
     expect(
-      await screen.findByText(/Fitur keluar sesi belum aktif di server saat ini/i),
-    ).toBeInTheDocument()
+      activeQueryClient.getQueryData(
+        createSessionScopedKey('10000000-0000-4000-8000-000000000001', 'account-session'),
+      ),
+    ).toBeUndefined()
+  })
+
+  it('keeps authored accountAuth Indonesian messages free of middle dots, bullet substitutes, and em/en dashes', () => {
+    const allStrings = collectStringValues(accountAuthMessages)
+    expect(allStrings.length).toBeGreaterThan(30)
+    for (const copy of allStrings) {
+      expect(copy).not.toMatch(/[\u00B7\u2022\u2014\u2013]/)
+    }
   })
 })

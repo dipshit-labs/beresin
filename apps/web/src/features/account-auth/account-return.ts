@@ -1,11 +1,5 @@
 export const DASHBOARD_PATH = '/dashboard'
 
-/**
- * Public password registration stays closed in Web per M01 #71 and #145 until the server-side
- * verification authority gate is resolved and explicitly enabled.
- */
-export const PUBLIC_PASSWORD_REGISTRATION_ENABLED = false
-
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_RETURN_PATH_LENGTH = 256
@@ -19,8 +13,8 @@ export interface SafeReturnResolution {
 }
 
 function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i)
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0
     if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
       return true
     }
@@ -132,7 +126,7 @@ export function normalizeReturnToRequestInput(
     return undefined
   }
   const trimmed = rawPath.trim()
-  if (!trimmed || trimmed.length > MAX_RETURN_INPUT_LENGTH) {
+  if (!trimmed || [...trimmed].length > MAX_RETURN_INPUT_LENGTH) {
     return undefined
   }
   return trimmed
@@ -279,11 +273,8 @@ export function validateNewPasswordPolicy(password: string): string | null {
   if (codePointLength > 128) {
     return 'Kata sandi maksimal 128 karakter.'
   }
-  for (const char of password) {
-    const code = char.codePointAt(0) ?? 0
-    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
-      return 'Kata sandi tidak boleh berisi karakter kontrol.'
-    }
+  if (hasControlChar(password)) {
+    return 'Kata sandi tidak boleh berisi karakter kontrol.'
   }
   const lineSeparatorIndex = password.search(/[\u2028\u2029]/)
   const beforeSeparator = lineSeparatorIndex >= 0 ? password.slice(0, lineSeparatorIndex) : password
