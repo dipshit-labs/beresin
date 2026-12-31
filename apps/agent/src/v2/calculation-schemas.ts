@@ -21,8 +21,9 @@ export function isValidCalendarDate(value: string): boolean {
   const year = Number(value.slice(0, 4))
   const month = Number(value.slice(5, 7))
   const day = Number(value.slice(8, 10))
-  if (month < 1 || month > 12 || day < 1 || day > 31) return false
-  const parsed = new Date(Date.UTC(year, month - 1, day))
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return false
+  const parsed = new Date(0)
+  parsed.setUTCFullYear(year, month - 1, day)
   return (
     parsed.getUTCFullYear() === year &&
     parsed.getUTCMonth() === month - 1 &&
@@ -602,6 +603,14 @@ const capacityAssessmentSchema = z
       ctx.addIssue({
         code: 'custom',
         message: `${capacity.riskState} capacity state violates contract invariants`,
+      })
+      return
+    }
+    const peakExceedsSoftLimit = capacity.peakCount > capacity.softLimit
+    if (peakExceedsSoftLimit !== expectsOverload) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `${capacity.riskState} capacity state contradicts reported peakCount and softLimit`,
       })
     }
   })

@@ -42,6 +42,7 @@ import {
 } from '../worker/v2-outcomes.ts'
 import { createBriefEvidenceClient } from './brief-evidence-client.ts'
 import { createReadBriefEvidenceTool } from './brief-evidence-tool.ts'
+import { isValidCalendarDate } from './calculation-schemas.ts'
 import {
   CALCULATE_RUN_QUOTE_TOOL_ID,
   CALCULATE_RUN_SCHEDULE_TOOL_ID,
@@ -960,6 +961,46 @@ describe('canonical Quote and Schedule wire exchanges over controlled private HT
     expect(sent.input.instructionRefs).toEqual(replyCtx.input.instructionRefs)
     expect(sent.input.selectedSources).toEqual(replyCtx.input.selectedSources)
   })
+
+  it('preserves valid calendar dates below year 0100 while rejecting year 0000 and invalid low-year dates', async () => {
+    expect(isValidCalendarDate('0001-01-01')).toBe(true)
+    expect(isValidCalendarDate('0004-02-29')).toBe(true)
+    expect(isValidCalendarDate('0099-01-01')).toBe(true)
+    expect(isValidCalendarDate('0099-12-31')).toBe(true)
+    expect(isValidCalendarDate('0100-01-01')).toBe(true)
+    expect(isValidCalendarDate('0000-01-01')).toBe(false)
+    expect(isValidCalendarDate('0000-02-29')).toBe(false)
+    expect(isValidCalendarDate('0001-02-29')).toBe(false)
+    expect(isValidCalendarDate('0100-02-29')).toBe(false)
+
+    const server = await startControlledHttpsServer(() => ({
+      body: CANONICAL_QUOTE_RESULT,
+      status: 200,
+    }))
+    const client = createQuoteCalculationClient({
+      bearerToken: SECRET_BEARER_TOKEN,
+      fetch: server.fetch,
+      internalOrigin: server.origin,
+    })
+    const lowYearAnswers = [
+      {
+        type: 'date' as const,
+        fieldId: '82000000-0000-4000-8000-000000000001',
+        value: '0099-12-31',
+      },
+      {
+        type: 'date' as const,
+        fieldId: '82000000-0000-4000-8000-000000000002',
+        value: '0004-02-29',
+      },
+    ]
+    await client.calculateRunQuote(QUOTE_CONTEXT, {
+      answers: lowYearAnswers,
+      selections: [],
+    })
+    const sent = JSON.parse(server.captured[0]!.bodyText) as InternalQuoteCalculationRequest
+    expect(sent.answers).toEqual(lowYearAnswers)
+  })
 })
 
 describe('strict model input allowlisting before HTTP', () => {
@@ -998,6 +1039,18 @@ describe('strict model input allowlisting before HTTP', () => {
         selections: [],
         answers: [
           { type: 'date', fieldId: '82000000-0000-4000-8000-000000000001', value: '2027-02-29' },
+        ],
+      },
+      {
+        selections: [],
+        answers: [
+          { type: 'date', fieldId: '82000000-0000-4000-8000-000000000001', value: '0000-01-01' },
+        ],
+      },
+      {
+        selections: [],
+        answers: [
+          { type: 'date', fieldId: '82000000-0000-4000-8000-000000000001', value: '0001-02-29' },
         ],
       },
       {
@@ -1070,6 +1123,7 @@ describe('strict model input allowlisting before HTTP', () => {
       { ...baseInput, bearerToken: secret },
       { ...baseInput, internalOrigin: `https://evil.example/${secret}` },
       { ...baseInput, proposedStartDate: '2027-02-29' },
+      { ...baseInput, proposedStartDate: '0000-01-01' },
       { ...baseInput, proposedDeliveryDate: '2027-04-31' },
       { ...baseInput, estimatedTurnaroundWorkingDays: 0 },
       {
@@ -1250,6 +1304,27 @@ describe('strict 200 contract, binding, locator, and redaction validation', () =
         dates: {
           ...CANONICAL_SCHEDULE_OVER_CAPACITY.dates,
           earliestFeasibleDeliveryDate: '2027-01-14',
+        },
+      },
+      {
+        ...CANONICAL_SCHEDULE_WITHIN_CAPACITY,
+        capacity: {
+          ...CANONICAL_SCHEDULE_WITHIN_CAPACITY.capacity,
+          peakCount: 3,
+        },
+      },
+      {
+        ...CANONICAL_SCHEDULE_OVER_CAPACITY,
+        capacity: {
+          ...CANONICAL_SCHEDULE_OVER_CAPACITY.capacity,
+          peakCount: 2,
+        },
+      },
+      {
+        ...CANONICAL_SCHEDULE_OVER_CAPACITY,
+        capacity: {
+          ...CANONICAL_SCHEDULE_OVER_CAPACITY.capacity,
+          peakCount: 1,
         },
       },
       { ...CANONICAL_SCHEDULE_OVER_CAPACITY, fixtureGeneration: 1 },
