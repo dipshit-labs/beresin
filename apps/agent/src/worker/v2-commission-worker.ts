@@ -7,13 +7,16 @@ import type {
 import type { CommandDisposition } from '../queue/command-queue.ts'
 import type { RetryBudgetSnapshot, RunRetryBudget } from '../queue/retry-budget/types.ts'
 import type { ClaimedV2CommandRow, V2QueueCommand } from '../queue/v2-command-queue.ts'
-import type { V2ToolCallCollector } from '../v2/brief-evidence-tool.ts'
 import type {
   AnalyzeV2CommissionContext,
   V2BriefEvidenceTool,
   V2CommissionAnalysisOutcome,
   V2CommissionModelAdapter,
+  V2QuoteCalculationTool,
+  V2ScheduleCalculationTool,
+  V2WorkerTools,
 } from '../v2/model-adapter.ts'
+import type { V2ToolCallCollector } from '../v2/tool-runtime.ts'
 import type {
   TrustedV2Invocation,
   V2InvocationRejectionReason,
@@ -38,9 +41,9 @@ import {
   parseV2ClaimedCommandRow,
   StaleGenerationError,
 } from '../queue/v2-command-queue.ts'
-import { createV2ToolCallCollector, runWithV2ToolCallObserver } from '../v2/brief-evidence-tool.ts'
 import { validateV2Invocation } from '../v2/invocation.ts'
 import { createV2CommissionRequestContext } from '../v2/request-context.ts'
+import { createV2ToolCallCollector, runWithV2ToolCallObserver } from '../v2/tool-runtime.ts'
 import {
   V2AuthorizationDeniedError,
   V2InputUnavailableError,
@@ -71,8 +74,30 @@ export interface V2CommissionWorkerOptions {
   onError?: (err: unknown) => void
   pollIntervalMs?: number
   pool: pg.Pool
+  quoteCalculationTool?: V2QuoteCalculationTool
   retryBaseDelayMs?: number
+  scheduleCalculationTool?: V2ScheduleCalculationTool
   workerId: string
+}
+
+export function resolveV2WorkerTools(
+  options: Pick<
+    V2CommissionWorkerOptions,
+    'briefEvidenceTool' | 'quoteCalculationTool' | 'scheduleCalculationTool'
+  >,
+): V2WorkerTools | undefined {
+  const tools: V2WorkerTools = {
+    ...(options.briefEvidenceTool !== undefined
+      ? { readBriefEvidence: options.briefEvidenceTool }
+      : {}),
+    ...(options.quoteCalculationTool !== undefined
+      ? { calculateRunQuote: options.quoteCalculationTool }
+      : {}),
+    ...(options.scheduleCalculationTool !== undefined
+      ? { calculateRunSchedule: options.scheduleCalculationTool }
+      : {}),
+  }
+  return Object.keys(tools).length > 0 ? tools : undefined
 }
 
 export interface V2ProcessResult {
@@ -192,14 +217,18 @@ export class V2CommissionWorker {
   readonly #onError: (err: unknown) => void
   readonly #pollIntervalMs: number
   readonly #queue: V2Queue
+  readonly #quoteCalculationTool: V2QuoteCalculationTool | undefined
   readonly #retryBaseDelayMs: number | undefined
   readonly #retryBudgets: RetryBudgetStore
   #running = false
+  readonly #scheduleCalculationTool: V2ScheduleCalculationTool | undefined
   readonly #workerId: string
 
   constructor(options: V2CommissionWorkerOptions) {
     validateWorkerConfig(options)
     this.#briefEvidenceTool = options.briefEvidenceTool
+    this.#quoteCalculationTool = options.quoteCalculationTool
+    this.#scheduleCalculationTool = options.scheduleCalculationTool
     this.#deployment = options.deployment
     this.#expectedFixtureGeneration = options.expectedFixtureGeneration
     this.#modelAdapter = options.modelAdapter
@@ -431,6 +460,11 @@ export class V2CommissionWorker {
       const budgetSnapshot = await retryBudget.inspect()
       assertRetryBudgetCanDispatch(budgetSnapshot)
 
+      const tools = resolveV2WorkerTools({
+        briefEvidenceTool: this.#briefEvidenceTool,
+        quoteCalculationTool: this.#quoteCalculationTool,
+        scheduleCalculationTool: this.#scheduleCalculationTool,
+      })
       const analyzeInput: AnalyzeV2CommissionContext = {
         abortSignal: lease.signal,
         invocation,
@@ -440,9 +474,7 @@ export class V2CommissionWorker {
           ? { retryBaseDelayMs: this.#retryBaseDelayMs }
           : {}),
         retryBudget,
-        ...(this.#briefEvidenceTool !== undefined
-          ? { tools: { readBriefEvidence: this.#briefEvidenceTool } }
-          : {}),
+        ...(tools !== undefined ? { tools } : {}),
       }
 
       const outcome = await this.#resolveAnalysisOutcome({
