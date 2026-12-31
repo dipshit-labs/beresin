@@ -19,6 +19,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/dipshit-labs/beresin/apps/api/internal/scheduling"
 )
 
 const v2EventPeekBatchSize = 16
@@ -301,6 +303,8 @@ type workspacePolicyDefaults struct {
 }
 
 type boundV2Run struct {
+	deployment               string
+	fixtureGeneration        int64
 	runStatus                string
 	briefID                  uuid.UUID
 	staleInput               bool
@@ -733,6 +737,8 @@ func (c *V2EventConsumer) lockAndBindV2Event(
 	}
 
 	bound, current, err := lockCurrentV2Run(ctx, tx, row.RunID, committedInput, ws)
+	bound.deployment = c.deployment
+	bound.fixtureGeneration = *row.FixtureGeneration
 	if err == nil && current && bound.staleInput {
 		// A terminal event settles an otherwise current run even if its inputs changed.
 		// Started and tool activity still have no effect on stale work.
@@ -1039,8 +1045,13 @@ func loadBriefEvidenceSnapshot(ctx context.Context, tx pgx.Tx, briefID uuid.UUID
 	return snap, nil
 }
 
-func applyV2Completed(ctx context.Context, tx pgx.Tx, bound boundV2Run, event decodedV2Event) error {
-	terms, ok, err := validateAndBuildV2DraftTerms(ctx, tx, bound, event.Input, event.Completed)
+func applyV2Completed(
+	ctx context.Context,
+	tx pgx.Tx,
+	bound boundV2Run,
+	event decodedV2Event,
+) error {
+	terms, ok, err := validateAndBuildV2DraftTerms(ctx, tx, bound, event)
 	if err != nil {
 		return err
 	}
@@ -1077,6 +1088,7 @@ type v2CitationVerifier struct {
 	bound            boundV2Run
 	input            v2EventRunInput
 	briefSnap        briefEvidenceSnapshot
+	scheduleSnap     *scheduling.AuthorizedScheduleResult
 	hasServicePolicy bool
 	replyRevisions   map[uuid.UUID]int32
 	replyAnswers     map[uuid.UUID][]map[string]json.RawMessage
@@ -1190,23 +1202,136 @@ func (v *v2CitationVerifier) verify(ctx context.Context, citation v2Citation) (b
 		}
 		return permittedEvidenceText(text), nil
 
+	case scheduling.RefKindScheduleCalculation:
+		if v.scheduleSnap == nil ||
+			citation.Source.Revision != nil ||
+			citation.Source.ID != v.scheduleSnap.CalculationID ||
+			citation.Locator.Kind != "CalculationLine" {
+			return false, nil
+		}
+		return v.scheduleSnap.HasCalculationLine(citation.Locator.Pointer), nil
+
 	default:
-		// QuoteCalculation, ScheduleCalculation, File, RequestFormField, AddOn,
-		// DesignerInstruction, and InternalNote lack persisted verifiable evidence
-		// snapshots in this milestone and must not be accepted unverified.
+		// QuoteCalculation (#171), File, RequestFormField, AddOn,
+		// DesignerInstruction, and InternalNote remain rejected until verified.
 		return false, nil
 	}
+}
+
+func loadAuthorizedScheduleSnapshot(
+	ctx context.Context,
+	tx pgx.Tx,
+	bound boundV2Run,
+	event decodedV2Event,
+	scheduleID uuid.UUID,
+	briefSnap briefEvidenceSnapshot,
+) (*scheduling.AuthorizedScheduleResult, bool, error) {
+	if scheduleID == uuid.Nil || !briefSnap.found {
+		return nil, false, nil
+	}
+
+	var rawSnapshot []byte
+	err := tx.QueryRow(ctx, `
+		SELECT rsc.snapshot
+		FROM public.run_schedule_calculations rsc
+		JOIN public.agent_commands cmd
+		  ON cmd.id = rsc.command_id
+		 AND cmd.schema_version = rsc.schema_version
+		WHERE rsc.id = $1
+		  AND rsc.command_id = $2
+		  AND rsc.schema_version = 2
+		  AND cmd.command_type = 'AnalyzeCommission'
+		  AND cmd.persisted_mode = 'CommissionAgent'
+		  AND cmd.run_id = $3
+		  AND cmd.commission_id = $4
+		  AND cmd.workspace_id = $5
+		  AND cmd.deployment = $6
+		  AND cmd.fixture_generation = $7
+		  AND cmd.payload = jsonb_build_object('schemaVersion', 2, 'commandId', cmd.id, 'input', $8::jsonb)
+	`, scheduleID, event.CommandID, event.Input.RunID, event.Input.CommissionID, event.Input.WorkspaceID,
+		bound.deployment, bound.fixtureGeneration, event.RawInput).Scan(&rawSnapshot)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+
+	var snap scheduling.AuthorizedScheduleResult
+	if err := decodeStrictJSONValue(rawSnapshot, &snap); err != nil {
+		return nil, false, nil
+	}
+	if !validAuthorizedScheduleSnapshot(&snap, scheduleID, event.Input, briefSnap) {
+		return nil, false, nil
+	}
+	return &snap, true, nil
+}
+
+func validAuthorizedScheduleSnapshot(
+	snap *scheduling.AuthorizedScheduleResult,
+	scheduleID uuid.UUID,
+	input v2EventRunInput,
+	briefSnap briefEvidenceSnapshot,
+) bool {
+	if snap.Path != scheduling.PathAuthorizedSchedule ||
+		snap.CalculationID != scheduleID ||
+		snap.ScheduleRef.Kind != scheduling.RefKindScheduleCalculation ||
+		snap.ScheduleRef.ID != scheduleID ||
+		snap.CommissionID != input.CommissionID ||
+		snap.Commitment != scheduling.CommitmentScheduleEvaluationOnly ||
+		snap.ProposalMutated || snap.HoldMutated || snap.ProjectMutated ||
+		!snap.SnapshotImmutable || !snap.RedactedForCommissionOnly {
+		return false
+	}
+	if snap.Turnaround.ProjectionOrigin != scheduling.ProjectionOriginProposedStart ||
+		snap.Dates.AgreementDates != nil ||
+		snap.Dates.ProposedStartDate == nil || *snap.Dates.ProposedStartDate == "" ||
+		*snap.Dates.ProposedStartDate != snap.Turnaround.ProjectionStartDate ||
+		snap.Dates.ProjectedDeliveryDate == "" ||
+		snap.Dates.ProjectedDeliveryDate != snap.Turnaround.ProjectedDeliveryDate ||
+		snap.Turnaround.EstimatedTurnaroundWorkingDays < 1 ||
+		snap.Turnaround.CountedWorkingDays != snap.Turnaround.EstimatedTurnaroundWorkingDays ||
+		snap.Turnaround.PartialWorkingDaysCount != int64(len(snap.Turnaround.PartialWorkingDates)) ||
+		snap.Capacity.PeakCount < 1 || len(snap.Capacity.BusiestDates) == 0 || len(snap.Capacity.DailyBreakdown) == 0 {
+		return false
+	}
+	if !optionalInt64MatchesJSONInt(snap.DraftRevision, input.DraftRevision) {
+		return false
+	}
+	if !optionalStringEqual(snap.Dates.ClientPreferredDeadline, briefSnap.preferredDeadline) {
+		return false
+	}
+	if snap.QuoteRef != nil && (snap.QuoteRef.Kind != scheduling.RefKindQuoteCalculation || snap.QuoteRef.ID == uuid.Nil) {
+		return false
+	}
+	return true
+}
+
+func optionalInt64MatchesJSONInt(a *int64, b *jsonInt) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == int64(*b)
+}
+
+func optionalStringEqual(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func validateAndBuildV2DraftTerms(
 	ctx context.Context,
 	tx pgx.Tx,
 	bound boundV2Run,
-	input v2EventRunInput,
-	result v2AnalysisResult,
+	event decodedV2Event,
 ) (DraftTerms, bool, error) {
-	// Reject unverified calculation snapshot references until authoritative snapshot tables exist.
-	if result.QuoteRef != nil || result.ScheduleRef != nil {
+	input := event.Input
+	result := event.Completed
+
+	// Preserve existing Quote rejection; QuoteCalculation verification belongs to #171.
+	if result.QuoteRef != nil {
 		return DraftTerms{}, false, nil
 	}
 
@@ -1227,11 +1352,31 @@ func validateAndBuildV2DraftTerms(
 		return DraftTerms{}, false, err
 	}
 
+	var scheduleSnap *scheduling.AuthorizedScheduleResult
+	if result.ScheduleRef != nil {
+		if result.ScheduleRef.Kind != scheduling.RefKindScheduleCalculation ||
+			result.ScheduleRef.Revision != nil ||
+			result.ScheduleRef.ID == uuid.Nil {
+			return DraftTerms{}, false, nil
+		}
+		var ok bool
+		scheduleSnap, ok, err = loadAuthorizedScheduleSnapshot(
+			ctx, tx, bound, event, result.ScheduleRef.ID, briefSnap,
+		)
+		if err != nil {
+			return DraftTerms{}, false, err
+		}
+		if !ok {
+			return DraftTerms{}, false, nil
+		}
+	}
+
 	verifier := &v2CitationVerifier{
 		tx:               tx,
 		bound:            bound,
 		input:            input,
 		briefSnap:        briefSnap,
+		scheduleSnap:     scheduleSnap,
 		hasServicePolicy: hasServicePolicy,
 		replyRevisions:   replyRevisions,
 	}
