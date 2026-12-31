@@ -68,6 +68,7 @@ const PROBLEM_TITLES = Object.freeze({
   invalid_terms_document: 'Invalid Terms document',
   not_found: 'Not found',
   profile_revision_conflict: 'Profile revision conflict',
+  revision_exhausted: 'Revision limit reached',
   service_archived: 'Service is archived',
   service_revision_conflict: 'Service revision conflict',
   unauthorized: 'Unauthorized',
@@ -92,6 +93,11 @@ function isPositiveSafeInteger(value) {
     value >= 1 &&
     value <= Number.MAX_SAFE_INTEGER
   )
+}
+
+function checkRevisionIncrement(revision, key) {
+  if (revision < Number.MAX_SAFE_INTEGER) return null
+  return storefrontProblem(409, 'revision_exhausted', `/${key}`, `${key} is at its maximum`)
 }
 
 function isNonBlankWithinLimit(value, limit) {
@@ -315,7 +321,7 @@ function checkAllowedKeys(obj, allowedKeys) {
       return storefrontProblem(
         400,
         'invalid_request',
-        `/${key}`,
+        `/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`,
         `Unknown or read-only field: ${key}`,
       )
     }
@@ -505,10 +511,14 @@ export function createReferenceStorefront({
   proposalSnapshots = [],
   resolveLexicalDocument,
   services = [],
+  validatePublicEstimateRequest,
   workspaces = [],
 }) {
   if (typeof resolveLexicalDocument !== 'function') {
     throw new TypeError('createReferenceStorefront requires resolveLexicalDocument')
+  }
+  if (typeof validatePublicEstimateRequest !== 'function') {
+    throw new TypeError('createReferenceStorefront requires validatePublicEstimateRequest')
   }
 
   const accountMap = new Map(structuredClone(accounts).map(entry => [entry.accountId, entry]))
@@ -709,7 +719,7 @@ export function createReferenceStorefront({
       if (parsed.error) return parsed
       links.push(parsed.link)
     }
-    return { links }
+    return { links, usedIds: seenLinkIds }
   }
 
   function validateAvatarInput(rawAvatar, workspaceId) {
@@ -874,13 +884,15 @@ export function createReferenceStorefront({
       if (parsed.error) return parsed
       items.push(parsed.item)
     }
-    return { items }
+    return { items, usedIds: seenItemIds }
   }
 
   function prepareDisplayNameServiceUpdates(workspace, nextDisplayName) {
     const updates = []
     for (const service of serviceMap.values()) {
       if (service.workspaceId !== workspace.workspaceId || service.archivedAt !== null) continue
+      const revisionError = checkRevisionIncrement(service.serviceRevision, 'serviceRevision')
+      if (revisionError) return { error: revisionError }
       const nextRev = service.serviceRevision + 1
       const source = {
         baseEstimatedTurnaroundWorkingDays: service.pricingBasis.baseEstimatedTurnaroundWorkingDays,
@@ -1006,11 +1018,24 @@ export function createReferenceStorefront({
     return { changed: !isDeepStrictEqual(prevKey, nextKey), value: nextAvatar }
   }
 
+  function allocateUniqueId(usedIds) {
+    let id
+    do {
+      id = nextId()
+    } while (usedIds.has(id))
+    usedIds.add(id)
+    return id
+  }
+
   function resolveNextPortfolio(workspace, portfolioPlan, now) {
     if (portfolioPlan === undefined) return { changed: false, value: workspace.portfolio }
     const existingById = new Map(workspace.portfolio.map(item => [item.itemId, item]))
     const existingByMediaId = new Map(workspace.portfolio.map(item => [item.media.mediaId, item]))
-    const nextPortfolio = portfolioPlan.items.map((item, position) => {
+    const { items, usedIds } = portfolioPlan
+    if (items.some(item => item.itemId === null)) {
+      for (const id of existingById.keys()) usedIds.add(id)
+    }
+    const nextPortfolio = items.map((item, position) => {
       const existing = item.itemId
         ? existingById.get(item.itemId)
         : existingByMediaId.get(item.upload.mediaId)
@@ -1029,7 +1054,7 @@ export function createReferenceStorefront({
       return {
         caption: item.caption,
         createdAt: existing ? existing.createdAt : now,
-        itemId: item.itemId ?? nextId(),
+        itemId: item.itemId ?? allocateUniqueId(usedIds),
         position,
         title: item.title,
         updatedAt: itemChanged ? now : existing.updatedAt,
@@ -1076,9 +1101,13 @@ export function createReferenceStorefront({
 
   function resolveNextLinks(workspace, linksPlan) {
     if (linksPlan === undefined) return { changed: false, value: workspace.publicLinks }
-    const nextLinks = linksPlan.links.map(link => ({
+    const { links, usedIds } = linksPlan
+    if (links.some(link => link.linkId === null)) {
+      for (const link of workspace.publicLinks) usedIds.add(link.linkId)
+    }
+    const nextLinks = links.map(link => ({
       label: link.label,
-      linkId: link.linkId ?? nextId(),
+      linkId: link.linkId ?? allocateUniqueId(usedIds),
       url: link.url,
     }))
     return { changed: !isDeepStrictEqual(workspace.publicLinks, nextLinks), value: nextLinks }
@@ -1095,8 +1124,13 @@ export function createReferenceStorefront({
     const intakeChanged = fieldChanged(body, workspace, 'workspaceIntakeOpen')
     const biographyChanged = fieldChanged(body, workspace, 'biography')
     const avatarUpdate = resolveNextAvatar(workspace, plans.avatarPlan, now)
-    const linksUpdate = resolveNextLinks(workspace, plans.linksPlan)
-    const portfolioUpdate = resolveNextPortfolio(workspace, plans.portfolioPlan, now)
+    // A missing ID guarantees a collection change. Allocate only after preflight succeeds.
+    const linksUpdate = plans.linksPlan?.links.some(link => link.linkId === null)
+      ? null
+      : resolveNextLinks(workspace, plans.linksPlan)
+    const portfolioUpdate = plans.portfolioPlan?.items.some(item => item.itemId === null)
+      ? null
+      : resolveNextPortfolio(workspace, plans.portfolioPlan, now)
 
     const anyChanged =
       slugChanged ||
@@ -1105,15 +1139,21 @@ export function createReferenceStorefront({
       intakeChanged ||
       biographyChanged ||
       avatarUpdate.changed ||
+      linksUpdate === null ||
       linksUpdate.changed ||
+      portfolioUpdate === null ||
       portfolioUpdate.changed
     if (!anyChanged) return null
 
-    // Precompute and validate ALL non-archived Service term resolutions BEFORE mutating any state.
+    const revisionError = checkRevisionIncrement(workspace.profileRevision, 'profileRevision')
+    if (revisionError) return revisionError
     const prepared = displayNameChanged
       ? prepareDisplayNameServiceUpdates(workspace, body.publicDisplayName)
       : { updates: [] }
     if (prepared.error) return prepared.error
+    const nextLinks = linksUpdate ?? resolveNextLinks(workspace, plans.linksPlan)
+    const nextPortfolio =
+      portfolioUpdate ?? resolveNextPortfolio(workspace, plans.portfolioPlan, now)
 
     if (slugChanged) {
       workspace.retiredSlugs.push({ retiredAt: now, slug: workspace.designerSlug })
@@ -1127,8 +1167,8 @@ export function createReferenceStorefront({
     if (intakeChanged) workspace.workspaceIntakeOpen = body.workspaceIntakeOpen
     if (biographyChanged) workspace.biography = body.biography
     if (avatarUpdate.changed) workspace.avatar = avatarUpdate.value
-    if (linksUpdate.changed) workspace.publicLinks = linksUpdate.value
-    if (portfolioUpdate.changed) workspace.portfolio = portfolioUpdate.value
+    if (nextLinks.changed) workspace.publicLinks = nextLinks.value
+    if (nextPortfolio.changed) workspace.portfolio = nextPortfolio.value
     workspace.profileRevision += 1
     workspace.updatedAt = now
     applyPreparedServiceUpdates(prepared.updates, now)
@@ -1190,6 +1230,8 @@ export function createReferenceStorefront({
     if (publicDesignerName === workspace.publicDisplayName) {
       return { ok: true, result: projectOwnerWorkspaceProfile(workspace), status: 200 }
     }
+    const revisionError = checkRevisionIncrement(workspace.profileRevision, 'profileRevision')
+    if (revisionError) return revisionError
     const prepared = prepareDisplayNameServiceUpdates(workspace, publicDesignerName)
     if (prepared.error) return prepared.error
     workspace.publicDisplayName = publicDesignerName
@@ -1612,6 +1654,9 @@ export function createReferenceStorefront({
   function calculatePublicEstimate(designerSlug, serviceSlug, request) {
     const detail = getPublicServiceDetail(designerSlug, serviceSlug)
     if (!detail.ok) return detail
+    if (!validatePublicEstimateRequest(request)) {
+      return storefrontProblem(400, 'invalid_request')
+    }
     const matchedService = serviceMap.get(detail.result.serviceId)
     return evaluatePricing({
       basis: matchedService.pricingBasis,

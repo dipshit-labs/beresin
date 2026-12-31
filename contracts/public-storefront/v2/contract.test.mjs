@@ -199,9 +199,11 @@ function makeEngine(overrides = {}) {
     accounts: overrides.accounts ?? conformance.accounts,
     commissions: overrides.commissions ?? conformance.commissions,
     mediaUploads: overrides.mediaUploads ?? conformance.mediaUploads,
+    nextId: overrides.nextId,
     proposalSnapshots: overrides.proposalSnapshots ?? conformance.proposalSnapshots,
     resolveLexicalDocument,
     services: overrides.services ?? conformance.services,
+    validatePublicEstimateRequest: getV2Validator('PublicEstimateRequest'),
     workspaces: overrides.workspaces ?? conformance.workspaces,
   })
 }
@@ -662,6 +664,89 @@ test('4b. Multi-Service 40,000-code-point publicDisplayName overflow rolls back 
   assert.deepStrictEqual(engine.inspectState(), before)
 })
 
+test('4c. Profile and Service revision exhaustion preserves state and snapshots', () => {
+  const maxRevision = Number.MAX_SAFE_INTEGER
+  const workspaceId = nadiaCtx.session.workspaceId
+  const workspaces = structuredClone(conformance.workspaces)
+  workspaces.find(workspace => workspace.workspaceId === workspaceId).profileRevision =
+    maxRevision - 1
+  const services = structuredClone(conformance.services)
+  const avatar = services.find(service => service.serviceId === SERVICE_AVATAR_ID)
+  avatar.serviceRevision = maxRevision - 1
+  avatar.pricingBasis.serviceRevision = maxRevision - 1
+  avatar.pricingBasis.effectivePolicyRef.revision = maxRevision - 1
+  avatar.effectivePolicy.effectivePolicyRef.revision = maxRevision - 1
+  avatar.effectivePolicy.resolvedTerms.serviceRevision = maxRevision - 1
+  avatar.effectivePolicy.resolvedTerms.sourcePolicyRef.revision = maxRevision - 1
+  avatar.requestForm.serviceRevision = maxRevision - 1
+
+  const engine = makeEngine({ services, workspaces })
+  const avatarState = state =>
+    state.services.find(service => service.serviceId === SERVICE_AVATAR_ID)
+  const before = avatarState(engine.inspectState()).revisions[maxRevision - 1]
+  const update = engine.updateWorkspaceProfile(nadiaCtx, { publicDisplayName: 'Nadia Studio' })
+  assert.equal(update.ok, true)
+  assert.equal(update.result.profileRevision, maxRevision)
+  const atMax = engine.inspectState()
+  assert.equal(avatarState(atMax).serviceRevision, maxRevision)
+  assert.deepStrictEqual(avatarState(atMax).revisions[maxRevision - 1], before)
+
+  assert.equal(
+    engine.updateWorkspaceProfile(nadiaCtx, { publicDisplayName: 'Nadia Studio' }).ok,
+    true,
+  )
+  assert.equal(engine.syncPublicDesignerNameFromDefaultPolicy(workspaceId, 'Nadia Studio').ok, true)
+  assertProblem(
+    engine.updateWorkspaceProfile(nadiaCtx, { designerSlug: 'nadia-blocked' }),
+    409,
+    'revision_exhausted',
+    '/profileRevision',
+  )
+  assertProblem(
+    engine.syncPublicDesignerNameFromDefaultPolicy(workspaceId, 'Nadia Blocked'),
+    409,
+    'revision_exhausted',
+    '/profileRevision',
+  )
+  assert.deepStrictEqual(engine.inspectState(), atMax)
+
+  const blocked = makeEngine({
+    services: atMax.services
+      .toReversed()
+      .map(service => ({ ...service, revisions: Object.values(service.revisions) })),
+    nextId: () => assert.fail('A rejected cascade must not allocate IDs'),
+  })
+  const beforeCascade = blocked.inspectState()
+  assertProblem(
+    blocked.updateWorkspaceProfile(nadiaCtx, {
+      designerSlug: 'nadia-blocked',
+      publicDisplayName: 'Nadia Blocked',
+      publicLinks: [{ label: 'Website', url: 'https://nadia.example' }],
+    }),
+    409,
+    'revision_exhausted',
+    '/serviceRevision',
+  )
+  assert.deepStrictEqual(blocked.inspectState(), beforeCascade)
+  assertProblem(
+    blocked.syncPublicDesignerNameFromDefaultPolicy(workspaceId, 'Nadia Blocked'),
+    409,
+    'revision_exhausted',
+    '/serviceRevision',
+  )
+  assert.deepStrictEqual(blocked.inspectState(), beforeCascade)
+  const storefront = blocked.updateWorkspaceServiceStorefront(nadiaCtx, SERVICE_AVATAR_ID, {
+    expectedServiceRevision: maxRevision,
+    serviceIntakeOpen: false,
+  })
+  assert.equal(storefront.ok, true)
+  assert.equal(storefront.result.serviceRevision, maxRevision)
+  assert.deepStrictEqual(
+    avatarState(blocked.inspectState()).revisions,
+    avatarState(beforeCascade).revisions,
+  )
+})
+
 test('5. Independent publication, Workspace Intake, Service Intake, and idempotent Archive lifecycle', () => {
   const engine = makeEngine()
   const before = engine.inspectState()
@@ -1058,12 +1143,11 @@ test('7. PublicServiceDetail pricing parity with authorized basis and direct ret
     ],
   }
 
-  const publicEstimate = evaluatePricing({
-    basis: detail.result.pricingBasis,
-    currentCatalogRevision: 1,
-    path: 'public_estimate',
-    request: estimateRequest,
-  })
+  const publicEstimate = engine.calculatePublicEstimate(
+    'demo-studio',
+    'ilustrasi-avatar',
+    estimateRequest,
+  )
   const authorizedQuote = evaluatePricing({
     basis: authorizedService.pricingBasis,
     boundServiceRevision: 1,
@@ -1122,6 +1206,43 @@ test('7. PublicServiceDetail pricing parity with authorized basis and direct ret
   }
   assert.equal(validateUnauthReturn('/workspace/settings'), false)
   assert.equal(validateSafeReturn('/workspace/settings'), true)
+})
+
+test('7b. Public estimate rejects malformed requests before pricing', () => {
+  const engine = makeEngine()
+  const selection = { addOnId: '32000000-0000-4000-8000-000000000001', quantity: 1 }
+  for (const request of [
+    { answers: [], selections: [] },
+    { selections: [], serviceRevision: 1 },
+    { answers: [], serviceRevision: 1 },
+    { answers: [], selections: [], serviceRevision: 1, unexpected: true },
+    { answers: [], selections: [selection, { ...selection }], serviceRevision: 1 },
+  ]) {
+    assertProblem(
+      engine.calculatePublicEstimate('demo-studio', 'ilustrasi-avatar', request),
+      400,
+      'invalid_request',
+    )
+  }
+})
+
+test('7c. Unknown field pointers escape top-level and nested segments', () => {
+  const engine = makeEngine()
+  const extra = { 'meta~1/key': true }
+  assertProblem(
+    engine.updateWorkspaceProfile(nadiaCtx, extra),
+    400,
+    'invalid_request',
+    '/meta~01~1key',
+  )
+  assertProblem(
+    engine.updateWorkspaceProfile(nadiaCtx, {
+      publicLinks: [{ label: 'Website', url: 'https://nadia.example', ...extra }],
+    }),
+    400,
+    'invalid_request',
+    '/publicLinks/0/meta~01~1key',
+  )
 })
 
 test('8. Auth, CSRF, optimistic concurrency, malformed patches, unsafe URLs, and Unicode code-point bounds', () => {
@@ -1426,5 +1547,62 @@ test('9. Preserved pre-#138 HTTP v2, HTTP v1 public catalog, and HTTP internal v
     assert.equal(match.method, baseline.method)
     assert.equal(match.path, baseline.path)
     assert.equal(match.security, baseline.security)
+  }
+})
+
+test('10. Generated Profile collection IDs avoid existing, supplied, and newly allocated IDs', () => {
+  const [existing, supplied, first, second] = [1, 2, 3, 4].map(
+    value => `91000000-0000-4000-8000-${String(value).padStart(12, '0')}`,
+  )
+  const workspaces = structuredClone(conformance.workspaces)
+  const workspace = workspaces.find(entry => entry.workspaceId === nadiaCtx.session.workspaceId)
+  workspace.publicLinks[0].linkId = existing
+  workspace.portfolio[0].itemId = existing
+  const mediaId = workspace.portfolio[0].media.mediaId
+  const upload = conformance.mediaUploads.find(entry => entry.mediaId === mediaId)
+  const extraUploads = [
+    { ...upload, mediaId: '41000000-0000-4000-8000-000000000011' },
+    { ...upload, mediaId: '41000000-0000-4000-8000-000000000012' },
+  ]
+  const mediaUploads = [...conformance.mediaUploads, ...extraUploads]
+  const variants = [
+    {
+      field: 'publicLinks',
+      idKey: 'linkId',
+      entries: [
+        { label: 'First', url: 'https://first.example' },
+        { label: 'Second', url: 'https://second.example' },
+        { label: 'Supplied', linkId: supplied, url: 'https://supplied.example' },
+      ],
+    },
+    {
+      field: 'portfolio',
+      idKey: 'itemId',
+      entries: [upload, ...extraUploads].map((entry, index) => ({
+        caption: null,
+        mediaId: entry.mediaId,
+        title: `Portfolio ${index}`,
+        ...(index === 2 ? { itemId: supplied } : {}),
+      })),
+    },
+  ]
+
+  for (const { field, idKey, entries } of variants) {
+    const candidates = [existing, supplied, first, first, second].values()
+    const engine = makeEngine({
+      mediaUploads,
+      workspaces,
+      nextId: () => {
+        const candidate = candidates.next()
+        assert.equal(candidate.done, false)
+        return candidate.value
+      },
+    })
+    const update = engine.updateWorkspaceProfile(nadiaCtx, { [field]: entries })
+    assert.equal(update.ok, true)
+    assert.deepStrictEqual(
+      update.result[field].map(entry => entry[idKey]),
+      [first, second, supplied],
+    )
   }
 })

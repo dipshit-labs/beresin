@@ -1151,6 +1151,11 @@
       "operations": ["updateWorkspaceServiceStorefront", "createWorkspaceServiceSampleUpload"]
     },
     {
+      "status": 409,
+      "code": "revision_exhausted",
+      "operations": ["updateWorkspaceProfile"]
+    },
+    {
       "status": 422,
       "code": "invalid_profile_configuration",
       "operations": ["updateWorkspaceProfile"]
