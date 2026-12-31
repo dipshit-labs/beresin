@@ -878,6 +878,8 @@ paths:
 
         For a new submission, recheck the Service revision and both Intake settings. Validate fields, types, required answers and option IDs against the effective Request Form. Accept each applicable field once. Resolve visible standalone Add-ons and derive linked Add-ons from validated answers. Reject duplicate or incompatible choices and selections, including an explicit selection for an Add-on derived from an answer. Never trust Client-supplied prices. A budget uses the Workspace currency.
 
+        Malformed JSON, schema violations, `uniqueItems` exact duplicates, six or more attachments and injected price or identity fields remain `400 invalid_request`. A missing, repeated or malformed `Idempotency-Key` header remains `400 invalid_idempotency_key`. On a structurally valid submission, missing one or more required answers from the effective Request Form returns `422 missing_required_field` using `BriefMissingRequiredFieldProblem` and omits `errors` because no request body value exists to point at. On a structurally valid submission, an invalid supplied answer returns `422 invalid_field_answer` using `BriefInvalidFieldAnswerProblem`. Invalid supplied answers cover an unknown or duplicate `fieldId`, an answer `type` mismatch, an unavailable choice `optionId` and constraint violations. Constraint violations cover text `minLength` or `maxLength` counted in Unicode code points, choice cardinality or selection bounds, numeric `min`, `max` or `integerOnly`, calendar date `minDate` or `maxDate` and file field `maxFiles`. When `invalid_field_answer` includes `errors`, each entry points to the existing affected value under `/answers/<index>`, optionally followed by `/fieldId`, `/type`, `/value` or `/value/<itemIndex>`. Never invent pointers. Never misclassify Request Form answer failures as attachment failures `attachment_claim_expired` or `invalid_attachment_claim`, or as public Add-on and pricing failures `missing_required_addon_group`, `addon_quantity_exceeds_maximum`, `duplicate_addon_selection`, `duplicate_linked_addon_selection`, `conflicting_addon_selection`, `invalid_addon_selection` or `pricing_calculation_overflow`.
+
         Validate no more than five distinct uploads across the entire Brief, including file fields. Verify each claim's token, scope, optional field, expiration and availability. Check that the file was uploaded and that its actual type and size match the reservation and allowed limits. File answers reference IDs in `attachments` whose claims are bound to the same field. Each field-bound claim must appear in that field's answer. Unbound claims are general Brief attachments and cannot satisfy a file field. Reject a repeated file ID even if the claim is written differently. A file ID alone is not proof. Return 422 with a JSON Pointer into `/attachments` for each reported invalid claim. Return `attachment_claim_expired` only for a matching expired claim, and `invalid_attachment_claim` for invalid, mismatched, used, incomplete or unavailable claims without exposing cross-scope data. Preserve unaffected answers and attachments. Replace only the affected uploads and submit a changed body under a new key.
 
         In one transaction create the Request and its Commission, save the immutable Brief and Service revision basis, consume the claims, record the receipt binding and enqueue one Analysis Run. A failed submission has no partial business writes and consumes no claims. Return 201 after commit without waiting for analysis. No booking or Capacity reservation occurs. Do not return Run IDs, worker status, model output, internal failures, credentials or other private analysis data. A post-commit analysis failure is not a failed Client submission and does not block manual work.
@@ -918,7 +920,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/Unprocessable'
+          $ref: '#/components/responses/BriefSubmissionUnprocessable'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
@@ -2031,6 +2033,20 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    BriefSubmissionUnprocessable:
+      description: >-
+        Domain validation failure returned by `submitBrief`.
+        Missing required answers return `422 missing_required_field` using `BriefMissingRequiredFieldProblem` with `errors` omitted.
+        Invalid supplied answers return `422 invalid_field_answer` using `BriefInvalidFieldAnswerProblem` with optional pointers under `/answers/<index>`.
+        Attachment claim failures `attachment_claim_expired` and `invalid_attachment_claim`, plus Add-on and pricing failures, keep the standard `Problem` shape with status `422`.
+        Every response sends `Cache-Control: no-store`.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BriefSubmissionUnprocessableProblem'
     TooManyRequests:
       description: Too many requests. Wait before retrying.
       headers:
@@ -2134,7 +2150,7 @@ components:
             properties:
               pointer:
                 type: string
-                description: JSON Pointer to the affected request body value. An attachment pointer includes its array index.
+                description: JSON Pointer to an existing affected request body value. Omit errors when no request body value exists, such as a missing required field. Attachment and answer pointers include their array index.
               message:
                 type: string
     RegistrationDisabledProblem:
@@ -2778,6 +2794,108 @@ components:
           description: Stable same-origin private Commission page for commissionId. This URL grants no access.
         briefVersion:
           $ref: '#/components/schemas/Revision'
+    BriefMissingRequiredFieldProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 422 RFC 9457 problem returned by `submitBrief` when a structurally valid submission omits one or more required answers from the effective Request Form.
+        This problem omits `errors` because no request body value exists to point at.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Problem type URI reference as defined in RFC 9457.
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 422
+        code:
+          type: string
+          const: missing_required_field
+          description: Stable problem code for missing required Request Form answers. Do not branch on title or detail.
+        detail:
+          type: string
+          minLength: 1
+          description: Optional non-disclosing summary.
+    BriefInvalidFieldAnswerProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 422 RFC 9457 problem returned by `submitBrief` when a structurally valid submission includes an invalid answer value.
+        When `errors` is present, each pointer identifies the existing affected value under `/answers/<index>`.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Problem type URI reference as defined in RFC 9457.
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 422
+        code:
+          type: string
+          const: invalid_field_answer
+          description: Stable problem code for invalid supplied Request Form answers. Do not branch on title or detail.
+        detail:
+          type: string
+          minLength: 1
+          description: Optional non-disclosing summary.
+        errors:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                format: json-pointer
+                minLength: 1
+                pattern: '^/answers/(?:0|[1-9][0-9]*)(?:/(?:fieldId|type|value(?:/(?:0|[1-9][0-9]*))?))?$'
+                description: JSON Pointer to the existing affected answer entry or value under `/answers/<index>`.
+              message:
+                type: string
+                minLength: 1
+    BriefSubmissionUnprocessableProblem:
+      description: >-
+        RFC 9457 422 problem returned by `submitBrief`.
+        Missing required answers return `BriefMissingRequiredFieldProblem` with code `missing_required_field` and no `errors`.
+        Invalid supplied answers return `BriefInvalidFieldAnswerProblem` with code `invalid_field_answer` and optional `/answers/...` pointers.
+        Preserved attachment claim and Add-on and pricing 422 failures keep the standard `Problem` shape with status `422`.
+      oneOf:
+        - $ref: '#/components/schemas/BriefMissingRequiredFieldProblem'
+        - $ref: '#/components/schemas/BriefInvalidFieldAnswerProblem'
+        - allOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: object
+              properties:
+                status:
+                  const: 422
+                code:
+                  not:
+                    enum:
+                      - missing_required_field
+                      - invalid_field_answer
+                      - invalid_request
+                      - invalid_idempotency_key
+                      - bad_request
+                      - unauthorized
+                      - cross_origin_forbidden
+                      - email_verification_required
+                      - self_commission_not_allowed
+                      - not_found
+                      - intake_closed
+                      - service_changed
+                      - idempotency_key_conflict
+                      - rate_limited
+                      - service_unavailable
     PositiveQuantity:
       type: integer
       minimum: 1
