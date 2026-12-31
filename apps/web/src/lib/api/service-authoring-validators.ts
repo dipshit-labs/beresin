@@ -80,13 +80,22 @@ export function isValidEffectivePolicyFieldProvenance(value: unknown): boolean {
   )
 }
 
+function containsUnresolvedDynamicField(node: unknown): boolean {
+  if (!isRecord(node)) return false
+  if (node.type === 'dynamic-field') return true
+  if (Array.isArray(node.children)) {
+    return node.children.some(child => containsUnresolvedDynamicField(child))
+  }
+  return false
+}
+
 export function isValidResolvedLexicalTermsDocument(value: unknown): boolean {
   if (!isRecord(value) || !isRecord(value.sourcePolicyRef) || !isRecord(value.root)) return false
   return (
     value.schemaVersion === 1 &&
     value.editor === 'lexical' &&
     isPositiveSafeInt(value.serviceRevision) &&
-    !JSON.stringify(value.root).includes('"type":"dynamic-field"')
+    !containsUnresolvedDynamicField(value.root)
   )
 }
 
@@ -96,7 +105,7 @@ export function isValidPublicResolvedLexicalTermsDocument(value: unknown): boole
     value.schemaVersion === 1 &&
     value.editor === 'lexical' &&
     isPositiveSafeInt(value.serviceRevision) &&
-    !JSON.stringify(value.root).includes('"type":"dynamic-field"')
+    !containsUnresolvedDynamicField(value.root)
   )
 }
 
@@ -285,7 +294,27 @@ export function isValidWorkspaceServiceListResponse(
 
 export function isValidPublicServiceDetail(value: unknown): value is PublicServiceDetail {
   if (!isRecord(value) || !isRecord(value.pricingBasis)) return false
-  if ('serviceAgentGuidance' in value || 'workspaceId' in value) return false
+  if (
+    'serviceAgentGuidance' in value ||
+    'workspaceId' in value ||
+    'accountEmail' in value ||
+    'published' in value
+  ) {
+    return false
+  }
+  if (
+    'samples' in value &&
+    (!Array.isArray(value.samples) ||
+      value.samples.some(sample => !isRecord(sample) || 'storageKey' in sample))
+  ) {
+    return false
+  }
+  if (
+    'slugResolution' in value &&
+    (!isRecord(value.slugResolution) || value.slugResolution.destinationKind !== 'direct_service')
+  ) {
+    return false
+  }
   return (
     typeof value.serviceId === 'string' &&
     isPositiveSafeInt(value.serviceRevision) &&

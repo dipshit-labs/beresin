@@ -14,7 +14,10 @@ import type {
   WorkspaceDefaultPolicy,
 } from '@/lib/api/service-authoring-v2'
 
+import { cn } from 'cn'
 import { Lock, Settings2 } from 'lucide-react'
+
+import { Button, Card, Textarea, TextInput } from '@/components/ui'
 
 import { LexicalTermsEditor } from './lexical-terms-editor'
 import { LexicalTermsRenderer } from './lexical-terms-renderer'
@@ -24,15 +27,15 @@ export interface PolicyTermsSectionProps {
   readonly disabled?: boolean
   readonly draft: ServiceAuthoringDraft
   readonly issues: readonly ValidationIssue[]
-  readonly onChange: (next: ServiceAuthoringDraft) => void
   readonly onOpenWorkspaceDefaultDialog: () => void
+  readonly onUpdatePolicy: (patch: Partial<ServiceAuthoringDraft['policyConfiguration']>) => void
   readonly persistedService: AuthorizedServiceAuthoringRecord | null
   readonly serverFieldErrors: Readonly<Record<string, string>>
   readonly workspaceDefault: WorkspaceDefaultPolicy
 }
 
 function sourceLabel(source: PolicyFieldSource): string {
-  return source === 'service_override' ? 'Khusus layanan ini' : 'Bawaan workspace'
+  return source === 'service_override' ? 'Khusus layanan ini' : 'Bawaan ruang kerja'
 }
 
 interface PolicyModeButtonsProps {
@@ -43,27 +46,34 @@ interface PolicyModeButtonsProps {
 }
 
 function PolicyModeButtons({ disabled, mode, onInherit, onOverride }: PolicyModeButtonsProps) {
-  const activeClass = 'border-(--m04-accent) bg-(--m04-accent-soft) text-(--m04-accent)'
   return (
-    <div className="flex items-center gap-1.5">
-      <button
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Button
         aria-pressed={mode === 'inherit'}
-        className={`m04-btn min-h-8 px-2.5 py-1 text-xs ${mode === 'inherit' ? activeClass : ''}`}
         disabled={disabled}
-        type="button"
+        size="sm"
+        variant="outline"
         onClick={onInherit}
+        className={cn(
+          mode === 'inherit' &&
+            'border-brand-primary bg-brand-primary-soft text-brand-primary hover:bg-brand-primary-soft',
+        )}
       >
-        Ikuti bawaan workspace
-      </button>
-      <button
+        Ikuti bawaan ruang kerja
+      </Button>
+      <Button
         aria-pressed={mode === 'override'}
-        className={`m04-btn min-h-8 px-2.5 py-1 text-xs ${mode === 'override' ? activeClass : ''}`}
         disabled={disabled}
-        type="button"
+        size="sm"
+        variant="outline"
         onClick={onOverride}
+        className={cn(
+          mode === 'override' &&
+            'border-brand-primary bg-brand-primary-soft text-brand-primary hover:bg-brand-primary-soft',
+        )}
       >
         Atur khusus layanan
-      </button>
+      </Button>
     </div>
   )
 }
@@ -91,19 +101,20 @@ function PolicyRuleCard({
 }) {
   return (
     <div
-      className={
+      className={cn(
+        'rounded-xl border p-4',
         isPrivate
-          ? 'rounded-xl border border-(--m04-private-border) bg-(--m04-bg-private) p-4'
-          : 'rounded-xl border border-(--m04-border-hairline) bg-(--m04-bg-work) p-4'
-      }
+          ? 'border-border-strong bg-surface-private'
+          : 'border-border-subtle bg-surface-work',
+      )}
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-(--m04-ink-primary)">
+          <h3 className="text-ink-primary flex items-center gap-1.5 text-sm font-semibold">
             {icon}
             <span>{title}</span>
           </h3>
-          <p className="text-xs text-(--m04-ink-muted)">{description}</p>
+          <p className="text-ink-muted text-xs text-pretty">{description}</p>
         </div>
         <PolicyModeButtons
           disabled={disabled}
@@ -129,32 +140,33 @@ function EffectiveTermsComparison({
   return (
     <div
       aria-labelledby="effective-terms-compare-title"
-      className="rounded-xl border border-(--m04-border-hairline) bg-(--m04-bg-public) p-4"
+      className="border-border-subtle bg-surface-canvas rounded-xl border p-4"
     >
       <div className="mb-3">
         <h3
-          className="text-sm font-semibold text-(--m04-ink-primary)"
+          className="font-display text-ink-primary text-sm font-bold"
           id="effective-terms-compare-title"
         >
           Perbandingan ketentuan berlaku sebelum dan sesudah perubahan
         </h3>
-        <p className="text-xs text-(--m04-ink-muted)">
+        <p className="text-ink-muted text-xs text-pretty">
           Bandingkan hasil akhir ketentuan setelah pewarisan, override, dan substitusi 5 field
-          dinamis (pratinjau ilustratif; server menetapkan revisi final saat disimpan).
+          dinamis. Pratinjau ini bersifat ilustratif karena server menetapkan revisi final saat
+          disimpan.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div className="rounded-lg border border-(--m04-border-hairline) bg-white p-3.5">
+        <div className="border-border-subtle bg-surface-card rounded-xl border p-3.5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-xs font-semibold text-(--m04-ink-primary)">
+            <span className="text-ink-primary text-xs font-semibold">
               Sebelum disimpan{' '}
               {persistedService
                 ? `(Revisi ${persistedService.serviceRevision})`
                 : '(Belum tersimpan)'}
             </span>
             {beforePolicy ? (
-              <span className="m04-pill">
+              <span className="border-border-subtle bg-surface-subtle text-ink-secondary inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium">
                 {sourceLabel(beforePolicy.fieldSources.termsDocument)}
               </span>
             ) : null}
@@ -162,59 +174,57 @@ function EffectiveTermsComparison({
 
           {beforePolicy ? (
             <div className="space-y-2.5 text-xs">
-              <div className="flex flex-wrap gap-1.5 text-[11px] text-(--m04-ink-muted)">
-                <span className="m04-tabular rounded bg-(--m04-bg-work) px-1.5 py-0.5">
+              <div className="text-ink-muted flex flex-wrap gap-1.5 text-[11px]">
+                <span className="bg-surface-work rounded px-1.5 py-0.5 tabular-nums">
                   Revisi {beforePolicy.includedRevisionCount} (
                   {sourceLabel(beforePolicy.fieldSources.includedRevisionCount)})
                 </span>
-                <span className="rounded bg-(--m04-bg-work) px-1.5 py-0.5">
-                  Hak pakai · {sourceLabel(beforePolicy.fieldSources.offeredUsageRights)}
+                <span className="bg-surface-work rounded px-1.5 py-0.5">
+                  Hak pakai ({sourceLabel(beforePolicy.fieldSources.offeredUsageRights)})
                 </span>
               </div>
-              <p className="text-xs text-(--m04-ink-secondary)">
-                <strong className="block text-(--m04-ink-primary)">Hak pakai</strong>
+              <p className="text-ink-secondary text-xs text-pretty">
+                <strong className="text-ink-primary block">Hak pakai</strong>
                 {beforePolicy.offeredUsageRights}
               </p>
-              <div className="border-t border-(--m04-border-hairline) pt-2">
+              <div className="border-border-subtle border-t pt-2">
                 <LexicalTermsRenderer document={beforePolicy.resolvedTerms} />
               </div>
             </div>
           ) : (
-            <p className="text-xs text-(--m04-ink-muted)">
-              Layanan baru belum memiliki revisi tersimpan.
-            </p>
+            <p className="text-ink-muted text-xs">Layanan baru belum memiliki revisi tersimpan.</p>
           )}
         </div>
 
-        <div className="rounded-lg border border-(--m04-accent-border) bg-white p-3.5">
+        <div className="border-brand-primary-border bg-surface-card rounded-xl border p-3.5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-xs font-semibold text-(--m04-accent)">
-              Sesudah perubahan (Draft saat ini)
+            <span className="text-brand-primary text-xs font-semibold">
+              Sesudah perubahan (Draf saat ini)
             </span>
-            <span className="m04-pill m04-pill-accent">
+            <span className="border-brand-primary-border bg-brand-primary-soft text-brand-primary inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium">
               {sourceLabel(afterEffective.fieldSources.termsDocument)}
             </span>
           </div>
 
           <div className="space-y-2.5 text-xs">
-            <div className="flex flex-wrap gap-1.5 text-[11px] text-(--m04-ink-muted)">
-              <span className="m04-tabular rounded bg-(--m04-accent-soft) px-1.5 py-0.5 text-(--m04-ink-primary)">
+            <div className="text-ink-muted flex flex-wrap gap-1.5 text-[11px]">
+              <span className="bg-brand-primary-soft text-ink-primary rounded px-1.5 py-0.5 tabular-nums">
                 Revisi {afterEffective.includedRevisionCount} (
                 {sourceLabel(afterEffective.fieldSources.includedRevisionCount)})
               </span>
-              <span className="rounded bg-(--m04-accent-soft) px-1.5 py-0.5 text-(--m04-ink-primary)">
-                Hak pakai · {sourceLabel(afterEffective.fieldSources.offeredUsageRights)}
+              <span className="bg-brand-primary-soft text-ink-primary rounded px-1.5 py-0.5">
+                Hak pakai ({sourceLabel(afterEffective.fieldSources.offeredUsageRights)})
               </span>
             </div>
-            <p className="text-xs text-(--m04-ink-secondary)">
-              <strong className="block text-(--m04-ink-primary)">Hak pakai</strong>
+            <p className="text-ink-secondary text-xs text-pretty">
+              <strong className="text-ink-primary block">Hak pakai</strong>
               {afterEffective.offeredUsageRights}
             </p>
-            <div className="border-t border-(--m04-border-hairline) pt-2">
+            <div className="border-border-subtle border-t pt-2">
               {afterEffective.resolvedTerms ? (
                 <LexicalTermsRenderer document={afterEffective.resolvedTerms} />
               ) : (
-                <p className="text-xs font-medium text-(--m04-danger-fg)" role="alert">
+                <p className="text-feedback-danger-fg text-xs font-medium">
                   {afterEffective.termsError ?? 'Dokumen ketentuan perlu diperbaiki dulu.'}
                 </p>
               )}
@@ -234,11 +244,11 @@ function getPolicyFieldErrors(
     privateGuidanceError:
       issues.find(i => i.fieldId === 'field-policy-private-guidance')?.message ??
       serverFieldErrors['policyConfiguration.privatePolicyGuidance.value'] ??
-      null,
+      undefined,
     revisionsError:
       issues.find(i => i.fieldId === 'field-policy-revisions')?.message ??
       serverFieldErrors['policyConfiguration.includedRevisionCount.value'] ??
-      null,
+      undefined,
     termsServerError:
       Object.entries(serverFieldErrors).find(([key]) =>
         key.startsWith('policyConfiguration.termsDocument'),
@@ -246,7 +256,7 @@ function getPolicyFieldErrors(
     usageRightsError:
       issues.find(i => i.fieldId === 'field-policy-usage-rights')?.message ??
       serverFieldErrors['policyConfiguration.offeredUsageRights.value'] ??
-      null,
+      undefined,
   }
 }
 
@@ -258,33 +268,28 @@ function RevisionCountRuleBody({
   workspaceDefaultCount,
 }: {
   readonly disabled: boolean
-  readonly error: string | null
+  readonly error: string | undefined
   readonly rule: ServiceAuthoringDraft['policyConfiguration']['includedRevisionCount']
   readonly workspaceDefaultCount: number
   readonly onChange: (value: number) => void
 }) {
   if (rule.mode === 'inherit') {
     return (
-      <p className="m04-tabular rounded-lg border border-(--m04-border-hairline) bg-white px-3 py-2 text-sm text-(--m04-ink-secondary)">
-        Mengikuti bawaan workspace —{' '}
-        <strong className="text-(--m04-ink-primary)">{workspaceDefaultCount} kali revisi</strong>
+      <p className="border-border-subtle bg-surface-card text-ink-secondary rounded-lg border px-3 py-2 text-sm tabular-nums">
+        Mengikuti bawaan ruang kerja,{' '}
+        <strong className="text-ink-primary">{workspaceDefaultCount} kali revisi</strong>.
       </p>
     )
   }
   return (
     <div className="max-w-xs">
-      <label
-        className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-        htmlFor="field-policy-revisions"
-      >
-        Jumlah revisi khusus layanan (0 sampai 999)
-      </label>
-      <input
-        aria-invalid={error ? 'true' : undefined}
-        className="m04-input m04-tabular"
+      <TextInput
+        className="tabular-nums"
         disabled={disabled}
+        error={error}
         id="field-policy-revisions"
         inputMode="numeric"
+        label="Jumlah revisi khusus layanan (0 sampai 999)"
         max={999}
         min={0}
         type="number"
@@ -294,7 +299,6 @@ function RevisionCountRuleBody({
           onChange(Number.isFinite(parsed) ? parsed : 0)
         }}
       />
-      {error ? <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)">{error}</p> : null}
     </div>
   )
 }
@@ -307,39 +311,31 @@ function UsageRightsRuleBody({
   workspaceDefaultRights,
 }: {
   readonly disabled: boolean
-  readonly error: string | null
+  readonly error: string | undefined
   readonly rule: ServiceAuthoringDraft['policyConfiguration']['offeredUsageRights']
   readonly workspaceDefaultRights: string
   readonly onChange: (value: string) => void
 }) {
   if (rule.mode === 'inherit') {
     return (
-      <p className="rounded-lg border border-(--m04-border-hairline) bg-white px-3 py-2 text-sm text-(--m04-ink-secondary)">
+      <p className="border-border-subtle bg-surface-card text-ink-secondary rounded-lg border px-3 py-2 text-sm text-pretty">
         {workspaceDefaultRights}
       </p>
     )
   }
   return (
-    <div>
-      <label
-        className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-        htmlFor="field-policy-usage-rights"
-      >
-        Hak pakai khusus layanan ini
-      </label>
-      <textarea
-        aria-invalid={error ? 'true' : undefined}
-        className="m04-input min-h-20 resize-y bg-white"
-        disabled={disabled}
-        id="field-policy-usage-rights"
-        maxLength={500}
-        placeholder="Publikasi digital dan cetak poster hingga 500 lembar untuk 1 acara musik."
-        rows={2}
-        value={rule.value}
-        onChange={event => onChange(event.target.value)}
-      />
-      {error ? <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)">{error}</p> : null}
-    </div>
+    <Textarea
+      className="bg-surface-card min-h-20 resize-y"
+      disabled={disabled}
+      error={error}
+      id="field-policy-usage-rights"
+      label="Hak pakai khusus layanan ini"
+      maxLength={500}
+      placeholder="Publikasi digital dan cetak poster hingga 500 lembar untuk 1 acara musik."
+      rows={2}
+      value={rule.value}
+      onChange={event => onChange(event.target.value)}
+    />
   )
 }
 
@@ -351,42 +347,34 @@ function PrivateGuidanceRuleBody({
   workspaceDefaultGuidance,
 }: {
   readonly disabled: boolean
-  readonly error: string | null
+  readonly error: string | undefined
   readonly rule: ServiceAuthoringDraft['policyConfiguration']['privatePolicyGuidance']
   readonly workspaceDefaultGuidance: string | null
   readonly onChange: (value: string | null) => void
 }) {
   if (rule.mode === 'inherit') {
     return (
-      <p className="rounded-lg border border-(--m04-border-hairline) bg-white px-3 py-2 text-sm text-(--m04-ink-secondary)">
+      <p className="border-border-subtle bg-surface-card text-ink-secondary rounded-lg border px-3 py-2 text-sm text-pretty">
         {workspaceDefaultGuidance ?? 'Kosong (tidak ada panduan tambahan).'}
       </p>
     )
   }
   return (
-    <div className="space-y-2">
-      <label
-        className="block text-xs font-semibold text-(--m04-ink-secondary)"
-        htmlFor="field-policy-private-guidance"
-      >
-        Panduan privat khusus layanan
-      </label>
-      <textarea
-        aria-invalid={error ? 'true' : undefined}
-        className="m04-input min-h-20 resize-y bg-white"
-        disabled={disabled}
-        id="field-policy-private-guidance"
-        maxLength={4000}
-        placeholder="Kosongkan untuk menghapus panduan privat pada layanan ini."
-        rows={2}
-        value={rule.value ?? ''}
-        onChange={event => {
-          const val = event.target.value
-          onChange(val.length > 0 ? val : null)
-        }}
-      />
-      {error ? <p className="text-xs font-medium text-(--m04-danger-fg)">{error}</p> : null}
-    </div>
+    <Textarea
+      className="bg-surface-card min-h-20 resize-y"
+      disabled={disabled}
+      error={error}
+      id="field-policy-private-guidance"
+      label="Panduan privat khusus layanan"
+      maxLength={4000}
+      placeholder="Kosongkan untuk menghapus panduan privat pada layanan ini."
+      rows={2}
+      value={rule.value ?? ''}
+      onChange={event => {
+        const val = event.target.value
+        onChange(val.length > 0 ? val : null)
+      }}
+    />
   )
 }
 
@@ -395,8 +383,8 @@ export function PolicyTermsSection({
   disabled = false,
   draft,
   issues,
-  onChange,
   onOpenWorkspaceDefaultDialog,
+  onUpdatePolicy,
   persistedService,
   serverFieldErrors,
   workspaceDefault,
@@ -405,35 +393,31 @@ export function PolicyTermsSection({
   const { privateGuidanceError, revisionsError, termsServerError, usageRightsError } =
     getPolicyFieldErrors(issues, serverFieldErrors)
 
-  function updatePolicy(patch: Partial<ServiceAuthoringDraft['policyConfiguration']>) {
-    onChange({
-      ...draft,
-      policyConfiguration: { ...policyConfiguration, ...patch },
-    })
-  }
-
   return (
-    <section aria-labelledby="sec-policy-title" className="m04-sheet p-5 sm:p-6" id="sec-policy">
+    <Card aria-labelledby="sec-policy-title" id="sec-policy" tabIndex={-1}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-(--m04-ink-primary)" id="sec-policy-title">
-            Hak pakai, aturan workspace &amp; ketentuan layanan
+          <h2
+            className="font-display text-ink-primary text-base font-bold tracking-[-0.02em]"
+            id="sec-policy-title"
+          >
+            Hak pakai, aturan ruang kerja, dan ketentuan layanan
           </h2>
-          <p className="mt-1 text-sm text-(--m04-ink-secondary)">
-            Pilih setiap aturan untuk mengikuti bawaan workspace atau diatur khusus untuk layanan
-            ini. Override layanan tetap bertahan saat bawaan workspace berubah.
+          <p className="text-ink-secondary mt-1 text-sm text-pretty">
+            Pilih setiap aturan untuk mengikuti bawaan ruang kerja atau diatur khusus untuk layanan
+            ini. Override layanan tetap bertahan saat bawaan ruang kerja berubah.
           </p>
         </div>
 
-        <button
-          className="m04-btn min-h-9 px-3 py-1.5 text-xs"
+        <Button
           disabled={disabled}
-          type="button"
+          leftIcon={<Settings2 aria-hidden="true" className="size-3.5" />}
+          size="sm"
+          variant="outline"
           onClick={onOpenWorkspaceDefaultDialog}
         >
-          <Settings2 aria-hidden="true" className="size-3.5" />
-          <span>Ubah bawaan workspace (Rev. {workspaceDefault.policyRevision})</span>
-        </button>
+          Ubah bawaan ruang kerja (Revisi {workspaceDefault.policyRevision})
+        </Button>
       </div>
 
       <div className="space-y-4">
@@ -442,9 +426,9 @@ export function PolicyTermsSection({
           disabled={disabled}
           mode={policyConfiguration.includedRevisionCount.mode}
           title="Jumlah revisi termasuk"
-          onInherit={() => updatePolicy({ includedRevisionCount: { mode: 'inherit' } })}
+          onInherit={() => onUpdatePolicy({ includedRevisionCount: { mode: 'inherit' } })}
           onOverride={() =>
-            updatePolicy({
+            onUpdatePolicy({
               includedRevisionCount: {
                 mode: 'override',
                 value: workspaceDefault.includedRevisionCount,
@@ -457,7 +441,9 @@ export function PolicyTermsSection({
             error={revisionsError}
             rule={policyConfiguration.includedRevisionCount}
             workspaceDefaultCount={workspaceDefault.includedRevisionCount}
-            onChange={value => updatePolicy({ includedRevisionCount: { mode: 'override', value } })}
+            onChange={value =>
+              onUpdatePolicy({ includedRevisionCount: { mode: 'override', value } })
+            }
           />
         </PolicyRuleCard>
 
@@ -466,9 +452,9 @@ export function PolicyTermsSection({
           disabled={disabled}
           mode={policyConfiguration.offeredUsageRights.mode}
           title="Hak pakai yang ditawarkan"
-          onInherit={() => updatePolicy({ offeredUsageRights: { mode: 'inherit' } })}
+          onInherit={() => onUpdatePolicy({ offeredUsageRights: { mode: 'inherit' } })}
           onOverride={() =>
-            updatePolicy({
+            onUpdatePolicy({
               offeredUsageRights: { mode: 'override', value: workspaceDefault.offeredUsageRights },
             })
           }
@@ -478,7 +464,7 @@ export function PolicyTermsSection({
             error={usageRightsError}
             rule={policyConfiguration.offeredUsageRights}
             workspaceDefaultRights={workspaceDefault.offeredUsageRights}
-            onChange={value => updatePolicy({ offeredUsageRights: { mode: 'override', value } })}
+            onChange={value => onUpdatePolicy({ offeredUsageRights: { mode: 'override', value } })}
           />
         </PolicyRuleCard>
 
@@ -487,9 +473,9 @@ export function PolicyTermsSection({
           disabled={disabled}
           mode={policyConfiguration.termsDocument.mode}
           title="Dokumen ketentuan layanan"
-          onInherit={() => updatePolicy({ termsDocument: { mode: 'inherit' } })}
+          onInherit={() => onUpdatePolicy({ termsDocument: { mode: 'inherit' } })}
           onOverride={() =>
-            updatePolicy({
+            onUpdatePolicy({
               termsDocument: {
                 mode: 'override',
                 value: structuredClone(workspaceDefault.termsDocument),
@@ -498,15 +484,15 @@ export function PolicyTermsSection({
           }
         >
           {policyConfiguration.termsDocument.mode === 'inherit' ? (
-            <div className="rounded-lg border border-(--m04-border-hairline) bg-white p-3.5">
-              <p className="mb-2 text-xs font-semibold text-(--m04-ink-muted)">
-                Mengikuti dokumen ketentuan bawaan workspace. Nilai dinamis tetap menyesuaikan
+            <div className="border-border-subtle bg-surface-card rounded-xl border p-3.5">
+              <p className="text-ink-muted mb-2 text-xs font-semibold">
+                Mengikuti dokumen ketentuan bawaan ruang kerja. Nilai dinamis tetap menyesuaikan
                 layanan ini.
               </p>
               {afterEffective.resolvedTerms ? (
                 <LexicalTermsRenderer document={afterEffective.resolvedTerms} />
               ) : (
-                <p className="text-xs text-(--m04-danger-fg)">{afterEffective.termsError}</p>
+                <p className="text-feedback-danger-fg text-xs">{afterEffective.termsError}</p>
               )}
             </div>
           ) : (
@@ -516,7 +502,7 @@ export function PolicyTermsSection({
               idPrefix="field-terms"
               serverError={termsServerError}
               onChange={(nextDoc: LexicalTermsDocument) =>
-                updatePolicy({ termsDocument: { mode: 'override', value: nextDoc } })
+                onUpdatePolicy({ termsDocument: { mode: 'override', value: nextDoc } })
               }
             />
           )}
@@ -526,12 +512,12 @@ export function PolicyTermsSection({
           isPrivate
           description="Tidak tampil ke klien. Dapat dikosongkan bila tidak diperlukan."
           disabled={disabled}
-          icon={<Lock aria-hidden="true" className="size-3.5 text-(--m04-private-fg)" />}
+          icon={<Lock aria-hidden="true" className="text-ink-secondary size-3.5" />}
           mode={policyConfiguration.privatePolicyGuidance.mode}
-          title="Panduan privat kebijakan (khusus pemilik & Agent)"
-          onInherit={() => updatePolicy({ privatePolicyGuidance: { mode: 'inherit' } })}
+          title="Panduan privat aturan (khusus pemilik dan Agent)"
+          onInherit={() => onUpdatePolicy({ privatePolicyGuidance: { mode: 'inherit' } })}
           onOverride={() =>
-            updatePolicy({
+            onUpdatePolicy({
               privatePolicyGuidance: {
                 mode: 'override',
                 value: workspaceDefault.privatePolicyGuidance,
@@ -544,7 +530,9 @@ export function PolicyTermsSection({
             error={privateGuidanceError}
             rule={policyConfiguration.privatePolicyGuidance}
             workspaceDefaultGuidance={workspaceDefault.privatePolicyGuidance}
-            onChange={value => updatePolicy({ privatePolicyGuidance: { mode: 'override', value } })}
+            onChange={value =>
+              onUpdatePolicy({ privatePolicyGuidance: { mode: 'override', value } })
+            }
           />
         </PolicyRuleCard>
 
@@ -553,6 +541,6 @@ export function PolicyTermsSection({
           persistedService={persistedService}
         />
       </div>
-    </section>
+    </Card>
   )
 }

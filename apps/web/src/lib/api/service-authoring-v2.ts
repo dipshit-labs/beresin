@@ -1,6 +1,9 @@
+import type { HttpV2Transport } from './http-v2-transport'
+
 import { DYNAMIC_FIELD_KEYS } from '@/features/service-authoring/lexical-terms'
 
-import { ApiError, mapProblemFieldErrors, parseProblemResponse } from './problem'
+import { createHttpV2Transport } from './http-v2-transport'
+import { ApiError } from './problem'
 import {
   isValidAuthorizedServiceAuthoringRecord,
   isValidAuthorizedServiceRevisionSnapshot,
@@ -9,6 +12,7 @@ import {
   isValidWorkspaceDefaultPolicyUpdateResult,
   isValidWorkspaceServiceListResponse,
 } from './service-authoring-validators'
+import { classifyHttpV2Problem, isSessionExpiredError } from './v2-problem'
 
 export { DYNAMIC_FIELD_KEYS }
 
@@ -614,84 +618,56 @@ export interface PublicServiceDetail {
   readonly workspaceIntakeOpen: boolean
 }
 
+export interface ServiceAuthoringMutationOptions {
+  readonly idempotencyKey?: string
+  readonly signal?: AbortSignal
+}
+
 export interface ServiceAuthoringApiClient {
   readonly createWorkspaceService: (
     payload: CreateWorkspaceServiceRequest,
+    options?: ServiceAuthoringMutationOptions,
   ) => Promise<AuthorizedServiceAuthoringRecord>
   readonly getPublicServiceDetail: (
     designerSlug: string,
     serviceSlug: string,
+    options?: { readonly signal?: AbortSignal },
   ) => Promise<PublicServiceDetail>
-  readonly getWorkspaceDefaultPolicy: () => Promise<WorkspaceDefaultPolicy>
-  readonly getWorkspaceService: (serviceId: string) => Promise<AuthorizedServiceAuthoringRecord>
+  readonly getWorkspaceDefaultPolicy: (options?: {
+    readonly signal?: AbortSignal
+  }) => Promise<WorkspaceDefaultPolicy>
+  readonly getWorkspaceService: (
+    serviceId: string,
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<AuthorizedServiceAuthoringRecord>
   readonly getWorkspaceServiceRevision: (
     serviceId: string,
     serviceRevision: number,
+    options?: { readonly signal?: AbortSignal },
   ) => Promise<AuthorizedServiceRevisionSnapshot>
-  readonly listWorkspaceServices: () => Promise<WorkspaceServiceListResponse>
+  readonly listWorkspaceServices: (options?: {
+    readonly signal?: AbortSignal
+  }) => Promise<WorkspaceServiceListResponse>
   readonly updateWorkspaceDefaultPolicy: (
     patch: WorkspaceDefaultPolicyPatch,
+    options?: ServiceAuthoringMutationOptions,
   ) => Promise<WorkspaceDefaultPolicyUpdateResult>
   readonly updateWorkspaceService: (
     serviceId: string,
     patch: UpdateWorkspaceServiceRequest,
+    options?: ServiceAuthoringMutationOptions,
   ) => Promise<AuthorizedServiceAuthoringRecord>
 }
 
 export interface ServiceAuthoringApiClientOptions {
   readonly baseUrl?: string
   readonly fetchImpl?: typeof fetch
+  readonly transport?: HttpV2Transport
 }
 
-function createNetworkApiError(): ApiError {
-  return new ApiError({
-    code: 'network_error',
-    detail: 'Server Beresin tidak dapat dijangkau. Periksa koneksi lalu coba simpan lagi.',
-    isNetworkError: true,
-    status: 503,
-    title: 'Koneksi terganggu',
-  })
-}
-
-export function createServiceAuthoringApiClient(
-  options: ServiceAuthoringApiClientOptions = {},
-): ServiceAuthoringApiClient {
-  const baseUrl = (options.baseUrl ?? '/api/v2').replace(/\/+$/, '')
-  const fetchFn = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
-
-  async function request<T>(
-    method: 'GET' | 'POST' | 'PATCH',
-    path: string,
-    authenticated: boolean,
-    validate: (payload: unknown) => payload is T,
-    body?: unknown,
-  ): Promise<T> {
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-    }
-    if (body !== undefined) {
-      headers['Content-Type'] = 'application/json'
-    }
-
-    let response: Response
-    try {
-      response = await fetchFn(`${baseUrl}${path}`, {
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        cache: 'no-store',
-        credentials: authenticated ? 'include' : 'same-origin',
-        headers,
-        method,
-      })
-    } catch {
-      throw createNetworkApiError()
-    }
-
-    if (!response.ok) {
-      throw await parseProblemResponse(response)
-    }
-
-    const parsed: unknown = await response.json()
-    if (!validate(parsed)) {
+function makeResponseParser<T>(validate: (payload: unknown) => payload is T) {
+  return (payload: unknown): T => {
+    if (!validate(payload)) {
       throw new ApiError({
         code: 'invalid_response',
         detail: 'Format respons server tidak sesuai kontrak layanan.',
@@ -699,85 +675,111 @@ export function createServiceAuthoringApiClient(
         title: 'Respons server tidak valid',
       })
     }
-    return parsed
+    return payload
   }
+}
+
+const parseWorkspaceDefaultPolicy = makeResponseParser(isValidWorkspaceDefaultPolicy)
+const parseWorkspaceDefaultPolicyUpdateResult = makeResponseParser(
+  isValidWorkspaceDefaultPolicyUpdateResult,
+)
+const parseWorkspaceServiceList = makeResponseParser(isValidWorkspaceServiceListResponse)
+const parseAuthorizedServiceRecord = makeResponseParser(isValidAuthorizedServiceAuthoringRecord)
+const parseAuthorizedServiceRevision = makeResponseParser(isValidAuthorizedServiceRevisionSnapshot)
+const parsePublicServiceDetail = makeResponseParser(isValidPublicServiceDetail)
+
+export function createServiceAuthoringApiClient(
+  options: ServiceAuthoringApiClientOptions = {},
+): ServiceAuthoringApiClient {
+  const transport =
+    options.transport ??
+    createHttpV2Transport({
+      baseUrl: options.baseUrl,
+      fetchImpl: options.fetchImpl,
+    })
 
   return {
-    getWorkspaceDefaultPolicy(): Promise<WorkspaceDefaultPolicy> {
-      return request('GET', '/workspace/default-policy', true, isValidWorkspaceDefaultPolicy)
+    getWorkspaceDefaultPolicy(reqOptions): Promise<WorkspaceDefaultPolicy> {
+      return transport.get('/workspace/default-policy', {
+        parse: parseWorkspaceDefaultPolicy,
+        signal: reqOptions?.signal,
+      })
     },
 
     updateWorkspaceDefaultPolicy(
       patch: WorkspaceDefaultPolicyPatch,
+      reqOptions,
     ): Promise<WorkspaceDefaultPolicyUpdateResult> {
-      return request(
-        'PATCH',
-        '/workspace/default-policy',
-        true,
-        isValidWorkspaceDefaultPolicyUpdateResult,
-        patch,
-      )
+      return transport.patch('/workspace/default-policy', patch, {
+        idempotencyKey: reqOptions?.idempotencyKey,
+        parse: parseWorkspaceDefaultPolicyUpdateResult,
+        signal: reqOptions?.signal,
+      })
     },
 
-    listWorkspaceServices(): Promise<WorkspaceServiceListResponse> {
-      return request('GET', '/workspace/services', true, isValidWorkspaceServiceListResponse)
+    listWorkspaceServices(reqOptions): Promise<WorkspaceServiceListResponse> {
+      return transport.get('/workspace/services', {
+        parse: parseWorkspaceServiceList,
+        signal: reqOptions?.signal,
+      })
     },
 
     createWorkspaceService(
       payload: CreateWorkspaceServiceRequest,
+      reqOptions,
     ): Promise<AuthorizedServiceAuthoringRecord> {
-      return request(
-        'POST',
-        '/workspace/services',
-        true,
-        isValidAuthorizedServiceAuthoringRecord,
-        payload,
-      )
+      return transport.post('/workspace/services', payload, {
+        idempotencyKey: reqOptions?.idempotencyKey,
+        parse: parseAuthorizedServiceRecord,
+        signal: reqOptions?.signal,
+      })
     },
 
-    getWorkspaceService(serviceId: string): Promise<AuthorizedServiceAuthoringRecord> {
-      return request(
-        'GET',
-        `/workspace/services/${encodeURIComponent(serviceId)}`,
-        true,
-        isValidAuthorizedServiceAuthoringRecord,
-      )
+    getWorkspaceService(serviceId: string, reqOptions): Promise<AuthorizedServiceAuthoringRecord> {
+      return transport.get(`/workspace/services/${encodeURIComponent(serviceId)}`, {
+        parse: parseAuthorizedServiceRecord,
+        signal: reqOptions?.signal,
+      })
     },
 
     updateWorkspaceService(
       serviceId: string,
       patch: UpdateWorkspaceServiceRequest,
+      reqOptions,
     ): Promise<AuthorizedServiceAuthoringRecord> {
-      return request(
-        'PATCH',
-        `/workspace/services/${encodeURIComponent(serviceId)}`,
-        true,
-        isValidAuthorizedServiceAuthoringRecord,
-        patch,
-      )
+      return transport.patch(`/workspace/services/${encodeURIComponent(serviceId)}`, patch, {
+        idempotencyKey: reqOptions?.idempotencyKey,
+        parse: parseAuthorizedServiceRecord,
+        signal: reqOptions?.signal,
+      })
     },
 
     getWorkspaceServiceRevision(
       serviceId: string,
       serviceRevision: number,
+      reqOptions,
     ): Promise<AuthorizedServiceRevisionSnapshot> {
-      return request(
-        'GET',
+      return transport.get(
         `/workspace/services/${encodeURIComponent(serviceId)}/revisions/${encodeURIComponent(String(serviceRevision))}`,
-        true,
-        isValidAuthorizedServiceRevisionSnapshot,
+        {
+          parse: parseAuthorizedServiceRevision,
+          signal: reqOptions?.signal,
+        },
       )
     },
 
     getPublicServiceDetail(
       designerSlug: string,
       serviceSlug: string,
+      reqOptions,
     ): Promise<PublicServiceDetail> {
-      return request(
-        'GET',
+      return transport.get(
         `/public/designers/${encodeURIComponent(designerSlug)}/services/${encodeURIComponent(serviceSlug)}`,
-        false,
-        isValidPublicServiceDetail,
+        {
+          parse: parsePublicServiceDetail,
+          signal: reqOptions?.signal,
+          suppressSessionExpiryNotification: true,
+        },
       )
     },
   }
@@ -787,6 +789,8 @@ export interface NormalizedAuthoringError {
   readonly code: string
   readonly fieldErrors: Record<string, string>
   readonly isConflict: boolean
+  readonly isSessionExpired: boolean
+  readonly isSlugConflict: boolean
   readonly message: string
   readonly status: number
   readonly title: string
@@ -796,12 +800,12 @@ const AUTHORING_PROBLEM_MESSAGES: Readonly<Record<string, { message: string; tit
   currency_mismatch: {
     title: 'Mata uang tidak cocok',
     message:
-      'Mata uang pada harga dasar atau add-on harus sama dengan mata uang workspace aktif. Samakan mata uang lalu coba simpan lagi.',
+      'Mata uang pada harga dasar atau add-on harus sama dengan mata uang ruang kerja aktif. Samakan mata uang lalu coba simpan lagi.',
   },
   forbidden: {
     title: 'Akses tidak diizinkan',
     message:
-      'Akun kamu tidak memiliki izin mengelola layanan di workspace ini. Pastikan kamu masuk dengan akun desainer yang sesuai.',
+      'Akun kamu tidak memiliki izin mengelola layanan di ruang kerja ini. Pastikan kamu masuk dengan akun desainer yang sesuai.',
   },
   invalid_linked_form_choice: {
     title: 'Tautan form brief tidak valid',
@@ -826,12 +830,12 @@ const AUTHORING_PROBLEM_MESSAGES: Readonly<Record<string, { message: string; tit
   not_found: {
     title: 'Layanan tidak ditemukan',
     message:
-      'Layanan atau revisi yang dicari tidak ditemukan di workspace ini. Muat ulang daftar layanan untuk melihat data terbaru.',
+      'Layanan atau revisi yang dicari tidak ditemukan di ruang kerja ini. Muat ulang daftar layanan untuk melihat data terbaru.',
   },
   policy_revision_conflict: {
-    title: 'Revisi default workspace sudah berubah',
+    title: 'Revisi aturan bawaan ruang kerja sudah berubah',
     message:
-      'Default workspace sudah diperbarui oleh revisi lebih baru. Draft kamu tetap aman. Muat revisi terbaru untuk meninjau perbedaannya sebelum menyimpan lagi.',
+      'Aturan bawaan ruang kerja sudah diperbarui ke revisi lebih baru. Draf kamu tetap aman. Muat revisi terbaru untuk meninjau perbedaannya sebelum menyimpan lagi.',
   },
   service_archived: {
     title: 'Layanan sudah diarsipkan',
@@ -844,7 +848,15 @@ const AUTHORING_PROBLEM_MESSAGES: Readonly<Record<string, { message: string; tit
       'Layanan ini sudah diperbarui ke revisi lebih baru. Semua perubahanmu di editor tetap aman dan tidak hilang. Muat revisi terbaru untuk membandingkan sebelum menyimpan lagi.',
   },
   service_slug_conflict: {
-    message: 'Slug layanan sudah dipakai layanan lain di workspace ini. Gunakan slug yang unik.',
+    message: 'Slug layanan sudah dipakai layanan lain di ruang kerja ini. Gunakan slug yang unik.',
+    title: 'Slug layanan sudah dipakai',
+  },
+  service_slug_taken: {
+    message: 'Slug layanan sudah dipakai layanan lain di ruang kerja ini. Gunakan slug yang unik.',
+    title: 'Slug layanan sudah dipakai',
+  },
+  slug_conflict: {
+    message: 'Slug layanan sudah dipakai layanan lain di ruang kerja ini. Gunakan slug yang unik.',
     title: 'Slug layanan sudah dipakai',
   },
   unauthorized: {
@@ -865,54 +877,95 @@ const AUTHORING_PROBLEM_MESSAGES: Readonly<Record<string, { message: string; tit
 }
 
 export function normalizeServiceAuthoringError(error: unknown): NormalizedAuthoringError {
-  if (!(error instanceof ApiError)) {
-    return {
-      code: 'unexpected_error',
-      fieldErrors: {},
-      isConflict: false,
-      status: 500,
-      title: 'Penyimpanan gagal',
-      message:
-        'Gagal menyimpan perubahan. Draft kamu tetap aman di editor. Periksa koneksi lalu coba lagi.',
-    }
+  const summary = classifyHttpV2Problem(error)
+  const fieldErrors: Record<string, string> = { ...summary.fieldErrors }
+  const isConflict = summary.category === 'conflict' && summary.conflictKind === 'revision'
+  const isSlugConflict =
+    (summary.category === 'conflict' && summary.conflictKind === 'slug') ||
+    summary.code === 'service_slug_taken'
+  const isSessionExpired = isSessionExpiredError(error) || summary.isSessionExpired
+
+  if (isSlugConflict && !fieldErrors.slug) {
+    fieldErrors.slug = 'Slug ini sudah dipakai layanan lain. Pilih slug yang berbeda.'
   }
 
-  const fieldErrors = mapProblemFieldErrors(error.errors)
-  const mapped = AUTHORING_PROBLEM_MESSAGES[error.code]
-  const isConflict =
-    error.code === 'service_revision_conflict' || error.code === 'policy_revision_conflict'
-
+  const mapped = AUTHORING_PROBLEM_MESSAGES[summary.code]
   if (mapped) {
     return {
-      code: error.code,
+      code: summary.code,
       fieldErrors,
       isConflict,
+      isSessionExpired,
+      isSlugConflict,
       message: mapped.message,
-      status: error.status,
+      status: summary.status,
       title: mapped.title,
     }
   }
 
-  if (error.isNetworkError || error.status === 503) {
+  if (summary.category === 'session_expired') {
     return {
-      code: error.code,
+      code: summary.code,
       fieldErrors,
       isConflict: false,
-      status: 503,
+      isSessionExpired: true,
+      isSlugConflict: false,
+      message: AUTHORING_PROBLEM_MESSAGES.unauthorized.message,
+      status: 401,
+      title: AUTHORING_PROBLEM_MESSAGES.unauthorized.title,
+    }
+  }
+
+  if (summary.category === 'forbidden') {
+    return {
+      code: summary.code,
+      fieldErrors,
+      isConflict: false,
+      isSessionExpired: false,
+      isSlugConflict: false,
+      message: AUTHORING_PROBLEM_MESSAGES.forbidden.message,
+      status: 403,
+      title: AUTHORING_PROBLEM_MESSAGES.forbidden.title,
+    }
+  }
+
+  if (summary.category === 'network' || summary.category === 'unavailable') {
+    return {
+      code: summary.code,
+      fieldErrors,
+      isConflict: false,
+      isSessionExpired: false,
+      isSlugConflict: false,
+      status: summary.status || 503,
       title: 'Koneksi ke server terganggu',
       message:
-        'Server Beresin tidak dapat dijangkau. Semua perubahanmu tetap aman di editor. Periksa koneksi lalu coba simpan lagi.',
+        'Server Beresin tidak dapat dijangkau. Semua perubahanmu tetap aman di editor. Periksa koneksimu lalu coba simpan lagi.',
+    }
+  }
+
+  if (summary.category === 'validation') {
+    return {
+      code: summary.code,
+      fieldErrors,
+      isConflict: false,
+      isSessionExpired: false,
+      isSlugConflict: false,
+      status: summary.status,
+      title: 'Periksa isian editor',
+      message:
+        'Sebagian isian belum sesuai aturan layanan. Semua perubahanmu tetap aman di editor. Periksa bagian yang ditandai lalu coba simpan lagi.',
     }
   }
 
   return {
-    code: error.code,
+    code: summary.code,
     fieldErrors,
     isConflict,
-    status: error.status,
-    title: error.status === 422 ? 'Periksa isian editor' : 'Permintaan gagal diproses',
+    isSessionExpired,
+    isSlugConflict,
+    status: summary.status,
+    title: 'Penyimpanan gagal',
     message:
-      error.detail ??
-      'Perubahan belum bisa disimpan saat ini. Draft kamu tetap aman di editor. Periksa isian lalu coba lagi.',
+      'Perubahan belum bisa disimpan saat ini. Draf kamu tetap aman di editor. Periksa isian atau koneksimu lalu coba lagi.',
   }
 }

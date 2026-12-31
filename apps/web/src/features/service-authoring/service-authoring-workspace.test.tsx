@@ -7,16 +7,23 @@ import type {
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/lib/api/problem'
+import { CoreAppProviders, createAppQueryClient } from '@/providers'
 
 import {
   makeDynamicFieldNode,
+  makeHeadingBlock,
+  makeListBlock,
+  makeListItem,
   makeParagraphBlock,
   makeTextNode,
   resolveLexicalTermsPreview,
+  TEXT_FORMAT_BOLD,
 } from './lexical-terms'
+import { serviceEditorMessages } from './messages/editor.id'
 import { ServiceAuthoringWorkspace } from './service-authoring-workspace'
 
 const WORKSPACE_ID = '01950f42-0000-7000-8000-000000000010'
@@ -26,6 +33,19 @@ const LINKED_FIELD_ID = '01950f42-0000-7000-8000-000000000201'
 const LINKED_OPTION_ID = '01950f42-0000-7000-8000-000000000211'
 const LINKED_ADDON_ID = '01950f42-0000-7000-8000-000000000311'
 const QUOTE_ONLY_ADDON_ID = '01950f42-0000-7000-8000-000000000312'
+const PARA_BLOCK_ID = '01950f41-0000-7000-8000-000000000020'
+const HEADING_BLOCK_ID = '01950f41-0000-7000-8000-000000000021'
+const LIST_ITEM_1_ID = '01950f41-0000-7000-8000-000000000022'
+const LIST_ITEM_2_ID = '01950f41-0000-7000-8000-000000000023'
+
+function collectStringValues(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap(collectStringValues)
+  if (typeof value === 'object' && value !== null) {
+    return Object.values(value).flatMap(collectStringValues)
+  }
+  return []
+}
 
 function buildFixtureWorkspaceDefault(): WorkspaceDefaultPolicy {
   return {
@@ -81,18 +101,37 @@ function buildFixtureService(wsDefault: WorkspaceDefaultPolicy): AuthorizedServi
       indent: 0 as const,
       version: 1 as const,
       children: [
+        makeHeadingBlock('h2', [makeTextNode('Aturan cetak', TEXT_FORMAT_BOLD)], HEADING_BLOCK_ID),
         makeParagraphBlock(
           [
             makeTextNode('Ketentuan khusus '),
             makeDynamicFieldNode('serviceName'),
+            makeTextNode(' oleh '),
+            makeDynamicFieldNode('publicDesignerName'),
             makeTextNode(' mulai '),
             makeDynamicFieldNode('basePrice'),
-            makeTextNode(' dengan '),
+            makeTextNode(' dengan estimasi '),
+            makeDynamicFieldNode('estimatedTurnaroundWorkingDays'),
+            makeTextNode(' dan '),
             makeDynamicFieldNode('includedRevisionCount'),
-            makeTextNode(' revisi.'),
+            makeTextNode(' revisi. Lihat '),
+            {
+              type: 'link' as const,
+              children: [makeTextNode('panduan cetak')],
+              rel: 'noopener noreferrer' as const,
+              target: '_blank' as const,
+              title: 'Panduan resmi',
+              url: 'https://beresin.example/cetak',
+              version: 1 as const,
+            },
+            makeTextNode('.'),
           ],
-          '01950f41-0000-7000-8000-000000000020',
+          PARA_BLOCK_ID,
         ),
+        makeListBlock('bullet', [
+          makeListItem(1, [makeTextNode('File akhir format PDF cetak.')], LIST_ITEM_1_ID),
+          makeListItem(2, [makeTextNode('Warna mengikuti profil CMYK.')], LIST_ITEM_2_ID),
+        ]),
       ],
     },
   }
@@ -268,6 +307,7 @@ function createFakeApi(
     updateWorkspaceService: vi.fn(async (_id, patch) => ({
       ...service,
       ...(patch.name ? { name: patch.name } : {}),
+      ...(patch.policyConfiguration ? { policyConfiguration: patch.policyConfiguration } : {}),
       ...(patch.basePrice
         ? { pricingBasis: { ...service.pricingBasis, basePrice: patch.basePrice } }
         : {}),
@@ -277,22 +317,46 @@ function createFakeApi(
   }
 }
 
+function renderWorkspace(
+  api: ServiceAuthoringApiClient,
+  options?: { readonly onUrlUpdate?: (update: unknown) => void },
+) {
+  const queryClient = createAppQueryClient()
+  return render(
+    <NuqsTestingAdapter searchParams="" onUrlUpdate={options?.onUrlUpdate}>
+      <CoreAppProviders queryClient={queryClient}>
+        <ServiceAuthoringWorkspace api={api} />
+      </CoreAppProviders>
+    </NuqsTestingAdapter>,
+  )
+}
+
 describe('ServiceAuthoringWorkspace', () => {
-  it('renders dedicated Client preview with activateOnFocus tabs and omits quote_only options, private guidance, and private UUIDs', async () => {
+  it('renders dedicated Client preview with shared keyboard Tabs, updates nuqs URL state, omits private leaks, and avoids decorative middle dots', async () => {
     const api = createFakeApi()
+    const onUrlUpdate = vi.fn()
     const user = userEvent.setup()
 
-    render(<ServiceAuthoringWorkspace api={api} />)
+    const { container } = renderWorkspace(api, { onUrlUpdate })
 
     expect(await screen.findByDisplayValue('Poster Konser A3')).toBeInTheDocument()
+    // Zero decorative middle dots or bullet separators in authored editor UI
+    expect(container.textContent).not.toMatch(/[\u00B7\u2022]/)
 
-    // Switch to Client Preview via keyboard ArrowRight on activateOnFocus Tabs
+    // Switch to Client Preview via shared Base UI Tabs keyboard navigation (ArrowRight + Enter)
     const editorTab = screen.getByRole('tab', { name: /Editor layanan/i })
     await user.click(editorTab)
-    await user.keyboard('{ArrowRight}')
+    await user.keyboard('{ArrowRight}{Enter}')
 
-    expect(await screen.findByText(/Mode preview klien\./i)).toBeInTheDocument()
+    expect(await screen.findByText(/Mode pratinjau klien\./i)).toBeInTheDocument()
+    expect(onUrlUpdate).toHaveBeenCalled()
+    const lastUrlCall = onUrlUpdate.mock.calls.at(-1)?.[0] as
+      | { readonly queryString?: string }
+      | undefined
+    expect(lastUrlCall?.queryString).toBe('?tab=preview')
+
     const previewPanel = screen.getByRole('tabpanel')
+    expect(previewPanel.textContent).not.toMatch(/[\u00B7\u2022]/)
 
     // Public content is visible
     expect(
@@ -316,29 +380,119 @@ describe('ServiceAuthoringWorkspace', () => {
     expect(previewHtml).not.toContain(QUOTE_ONLY_ADDON_ID)
   })
 
-  it('rejects unsupported raw template expressions in Lexical terms, keeps unsaved edits, and recovers with one click', async () => {
+  it('rejects unsupported raw template expressions in Lexical terms, recovers focus post-commit, keeps unsaved edits, and recovers with one click', async () => {
     const api = createFakeApi()
     const user = userEvent.setup()
 
-    render(<ServiceAuthoringWorkspace api={api} />)
+    renderWorkspace(api)
 
-    const termsInput = await screen.findByLabelText(/Isi blok ketentuan ke-1/i)
+    const termsInput = await screen.findByLabelText(/Isi blok ketentuan ke-2/i)
     await user.type(termsInput, ' Diskon {{{{diskon_otomatis}}')
 
     const alerts = await screen.findAllByText(/Sintaks ekspresi mentah/i)
     expect(alerts.length).toBeGreaterThanOrEqual(1)
 
-    // Submitting while invalid triggers validation summary & focus recovery without losing edits
+    // Submitting while invalid triggers validation summary & post-commit focus recovery without losing edits
     await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
-    expect(
-      await screen.findByText(/Perbaiki 1 bagian berikut sebelum menyimpan/i),
-    ).toBeInTheDocument()
+    const summary = await screen.findByText(/Perbaiki 1 bagian berikut sebelum menyimpan/i)
+    expect(summary).toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.getElementById('editor-error-summary')).toHaveFocus()
+    })
     expect((termsInput as HTMLTextAreaElement).value).toContain('{{diskon_otomatis}}')
     expect(api.updateWorkspaceService).not.toHaveBeenCalled()
 
     // One-click recovery removes unsupported expression cleanly
     await user.click(screen.getByRole('button', { name: /Hapus ekspresi tidak didukung/i }))
     expect((termsInput as HTMLTextAreaElement).value).not.toContain('{{diskon_otomatis}}')
+
+    // Unknown [[field:...]] token is also rejected, triggers warning in preview, and recovers via one click
+    await user.type(termsInput, ' [[[[field:diskonOtomatis]]')
+    expect(
+      await screen.findByRole('button', { name: /Hapus ekspresi tidak didukung/i }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Hapus ekspresi tidak didukung/i }))
+    expect((termsInput as HTMLTextAreaElement).value).not.toContain('[[field:diskonOtomatis]]')
+  })
+
+  it('preserves formatting, HTTPS links with metadata, list/block IDs, all 5 dynamic fields, and user-entered middle dots on save and reload', async () => {
+    const updateMock = vi.fn<ServiceAuthoringApiClient['updateWorkspaceService']>(
+      async (_id, patch) => {
+        const wsDefault = buildFixtureWorkspaceDefault()
+        const base = buildFixtureService(wsDefault)
+        return {
+          ...base,
+          ...(patch.name ? { name: patch.name } : {}),
+          ...(patch.policyConfiguration ? { policyConfiguration: patch.policyConfiguration } : {}),
+          serviceRevision: 2,
+        }
+      },
+    )
+
+    const api = createFakeApi({ updateWorkspaceService: updateMock })
+    const user = userEvent.setup()
+
+    renderWorkspace(api)
+
+    // User-entered middle dot must be preserved verbatim
+    const nameInput = await screen.findByLabelText(/Nama layanan/i)
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Poster Konser · Edisi Khusus')
+
+    // Edit list item 1 and keep its blockId + link metadata + bold heading block intact
+    const listItem1 = screen.getByLabelText(/Butir 1 pada blok ketentuan ke-3/i)
+    await user.type(listItem1, ' Siap naik cetak.')
+
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+
+    await waitFor(() => {
+      expect(updateMock).toHaveBeenCalledTimes(1)
+    })
+
+    const [, sentPatch, sentOptions] = updateMock.mock.calls[0] ?? []
+    expect(typeof sentOptions?.idempotencyKey).toBe('string')
+    expect((sentOptions?.idempotencyKey ?? '').length).toBeGreaterThan(0)
+    expect(sentPatch?.name).toBe('Poster Konser · Edisi Khusus')
+
+    const termsRule = sentPatch?.policyConfiguration?.termsDocument
+    expect(termsRule?.mode).toBe('override')
+    const termsDoc = termsRule?.mode === 'override' ? termsRule.value : null
+    const [heading, para, list] = termsDoc?.root.children ?? []
+
+    expect(heading).toMatchObject({
+      type: 'heading',
+      blockId: HEADING_BLOCK_ID,
+      children: [{ type: 'text', format: TEXT_FORMAT_BOLD, text: 'Aturan cetak' }],
+      tag: 'h2',
+    })
+    expect(para).toMatchObject({
+      type: 'paragraph',
+      blockId: PARA_BLOCK_ID,
+    })
+
+    const paraChildren = para?.type === 'paragraph' ? para.children : []
+    const dynamicFields = paraChildren.filter(n => n.type === 'dynamic-field').map(n => n.field)
+    expect(dynamicFields).toEqual([
+      'serviceName',
+      'publicDesignerName',
+      'basePrice',
+      'estimatedTurnaroundWorkingDays',
+      'includedRevisionCount',
+    ])
+
+    const linkNode = paraChildren.find(n => n.type === 'link')
+    expect(linkNode).toMatchObject({
+      type: 'link',
+      rel: 'noopener noreferrer',
+      target: '_blank',
+      title: 'Panduan resmi',
+      url: 'https://beresin.example/cetak',
+    })
+
+    const listChildren = list?.type === 'list' ? list.children : []
+    expect(list?.type).toBe('list')
+    expect(listChildren[0]?.blockId).toBe(LIST_ITEM_1_ID)
+    expect(listChildren[1]?.blockId).toBe(LIST_ITEM_2_ID)
   })
 
   it('preserves unsaved edits on 409 service_revision_conflict and never silently overwrites newer revision', async () => {
@@ -365,7 +519,7 @@ describe('ServiceAuthoringWorkspace', () => {
     })
 
     const user = userEvent.setup()
-    render(<ServiceAuthoringWorkspace api={api} />)
+    renderWorkspace(api)
 
     const nameInput = await screen.findByLabelText(/Nama layanan/i)
     await user.clear(nameInput)
@@ -375,12 +529,12 @@ describe('ServiceAuthoringWorkspace', () => {
 
     const conflictAlert = await screen.findByRole('alert')
     expect(within(conflictAlert).getByText(/Revisi layanan sudah berubah/i)).toBeInTheDocument()
-    // Unsaved edit is preserved verbatim!
+    // Unsaved edit is preserved verbatim in TanStack Form!
     expect(screen.getByLabelText(/Nama layanan/i)).toHaveValue('Poster Konser A3 Edisi Spesial')
 
     // Designer chooses to load latest server baseline while keeping their draft
     await user.click(
-      screen.getByRole('button', { name: /Muat pembanding terbaru & pertahankan draft saya/i }),
+      screen.getByRole('button', { name: /Muat pembanding terbaru dan pertahankan draf kamu/i }),
     )
     await waitFor(() => {
       expect(api.getWorkspaceService).toHaveBeenCalledWith(SERVICE_ID)
@@ -391,6 +545,32 @@ describe('ServiceAuthoringWorkspace', () => {
     expect(
       screen.getAllByText('Poster Konser A3 (Revisi Server Baru)').length,
     ).toBeGreaterThanOrEqual(1)
+  })
+
+  it('surfaces 409 service_slug_conflict on the slug field while preserving unsaved edits', async () => {
+    const updateMock = vi.fn().mockRejectedValueOnce(
+      new ApiError({
+        code: 'service_slug_conflict',
+        detail: 'slug already exists',
+        status: 409,
+        title: 'Conflict',
+      }),
+    )
+
+    const api = createFakeApi({ updateWorkspaceService: updateMock })
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    const slugInput = await screen.findByLabelText(/Slug tautan layanan/i)
+    await user.clear(slugInput)
+    await user.type(slugInput, 'poster-bentrok')
+
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+
+    const slugAlert = await screen.findByRole('alert')
+    expect(within(slugAlert).getByText('Slug layanan sudah dipakai')).toBeInTheDocument()
+    expect(slugInput).toHaveAttribute('aria-invalid', 'true')
+    expect(slugInput).toHaveValue('poster-bentrok')
   })
 
   it('preserves unsaved Workspace default edits on 409 policy_revision_conflict and preserves list item blockIds', async () => {
@@ -422,28 +602,30 @@ describe('ServiceAuthoringWorkspace', () => {
     })
 
     const user = userEvent.setup()
-    render(<ServiceAuthoringWorkspace api={api} />)
+    renderWorkspace(api)
 
-    // Verify list block creation & per-item editing works cleanly without swallowing Enter
+    // Verify list block creation & per-item editing works cleanly
     const addBulletBtn = await screen.findByRole('button', { name: /^Poin$/i })
     await user.click(addBulletBtn)
-    await user.click(screen.getByRole('button', { name: /Tambah butir/i }))
-    expect(screen.getByLabelText(/Butir 1 pada blok ketentuan ke-2/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Butir 2 pada blok ketentuan ke-2/i)).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: /Tambah butir/i })[1]!)
+    expect(screen.getByLabelText(/Butir 1 pada blok ketentuan ke-4/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Butir 2 pada blok ketentuan ke-4/i)).toBeInTheDocument()
 
     // Open Workspace default policy dialog and simulate 409 policy_revision_conflict
-    await user.click(screen.getByRole('button', { name: /Ubah bawaan workspace/i }))
+    await user.click(screen.getByRole('button', { name: /Ubah bawaan ruang kerja/i }))
     const designerNameInput = await screen.findByLabelText(/Nama publik desainer/i)
     await user.clear(designerNameInput)
     await user.type(designerNameInput, 'Nadia Draft Lokal Aman')
 
-    await user.click(screen.getByRole('button', { name: /Simpan bawaan workspace/i }))
-    expect(await screen.findByText(/Revisi default workspace sudah berubah/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Simpan bawaan ruang kerja/i }))
+    expect(
+      await screen.findByText(/Revisi aturan bawaan ruang kerja sudah berubah/i),
+    ).toBeInTheDocument()
     expect(screen.getByLabelText(/Nama publik desainer/i)).toHaveValue('Nadia Draft Lokal Aman')
 
     // Load latest server comparison while keeping unsaved local draft intact
     await user.click(
-      screen.getByRole('button', { name: /Muat pembanding terbaru & pertahankan draft saya/i }),
+      screen.getByRole('button', { name: /Muat pembanding terbaru dan pertahankan draf kamu/i }),
     )
     expect(
       await screen.findByText(/Pembanding terbaru dari server \(Revisi 3\)/i),
@@ -456,12 +638,12 @@ describe('ServiceAuthoringWorkspace', () => {
     const api = createFakeApi()
     const user = userEvent.setup()
 
-    render(<ServiceAuthoringWorkspace api={api} />)
+    renderWorkspace(api)
 
     expect(await screen.findByText(/Sebelum disimpan \(Revisi 1\)/i)).toBeInTheDocument()
-    expect(screen.getByText(/Sesudah perubahan \(Draft saat ini\)/i)).toBeInTheDocument()
+    expect(screen.getByText(/Sesudah perubahan \(Draf saat ini\)/i)).toBeInTheDocument()
 
-    // First option has additionalTurnaround disabled -> no "Hari kerja/unit" input for that option
+    // First option has additionalTurnaround disabled -> no "Hari kerja per unit" input for that option
     expect(screen.getByText(/Menambah 0 hari kerja/i)).toBeInTheDocument()
 
     // Update Base Price and inspect live before vs after resolved terms diff
@@ -474,17 +656,25 @@ describe('ServiceAuthoringWorkspace', () => {
     expect(screen.getByText('IDR 750,000')).toBeInTheDocument()
   })
 
-  it('renders empty state cleanly when workspace has zero services and allows loading starter template', async () => {
+  it('renders empty state cleanly when workspace has zero services and allows loading starter template without middle dots', async () => {
     const api = createFakeApi({
       listWorkspaceServices: vi.fn(async () => ({ items: [] })),
     })
     const user = userEvent.setup()
 
-    render(<ServiceAuthoringWorkspace api={api} />)
+    renderWorkspace(api)
 
     expect(await screen.findByText(/Siapkan satu layanan baru/i)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Isi contoh paket poster konser/i }))
 
-    expect(screen.getByLabelText(/Nama layanan/i)).toHaveValue('Poster Konser A3 · 300 DPI')
+    expect(screen.getByLabelText(/Nama layanan/i)).toHaveValue('Poster Konser A3, 300 DPI')
+  })
+
+  it('contains zero decorative middle dots, substitute bullets, or em/en dashes in authored serviceEditor messages', () => {
+    const strings = collectStringValues(serviceEditorMessages)
+    expect(strings.length).toBeGreaterThan(25)
+    for (const copy of strings) {
+      expect(copy).not.toMatch(/[\u00B7\u2022\u2014\u2013]/)
+    }
   })
 })

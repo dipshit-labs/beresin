@@ -116,7 +116,7 @@ export interface DynamicFieldMeta {
 
 export const DYNAMIC_FIELD_CATALOG: readonly DynamicFieldMeta[] = [
   { key: 'serviceName', label: 'Nama layanan', sampleHint: 'Nama resmi paket layanan' },
-  { key: 'basePrice', label: 'Harga dasar', sampleHint: 'Format ISO 4217 mata uang workspace' },
+  { key: 'basePrice', label: 'Harga dasar', sampleHint: 'Format ISO 4217 mata uang ruang kerja' },
   {
     key: 'estimatedTurnaroundWorkingDays',
     label: 'Estimasi hari kerja',
@@ -208,10 +208,6 @@ export function isValidSafeHttpsUrl(rawUrl: unknown): rawUrl is string {
   } catch {
     return false
   }
-}
-
-export function hasForbiddenTemplateExpression(text: string): boolean {
-  return FORBIDDEN_EXPRESSION_PATTERN.test(text)
 }
 
 function validateExtraKeys(
@@ -1154,7 +1150,36 @@ function parseLinkLabelChildren(
   return children
 }
 
-function parseLineToInlineNodes(line: string, textFormat: TextFormatBitmask): LexicalInlineNode[] {
+interface PreservedLinkMeta {
+  readonly rel: 'noopener noreferrer' | 'noreferrer'
+  readonly target: '_blank' | null
+  readonly title?: string | null
+}
+
+function buildParsedLinkNode(
+  label: string,
+  url: string,
+  textFormat: TextFormatBitmask,
+  existingLinksByUrl?: Map<string, PreservedLinkMeta[]>,
+): LexicalInlineNode {
+  const queue = existingLinksByUrl?.get(url)
+  const existing = queue && queue.length > 0 ? queue.shift() : undefined
+  return {
+    type: 'link',
+    children: parseLinkLabelChildren(label, textFormat),
+    rel: existing?.rel ?? 'noopener noreferrer',
+    target: existing ? existing.target : '_blank',
+    ...(existing?.title !== undefined ? { title: existing.title } : {}),
+    url,
+    version: 1,
+  }
+}
+
+function parseLineToInlineNodes(
+  line: string,
+  textFormat: TextFormatBitmask,
+  existingLinksByUrl?: Map<string, PreservedLinkMeta[]>,
+): LexicalInlineNode[] {
   const nodes: LexicalInlineNode[] = []
   let lastIndex = 0
   for (const match of line.matchAll(COMBINED_MARKUP_REGEX)) {
@@ -1163,14 +1188,7 @@ function parseLineToInlineNodes(line: string, textFormat: TextFormatBitmask): Le
       nodes.push(makeTextNode(line.slice(lastIndex, matchIndex), textFormat))
     }
     if (match[1] !== undefined && match[2] !== undefined) {
-      nodes.push({
-        type: 'link',
-        children: parseLinkLabelChildren(match[1], textFormat),
-        rel: 'noopener noreferrer',
-        target: '_blank',
-        url: match[2],
-        version: 1,
-      })
+      nodes.push(buildParsedLinkNode(match[1], match[2], textFormat, existingLinksByUrl))
     } else if (match[3] !== undefined) {
       nodes.push(makeDynamicFieldNode(match[3] as DynamicFieldKey))
     }
@@ -1182,22 +1200,49 @@ function parseLineToInlineNodes(line: string, textFormat: TextFormatBitmask): Le
   return nodes
 }
 
+function collectExistingLinksByUrl(
+  previousNodes?: readonly LexicalInlineNode[],
+): Map<string, PreservedLinkMeta[]> {
+  const existingLinksByUrl = new Map<string, PreservedLinkMeta[]>()
+  if (!previousNodes) return existingLinksByUrl
+  for (const node of previousNodes) {
+    if (node.type === 'link') {
+      const queue = existingLinksByUrl.get(node.url) ?? []
+      queue.push({
+        rel: node.rel,
+        target: node.target,
+        ...(node.title !== undefined ? { title: node.title } : {}),
+      })
+      existingLinksByUrl.set(node.url, queue)
+    }
+  }
+  return existingLinksByUrl
+}
+
 export function parseMarkupToInlineNodes(
   raw: string,
   textFormat: TextFormatBitmask = 0,
+  previousNodes?: readonly LexicalInlineNode[],
 ): LexicalInlineNode[] {
+  const existingLinksByUrl = collectExistingLinksByUrl(previousNodes)
   const nodes: LexicalInlineNode[] = []
   const lines = raw.split('\n')
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const line = lines[lineIndex] ?? ''
     if (lineIndex > 0) nodes.push({ type: 'linebreak', version: 1 })
-    if (line) nodes.push(...parseLineToInlineNodes(line, textFormat))
+    if (line) nodes.push(...parseLineToInlineNodes(line, textFormat, existingLinksByUrl))
   }
   return nodes
 }
 
+function replaceUnknownFieldTokens(text: string, replacement: string): string {
+  return text.replace(TOKEN_REGEX, (full, key: string) =>
+    ALLOWED_DYNAMIC_FIELD_SET.has(key) ? full : replacement,
+  )
+}
+
 function replaceExpressionPatterns(text: string, replacement: string): string {
-  return text
+  return replaceUnknownFieldTokens(text, replacement)
     .replace(/\{\{[^}]*\}\}/g, replacement)
     .replace(/\$\{[^}]*\}/g, replacement)
     .replace(/<%[\s\S]*?%>/g, replacement)
@@ -1207,7 +1252,13 @@ function replaceExpressionPatterns(text: string, replacement: string): string {
 }
 
 export function containsForbiddenExpression(text: string): boolean {
-  return FORBIDDEN_EXPRESSION_PATTERN.test(text)
+  if (FORBIDDEN_EXPRESSION_PATTERN.test(text)) return true
+  for (const match of text.matchAll(TOKEN_REGEX)) {
+    if (match[1] && !ALLOWED_DYNAMIC_FIELD_SET.has(match[1])) {
+      return true
+    }
+  }
+  return false
 }
 
 export function stripForbiddenExpressionsFromText(text: string): string {

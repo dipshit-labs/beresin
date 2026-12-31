@@ -86,6 +86,7 @@ export interface PublicServicePreviewProjection {
   readonly serviceRevision: number
   readonly serviceSlug: string
   readonly summary: string
+  readonly termsError: string | null
   readonly workspaceIntakeOpen: boolean
 }
 
@@ -155,7 +156,7 @@ export function createEmptyServiceDraft(workspaceCurrency: string): ServiceAutho
 
 export function createStarterServiceDraft(workspaceCurrency: string): ServiceAuthoringDraft {
   return {
-    name: 'Poster Konser A3 · 300 DPI',
+    name: 'Poster Konser A3, 300 DPI',
     baseEstimatedTurnaroundWorkingDays: 5,
     basePrice: { amount: 500_000, currency: workspaceCurrency },
     requestFormConfig: { fields: [], schemaVersion: 2 },
@@ -324,7 +325,7 @@ function evaluateSelectedPublicOption(
 
   const unitRes = resolveUnitAmountBigInt(basePriceAmount, option)
   if (!unitRes.ok) {
-    acc.issues.push(`${option.label}: ${unitRes.reason}`)
+    acc.issues.push(`${option.label}, ${unitRes.reason}`)
     return
   }
 
@@ -456,7 +457,7 @@ export function resolveEffectivePolicyDraft(
       basePrice: draft.basePrice,
       includedRevisionCount,
       publicDesignerName: workspaceDefault.publicDesignerName,
-      serviceName: draft.name.trim() || 'Draft layanan',
+      serviceName: draft.name.trim() || 'Draf layanan',
     },
   })
 
@@ -544,47 +545,29 @@ export function projectPublicServicePreview(
     options.serviceRevision,
   )
 
-  const fallbackTerms = resolveLexicalTermsPreview(createStarterLexicalDocument(), {
-    serviceRevision: options.serviceRevision,
-    source: {
-      baseEstimatedTurnaroundWorkingDays: Math.max(1, draft.baseEstimatedTurnaroundWorkingDays),
-      basePrice: draft.basePrice,
-      includedRevisionCount: effective.includedRevisionCount,
-      publicDesignerName: workspaceDefault.publicDesignerName,
-      serviceName: draft.name.trim() || 'Draft layanan',
-    },
-    sourcePolicyRef: {
-      id: options.serviceId,
-      kind: 'ServicePolicy',
-      revision: options.serviceRevision,
-    },
-  })
-
   const publicResolvedTerms = effective.resolvedTerms
     ? stripPrivateTermsMetadata(effective.resolvedTerms)
-    : fallbackTerms.ok
-      ? stripPrivateTermsMetadata(fallbackTerms.value)
-      : {
-          editor: 'lexical' as const,
-          renderedPlainText: '',
-          schemaVersion: 1 as const,
-          serviceRevision: options.serviceRevision,
-          resolvedFieldValues: {
-            basePrice: '',
-            estimatedTurnaroundWorkingDays: '',
-            includedRevisionCount: String(effective.includedRevisionCount),
-            publicDesignerName: workspaceDefault.publicDesignerName,
-            serviceName: draft.name.trim() || 'Draft layanan',
-          },
-          root: {
-            type: 'root' as const,
-            children: [],
-            direction: 'ltr' as const,
-            format: '' as const,
-            indent: 0 as const,
-            version: 1 as const,
-          },
-        }
+    : {
+        editor: 'lexical' as const,
+        renderedPlainText: '',
+        schemaVersion: 1 as const,
+        serviceRevision: options.serviceRevision,
+        resolvedFieldValues: {
+          basePrice: '',
+          estimatedTurnaroundWorkingDays: '',
+          includedRevisionCount: String(effective.includedRevisionCount),
+          publicDesignerName: workspaceDefault.publicDesignerName,
+          serviceName: draft.name.trim() || 'Draf layanan',
+        },
+        root: {
+          type: 'root' as const,
+          children: [],
+          direction: 'ltr' as const,
+          format: '' as const,
+          indent: 0 as const,
+          version: 1 as const,
+        },
+      }
 
   return {
     name: draft.name.trim() || 'Nama layanan belum diisi',
@@ -593,6 +576,7 @@ export function projectPublicServicePreview(
     serviceRevision: options.serviceRevision,
     serviceSlug: draft.slug,
     summary: draft.summary.trim() || 'Ringkasan layanan belum diisi.',
+    termsError: effective.termsError,
     workspaceIntakeOpen: options.workspaceIntakeOpen,
     effectivePolicy: {
       includedRevisionCount: effective.includedRevisionCount,
@@ -679,8 +663,8 @@ function validateChoiceFieldOptions(
     if (seenOptIds.has(choiceOpt.optionId)) {
       issues.push({
         code: 'invalid_linked_form_choice',
-        fieldId: 'field-service-name',
-        message: 'Terdapat duplikasi optionId pada pertanyaan pilihan form brief.',
+        fieldId: 'sec-addons',
+        message: 'Terdapat pilihan form brief yang duplikat pada layanan ini.',
         pointer: `/requestFormConfig/fields/${fIdx}/options/${oIdx}/optionId`,
       })
     }
@@ -708,7 +692,7 @@ function validateChoiceFieldOptions(
       issues.push({
         code: 'invalid_linked_form_choice',
         fieldId: `opt-label-${choiceOpt.linkedAddOnId}`,
-        message: `Tautan form brief untuk pilihan "${choiceOpt.label}" harus tetap terhubung ke add-on client_selectable yang sesuai.`,
+        message: `Tautan form brief untuk pilihan "${choiceOpt.label}" harus tetap terhubung ke add-on yang bisa dipilih klien.`,
         pointer: `/requestFormConfig/fields/${fIdx}/options/${oIdx}/linkedAddOnId`,
       })
     }
@@ -725,7 +709,7 @@ function validateMultipleChoiceBounds(
   if (minSelections !== undefined && minSelections > field.options.length) {
     issues.push({
       code: 'invalid_linked_form_choice',
-      fieldId: 'field-service-name',
+      fieldId: 'sec-addons',
       message: 'Minimum pilihan form brief melebihi jumlah opsi tersedia.',
       pointer: `/requestFormConfig/fields/${fIdx}/constraints/minSelections`,
     })
@@ -733,7 +717,7 @@ function validateMultipleChoiceBounds(
   if (maxSelections !== undefined && maxSelections > field.options.length) {
     issues.push({
       code: 'invalid_linked_form_choice',
-      fieldId: 'field-service-name',
+      fieldId: 'sec-addons',
       message: 'Maksimum pilihan form brief melebihi jumlah opsi tersedia.',
       pointer: `/requestFormConfig/fields/${fIdx}/constraints/maxSelections`,
     })
@@ -741,7 +725,7 @@ function validateMultipleChoiceBounds(
   if (minSelections !== undefined && maxSelections !== undefined && minSelections > maxSelections) {
     issues.push({
       code: 'invalid_linked_form_choice',
-      fieldId: 'field-service-name',
+      fieldId: 'sec-addons',
       message: 'Minimum pilihan form brief melebihi batas maksimum.',
       pointer: `/requestFormConfig/fields/${fIdx}/constraints/minSelections`,
     })
@@ -761,8 +745,8 @@ function validateRequestFormAndLinks(
     if (seenFieldIds.has(field.fieldId)) {
       issues.push({
         code: 'invalid_linked_form_choice',
-        fieldId: 'field-service-name',
-        message: 'Terdapat duplikasi fieldId pada konfigurasi form brief.',
+        fieldId: 'sec-addons',
+        message: 'Terdapat pertanyaan form brief yang duplikat pada layanan ini.',
         pointer: `/requestFormConfig/fields/${fIdx}/fieldId`,
       })
     }
@@ -837,7 +821,7 @@ function validateOptionUnitRule(
     issues.push({
       code: 'pricing_calculation_overflow',
       fieldId: `opt-val-${opt.addOnId}`,
-      message: `${opt.label || 'Opsi'}: ${check.reason}`,
+      message: `${opt.label || 'Opsi'}, ${check.reason}`,
       pointer: `${ptrPrefix}/unitRule/basisPoints`,
     })
   }
@@ -896,6 +880,12 @@ function validateAddOnOption(
   }
 }
 
+function resolveTermsErrorFieldId(policyConfiguration: ServicePolicyConfiguration): string {
+  if (policyConfiguration.termsDocument.mode === 'inherit') return 'sec-policy'
+  const firstTermsBlock = policyConfiguration.termsDocument.value.root.children[0]
+  return firstTermsBlock?.type === 'list' ? 'field-terms-block-0-item-0' : 'field-terms-block-0'
+}
+
 function validatePolicyDraftFields(
   draft: ServiceAuthoringDraft,
   workspaceDefault: WorkspaceDefaultPolicy,
@@ -930,7 +920,7 @@ function validatePolicyDraftFields(
       issues.push({
         code: 'invalid_policy_configuration',
         fieldId: 'field-policy-private-guidance',
-        message: 'Panduan privat kebijakan tidak boleh hanya spasi dan maksimal 4.000 karakter.',
+        message: 'Panduan privat aturan tidak boleh hanya spasi dan maksimal 4.000 karakter.',
         pointer: '/policyConfiguration/privatePolicyGuidance/value',
       })
     }
@@ -939,7 +929,7 @@ function validatePolicyDraftFields(
   if (!effective.resolvedTerms && effective.termsError) {
     issues.push({
       code: 'invalid_terms_document',
-      fieldId: 'field-terms-block-0',
+      fieldId: resolveTermsErrorFieldId(policyConfiguration),
       message: effective.termsError,
       pointer: '/policyConfiguration/termsDocument/value',
     })
@@ -960,12 +950,13 @@ function validateBasicServiceFields(
     })
   }
   const trimmedSlug = draft.slug.trim()
-  if (!trimmedSlug || !SLUG_PATTERN.test(trimmedSlug)) {
+  if (!trimmedSlug || trimmedSlug.length > 80 || !SLUG_PATTERN.test(trimmedSlug)) {
     issues.push({
       code: 'invalid_request',
       fieldId: 'field-service-slug',
-      message: 'Isi slug dengan huruf kecil, angka, dan tanda hubung (contoh: poster-konser-a3).',
       pointer: '/slug',
+      message:
+        'Isi slug 1 sampai 80 karakter dengan huruf kecil, angka, dan tanda hubung (contoh: poster-konser-a3).',
     })
   }
   if (!draft.summary.trim() || exceedsCodePointLimit(draft.summary, 500)) {
@@ -976,11 +967,22 @@ function validateBasicServiceFields(
       pointer: '/summary',
     })
   }
+  if (
+    draft.serviceAgentGuidance !== null &&
+    exceedsCodePointLimit(draft.serviceAgentGuidance, 4000)
+  ) {
+    issues.push({
+      code: 'invalid_request',
+      fieldId: 'field-service-agent-guidance',
+      message: 'Panduan privat Commission Agent maksimal 4.000 karakter.',
+      pointer: '/serviceAgentGuidance',
+    })
+  }
   if (draft.basePrice.currency !== workspaceCurrency) {
     issues.push({
       code: 'currency_mismatch',
       fieldId: 'field-base-price',
-      message: `Mata uang harga dasar harus ${workspaceCurrency} sesuai workspace.`,
+      message: `Mata uang harga dasar harus ${workspaceCurrency} sesuai ruang kerja.`,
       pointer: '/basePrice/currency',
     })
   } else if (!isSupportedIsoCurrency(draft.basePrice.currency)) {

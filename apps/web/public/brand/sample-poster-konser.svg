@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">
-  <title>Poster Konser A3 300 DPI — Panggung Sela Bandung</title>
+  <title>Poster Konser A3 300 DPI, Panggung Sela Bandung</title>
   <defs>
     <pattern id="riso-dots" width="10" height="10" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1.1" fill="#122e27" fill-opacity="0.14" />
@@ -35,11 +35,11 @@
   <text x="72" y="316" fill="#fcfbf7" fill-opacity="0.82" font-family="Figtree, system-ui, sans-serif" font-weight="400" font-size="12">02  Kamar Teduh</text>
   <text x="72" y="338" fill="#fcfbf7" fill-opacity="0.82" font-family="Figtree, system-ui, sans-serif" font-weight="400" font-size="12">03  Sore di Dago</text>
   <text x="72" y="360" fill="#fcfbf7" fill-opacity="0.82" font-family="Figtree, system-ui, sans-serif" font-weight="400" font-size="12">04  Trio Lantai Dua</text>
-  <text x="72" y="416" fill="#fcfbf7" fill-opacity="0.55" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="10" letter-spacing="1.4">A3 · 297 × 420 MM · 300 DPI CMYK</text>
+  <text x="72" y="416" fill="#fcfbf7" fill-opacity="0.55" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="10" letter-spacing="1.4">A3, 297 x 420 MM, 300 DPI CMYK</text>
   <!-- Bottom right Swiss colophon -->
   <text x="316" y="332" fill="#14604b" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="10" letter-spacing="1.6">TANGGAL</text>
   <text x="316" y="364" fill="#122e27" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="26" letter-spacing="-0.8">24 MEI</text>
-  <text x="316" y="388" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="12">19.00 — 22.30 WIB</text>
+  <text x="316" y="388" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="12">19.00 sampai 22.30 WIB</text>
   <text x="316" y="420" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="11">Edisi Cetak 01</text>
   <text x="466" y="332" fill="#14604b" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="10" letter-spacing="1.6">LOKASI</text>
   <text x="466" y="358" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="13">Taman Baca</text>

@@ -3,6 +3,11 @@
 import type { PublicServicePreviewProjection } from './service-authoring-model'
 import type { PublicAddOnGroup } from '@/lib/api/service-authoring-v2'
 
+import { cn } from 'cn'
+import Image from 'next/image'
+
+import { Alert, Button, Checkbox } from '@/components/ui'
+
 import { formatUiMoney } from './iso-4217'
 import { LexicalTermsRenderer } from './lexical-terms-renderer'
 import { computeProvisionalEstimate, resolveUnitAmountBigInt } from './service-authoring-model'
@@ -30,26 +35,30 @@ function QuantityStepper({
   return (
     <div
       aria-label={`Jumlah ${label}`}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-(--m04-border-strong) bg-white p-1"
+      className="border-border-strong bg-surface-card inline-flex items-center gap-1 rounded-lg border p-1"
     >
-      <button
+      <Button
         aria-label={`Kurangi jumlah ${label}`}
-        className="m04-btn min-h-8 min-w-8 border-0 px-2 py-1 text-sm"
-        type="button"
+        className="min-h-8 min-w-8 border-0 px-2 py-1 text-sm"
+        size="sm"
+        variant="ghost"
         onClick={() => onChange(Math.max(0, qty - 1))}
       >
         -
-      </button>
-      <span className="m04-tabular min-w-6 text-center text-sm font-semibold">{qty}</span>
-      <button
+      </Button>
+      <span className="text-ink-primary min-w-6 text-center text-sm font-semibold tabular-nums">
+        {qty}
+      </span>
+      <Button
         aria-label={`Tambah jumlah ${label}`}
-        className="m04-btn min-h-8 min-w-8 border-0 px-2 py-1 text-sm"
+        className="min-h-8 min-w-8 border-0 px-2 py-1 text-sm"
         disabled={qty >= maxQuantity}
-        type="button"
+        size="sm"
+        variant="ghost"
         onClick={() => onChange(qty + 1)}
       >
         +
-      </button>
+      </Button>
     </div>
   )
 }
@@ -70,19 +79,27 @@ function renderPublicGroup(
     return (
       <fieldset key={`prev-group-${groupIndex}`} className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <legend className="text-sm font-semibold text-(--m04-ink-primary)">{group.label}</legend>
+          <legend className="text-ink-primary text-sm font-semibold">{group.label}</legend>
           <div className="flex items-center gap-2">
             {!group.required && selectedOption ? (
-              <button
-                className="text-xs font-medium text-(--m04-ink-muted) underline underline-offset-2 hover:text-(--m04-ink-primary)"
-                type="button"
+              <Button
+                className="min-h-7 px-2 py-0.5 text-xs underline underline-offset-2"
+                size="sm"
+                variant="ghost"
                 onClick={() => onUpdateQuantity(selectedOption.addOnId, 0)}
               >
                 Batal pilih
-              </button>
+              </Button>
             ) : null}
-            <span className={`m04-pill ${group.required ? 'm04-pill-accent' : ''}`}>
-              {group.required ? 'Wajib pilih 1' : 'Opsional · pilih 1'}
+            <span
+              className={cn(
+                'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                group.required
+                  ? 'border-brand-primary-border bg-brand-primary-soft text-brand-primary'
+                  : 'border-border-subtle bg-surface-subtle text-ink-secondary',
+              )}
+            >
+              {group.required ? 'Wajib pilih 1' : 'Opsional, pilih 1'}
             </span>
           </div>
         </div>
@@ -98,17 +115,18 @@ function renderPublicGroup(
                 : `+${formatUiMoney({ amount: unitRes.unitAmount, currency })}`
               : 'Perlu diperiksa'
             const daysText = option.additionalTurnaround.enabled
-              ? ` · +${option.additionalTurnaround.workingDaysPerUnit} hari kerja`
+              ? `, +${option.additionalTurnaround.workingDaysPerUnit} hari kerja`
               : ''
 
             return (
               <div
                 key={inputId}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 transition-colors ${
+                className={cn(
+                  'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 transition-colors duration-150',
                   isSelected
-                    ? 'border-(--m04-accent) bg-(--m04-accent-soft)'
-                    : 'border-(--m04-border-hairline) bg-white hover:bg-(--m04-bg-hover)'
-                }`}
+                    ? 'border-brand-primary bg-brand-primary-soft'
+                    : 'border-border-subtle bg-surface-card hover:bg-surface-hover',
+                )}
               >
                 <label
                   className="flex min-w-0 flex-1 cursor-pointer items-start gap-3"
@@ -116,24 +134,24 @@ function renderPublicGroup(
                 >
                   <input
                     checked={isSelected}
-                    className="mt-0.5 size-4 shrink-0 accent-(--m04-accent)"
+                    className="accent-brand-primary mt-0.5 size-4 shrink-0"
                     id={inputId}
                     name={radioName}
                     type="radio"
                     onChange={() => onSelectSingle(group.groupId, option.addOnId)}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-(--m04-ink-primary)">
+                    <span className="text-ink-primary block text-sm font-medium">
                       {option.label}
                     </span>
                     {option.description ? (
-                      <span className="mt-0.5 block text-xs text-(--m04-ink-muted)">
+                      <span className="text-ink-muted mt-0.5 block text-xs text-pretty">
                         {option.description}
                       </span>
                     ) : null}
-                    <span className="m04-tabular mt-1 block text-xs font-medium text-(--m04-ink-secondary)">
+                    <span className="text-ink-secondary mt-1 block text-xs font-medium tabular-nums">
                       {unitText}
-                      {option.maxQuantity > 1 ? ` · maks ${option.maxQuantity}` : ''}
+                      {option.maxQuantity > 1 ? `, maks. ${option.maxQuantity}` : ''}
                       {daysText}
                     </span>
                   </span>
@@ -163,8 +181,15 @@ function renderPublicGroup(
   return (
     <fieldset key={`prev-group-${groupIndex}`} className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <legend className="text-sm font-semibold text-(--m04-ink-primary)">{group.label}</legend>
-        <span className={`m04-pill ${group.required ? 'm04-pill-accent' : ''}`}>
+        <legend className="text-ink-primary text-sm font-semibold">{group.label}</legend>
+        <span
+          className={cn(
+            'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
+            group.required
+              ? 'border-brand-primary-border bg-brand-primary-soft text-brand-primary'
+              : 'border-border-subtle bg-surface-subtle text-ink-secondary',
+          )}
+        >
           {group.required ? 'Wajib minimal 1' : 'Opsional'}
         </span>
       </div>
@@ -180,46 +205,34 @@ function renderPublicGroup(
             ? `+${formatUiMoney({ amount: unitRes.unitAmount, currency })}/unit`
             : 'Perlu diperiksa'
           const daysText = option.additionalTurnaround.enabled
-            ? ` · +${option.additionalTurnaround.workingDaysPerUnit} hari kerja/unit`
+            ? `, +${option.additionalTurnaround.workingDaysPerUnit} hari kerja/unit`
             : ''
 
           return (
             <div
               key={inputId}
-              className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 transition-colors ${
+              className={cn(
+                'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 transition-colors duration-150',
                 overLimit
-                  ? 'border-(--m04-danger-border) bg-(--m04-danger-bg)'
+                  ? 'border-feedback-danger-border bg-feedback-danger-bg'
                   : isSelected
-                    ? 'border-(--m04-accent) bg-(--m04-accent-soft)'
-                    : 'border-(--m04-border-hairline) bg-white'
-              }`}
+                    ? 'border-brand-primary bg-brand-primary-soft'
+                    : 'border-border-subtle bg-surface-card hover:bg-surface-hover',
+              )}
             >
-              <label
-                className="flex min-w-0 flex-1 cursor-pointer items-start gap-3"
-                htmlFor={inputId}
-              >
-                <input
+              <div className="min-w-0 flex-1 space-y-1">
+                <Checkbox
                   checked={isSelected}
-                  className="mt-0.5 size-4 shrink-0 accent-(--m04-accent)"
+                  description={option.description}
                   id={inputId}
-                  type="checkbox"
-                  onChange={() => onToggleMultiple(option.addOnId)}
+                  label={option.label}
+                  onCheckedChange={() => onToggleMultiple(option.addOnId)}
                 />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-(--m04-ink-primary)">
-                    {option.label}
-                  </span>
-                  {option.description ? (
-                    <span className="mt-0.5 block text-xs text-(--m04-ink-muted)">
-                      {option.description}
-                    </span>
-                  ) : null}
-                  <span className="m04-tabular mt-1 block text-xs font-medium text-(--m04-ink-secondary)">
-                    {unitText} · maks {option.maxQuantity}
-                    {daysText}
-                  </span>
+                <span className="text-ink-secondary block ps-7 text-xs font-medium tabular-nums">
+                  {unitText}, maks. {option.maxQuantity}
+                  {daysText}
                 </span>
-              </label>
+              </div>
 
               {isSelected ? (
                 <QuantityStepper
@@ -257,38 +270,41 @@ export function ClientPreviewPanel({
   return (
     <div className="space-y-4">
       <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--m04-accent-border) bg-(--m04-accent-soft) px-4 py-3 text-sm text-(--m04-ink-primary)"
+        className="border-brand-primary-border bg-brand-primary-soft text-ink-primary flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm"
         role="note"
       >
-        <p>
-          <strong>Mode preview klien.</strong> Menampilkan isi publik layanan sesuai pengaturan saat
-          ini. Opsi khusus Quote, panduan privat, dan pengenal internal disembunyikan.
+        <p className="text-pretty">
+          <strong>Mode pratinjau klien.</strong> Menampilkan isi publik layanan sesuai pengaturan
+          saat ini. Opsi khusus Quote, panduan privat, dan pengenal internal disembunyikan.
         </p>
-        <span className="m04-pill bg-white">
+        <span className="border-border-subtle bg-surface-card text-ink-primary inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold">
           {intakeOpen ? 'Penerimaan brief terbuka' : 'Penerimaan brief ditutup'}
         </span>
       </div>
 
       {/* 2-column artwork-first public layout on warm #fcfbf7 canvas */}
-      <div className="m04-preview-canvas p-4 sm:p-6">
+      <div className="border-border-subtle bg-surface-canvas rounded-2xl border p-4 shadow-xs sm:p-6">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
           {/* Left column: Artwork, Service summary, Usage Rights, Resolved Terms */}
           <div className="space-y-5">
-            <div className="overflow-hidden rounded-xl border border-(--m04-border-hairline) bg-(--m04-bg-public-subtle)">
+            <div className="border-border-subtle bg-surface-subtle overflow-hidden rounded-xl border">
               {/poster|konser/i.test(preview.name) ? (
-                /* eslint-disable-next-line @next/next/no-img-element -- Local static SVG artwork sample */
-                <img
+                <Image
                   alt={`Contoh karya untuk ${preview.name}`}
-                  className="aspect-16/10 w-full object-cover"
+                  className="aspect-16/10 h-auto w-full object-cover"
+                  height={480}
                   src="/brand/sample-poster-konser.svg"
+                  width={640}
                 />
               ) : (
-                <div className="flex aspect-16/10 w-full flex-col items-center justify-center gap-2 bg-(--m04-accent-soft) px-6 text-center">
-                  <span className="m04-pill bg-white">Pratinjau sampul layanan</span>
-                  <p className="m04-display text-lg font-bold text-(--m04-ink-primary)">
+                <div className="bg-brand-primary-soft flex aspect-16/10 w-full flex-col items-center justify-center gap-2 px-6 text-center">
+                  <span className="border-border-subtle bg-surface-card text-ink-secondary inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-medium">
+                    Pratinjau sampul layanan
+                  </span>
+                  <p className="font-display text-ink-primary text-lg font-bold tracking-[-0.02em] text-balance">
                     {preview.name}
                   </p>
-                  <p className="text-xs text-(--m04-ink-secondary)">
+                  <p className="text-ink-secondary text-xs text-pretty">
                     Gambar portofolio layanan akan tampil di area ini pada halaman publik.
                   </p>
                 </div>
@@ -296,55 +312,64 @@ export function ClientPreviewPanel({
             </div>
 
             <div className="space-y-1.5">
-              <h2 className="m04-display text-2xl font-bold text-(--m04-ink-primary)">
+              <h2 className="font-display text-ink-primary text-2xl font-bold tracking-[-0.028em] text-balance">
                 {preview.name}
               </h2>
-              <p className="text-sm font-medium text-(--m04-ink-secondary)">
+              <p className="text-ink-secondary text-sm font-medium">
                 Oleh {preview.publicDesignerName}
               </p>
-              <p className="pt-1 text-sm leading-relaxed text-(--m04-ink-secondary)">
+              <p className="text-ink-secondary pt-1 text-sm leading-relaxed text-pretty">
                 {preview.summary}
               </p>
             </div>
 
-            <div className="space-y-2 rounded-xl border border-(--m04-border-hairline) bg-white p-4">
-              <h3 className="text-sm font-semibold text-(--m04-ink-primary)">
+            <div className="border-border-subtle bg-surface-card space-y-2 rounded-xl border p-4 shadow-xs">
+              <h3 className="font-display text-ink-primary text-sm font-bold">
                 Hak pakai yang ditawarkan
               </h3>
-              <p className="text-sm leading-relaxed text-(--m04-ink-secondary)">
+              <p className="text-ink-secondary text-sm leading-relaxed text-pretty">
                 {preview.effectivePolicy.offeredUsageRights}
               </p>
-              <p className="text-xs leading-relaxed text-(--m04-ink-muted)">
+              <p className="text-ink-muted text-xs leading-relaxed text-pretty">
                 Rencana pemakaian yang kamu tulis di brief (Intended Use) terpisah dari hak pakai di
                 atas dan tidak menambah biaya otomatis.
               </p>
             </div>
 
-            <div className="space-y-2.5 rounded-xl border border-(--m04-border-hairline) bg-white p-4">
+            <div className="border-border-subtle bg-surface-card space-y-2.5 rounded-xl border p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-(--m04-ink-primary)">
+                <h3 className="font-display text-ink-primary text-sm font-bold">
                   Ketentuan layanan
                 </h3>
-                <span className="m04-pill m04-tabular">
+                <span className="border-border-subtle bg-surface-subtle text-ink-secondary inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums">
                   Termasuk {preview.effectivePolicy.includedRevisionCount} revisi
                 </span>
               </div>
-              <LexicalTermsRenderer document={preview.effectivePolicy.resolvedTerms} />
+              {preview.termsError ? (
+                <Alert
+                  description="Ketentuan layanan masih perlu diperbaiki di tab Editor layanan sebelum dapat ditampilkan ke klien."
+                  role="status"
+                  title="Ketentuan layanan belum siap ditampilkan"
+                  variant="warning"
+                />
+              ) : (
+                <LexicalTermsRenderer document={preview.effectivePolicy.resolvedTerms} />
+              )}
             </div>
           </div>
 
           {/* Right column: Client-selectable Add-on groups & Provisional Estimate Box */}
-          <div className="space-y-5 rounded-xl border border-(--m04-border-hairline) bg-white p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--m04-border-hairline) pb-3">
+          <div className="border-border-subtle bg-surface-card space-y-5 rounded-xl border p-4 shadow-xs sm:p-5">
+            <div className="border-border-subtle flex flex-wrap items-center justify-between gap-2 border-b pb-3">
               <div>
-                <p className="text-xs font-medium text-(--m04-ink-muted)">Mulai dari</p>
-                <p className="m04-display m04-tabular text-2xl font-bold text-(--m04-ink-primary)">
+                <p className="text-ink-muted text-xs font-medium">Mulai dari</p>
+                <p className="font-display text-ink-primary text-2xl font-bold tracking-[-0.025em] tabular-nums">
                   {formatUiMoney(preview.pricingBasis.basePrice)}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-xs font-medium text-(--m04-ink-muted)">Estimasi awal</p>
-                <p className="m04-tabular text-sm font-semibold text-(--m04-ink-primary)">
+                <p className="text-ink-muted text-xs font-medium">Estimasi awal</p>
+                <p className="text-ink-primary text-sm font-semibold tabular-nums">
                   {preview.pricingBasis.baseEstimatedTurnaroundWorkingDays} hari kerja
                 </p>
               </div>
@@ -366,7 +391,7 @@ export function ClientPreviewPanel({
                 )}
               </div>
             ) : (
-              <p className="rounded-lg border border-(--m04-border-hairline) bg-(--m04-bg-work) px-3.5 py-3 text-xs text-(--m04-ink-muted)">
+              <p className="border-border-subtle bg-surface-work text-ink-muted rounded-lg border px-3.5 py-3 text-xs">
                 Layanan ini menggunakan harga dasar tanpa add-on publik tambahan.
               </p>
             )}
@@ -374,17 +399,18 @@ export function ClientPreviewPanel({
             {/* Provisional non-binding estimate box */}
             <div
               aria-live="polite"
-              className={`space-y-2.5 rounded-xl border p-4 ${
+              className={cn(
+                'space-y-2.5 rounded-xl border p-4',
                 estimate.valid
-                  ? 'border-(--m04-accent-border) bg-(--m04-bg-public)'
-                  : 'border-(--m04-danger-border) bg-(--m04-danger-bg)'
-              }`}
+                  ? 'border-brand-primary-border bg-surface-canvas'
+                  : 'border-feedback-danger-border bg-feedback-danger-bg',
+              )}
             >
               {estimate.valid ? (
                 <>
-                  <div className="flex items-center justify-between text-xs text-(--m04-ink-secondary)">
+                  <div className="text-ink-secondary flex items-center justify-between text-xs">
                     <span>Harga dasar</span>
-                    <span className="m04-tabular font-medium text-(--m04-ink-primary)">
+                    <span className="text-ink-primary font-medium tabular-nums">
                       {formatUiMoney(preview.pricingBasis.basePrice)}
                     </span>
                   </div>
@@ -394,40 +420,38 @@ export function ClientPreviewPanel({
                     .map(line => (
                       <div
                         key={line.addOnId}
-                        className="flex items-center justify-between gap-2 text-xs text-(--m04-ink-secondary)"
+                        className="text-ink-secondary flex items-center justify-between gap-2 text-xs"
                       >
                         <span className="min-w-0 truncate">
                           {line.label}
-                          {line.quantity > 1 ? ` ×${line.quantity}` : ''}
+                          {line.quantity > 1 ? ` x${line.quantity}` : ''}
                         </span>
-                        <span className="m04-tabular shrink-0 font-medium text-(--m04-ink-primary)">
+                        <span className="text-ink-primary shrink-0 font-medium tabular-nums">
                           +{formatUiMoney({ amount: line.lineAmount, currency })}
                           {line.additionalWorkingDays > 0
-                            ? ` · +${line.additionalWorkingDays} hr`
+                            ? `, +${line.additionalWorkingDays} hari`
                             : ''}
                         </span>
                       </div>
                     ))}
 
-                  <div className="flex items-baseline justify-between gap-3 border-t border-(--m04-border-hairline) pt-2.5">
+                  <div className="border-border-subtle flex items-baseline justify-between gap-3 border-t pt-2.5">
                     <div>
-                      <p className="text-sm font-semibold text-(--m04-ink-primary)">
-                        Estimasi sementara
-                      </p>
-                      <p className="m04-tabular text-xs text-(--m04-ink-muted)">
+                      <p className="text-ink-primary text-sm font-semibold">Estimasi sementara</p>
+                      <p className="text-ink-muted text-xs tabular-nums">
                         Total {estimate.totalWorkingDays} hari kerja
                         {estimate.additionalWorkingDays > 0
                           ? ` (+${estimate.additionalWorkingDays} hari tambahan)`
                           : ''}
                       </p>
                     </div>
-                    <span className="m04-display m04-tabular text-xl font-bold text-(--m04-accent)">
+                    <span className="font-display text-brand-primary text-xl font-bold tracking-[-0.025em] tabular-nums">
                       {formatUiMoney({ amount: estimate.totalAmount, currency })}
                     </span>
                   </div>
                 </>
               ) : (
-                <div className="space-y-1.5 text-xs text-(--m04-danger-fg)">
+                <div className="text-feedback-danger-fg space-y-1.5 text-xs">
                   <p className="font-semibold">Estimasi sementara belum bisa dihitung</p>
                   {estimate.issues.map(msg => (
                     <p key={msg}>{msg}</p>
@@ -435,19 +459,15 @@ export function ClientPreviewPanel({
                 </div>
               )}
 
-              <p className="text-xs leading-relaxed text-(--m04-ink-muted)">
+              <p className="text-ink-muted text-xs leading-relaxed text-pretty">
                 Estimasi sementara, bukan quote final atau komitmen tanggal. Pilihan klien baru
                 ditinjau desainer setelah brief dikirim.
               </p>
 
               <div className="pt-1">
-                <button
-                  className="m04-btn min-h-8 px-3 py-1 text-xs"
-                  type="button"
-                  onClick={onResetSelections}
-                >
+                <Button size="sm" variant="outline" onClick={onResetSelections}>
                   Atur ulang simulasi pilihan
-                </button>
+                </Button>
               </div>
             </div>
           </div>

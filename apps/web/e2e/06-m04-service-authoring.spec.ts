@@ -10,7 +10,7 @@ import { loadE2EConfig } from './helpers/config'
  * `/api/v2/workspace/services` endpoints running with migrated PostgreSQL, plus `E2E_ACCOUNT_EMAIL`
  * and `E2E_ACCOUNT_PASSWORD` for an existing Designer account.
  */
-test.describe('M04.6 Designer Service editor & Client preview (Go #153 + PostgreSQL)', () => {
+test.describe('M04.6 Designer Service editor and Client preview (Go #153 + PostgreSQL)', () => {
   test('saves versioned service edits, reloads from PostgreSQL, preserves overrides on Workspace default change, and handles stale revision conflict', async ({
     browser,
     context,
@@ -18,14 +18,14 @@ test.describe('M04.6 Designer Service editor & Client preview (Go #153 + Postgre
   }) => {
     const config = loadE2EConfig()
 
-    // Probe whether M04.5 (#153) owner v2 endpoint is deployed in the live Go API
-    const probe = await page.request.get(`${config.apiUrl}/api/v2/workspace/default-policy`)
+    // Probe via Next.js proxy on the same origin so session cookies match browser requests
+    const probe = await page.request.get(`${config.baseUrl}/api/v2/workspace/default-policy`)
     test.skip(
-      probe.status() === 404,
-      'M04.5 (#153) Go owner operations (/api/v2/workspace/default-policy) are not yet merged/running.',
+      probe.status() === 404 || probe.status() === 503,
+      'M04.5 (#153) Go owner operations (/api/v2/workspace/default-policy) are not running.',
     )
 
-    // Sign in via v2 password session if not already authenticated
+    // Sign in via v2 password session through Next.js proxy on baseUrl if unauthenticated
     if (probe.status() === 401) {
       const email = process.env.E2E_ACCOUNT_EMAIL
       const password = process.env.E2E_ACCOUNT_PASSWORD
@@ -33,7 +33,7 @@ test.describe('M04.6 Designer Service editor & Client preview (Go #153 + Postgre
         !email || !password,
         'Set E2E_ACCOUNT_EMAIL and E2E_ACCOUNT_PASSWORD to authenticate against live Go #153.',
       )
-      const signInRes = await page.request.post(`${config.apiUrl}/api/v2/session/password`, {
+      const signInRes = await page.request.post(`${config.baseUrl}/api/v2/session/password`, {
         data: { email, password },
       })
       expect(signInRes.ok()).toBe(true)
@@ -43,20 +43,26 @@ test.describe('M04.6 Designer Service editor & Client preview (Go #153 + Postgre
     await page.goto('/studio/services')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
-    // 2. Edit Base Price and verify before/after effective terms inspection
+    // 2. Edit Base Price and verify save + reload from PostgreSQL
     const basePriceInput = page.getByLabel(/Harga dasar/i)
     await basePriceInput.fill('650000')
     await page.getByRole('button', { name: /Simpan perubahan|Simpan layanan/i }).click()
-    await expect(page.getByText(/Tersimpan/i)).toBeVisible()
+    await expect(page.getByRole('status').getByText(/Tersimpan/i)).toBeVisible()
 
-    // 3. Reload page and verify persisted state from PostgreSQL
     await page.reload()
     await expect(page.getByLabel(/Harga dasar/i)).toHaveValue('650.000')
 
+    // 3. Edit Workspace default policy and verify service-level overrides remain intact
+    await page.getByRole('button', { name: /Ubah bawaan ruang kerja/i }).click()
+    const defaultRevisionsInput = page.getByLabel(/Jumlah revisi bawaan/i)
+    await defaultRevisionsInput.fill('3')
+    await page.getByRole('button', { name: /Simpan bawaan ruang kerja/i }).click()
+    await expect(page.getByText(/Aturan bawaan ruang kerja diperbarui/i)).toBeVisible()
+
     // 4. Switch to dedicated Client preview and assert zero private leaks
-    await page.getByRole('tab', { name: /Preview klien/i }).click()
+    await page.getByRole('tab', { name: /Pratinjau klien/i }).click()
     const previewPanel = page.getByRole('tabpanel')
-    await expect(previewPanel.getByText(/Mode preview klien/i)).toBeVisible()
+    await expect(previewPanel.getByText(/Mode pratinjau klien/i)).toBeVisible()
     await expect(previewPanel).not.toContainText('quote_only')
 
     // 5. Simulate concurrent edit from a second authenticated context to trigger 409 conflict
@@ -67,7 +73,7 @@ test.describe('M04.6 Designer Service editor & Client preview (Go #153 + Postgre
       await secondPage.goto('/studio/services')
       await secondPage.getByLabel(/Nama layanan/i).fill('Poster Konser Revisi Tab 2')
       await secondPage.getByRole('button', { name: /Simpan perubahan/i }).click()
-      await expect(secondPage.getByText(/Tersimpan/i)).toBeVisible()
+      await expect(secondPage.getByRole('status').getByText(/Tersimpan/i)).toBeVisible()
     } finally {
       await secondContext.close()
     }
@@ -76,7 +82,7 @@ test.describe('M04.6 Designer Service editor & Client preview (Go #153 + Postgre
     await page.getByRole('tab', { name: /Editor layanan/i }).click()
     await page.getByLabel(/Nama layanan/i).fill('Draft Tab 1 Yang Harus Aman')
     await page.getByRole('button', { name: /Simpan perubahan/i }).click()
-    await expect(page.getByText(/Revisi layanan sudah berubah/i)).toBeVisible()
+    await expect(page.getByRole('alert').getByText(/Revisi layanan sudah berubah/i)).toBeVisible()
     await expect(page.getByLabel(/Nama layanan/i)).toHaveValue('Draft Tab 1 Yang Harus Aman')
   })
 })

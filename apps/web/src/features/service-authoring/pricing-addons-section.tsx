@@ -8,10 +8,20 @@ import type {
   AuthorizedAddOnOption,
 } from '@/lib/api/service-authoring-v2'
 
-import { AlertDialog as BaseAlertDialog } from '@base-ui/react/alert-dialog'
-import { Switch as BaseSwitch } from '@base-ui/react/switch'
+import { cn } from 'cn'
 import { ArrowDown, ArrowUp, Link2, Lock, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+
+import {
+  Button,
+  Card,
+  Checkbox,
+  ConfirmDialog,
+  Select,
+  Textarea,
+  TextInput,
+  Toggle,
+} from '@/components/ui'
 
 import { formatIdrDigitsInput, formatUiMoney, parseDigitsInput } from './iso-4217'
 import { createBlockUuid } from './lexical-terms'
@@ -23,24 +33,32 @@ export interface PricingAddOnsSectionProps {
   readonly draft: ServiceAuthoringDraft
   readonly isNewService: boolean
   readonly issues: readonly ValidationIssue[]
-  readonly onChange: (next: ServiceAuthoringDraft) => void
+  readonly onUpdateField: <K extends keyof ServiceAuthoringDraft>(
+    field: K,
+    value: ServiceAuthoringDraft[K],
+  ) => void
   readonly serverFieldErrors: Readonly<Record<string, string>>
 }
+
+const SELECTION_MODE_OPTIONS = [
+  { label: 'Pilih satu', value: 'single' },
+  { label: 'Boleh banyak', value: 'multiple' },
+] as const
 
 function findFieldError(
   issues: readonly ValidationIssue[],
   serverFieldErrors: Readonly<Record<string, string>>,
   fieldId: string,
   pointerKeys?: string | readonly string[],
-): string | null {
+): string | undefined {
   const local = issues.find(issue => issue.fieldId === fieldId)
   if (local) return local.message
-  if (!pointerKeys) return null
+  if (!pointerKeys) return undefined
   const keys = typeof pointerKeys === 'string' ? [pointerKeys] : pointerKeys
   for (const key of keys) {
     if (serverFieldErrors[key]) return serverFieldErrors[key]
   }
-  return null
+  return undefined
 }
 
 function formatOptionResolvedSummary(
@@ -55,7 +73,7 @@ function formatOptionResolvedSummary(
       ? `Termasuk (${formatUiMoney({ amount: 0, currency })})`
       : `+${formatUiMoney({ amount: resolved.unitAmount, currency })}/unit`
   const daysText = option.additionalTurnaround.enabled
-    ? ` · +${option.additionalTurnaround.workingDaysPerUnit} hari kerja/unit`
+    ? `, +${option.additionalTurnaround.workingDaysPerUnit} hari kerja/unit`
     : ''
   return `${priceText}${daysText}`
 }
@@ -72,29 +90,33 @@ function OptionUnitValueField({
   readonly currency: string
   readonly disabled: boolean
   readonly option: AuthorizedAddOnOption
-  readonly optValError: string | null
+  readonly optValError: string | undefined
   readonly onUpdate: (updater: (opt: AuthorizedAddOnOption) => AuthorizedAddOnOption) => void
 }) {
-  return (
-    <div>
-      <label
-        className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-        htmlFor={`opt-val-${option.addOnId}`}
-      >
-        {option.unitRule.kind === 'fixed'
-          ? currency === 'IDR'
-            ? `Nominal per unit (${currency})`
-            : `Unit terkecil per unit (${currency})`
-          : 'Basis points (100 bps = 1%)'}
-      </label>
-      {option.unitRule.kind === 'fixed' ? (
-        <input
-          aria-invalid={optValError ? 'true' : undefined}
-          className="m04-input m04-tabular"
+  const summaryHint =
+    option.unitRule.kind === 'percentage'
+      ? `${(option.unitRule.basisPoints / 100).toFixed(2)}% dari harga dasar, ${formatOptionResolvedSummary(basePriceAmount, currency, option)}`
+      : formatOptionResolvedSummary(basePriceAmount, currency, option)
+
+  if (option.unitRule.kind === 'fixed') {
+    const fixedLabel =
+      currency === 'IDR' ? `Nominal per unit (${currency})` : `Unit terkecil per unit (${currency})`
+    const fixedValue =
+      currency === 'IDR'
+        ? formatIdrDigitsInput(option.unitRule.unitAmount.amount)
+        : String(option.unitRule.unitAmount.amount)
+
+    return (
+      <div className="space-y-1">
+        <TextInput
+          className="tabular-nums"
           disabled={disabled}
+          error={optValError}
           id={`opt-val-${option.addOnId}`}
           inputMode="numeric"
+          label={fixedLabel}
           type="text"
+          value={fixedValue}
           onChange={event =>
             onUpdate(cur => ({
               ...cur,
@@ -104,53 +126,38 @@ function OptionUnitValueField({
               },
             }))
           }
-          value={
-            currency === 'IDR'
-              ? formatIdrDigitsInput(option.unitRule.unitAmount.amount)
-              : String(option.unitRule.unitAmount.amount)
-          }
         />
-      ) : (
-        <div className="relative flex items-center">
-          <input
-            aria-invalid={optValError ? 'true' : undefined}
-            className="m04-input m04-tabular pr-14"
-            disabled={disabled}
-            id={`opt-val-${option.addOnId}`}
-            inputMode="numeric"
-            min={0}
-            step={50}
-            type="number"
-            value={option.unitRule.basisPoints}
-            onChange={event => {
-              const parsed = Number.parseInt(event.target.value, 10)
-              onUpdate(cur => ({
-                ...cur,
-                unitRule: {
-                  basisPoints: Number.isFinite(parsed) ? parsed : 0,
-                  kind: 'percentage',
-                },
-              }))
-            }}
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute right-3 text-xs font-medium text-(--m04-ink-muted)"
-          >
-            bps
-          </span>
-        </div>
-      )}
-      {optValError ? (
-        <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)">{optValError}</p>
-      ) : (
-        <p className="m04-tabular mt-1 text-[11px] text-(--m04-ink-muted)">
-          {option.unitRule.kind === 'percentage'
-            ? `${(option.unitRule.basisPoints / 100).toFixed(2)}% harga dasar · `
-            : ''}
-          {formatOptionResolvedSummary(basePriceAmount, currency, option)}
-        </p>
-      )}
+        <p className="text-ink-muted text-xs leading-relaxed tabular-nums">{summaryHint}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-1">
+      <TextInput
+        className="tabular-nums"
+        disabled={disabled}
+        error={optValError}
+        id={`opt-val-${option.addOnId}`}
+        inputMode="numeric"
+        label="Basis points (100 bps = 1%)"
+        min={0}
+        step={50}
+        suffix={<span className="text-xs font-medium">bps</span>}
+        type="number"
+        value={option.unitRule.basisPoints}
+        onChange={event => {
+          const parsed = Number.parseInt(event.target.value, 10)
+          onUpdate(cur => ({
+            ...cur,
+            unitRule: {
+              basisPoints: Number.isFinite(parsed) ? parsed : 0,
+              kind: 'percentage',
+            },
+          }))
+        }}
+      />
+      <p className="text-ink-muted text-xs leading-relaxed tabular-nums">{summaryHint}</p>
     </div>
   )
 }
@@ -162,45 +169,36 @@ function OptionTurnaroundRow({
   option,
 }: {
   readonly disabled: boolean
-  readonly optDaysError: string | null
+  readonly optDaysError: string | undefined
   readonly option: AuthorizedAddOnOption
   readonly onUpdate: (updater: (opt: AuthorizedAddOnOption) => AuthorizedAddOnOption) => void
 }) {
   return (
-    <>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-(--m04-border-hairline) pt-3">
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-(--m04-ink-primary)">
-          <input
-            checked={option.additionalTurnaround.enabled}
-            className="size-4 accent-(--m04-accent)"
-            disabled={disabled}
-            type="checkbox"
-            onChange={event =>
-              onUpdate(cur => ({
-                ...cur,
-                additionalTurnaround: event.target.checked
-                  ? { enabled: true, workingDaysPerUnit: 1 }
-                  : { enabled: false },
-              }))
-            }
-          />
-          <span>Tambah estimasi hari kerja per unit</span>
-        </label>
+    <div className="border-border-subtle mt-3 space-y-2 border-t pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Checkbox
+          checked={option.additionalTurnaround.enabled}
+          disabled={disabled}
+          label="Tambah estimasi hari kerja per unit"
+          onCheckedChange={checked =>
+            onUpdate(cur => ({
+              ...cur,
+              additionalTurnaround: checked
+                ? { enabled: true, workingDaysPerUnit: 1 }
+                : { enabled: false },
+            }))
+          }
+        />
 
         {option.additionalTurnaround.enabled ? (
-          <div className="flex items-center gap-2">
-            <label
-              className="text-xs font-medium text-(--m04-ink-secondary)"
-              htmlFor={`opt-days-${option.addOnId}`}
-            >
-              Hari kerja/unit
-            </label>
-            <input
-              aria-invalid={optDaysError ? 'true' : undefined}
-              className="m04-input m04-tabular min-h-8 w-20 py-1 text-sm"
+          <div className="w-40">
+            <TextInput
+              className="min-h-8 py-1 text-sm tabular-nums"
               disabled={disabled}
+              error={optDaysError}
               id={`opt-days-${option.addOnId}`}
               inputMode="numeric"
+              label="Hari kerja per unit"
               min={1}
               type="number"
               value={option.additionalTurnaround.workingDaysPerUnit}
@@ -217,13 +215,10 @@ function OptionTurnaroundRow({
             />
           </div>
         ) : (
-          <span className="text-xs text-(--m04-ink-muted)">Menambah 0 hari kerja</span>
+          <span className="text-ink-muted text-xs">Menambah 0 hari kerja</span>
         )}
       </div>
-      {optDaysError ? (
-        <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)">{optDaysError}</p>
-      ) : null}
-    </>
+    </div>
   )
 }
 
@@ -288,17 +283,39 @@ function AddOnOptionEditorCard({
   const isQuoteOnly = option.visibility === 'quote_only'
   const hasLinkedForm = Boolean(option.linkedFormChoice)
 
+  const visibilityOptions = [
+    { label: 'Bisa dipilih klien', value: 'client_selectable' },
+    { disabled: hasLinkedForm, label: 'Khusus Quote (privat)', value: 'quote_only' },
+  ]
+
+  const unitKindOptions = [
+    { label: `Nominal tetap (${currency})`, value: 'fixed' },
+    { label: 'Persentase (bps harga dasar)', value: 'percentage' },
+  ]
+
+  const visibilityHint = hasLinkedForm
+    ? 'Opsi yang terhubung ke form brief harus tetap bisa dipilih klien.'
+    : undefined
+
   return (
     <div
-      className={`rounded-lg border p-3.5 ${
+      className={cn(
+        'rounded-xl border p-4',
         isQuoteOnly
-          ? 'border-(--m04-private-border) bg-(--m04-bg-private)'
-          : 'border-(--m04-border-hairline) bg-(--m04-bg-surface)'
-      }`}
+          ? 'border-border-strong bg-surface-private'
+          : 'border-border-subtle bg-surface-card',
+      )}
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className={`m04-pill ${isQuoteOnly ? 'm04-pill-private' : 'm04-pill-accent'}`}>
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium',
+              isQuoteOnly
+                ? 'border-border-strong bg-surface-card text-ink-secondary'
+                : 'border-brand-primary-border bg-brand-primary-soft text-brand-primary',
+            )}
+          >
             {isQuoteOnly ? (
               <>
                 <Lock aria-hidden="true" className="size-3" />
@@ -309,7 +326,7 @@ function AddOnOptionEditorCard({
             )}
           </span>
           {hasLinkedForm ? (
-            <span className="m04-pill m04-pill-success">
+            <span className="border-feedback-success-border bg-feedback-success-bg text-feedback-success-fg inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium">
               <Link2 aria-hidden="true" className="size-3" />
               <span>Terhubung ke form brief</span>
             </span>
@@ -317,70 +334,74 @@ function AddOnOptionEditorCard({
         </div>
 
         <div className="flex items-center gap-1">
-          <button
+          <Button
             aria-label={`Pindahkan opsi ${option.label || optionIndex + 1} ke atas`}
-            className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs"
+            className="min-h-8 min-w-8 px-2"
             disabled={disabled || optionIndex === 0}
-            type="button"
+            size="sm"
+            variant="outline"
             onClick={() => onMove(-1)}
           >
             <ArrowUp aria-hidden="true" className="size-3.5" />
-          </button>
-          <button
+          </Button>
+          <Button
             aria-label={`Pindahkan opsi ${option.label || optionIndex + 1} ke bawah`}
-            className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs"
+            className="min-h-8 min-w-8 px-2"
             disabled={disabled || optionIndex === totalOptions - 1}
-            type="button"
+            size="sm"
+            variant="outline"
             onClick={() => onMove(1)}
           >
             <ArrowDown aria-hidden="true" className="size-3.5" />
-          </button>
-          <button
+          </Button>
+          <Button
             aria-label={`Hapus opsi ${option.label || optionIndex + 1}`}
-            className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs text-(--m04-danger-fg)"
+            className="text-feedback-danger-fg min-h-8 min-w-8 px-2"
             disabled={disabled || totalOptions <= 1}
-            type="button"
+            size="sm"
+            variant="outline"
             onClick={onRemove}
           >
             <Trash2 aria-hidden="true" className="size-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <div className="sm:col-span-2">
-          <label
-            className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-            htmlFor={`opt-label-${option.addOnId}`}
-          >
-            Nama opsi
-          </label>
-          <input
-            aria-invalid={optLabelError ? 'true' : undefined}
-            className="m04-input"
+          <TextInput
             disabled={disabled}
+            error={optLabelError}
             id={`opt-label-${option.addOnId}`}
+            label="Nama opsi"
             placeholder="Contoh: File sumber PSD/AI"
             type="text"
             value={option.label}
             onChange={event => onUpdate(cur => ({ ...cur, label: event.target.value }))}
           />
-          {optLabelError ? (
-            <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)">{optLabelError}</p>
-          ) : null}
         </div>
 
-        <div className="sm:col-span-2">
-          <label
-            className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-            htmlFor={`opt-desc-${option.addOnId}`}
-          >
-            Deskripsi singkat opsi (opsional)
-          </label>
-          <input
-            className="m04-input text-xs"
+        <div>
+          <Select
+            disabled={disabled}
+            error={optVisError}
+            hint={visibilityHint}
+            id={`opt-vis-${option.addOnId}`}
+            label="Visibilitas"
+            options={visibilityOptions}
+            value={option.visibility}
+            onValueChange={val => {
+              if (!val) return
+              onUpdate(cur => ({ ...cur, visibility: val as AddOnVisibility }))
+            }}
+          />
+        </div>
+
+        <div className="sm:col-span-3">
+          <TextInput
             disabled={disabled}
             id={`opt-desc-${option.addOnId}`}
+            label="Deskripsi singkat opsi (opsional)"
             maxLength={300}
             placeholder="Jelaskan apa yang klien dapatkan bila memilih opsi ini."
             type="text"
@@ -399,51 +420,15 @@ function AddOnOptionEditorCard({
         </div>
 
         <div>
-          <label
-            className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-            htmlFor={`opt-vis-${option.addOnId}`}
-          >
-            Visibilitas
-          </label>
-          <select
-            aria-invalid={optVisError ? 'true' : undefined}
-            className="m04-input text-sm"
-            disabled={disabled}
-            id={`opt-vis-${option.addOnId}`}
-            value={option.visibility}
-            onChange={event =>
-              onUpdate(cur => ({ ...cur, visibility: event.target.value as AddOnVisibility }))
-            }
-          >
-            <option value="client_selectable">Bisa dipilih klien</option>
-            <option disabled={hasLinkedForm} value="quote_only">
-              Khusus Quote (privat)
-            </option>
-          </select>
-          {hasLinkedForm ? (
-            <p className="mt-1 text-[11px] text-(--m04-ink-muted)">
-              Opsi yang terhubung ke form brief harus tetap bisa dipilih klien.
-            </p>
-          ) : null}
-          {optVisError ? (
-            <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)">{optVisError}</p>
-          ) : null}
-        </div>
-
-        <div>
-          <label
-            className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-            htmlFor={`opt-kind-${option.addOnId}`}
-          >
-            Jenis harga satuan
-          </label>
-          <select
-            className="m04-input text-sm"
+          <Select
             disabled={disabled}
             id={`opt-kind-${option.addOnId}`}
+            label="Jenis harga satuan"
+            options={unitKindOptions}
             value={option.unitRule.kind}
-            onChange={event => {
-              const nextKind = event.target.value as 'fixed' | 'percentage'
+            onValueChange={val => {
+              if (!val) return
+              const nextKind = val as 'fixed' | 'percentage'
               onUpdate(cur => ({
                 ...cur,
                 unitRule:
@@ -452,10 +437,7 @@ function AddOnOptionEditorCard({
                     : { basisPoints: 1000, kind: 'percentage' },
               }))
             }}
-          >
-            <option value="fixed">Nominal tetap ({currency})</option>
-            <option value="percentage">Persentase (bps harga dasar)</option>
-          </select>
+          />
         </div>
 
         <OptionUnitValueField
@@ -467,33 +449,22 @@ function AddOnOptionEditorCard({
           onUpdate={onUpdate}
         />
 
-        <div>
-          <label
-            className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-            htmlFor={`opt-maxqty-${option.addOnId}`}
-          >
-            Batas maks. jumlah
-          </label>
-          <input
-            aria-invalid={optMaxQtyError ? 'true' : undefined}
-            className="m04-input m04-tabular"
-            disabled={disabled}
-            id={`opt-maxqty-${option.addOnId}`}
-            inputMode="numeric"
-            min={1}
-            type="number"
-            value={option.maxQuantity}
-            onChange={event => {
-              const parsed = Number.parseInt(event.target.value, 10)
-              onUpdate(cur => ({ ...cur, maxQuantity: Number.isFinite(parsed) ? parsed : 0 }))
-            }}
-          />
-          {optMaxQtyError ? (
-            <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)">{optMaxQtyError}</p>
-          ) : (
-            <p className="mt-1 text-[11px] text-(--m04-ink-muted)">Jumlah awal selalu 1.</p>
-          )}
-        </div>
+        <TextInput
+          className="tabular-nums"
+          disabled={disabled}
+          error={optMaxQtyError}
+          hint="Jumlah awal selalu 1."
+          id={`opt-maxqty-${option.addOnId}`}
+          inputMode="numeric"
+          label="Batas maks. jumlah"
+          min={1}
+          type="number"
+          value={option.maxQuantity}
+          onChange={event => {
+            const parsed = Number.parseInt(event.target.value, 10)
+            onUpdate(cur => ({ ...cur, maxQuantity: Number.isFinite(parsed) ? parsed : 0 }))
+          }}
+        />
       </div>
 
       <OptionTurnaroundRow
@@ -503,16 +474,14 @@ function AddOnOptionEditorCard({
         onUpdate={onUpdate}
       />
 
-      <div className="mt-3 border-t border-(--m04-border-hairline) pt-3">
-        <label
-          className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-(--m04-private-fg)"
-          htmlFor={`opt-guidance-${option.addOnId}`}
-        >
-          <Lock aria-hidden="true" className="size-3.5" />
-          <span>Panduan privat Commission Agent untuk opsi ini (opsional)</span>
-        </label>
-        <input
-          className="m04-input text-xs"
+      <div className="border-border-subtle mt-3 border-t pt-3">
+        <div className="text-ink-secondary mb-1.5 flex items-center gap-1.5 text-xs font-semibold">
+          <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+          <label htmlFor={`opt-guidance-${option.addOnId}`}>
+            Panduan privat Commission Agent untuk opsi ini (opsional)
+          </label>
+        </div>
+        <TextInput
           disabled={disabled}
           id={`opt-guidance-${option.addOnId}`}
           placeholder="Tidak pernah tampil ke klien. Contoh: Sarankan opsi ini jika klien meminta file editable."
@@ -534,129 +503,13 @@ function AddOnOptionEditorCard({
   )
 }
 
-function BasePriceAndTurnaroundRow({
-  basePriceError,
-  currency,
-  disabled,
-  draft,
-  onUpdateDraft,
-  turnaroundError,
-}: {
-  readonly basePriceError: string | null
-  readonly currency: string
-  readonly disabled: boolean
-  readonly draft: ServiceAuthoringDraft
-  readonly turnaroundError: string | null
-  readonly onUpdateDraft: (patch: Partial<ServiceAuthoringDraft>) => void
-}) {
-  return (
-    <>
-      <div>
-        <label
-          className="mb-1.5 block text-sm font-medium text-(--m04-ink-primary)"
-          htmlFor="field-base-price"
-        >
-          {currency === 'IDR'
-            ? `Harga dasar (${currency})`
-            : `Harga dasar dalam unit terkecil (${currency})`}
-        </label>
-        <div className="relative flex items-center">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 text-sm font-semibold text-(--m04-ink-muted)"
-          >
-            {currency === 'IDR' ? 'Rp' : currency}
-          </span>
-          <input
-            aria-describedby={basePriceError ? 'err-base-price' : 'hint-base-price'}
-            aria-invalid={basePriceError ? 'true' : undefined}
-            className={`m04-input m04-tabular ${currency === 'IDR' ? 'pl-10' : 'pl-14'}`}
-            disabled={disabled}
-            id="field-base-price"
-            inputMode="numeric"
-            placeholder="500.000"
-            type="text"
-            onChange={event =>
-              onUpdateDraft({
-                basePrice: {
-                  amount: parseDigitsInput(event.target.value),
-                  currency: draft.basePrice.currency,
-                },
-              })
-            }
-            value={
-              currency === 'IDR'
-                ? formatIdrDigitsInput(draft.basePrice.amount)
-                : String(draft.basePrice.amount)
-            }
-          />
-        </div>
-        {basePriceError ? (
-          <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)" id="err-base-price">
-            {basePriceError}
-          </p>
-        ) : null}
-        <p className="mt-1 text-xs leading-relaxed text-(--m04-ink-muted)" id="hint-base-price">
-          Persen add-on dihitung dari harga dasar saja (tanpa ditumpuk). Pembulatan setengah ke atas
-          per unit.
-        </p>
-      </div>
-
-      <div>
-        <label
-          className="mb-1.5 block text-sm font-medium text-(--m04-ink-primary)"
-          htmlFor="field-base-turnaround"
-        >
-          Estimasi pengerjaan awal
-        </label>
-        <div className="relative flex items-center">
-          <input
-            aria-describedby={turnaroundError ? 'err-base-turnaround' : 'hint-base-turnaround'}
-            aria-invalid={turnaroundError ? 'true' : undefined}
-            className="m04-input m04-tabular pr-24"
-            disabled={disabled}
-            id="field-base-turnaround"
-            inputMode="numeric"
-            min={1}
-            type="number"
-            value={draft.baseEstimatedTurnaroundWorkingDays}
-            onChange={event => {
-              const parsed = Number.parseInt(event.target.value, 10)
-              onUpdateDraft({
-                baseEstimatedTurnaroundWorkingDays: Number.isFinite(parsed) ? parsed : 0,
-              })
-            }}
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute right-3 text-xs font-medium text-(--m04-ink-muted)"
-          >
-            hari kerja
-          </span>
-        </div>
-        {turnaroundError ? (
-          <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)" id="err-base-turnaround">
-            {turnaroundError}
-          </p>
-        ) : null}
-        <p
-          className="mt-1 text-xs leading-relaxed text-(--m04-ink-muted)"
-          id="hint-base-turnaround"
-        >
-          Dihitung dari tanggal mulai yang disepakati, bukan tanggal brief masuk.
-        </p>
-      </div>
-    </>
-  )
-}
-
 function BasicServiceCard({
   currency,
   disabled,
   draft,
   issues,
   onTouchSlug,
-  onUpdateDraft,
+  onUpdateField,
   serverFieldErrors,
   slugTouched,
 }: {
@@ -667,7 +520,10 @@ function BasicServiceCard({
   readonly serverFieldErrors: Readonly<Record<string, string>>
   readonly slugTouched: boolean
   readonly onTouchSlug: () => void
-  readonly onUpdateDraft: (patch: Partial<ServiceAuthoringDraft>) => void
+  readonly onUpdateField: <K extends keyof ServiceAuthoringDraft>(
+    field: K,
+    value: ServiceAuthoringDraft[K],
+  ) => void
 }) {
   const nameError = findFieldError(issues, serverFieldErrors, 'field-service-name', 'name')
   const slugError = findFieldError(issues, serverFieldErrors, 'field-service-slug', 'slug')
@@ -684,143 +540,143 @@ function BasicServiceCard({
     'baseEstimatedTurnaroundWorkingDays',
   )
 
+  const basePriceLabel =
+    currency === 'IDR'
+      ? `Harga dasar (${currency})`
+      : `Harga dasar dalam unit terkecil (${currency})`
+  const basePriceValue =
+    currency === 'IDR'
+      ? formatIdrDigitsInput(draft.basePrice.amount)
+      : String(draft.basePrice.amount)
+
   return (
-    <section aria-labelledby="sec-dasar-title" className="m04-sheet p-5 sm:p-6" id="sec-dasar">
+    <Card aria-labelledby="sec-dasar-title" id="sec-dasar">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-(--m04-ink-primary)" id="sec-dasar-title">
-            Harga dasar &amp; estimasi pengerjaan
+          <h2
+            className="font-display text-ink-primary text-base font-bold tracking-[-0.02em]"
+            id="sec-dasar-title"
+          >
+            Harga dasar dan estimasi pengerjaan
           </h2>
-          <p className="mt-1 text-sm text-(--m04-ink-secondary)">
+          <p className="text-ink-secondary mt-1 text-sm text-pretty">
             Atur identitas layanan, harga dasar dalam {currency}, dan estimasi pengerjaan awal dalam
             hari kerja.
           </p>
         </div>
-        <span className="m04-pill m04-pill-accent">Terlihat di halaman klien</span>
+        <span className="border-brand-primary-border bg-brand-primary-soft text-brand-primary inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium">
+          Terlihat di halaman klien
+        </span>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label
-            className="mb-1.5 block text-sm font-medium text-(--m04-ink-primary)"
-            htmlFor="field-service-name"
-          >
-            Nama layanan
-          </label>
-          <input
-            aria-describedby={nameError ? 'err-service-name' : undefined}
-            aria-invalid={nameError ? 'true' : undefined}
-            className="m04-input"
+          <TextInput
             disabled={disabled}
+            error={nameError}
             id="field-service-name"
+            label="Nama layanan"
             maxLength={120}
-            placeholder="Poster Konser A3 · 300 DPI"
+            placeholder="Poster Konser A3, 300 DPI"
             type="text"
             value={draft.name}
             onChange={event => {
               const nextName = event.target.value
-              onUpdateDraft({
-                name: nextName,
-                ...(!slugTouched ? { slug: slugifyServiceName(nextName) } : {}),
-              })
+              onUpdateField('name', nextName)
+              if (!slugTouched) {
+                onUpdateField('slug', slugifyServiceName(nextName))
+              }
             }}
           />
-          {nameError ? (
-            <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)" id="err-service-name">
-              {nameError}
-            </p>
-          ) : null}
         </div>
 
         <div className="sm:col-span-2">
-          <label
-            className="mb-1.5 block text-sm font-medium text-(--m04-ink-primary)"
-            htmlFor="field-service-slug"
-          >
-            Slug tautan layanan
-          </label>
-          <input
-            aria-describedby={slugError ? 'err-service-slug' : 'hint-service-slug'}
-            aria-invalid={slugError ? 'true' : undefined}
-            className="m04-input font-mono text-sm"
+          <TextInput
+            className="font-mono text-sm"
             disabled={disabled}
+            error={slugError}
+            hint="Gunakan huruf kecil, angka, dan tanda hubung. Harus unik di ruang kerja ini."
             id="field-service-slug"
+            label="Slug tautan layanan"
             maxLength={80}
             placeholder="poster-konser-a3-300-dpi"
             type="text"
             value={draft.slug}
             onChange={event => {
               onTouchSlug()
-              onUpdateDraft({ slug: event.target.value.toLowerCase() })
+              onUpdateField('slug', event.target.value.toLowerCase())
             }}
           />
-          {slugError ? (
-            <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)" id="err-service-slug">
-              {slugError}
-            </p>
-          ) : (
-            <p className="mt-1 text-xs text-(--m04-ink-muted)" id="hint-service-slug">
-              Gunakan huruf kecil, angka, dan tanda hubung. Harus unik di workspace ini.
-            </p>
-          )}
         </div>
 
         <div className="sm:col-span-2">
-          <label
-            className="mb-1.5 block text-sm font-medium text-(--m04-ink-primary)"
-            htmlFor="field-service-summary"
-          >
-            Ringkasan singkat layanan
-          </label>
-          <textarea
-            aria-describedby={summaryError ? 'err-service-summary' : undefined}
-            aria-invalid={summaryError ? 'true' : undefined}
-            className="m04-input min-h-20 resize-y"
+          <Textarea
+            className="min-h-20 resize-y"
             disabled={disabled}
+            error={summaryError}
             id="field-service-summary"
+            label="Ringkasan singkat layanan"
             maxLength={500}
             placeholder="Ilustrasi utama dan tata letak tipografi poster siap cetak A3 300 DPI."
             rows={2}
             value={draft.summary}
-            onChange={event => onUpdateDraft({ summary: event.target.value })}
+            onChange={event => onUpdateField('summary', event.target.value)}
           />
-          {summaryError ? (
-            <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)" id="err-service-summary">
-              {summaryError}
-            </p>
-          ) : null}
         </div>
 
-        <BasePriceAndTurnaroundRow
-          basePriceError={basePriceError}
-          currency={currency}
+        <TextInput
+          className="tabular-nums"
           disabled={disabled}
-          draft={draft}
-          turnaroundError={turnaroundError}
-          onUpdateDraft={onUpdateDraft}
+          error={basePriceError}
+          hint="Persen add-on dihitung dari harga dasar saja tanpa ditumpuk. Pembulatan setengah ke atas per unit."
+          id="field-base-price"
+          inputMode="numeric"
+          label={basePriceLabel}
+          placeholder="500.000"
+          prefix={<span className="font-semibold">{currency === 'IDR' ? 'Rp' : currency}</span>}
+          type="text"
+          value={basePriceValue}
+          onChange={event =>
+            onUpdateField('basePrice', {
+              amount: parseDigitsInput(event.target.value),
+              currency: draft.basePrice.currency,
+            })
+          }
+        />
+
+        <TextInput
+          className="tabular-nums"
+          disabled={disabled}
+          error={turnaroundError}
+          hint="Dihitung dari tanggal mulai yang disepakati, bukan tanggal brief masuk."
+          id="field-base-turnaround"
+          inputMode="numeric"
+          label="Estimasi pengerjaan awal"
+          min={1}
+          suffix={<span className="text-xs font-medium">hari kerja</span>}
+          type="number"
+          value={draft.baseEstimatedTurnaroundWorkingDays}
+          onChange={event => {
+            const parsed = Number.parseInt(event.target.value, 10)
+            onUpdateField(
+              'baseEstimatedTurnaroundWorkingDays',
+              Number.isFinite(parsed) ? parsed : 0,
+            )
+          }}
         />
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--m04-border-hairline) bg-(--m04-bg-work) px-3.5 py-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-(--m04-ink-primary)">
-            Terima brief baru untuk layanan ini
-          </p>
-          <p className="text-xs text-(--m04-ink-muted)">
-            Menutup penerimaan layanan tidak mengganggu project yang sedang berjalan.
-          </p>
-        </div>
-        <BaseSwitch.Root
-          aria-label="Terima brief baru untuk layanan ini"
+      <div className="border-border-subtle bg-surface-work mt-4 rounded-xl border px-4 py-3">
+        <Toggle
           checked={draft.serviceIntakeOpen}
-          className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-(--m04-border-strong) bg-(--m04-switch-off) p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-55 data-checked:border-(--m04-accent) data-checked:bg-(--m04-accent)"
+          description="Menutup penerimaan layanan tidak mengganggu proyek yang sedang berjalan."
           disabled={disabled}
-          onCheckedChange={checked => onUpdateDraft({ serviceIntakeOpen: checked })}
-        >
-          <BaseSwitch.Thumb className="block size-4.5 rounded-full bg-white shadow-xs transition-transform data-checked:translate-x-5" />
-        </BaseSwitch.Root>
+          id="field-service-intake"
+          label="Terima brief baru untuk layanan ini"
+          onCheckedChange={checked => onUpdateField('serviceIntakeOpen', checked)}
+        />
       </div>
-    </section>
+    </Card>
   )
 }
 
@@ -830,7 +686,7 @@ export function PricingAddOnsSection({
   draft,
   isNewService,
   issues,
-  onChange,
+  onUpdateField,
   serverFieldErrors,
 }: PricingAddOnsSectionProps) {
   const [groupToDelete, setGroupToDelete] = useState<AuthorizedAddOnGroup | null>(null)
@@ -846,44 +702,37 @@ export function PricingAddOnsSection({
     0,
   )
 
-  function updateDraft(patch: Partial<ServiceAuthoringDraft>) {
-    onChange({ ...draft, ...patch })
-  }
-
   function updateGroup(
     groupIndex: number,
     updater: (group: AuthorizedAddOnGroup) => AuthorizedAddOnGroup,
   ) {
-    updateDraft({
-      addOnGroups: draft.addOnGroups.map((group, idx) =>
-        idx === groupIndex ? updater(group) : group,
-      ),
-    })
+    onUpdateField(
+      'addOnGroups',
+      draft.addOnGroups.map((group, idx) => (idx === groupIndex ? updater(group) : group)),
+    )
   }
 
   function addGroup() {
-    updateDraft({
-      addOnGroups: [
-        ...draft.addOnGroups,
-        {
-          groupId: createBlockUuid(),
-          label: 'Grup pilihan baru',
-          required: false,
-          selectionMode: 'multiple',
-          options: [
-            {
-              additionalTurnaround: { enabled: false },
-              addOnId: createBlockUuid(),
-              defaultQuantity: 1,
-              label: 'Opsi tambahan baru',
-              maxQuantity: 1,
-              unitRule: { kind: 'fixed', unitAmount: { amount: 50_000, currency } },
-              visibility: 'client_selectable',
-            },
-          ],
-        },
-      ],
-    })
+    onUpdateField('addOnGroups', [
+      ...draft.addOnGroups,
+      {
+        groupId: createBlockUuid(),
+        label: 'Grup pilihan baru',
+        required: false,
+        selectionMode: 'multiple',
+        options: [
+          {
+            additionalTurnaround: { enabled: false },
+            addOnId: createBlockUuid(),
+            defaultQuantity: 1,
+            label: 'Opsi tambahan baru',
+            maxQuantity: 1,
+            unitRule: { kind: 'fixed', unitAmount: { amount: 50_000, currency } },
+            visibility: 'client_selectable',
+          },
+        ],
+      },
+    ])
   }
 
   function moveGroup(groupIndex: number, delta: -1 | 1) {
@@ -893,7 +742,7 @@ export function PricingAddOnsSection({
     const [moved] = nextGroups.splice(groupIndex, 1)
     if (!moved) return
     nextGroups.splice(target, 0, moved)
-    updateDraft({ addOnGroups: nextGroups })
+    onUpdateField('addOnGroups', nextGroups)
   }
 
   function unlinkDeletedAddOns(deletedIds: ReadonlySet<string>) {
@@ -915,9 +764,13 @@ export function PricingAddOnsSection({
   function confirmDeleteGroup() {
     if (!groupToDelete) return
     const deletedIds = new Set(groupToDelete.options.map(opt => opt.addOnId))
-    updateDraft({
-      addOnGroups: draft.addOnGroups.filter(g => g.groupId !== groupToDelete.groupId),
-      requestFormConfig: { fields: unlinkDeletedAddOns(deletedIds), schemaVersion: 2 },
+    onUpdateField(
+      'addOnGroups',
+      draft.addOnGroups.filter(g => g.groupId !== groupToDelete.groupId),
+    )
+    onUpdateField('requestFormConfig', {
+      fields: unlinkDeletedAddOns(deletedIds),
+      schemaVersion: 2,
     })
     setGroupToDelete(null)
   }
@@ -956,16 +809,17 @@ export function PricingAddOnsSection({
     const group = draft.addOnGroups[groupIndex]
     const targetOpt = group?.options[optionIndex]
     if (!group || !targetOpt || group.options.length <= 1) return
-    updateDraft({
-      addOnGroups: draft.addOnGroups.map((g, idx) =>
+    onUpdateField(
+      'addOnGroups',
+      draft.addOnGroups.map((g, idx) =>
         idx === groupIndex
           ? { ...g, options: g.options.filter((_, oIdx) => oIdx !== optionIndex) }
           : g,
       ),
-      requestFormConfig: {
-        fields: unlinkDeletedAddOns(new Set([targetOpt.addOnId])),
-        schemaVersion: 2,
-      },
+    )
+    onUpdateField('requestFormConfig', {
+      fields: unlinkDeletedAddOns(new Set([targetOpt.addOnId])),
+      schemaVersion: 2,
     })
   }
 
@@ -984,6 +838,14 @@ export function PricingAddOnsSection({
     executeRemoveOption(groupIndex, optionIndex)
   }
 
+  const linkedInGroupToDelete =
+    groupToDelete?.options.filter(opt => Boolean(opt.linkedFormChoice)).length ?? 0
+  const deleteGroupDescription = `Seluruh ${groupToDelete?.options.length ?? 0} opsi di dalam grup ini akan dihapus dari draf layanan.${
+    linkedInGroupToDelete > 0
+      ? ` ${linkedInGroupToDelete} tautan pilihan pada form brief juga akan diputus.`
+      : ''
+  } Komisi yang sudah masuk sebelumnya tetap menyimpan revisi lamanya.`
+
   return (
     <>
       <BasicServiceCard
@@ -994,33 +856,41 @@ export function PricingAddOnsSection({
         serverFieldErrors={serverFieldErrors}
         slugTouched={slugTouched}
         onTouchSlug={() => setSlugTouched(true)}
-        onUpdateDraft={updateDraft}
+        onUpdateField={onUpdateField}
       />
 
-      <section aria-labelledby="sec-addons-title" className="m04-sheet p-5 sm:p-6" id="sec-addons">
+      <Card aria-labelledby="sec-addons-title" id="sec-addons" tabIndex={-1}>
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-(--m04-ink-primary)" id="sec-addons-title">
-              Grup pilihan &amp; add-on layanan
+            <h2
+              className="font-display text-ink-primary text-base font-bold tracking-[-0.02em]"
+              id="sec-addons-title"
+            >
+              Grup pilihan dan add-on layanan
             </h2>
-            <p className="mt-1 text-sm text-(--m04-ink-secondary)">
+            <p className="text-ink-secondary mt-1 text-sm text-pretty">
               Susun pilihan wajib, add-on opsional untuk klien, dan opsi khusus Quote yang hanya
               terlihat saat menyusun penawaran.
             </p>
           </div>
-          <button className="m04-btn" disabled={disabled} type="button" onClick={addGroup}>
-            <Plus aria-hidden="true" className="size-4" />
-            <span>Tambah grup pilihan</span>
-          </button>
+          <Button
+            disabled={disabled}
+            leftIcon={<Plus aria-hidden="true" className="size-4" />}
+            size="sm"
+            variant="outline"
+            onClick={addGroup}
+          >
+            Tambah grup pilihan
+          </Button>
         </div>
 
         {linkedCount > 0 ? (
           <div
-            className="mb-4 flex items-start gap-2.5 rounded-lg border border-(--m04-accent-border) bg-(--m04-accent-soft) px-3.5 py-2.5 text-xs text-(--m04-ink-primary)"
+            className="border-brand-primary-border bg-brand-primary-soft text-ink-primary mb-4 flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs"
             role="note"
           >
-            <Link2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-(--m04-accent)" />
-            <p>
+            <Link2 aria-hidden="true" className="text-brand-primary mt-0.5 size-4 shrink-0" />
+            <p className="text-pretty">
               <strong>{linkedCount} opsi terhubung ke form brief.</strong> Referensi pilihan form
               brief yang ada dijaga tetap utuh saat kamu mengubah harga atau aturan. Form brief
               diatur terpisah.
@@ -1029,18 +899,22 @@ export function PricingAddOnsSection({
         ) : null}
 
         {draft.addOnGroups.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-(--m04-border-strong) bg-(--m04-bg-work) px-4 py-6 text-center">
-            <p className="text-sm font-medium text-(--m04-ink-primary)">
-              Belum ada grup pilihan add-on
-            </p>
-            <p className="mt-1 text-xs text-(--m04-ink-muted)">
+          <div className="border-border-strong bg-surface-work rounded-xl border border-dashed px-4 py-6 text-center">
+            <p className="text-ink-primary text-sm font-medium">Belum ada grup pilihan add-on</p>
+            <p className="text-ink-muted mt-1 text-xs text-pretty">
               Tambahkan grup jika klien boleh memilih paket ukuran, jumlah karakter, atau tambahan
               file sumber.
             </p>
-            <button className="m04-btn mt-3" disabled={disabled} type="button" onClick={addGroup}>
-              <Plus aria-hidden="true" className="size-4" />
-              <span>Buat grup pertama</span>
-            </button>
+            <Button
+              className="mt-3"
+              disabled={disabled}
+              leftIcon={<Plus aria-hidden="true" className="size-4" />}
+              size="sm"
+              variant="outline"
+              onClick={addGroup}
+            >
+              Buat grup pertama
+            </Button>
           </div>
         ) : (
           <div className="space-y-4">
@@ -1055,101 +929,87 @@ export function PricingAddOnsSection({
               return (
                 <div
                   key={group.groupId}
-                  className="rounded-xl border border-(--m04-border-hairline) bg-(--m04-bg-work) p-4"
+                  className="border-border-subtle bg-surface-work rounded-xl border p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-2.5">
-                      <div>
-                        <label
-                          className="mb-1 block text-xs font-semibold text-(--m04-ink-secondary)"
-                          htmlFor={`grp-label-${group.groupId}`}
-                        >
-                          Nama grup pilihan {groupIndex + 1}
-                        </label>
-                        <input
-                          aria-invalid={groupLabelError ? 'true' : undefined}
-                          className="m04-input"
-                          disabled={disabled}
-                          id={`grp-label-${group.groupId}`}
-                          placeholder="Contoh: Format & ukuran cetak"
-                          type="text"
-                          value={group.label}
-                          onChange={event =>
-                            updateGroup(groupIndex, cur => ({ ...cur, label: event.target.value }))
-                          }
-                        />
-                        {groupLabelError ? (
-                          <p className="mt-1 text-xs font-medium text-(--m04-danger-fg)">
-                            {groupLabelError}
-                          </p>
-                        ) : null}
-                      </div>
+                    <div className="min-w-0 flex-1 space-y-3">
+                      <TextInput
+                        disabled={disabled}
+                        error={groupLabelError}
+                        id={`grp-label-${group.groupId}`}
+                        label={`Nama grup pilihan ${groupIndex + 1}`}
+                        placeholder="Contoh: Format dan ukuran cetak"
+                        type="text"
+                        value={group.label}
+                        onChange={event =>
+                          updateGroup(groupIndex, cur => ({ ...cur, label: event.target.value }))
+                        }
+                      />
 
-                      <div className="flex flex-wrap items-center gap-3">
-                        <label className="inline-flex items-center gap-2 text-xs font-medium text-(--m04-ink-primary)">
-                          <span>Mode pilih</span>
-                          <select
-                            className="m04-input min-h-8 w-auto py-1 text-xs"
+                      <div className="flex flex-wrap items-end gap-4">
+                        <div className="w-44">
+                          <Select
+                            className="min-h-9 py-1 text-xs"
                             disabled={disabled}
+                            id={`grp-mode-${group.groupId}`}
+                            label="Mode pilih"
+                            options={SELECTION_MODE_OPTIONS}
                             value={group.selectionMode}
-                            onChange={event =>
+                            onValueChange={val => {
+                              if (!val) return
                               updateGroup(groupIndex, cur => ({
                                 ...cur,
-                                selectionMode: event.target.value as AddOnSelectionMode,
+                                selectionMode: val as AddOnSelectionMode,
                               }))
-                            }
-                          >
-                            <option value="single">Pilih satu</option>
-                            <option value="multiple">Boleh banyak</option>
-                          </select>
-                        </label>
+                            }}
+                          />
+                        </div>
 
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-(--m04-ink-primary)">
-                          <input
+                        <div className="pb-1.5">
+                          <Checkbox
                             checked={group.required}
-                            className="size-4 accent-(--m04-accent)"
                             disabled={disabled}
-                            type="checkbox"
-                            onChange={event =>
-                              updateGroup(groupIndex, cur => ({
-                                ...cur,
-                                required: event.target.checked,
-                              }))
+                            id={`grp-req-${group.groupId}`}
+                            label="Wajib dipilih"
+                            onCheckedChange={checked =>
+                              updateGroup(groupIndex, cur => ({ ...cur, required: checked }))
                             }
                           />
-                          <span>Wajib dipilih</span>
-                        </label>
+                        </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1">
-                      <button
+                      <Button
                         aria-label={`Pindahkan grup ${group.label || groupIndex + 1} ke atas`}
-                        className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs"
+                        className="min-h-8 min-w-8 px-2"
                         disabled={disabled || groupIndex === 0}
-                        type="button"
+                        size="sm"
+                        variant="outline"
                         onClick={() => moveGroup(groupIndex, -1)}
                       >
                         <ArrowUp aria-hidden="true" className="size-3.5" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         aria-label={`Pindahkan grup ${group.label || groupIndex + 1} ke bawah`}
-                        className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs"
+                        className="min-h-8 min-w-8 px-2"
                         disabled={disabled || groupIndex === draft.addOnGroups.length - 1}
-                        type="button"
+                        size="sm"
+                        variant="outline"
                         onClick={() => moveGroup(groupIndex, 1)}
                       >
                         <ArrowDown aria-hidden="true" className="size-3.5" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         aria-label={`Hapus grup ${group.label || groupIndex + 1}`}
-                        className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs text-(--m04-danger-fg)"
+                        className="text-feedback-danger-fg min-h-8 min-w-8 px-2"
                         disabled={disabled}
-                        type="button"
+                        size="sm"
+                        variant="outline"
                         onClick={() => setGroupToDelete(group)}
                       >
                         <Trash2 aria-hidden="true" className="size-3.5" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -1179,51 +1039,54 @@ export function PricingAddOnsSection({
                       />
                     ))}
 
-                    <button
-                      className="m04-btn min-h-8 px-3 py-1.5 text-xs"
+                    <Button
                       disabled={disabled}
-                      type="button"
+                      leftIcon={<Plus aria-hidden="true" className="size-3.5" />}
+                      size="sm"
+                      variant="outline"
                       onClick={() => addOption(groupIndex)}
                     >
-                      <Plus aria-hidden="true" className="size-3.5" />
-                      <span>Tambah opsi di grup ini</span>
-                    </button>
+                      Tambah opsi di grup ini
+                    </Button>
                   </div>
                 </div>
               )
             })}
           </div>
         )}
-      </section>
+      </Card>
 
-      <section
+      <Card
         aria-labelledby="sec-agent-guidance-title"
-        className="m04-sheet-private p-5 sm:p-6"
+        className="border-border-strong bg-surface-private"
         id="sec-agent-guidance"
       >
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <h2
-              className="flex items-center gap-2 text-base font-semibold text-(--m04-ink-primary)"
+              className="font-display text-ink-primary flex items-center gap-2 text-base font-bold tracking-[-0.02em]"
               id="sec-agent-guidance-title"
             >
-              <Lock aria-hidden="true" className="size-4 text-(--m04-private-fg)" />
+              <Lock aria-hidden="true" className="text-ink-secondary size-4 shrink-0" />
               <span>Panduan privat untuk Commission Agent</span>
             </h2>
-            <p className="mt-1 text-sm text-(--m04-ink-secondary)">
+            <p className="text-ink-secondary mt-1 text-sm text-pretty">
               Catatan internal saat asisten meninjau brief masuk. Bagian ini tidak pernah tampil di
-              halaman klien maupun preview klien.
+              halaman klien maupun pratinjau klien.
             </p>
           </div>
-          <span className="m04-pill m04-pill-private">Privat · Tidak tampil ke klien</span>
+          <span className="border-border-strong bg-surface-card text-ink-secondary inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium">
+            Privat, tidak tampil ke klien
+          </span>
         </div>
 
         <label className="sr-only" htmlFor="field-service-agent-guidance">
           Panduan privat Commission Agent untuk layanan ini
         </label>
-        <textarea
-          className="m04-input min-h-20 resize-y bg-white"
+        <Textarea
+          className="bg-surface-card min-h-20 resize-y"
           disabled={disabled}
+          hint="Asisten hanya boleh menandai saran berdasarkan ketentuan. Biaya baru masuk ke Quote hanya setelah kamu konfirmasi sendiri untuk proyek tersebut."
           id="field-service-agent-guidance"
           maxLength={4000}
           placeholder="Contoh: Pastikan spesifikasi cetak dan tenggat cetak dikonfirmasi sebelum menyusun Quote."
@@ -1231,90 +1094,36 @@ export function PricingAddOnsSection({
           value={draft.serviceAgentGuidance ?? ''}
           onChange={event => {
             const raw = event.target.value
-            updateDraft({ serviceAgentGuidance: raw.length > 0 ? raw : null })
+            onUpdateField('serviceAgentGuidance', raw.length > 0 ? raw : null)
           }}
         />
-        <p className="mt-1.5 text-xs leading-relaxed text-(--m04-ink-muted)">
-          Asisten hanya boleh menandai saran berdasarkan ketentuan. Biaya baru masuk ke Quote hanya
-          setelah kamu konfirmasi sendiri untuk project tersebut.
-        </p>
-      </section>
+      </Card>
 
-      <BaseAlertDialog.Root
+      <ConfirmDialog
+        cancelLabel="Batal"
+        confirmLabel="Hapus grup"
+        confirmVariant="danger"
+        description={deleteGroupDescription}
         open={groupToDelete !== null}
-        onOpenChange={open => {
-          if (!open) setGroupToDelete(null)
-        }}
-      >
-        <BaseAlertDialog.Portal>
-          <BaseAlertDialog.Backdrop className="fixed inset-0 z-50 bg-(--m04-overlay) backdrop-blur-[1px]" />
-          <BaseAlertDialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <BaseAlertDialog.Popup className="m04-sheet w-full max-w-md p-5 shadow-xl focus:outline-none">
-              <BaseAlertDialog.Title className="text-base font-semibold text-(--m04-ink-primary)">
-                Hapus grup &quot;{groupToDelete?.label ?? 'pilihan'}&quot;?
-              </BaseAlertDialog.Title>
-              <BaseAlertDialog.Description className="mt-2 text-sm leading-relaxed text-(--m04-ink-secondary)">
-                Seluruh {groupToDelete?.options.length ?? 0} opsi di dalam grup ini akan dihapus
-                dari draft layanan.
-                {(groupToDelete?.options.filter(opt => Boolean(opt.linkedFormChoice)).length ?? 0) >
-                0
-                  ? ` ${groupToDelete?.options.filter(opt => Boolean(opt.linkedFormChoice)).length ?? 0} tautan pilihan pada form brief juga akan diputus.`
-                  : ''}{' '}
-                Komisi yang sudah masuk sebelumnya tetap menyimpan revisi lamanya.
-              </BaseAlertDialog.Description>
-              <div className="mt-5 flex justify-end gap-2">
-                <BaseAlertDialog.Close className="m04-btn">Batal</BaseAlertDialog.Close>
-                <button
-                  className="m04-btn m04-btn-danger"
-                  type="button"
-                  onClick={confirmDeleteGroup}
-                >
-                  Hapus grup
-                </button>
-              </div>
-            </BaseAlertDialog.Popup>
-          </BaseAlertDialog.Viewport>
-        </BaseAlertDialog.Portal>
-      </BaseAlertDialog.Root>
+        title={`Hapus grup "${groupToDelete?.label ?? 'pilihan'}"?`}
+        onClose={() => setGroupToDelete(null)}
+        onConfirm={confirmDeleteGroup}
+      />
 
-      <BaseAlertDialog.Root
+      <ConfirmDialog
+        cancelLabel="Batal"
+        confirmLabel="Hapus dan putus tautan"
+        confirmVariant="danger"
+        description="Opsi ini sedang terhubung ke pilihan pada form brief. Menghapusnya akan memutus tautan tersebut dari form brief pada revisi baru, sedangkan komisi lama tetap aman."
         open={linkedOptionToDelete !== null}
-        onOpenChange={open => {
-          if (!open) setLinkedOptionToDelete(null)
+        title={`Hapus opsi "${linkedOptionToDelete?.optionLabel ?? 'terhubung'}"?`}
+        onClose={() => setLinkedOptionToDelete(null)}
+        onConfirm={() => {
+          if (!linkedOptionToDelete) return
+          executeRemoveOption(linkedOptionToDelete.groupIndex, linkedOptionToDelete.optionIndex)
+          setLinkedOptionToDelete(null)
         }}
-      >
-        <BaseAlertDialog.Portal>
-          <BaseAlertDialog.Backdrop className="fixed inset-0 z-50 bg-(--m04-overlay) backdrop-blur-[1px]" />
-          <BaseAlertDialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <BaseAlertDialog.Popup className="m04-sheet w-full max-w-md p-5 shadow-xl focus:outline-none">
-              <BaseAlertDialog.Title className="text-base font-semibold text-(--m04-ink-primary)">
-                Hapus opsi &quot;{linkedOptionToDelete?.optionLabel ?? 'terhubung'}&quot;?
-              </BaseAlertDialog.Title>
-              <BaseAlertDialog.Description className="mt-2 text-sm leading-relaxed text-(--m04-ink-secondary)">
-                Opsi ini sedang terhubung ke pilihan pada form brief. Menghapusnya akan memutus
-                tautan tersebut dari form brief pada revisi baru, sedangkan komisi lama tetap aman.
-              </BaseAlertDialog.Description>
-              <div className="mt-5 flex justify-end gap-2">
-                <BaseAlertDialog.Close className="m04-btn">Batal</BaseAlertDialog.Close>
-                <button
-                  className="m04-btn m04-btn-danger"
-                  type="button"
-                  onClick={() => {
-                    if (!linkedOptionToDelete) return
-                    executeRemoveOption(
-                      linkedOptionToDelete.groupIndex,
-                      linkedOptionToDelete.optionIndex,
-                    )
-                    setLinkedOptionToDelete(null)
-                  }}
-                >
-                  Hapus &amp; putus tautan
-                </button>
-              </div>
-            </BaseAlertDialog.Popup>
-          </BaseAlertDialog.Viewport>
-        </BaseAlertDialog.Portal>
-      </BaseAlertDialog.Root>
+      />
     </>
   )
 }

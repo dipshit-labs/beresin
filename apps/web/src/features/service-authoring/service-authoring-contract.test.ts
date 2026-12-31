@@ -97,10 +97,10 @@ const authoringExamples = allCanonicalExamples.filter(
 )
 
 describe('M04.4 canonical HTTP v2 accepted and rejected examples via production validators', () => {
-  it('loads all 53 canonical M04.4 service-authoring HTTP examples from contracts/http/v2/examples.json', () => {
-    expect(authoringExamples).toHaveLength(53)
-    expect(authoringExamples.filter(x => x.valid)).toHaveLength(19)
-    expect(authoringExamples.filter(x => !x.valid)).toHaveLength(34)
+  it('loads all 59 canonical HTTP v2 service-authoring and public-service examples from contracts/http/v2/examples.json', () => {
+    expect(authoringExamples).toHaveLength(59)
+    expect(authoringExamples.filter(x => x.valid)).toHaveLength(21)
+    expect(authoringExamples.filter(x => !x.valid)).toHaveLength(38)
   })
 
   for (const example of authoringExamples) {
@@ -117,14 +117,15 @@ describe('Lexical 5 dynamic fields, markup round-trip, ISO 4217 formatting, and 
     expect(DYNAMIC_FIELD_KEYS).toHaveLength(5)
   })
 
-  it('round-trips safe HTTPS links containing dynamic fields without dropping nested tokens', () => {
+  it('round-trips safe HTTPS links containing dynamic fields and preserves link metadata', () => {
     const original = [
       makeTextNode('Baca '),
       {
         type: 'link' as const,
         children: [makeTextNode('syarat '), makeDynamicFieldNode('serviceName')],
-        rel: 'noopener noreferrer' as const,
-        target: '_blank' as const,
+        rel: 'noreferrer' as const,
+        target: null,
+        title: 'Panduan lisensi',
         url: 'https://beresin.example/lisensi',
         version: 1 as const,
       },
@@ -135,10 +136,13 @@ describe('Lexical 5 dynamic fields, markup round-trip, ISO 4217 formatting, and 
       'Baca [syarat [[field:serviceName]]](https://beresin.example/lisensi) di sini.',
     )
 
-    const reparsed = parseMarkupToInlineNodes(markup)
+    const reparsed = parseMarkupToInlineNodes(markup, 0, original)
     expect(reparsed).toHaveLength(3)
     expect(reparsed[1]).toMatchObject({
       type: 'link',
+      rel: 'noreferrer',
+      target: null,
+      title: 'Panduan lisensi',
       url: 'https://beresin.example/lisensi',
       children: [
         { type: 'text', text: 'syarat ' },
@@ -417,7 +421,7 @@ describe('Pricing BigInt rounding, linkedFormChoice preservation, Unicode code p
 })
 
 describe('HTTP v2 Service Authoring API client boundary validation and error normalization', () => {
-  it('calls real HTTP v2 owner endpoints with no-store and normalizes 409 revision vs slug errors', async () => {
+  it('calls real HTTP v2 owner endpoints via shared transport with Idempotency-Key and normalizes 409 revision vs slug and 401 errors', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -440,10 +444,14 @@ describe('HTTP v2 Service Authoring API client boundary validation and error nor
     const client = createServiceAuthoringApiClient({ baseUrl: '/api/v2', fetchImpl: fetchMock })
     let caught: unknown
     try {
-      await client.updateWorkspaceService('01950f42-0000-7000-8000-000000000100', {
-        name: 'Poster Baru',
-        expectedServiceRevision: 1,
-      })
+      await client.updateWorkspaceService(
+        '01950f42-0000-7000-8000-000000000100',
+        {
+          name: 'Poster Baru',
+          expectedServiceRevision: 1,
+        },
+        { idempotencyKey: 'idem-svc-patch-1' },
+      )
     } catch (error) {
       caught = error
     }
@@ -456,22 +464,38 @@ describe('HTTP v2 Service Authoring API client boundary validation and error nor
         method: 'PATCH',
       }),
     )
+    const sentInit = fetchMock.mock.calls[0]?.[1]
+    const sentHeaders = new Headers(sentInit?.headers)
+    expect(sentHeaders.get('Idempotency-Key')).toBe('idem-svc-patch-1')
 
     const normalized = normalizeServiceAuthoringError(caught)
     expect(normalized.code).toBe('service_revision_conflict')
     expect(normalized.isConflict).toBe(true)
+    expect(normalized.isSlugConflict).toBe(false)
     expect(normalized.message).toMatch(/tetap aman/i)
 
-    const slugTaken = normalizeServiceAuthoringError(
+    const slugConflict = normalizeServiceAuthoringError(
       new ApiError({
-        code: 'service_slug_taken',
+        code: 'service_slug_conflict',
         detail: 'slug already exists in workspace',
         status: 409,
         title: 'Conflict',
       }),
     )
-    expect(slugTaken.code).toBe('service_slug_taken')
-    expect(slugTaken.isConflict).toBe(false)
+    expect(slugConflict.code).toBe('service_slug_conflict')
+    expect(slugConflict.isConflict).toBe(false)
+    expect(slugConflict.isSlugConflict).toBe(true)
+    expect(typeof slugConflict.fieldErrors.slug).toBe('string')
+    expect((slugConflict.fieldErrors.slug ?? '').length).toBeGreaterThan(0)
+
+    const sessionExpired = normalizeServiceAuthoringError(
+      new ApiError({
+        code: 'unauthorized',
+        status: 401,
+        title: 'Unauthorized',
+      }),
+    )
+    expect(sessionExpired.isSessionExpired).toBe(true)
   })
 
   it('validates server payloads at runtime and rejects malformed or leaked responses', async () => {

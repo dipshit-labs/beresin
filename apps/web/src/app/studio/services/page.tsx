@@ -5,7 +5,7 @@ import { ServiceAuthoringWorkspace } from '@/features/service-authoring/service-
 export const metadata: Metadata = {
   title: 'Atur layanan',
   description:
-    'Atur harga dasar, estimasi pengerjaan, grup pilihan add-on, pewarisan aturan workspace, dokumen ketentuan, dan preview klien.',
+    'Atur harga dasar, estimasi pengerjaan, grup pilihan add-on, pewarisan aturan ruang kerja, dokumen ketentuan, dan pratinjau klien.',
 }
 
 export default function StudioServicesPage() {

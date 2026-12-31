@@ -9,6 +9,7 @@ import type {
   ResolvedLexicalTermsDocument,
 } from '@/lib/api/service-authoring-v2'
 
+import { cn } from 'cn'
 import { Fragment } from 'react'
 
 import { TEXT_FORMAT_BOLD, TEXT_FORMAT_ITALIC, TEXT_FORMAT_UNDERLINE } from './lexical-terms'
@@ -22,7 +23,7 @@ function applyTextFormat(text: string, format: number): ReactNode {
     content = <em>{content}</em>
   }
   if ((format & TEXT_FORMAT_BOLD) !== 0) {
-    content = <strong className="font-semibold text-(--m04-ink-primary)">{content}</strong>
+    content = <strong className="text-ink-primary font-semibold">{content}</strong>
   }
   return content
 }
@@ -43,17 +44,16 @@ function renderInlineNodes(
       return (
         <span
           key={key}
-          className="m04-tabular rounded-[4px] bg-(--m04-accent-soft) px-1 py-0.5 font-medium text-(--m04-ink-primary)"
+          className="bg-brand-primary-soft text-ink-primary rounded-sm px-1 py-0.5 font-medium tabular-nums"
         >
           {node.renderedText}
         </span>
       )
     }
-    // Safe HTTPS link node
     return (
       <a
         key={key}
-        className="font-medium text-(--m04-accent) underline underline-offset-2 hover:text-(--m04-accent-hover)"
+        className="text-brand-primary hover:text-brand-primary-hover font-medium underline underline-offset-2"
         href={node.url}
         rel={node.rel}
         target={node.target ?? undefined}
@@ -65,7 +65,7 @@ function renderInlineNodes(
             return <Fragment key={cKey}>{applyTextFormat(child.text, child.format)}</Fragment>
           }
           return (
-            <span key={cKey} className="m04-tabular font-medium">
+            <span key={cKey} className="font-medium tabular-nums">
               {child.renderedText}
             </span>
           )
@@ -79,7 +79,7 @@ function renderBlock(block: ResolvedLexicalBlockNode, index: number): ReactNode 
   const key = `block-${index}`
   if (block.type === 'paragraph') {
     return (
-      <p key={key} className="text-sm leading-relaxed text-(--m04-ink-secondary)">
+      <p key={key} className="text-ink-secondary text-sm leading-relaxed text-pretty">
         {renderInlineNodes(block.children, key)}
       </p>
     )
@@ -88,10 +88,10 @@ function renderBlock(block: ResolvedLexicalBlockNode, index: number): ReactNode 
   if (block.type === 'heading') {
     const className =
       block.tag === 'h2'
-        ? 'text-base font-semibold text-(--m04-ink-primary)'
+        ? 'font-display text-ink-primary text-base font-bold tracking-[-0.02em]'
         : block.tag === 'h3'
-          ? 'text-sm font-semibold text-(--m04-ink-primary)'
-          : 'text-xs font-semibold tracking-wide uppercase text-(--m04-ink-secondary)'
+          ? 'text-ink-primary text-sm font-semibold'
+          : 'text-ink-secondary text-xs font-semibold tracking-wide uppercase'
 
     if (block.tag === 'h2') {
       return (
@@ -118,7 +118,7 @@ function renderBlock(block: ResolvedLexicalBlockNode, index: number): ReactNode 
     return (
       <ol
         key={key}
-        className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-(--m04-ink-secondary)"
+        className="text-ink-secondary list-decimal space-y-1.5 pl-5 text-sm leading-relaxed"
         start={block.start}
       >
         {block.children.map(item => (
@@ -129,10 +129,7 @@ function renderBlock(block: ResolvedLexicalBlockNode, index: number): ReactNode 
   }
 
   return (
-    <ul
-      key={key}
-      className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-(--m04-ink-secondary)"
-    >
+    <ul key={key} className="text-ink-secondary list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
       {block.children.map(item => (
         <li key={item.blockId}>{renderInlineNodes(item.children, `${key}-${item.blockId}`)}</li>
       ))}
@@ -151,11 +148,11 @@ export interface LexicalTermsRendererProps {
  */
 export function LexicalTermsRenderer({ className, document }: LexicalTermsRendererProps) {
   if (document.root.children.length === 0) {
-    return <p className="text-sm text-(--m04-ink-muted)">Ketentuan layanan belum tersedia.</p>
+    return <p className="text-ink-muted text-sm">Ketentuan layanan belum tersedia.</p>
   }
 
   return (
-    <div className={className ? `space-y-2.5 ${className}` : 'space-y-2.5'}>
+    <div className={cn('space-y-2.5', className)}>
       {document.root.children.map((block, index) => renderBlock(block, index))}
     </div>
   )

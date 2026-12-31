@@ -7,9 +7,11 @@ import type {
   TextFormatBitmask,
 } from '@/lib/api/service-authoring-v2'
 
-import { Dialog as BaseDialog } from '@base-ui/react/dialog'
-import { ArrowDown, ArrowUp, Link2, List, ListOrdered, Plus, Trash2, Type, X } from 'lucide-react'
-import { useState } from 'react'
+import { cn } from 'cn'
+import { ArrowDown, ArrowUp, Link2, List, ListOrdered, Plus, Trash2, Type } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+
+import { Alert, Button, Dialog, Select, Textarea, TextInput } from '@/components/ui'
 
 import {
   containsForbiddenExpression,
@@ -40,9 +42,19 @@ interface BlockDraftView {
   readonly blockId: string
   readonly items: readonly ListItemDraft[]
   readonly kind: 'paragraph' | 'h2' | 'h3' | 'h4' | 'bullet' | 'number'
+  readonly listStart: number
   readonly text: string
   readonly textFormat: TextFormatBitmask
 }
+
+const BLOCK_KIND_OPTIONS = [
+  { label: 'Paragraf', value: 'paragraph' },
+  { label: 'Subjudul H2', value: 'h2' },
+  { label: 'Subjudul H3', value: 'h3' },
+  { label: 'Subjudul H4', value: 'h4' },
+  { label: 'Daftar poin', value: 'bullet' },
+  { label: 'Daftar bernomor', value: 'number' },
+] as const
 
 function getBlockPrimaryFormat(block: LexicalBlockNode): TextFormatBitmask {
   const inline = block.type === 'list' ? block.children[0]?.children : block.children
@@ -63,6 +75,7 @@ function documentToBlockDrafts(doc: LexicalTermsDocument): BlockDraftView[] {
         blockId: block.blockId,
         items: [],
         kind: 'paragraph',
+        listStart: 1,
         text: serializeInlineNodesToMarkup(block.children),
         textFormat,
       }
@@ -72,6 +85,7 @@ function documentToBlockDrafts(doc: LexicalTermsDocument): BlockDraftView[] {
         blockId: block.blockId,
         items: [],
         kind: block.tag,
+        listStart: 1,
         text: serializeInlineNodesToMarkup(block.children),
         textFormat,
       }
@@ -84,6 +98,7 @@ function documentToBlockDrafts(doc: LexicalTermsDocument): BlockDraftView[] {
       blockId: items[0]?.blockId ?? createBlockUuid(),
       items,
       kind: block.listType === 'number' ? 'number' : 'bullet',
+      listStart: block.listType === 'number' ? block.start : 1,
       text: items.map(item => item.text).join('\n'),
       textFormat,
     }
@@ -92,13 +107,13 @@ function documentToBlockDrafts(doc: LexicalTermsDocument): BlockDraftView[] {
 
 function buildListItemFromDraft(
   item: ListItemDraft,
-  index: number,
+  listValue: number,
   textFormat: TextFormatBitmask,
   prevItem?: LexicalListItemNode,
 ): LexicalListItemNode {
-  const children = parseMarkupToInlineNodes(item.text, textFormat)
+  const children = parseMarkupToInlineNodes(item.text, textFormat, prevItem?.children)
   const base = makeListItem(
-    index + 1,
+    listValue,
     children.length > 0 ? children : [makeTextNode('', textFormat)],
     item.blockId,
   )
@@ -111,41 +126,48 @@ function buildListItemFromDraft(
   }
 }
 
+function buildListBlockFromDraft(
+  draft: BlockDraftView,
+  kind: 'bullet' | 'number',
+  previousBlock?: LexicalBlockNode,
+): LexicalBlockNode {
+  const prevItems = previousBlock?.type === 'list' ? previousBlock.children : []
+  const prevById = new Map(prevItems.map(item => [item.blockId, item]))
+  const draftItems =
+    draft.items.length > 0 ? draft.items : [{ blockId: draft.blockId, text: draft.text }]
+  const start =
+    kind === 'number' && previousBlock?.type === 'list' && previousBlock.listType === 'number'
+      ? previousBlock.start
+      : 1
+  const items = draftItems.map((item, index) => {
+    const prevItem = prevById.get(item.blockId)
+    const nextValue = prevItem?.value ?? start + index
+    return buildListItemFromDraft(item, nextValue, draft.textFormat, prevItem)
+  })
+  const listBlock = makeListBlock(kind, items)
+  if (previousBlock?.type !== 'list' || listBlock.type !== 'list') {
+    return listBlock
+  }
+  return {
+    ...listBlock,
+    direction: previousBlock.direction,
+    format: previousBlock.format,
+    indent: previousBlock.indent,
+    start: listBlock.listType === 'bullet' ? 1 : previousBlock.start,
+  } as LexicalBlockNode
+}
+
 function buildBlockFromDraft(
   draft: BlockDraftView,
   previousBlock?: LexicalBlockNode,
 ): LexicalBlockNode {
   if (draft.kind === 'bullet' || draft.kind === 'number') {
-    const prevItems = previousBlock?.type === 'list' ? previousBlock.children : []
-    const prevById = new Map(prevItems.map(item => [item.blockId, item]))
-    const draftItems =
-      draft.items.length > 0 ? draft.items : [{ blockId: draft.blockId, text: draft.text }]
-    const items = draftItems.map((item, index) =>
-      buildListItemFromDraft(item, index, draft.textFormat, prevById.get(item.blockId)),
-    )
-    const listBlock = makeListBlock(draft.kind, items)
-    if (previousBlock?.type === 'list' && listBlock.type === 'list') {
-      if (listBlock.listType === 'bullet') {
-        return {
-          ...listBlock,
-          direction: previousBlock.direction,
-          format: previousBlock.format,
-          indent: previousBlock.indent,
-          start: 1,
-        }
-      }
-      return {
-        ...listBlock,
-        direction: previousBlock.direction,
-        format: previousBlock.format,
-        indent: previousBlock.indent,
-        start: previousBlock.start,
-      }
-    }
-    return listBlock
+    return buildListBlockFromDraft(draft, draft.kind, previousBlock)
   }
 
-  const children = parseMarkupToInlineNodes(draft.text, draft.textFormat)
+  const prevInline =
+    previousBlock && previousBlock.type !== 'list' ? previousBlock.children : undefined
+  const children = parseMarkupToInlineNodes(draft.text, draft.textFormat, prevInline)
   const safeChildren = children.length > 0 ? children : [makeTextNode('', draft.textFormat)]
   const base =
     draft.kind === 'h2' || draft.kind === 'h3' || draft.kind === 'h4'
@@ -210,17 +232,24 @@ function ListItemsFieldGroup({
         const itemId = `${idPrefix}-block-${blockIndex}-item-${itemIndex}`
         return (
           <div key={item.blockId} className="flex items-start gap-2">
-            <span className="m04-tabular mt-2.5 w-5 shrink-0 text-right text-xs font-medium text-(--m04-ink-muted)">
-              {block.kind === 'number' ? `${itemIndex + 1}.` : '•'}
+            <span
+              aria-hidden="true"
+              className="text-ink-muted mt-2.5 flex w-6 shrink-0 items-center justify-end text-xs font-medium tabular-nums"
+            >
+              {block.kind === 'number' ? (
+                `${block.listStart + itemIndex}.`
+              ) : (
+                <span className="bg-ink-muted inline-block size-1.5 rounded-full" />
+              )}
             </span>
             <div className="min-w-0 flex-1">
               <label className="sr-only" htmlFor={itemId}>
                 Butir {itemIndex + 1} pada blok ketentuan ke-{blockIndex + 1}
               </label>
-              <textarea
+              <Textarea
                 aria-describedby={hasError ? `${idPrefix}-terms-alert` : undefined}
-                aria-invalid={hasError ? 'true' : undefined}
-                className="m04-input min-h-12 resize-y font-sans text-sm"
+                aria-invalid={hasError ? true : undefined}
+                className="min-h-11 resize-y py-2 text-sm"
                 disabled={disabled}
                 id={itemId}
                 placeholder="Tulis isi butir ketentuan di sini."
@@ -230,27 +259,28 @@ function ListItemsFieldGroup({
                 onFocus={() => onFocusItem(itemIndex)}
               />
             </div>
-            <button
+            <Button
               aria-label={`Hapus butir ${itemIndex + 1} pada blok ${blockIndex + 1}`}
-              className="m04-btn mt-0.5 min-h-9 min-w-9 px-2 py-1 text-xs text-(--m04-danger-fg)"
+              className="text-feedback-danger-fg mt-0.5 min-h-9 min-w-9 px-2"
               disabled={disabled || block.items.length <= 1}
-              type="button"
+              size="sm"
+              variant="outline"
               onClick={() => onRemoveItem(itemIndex)}
             >
               <Trash2 aria-hidden="true" className="size-3.5" />
-            </button>
+            </Button>
           </div>
         )
       })}
-      <button
-        className="m04-btn min-h-8 px-2.5 py-1 text-xs"
+      <Button
         disabled={disabled}
-        type="button"
+        leftIcon={<Plus aria-hidden="true" className="size-3.5" />}
+        size="sm"
+        variant="outline"
         onClick={onAddItem}
       >
-        <Plus aria-hidden="true" className="size-3.5" />
-        <span>Tambah butir</span>
-      </button>
+        Tambah butir
+      </Button>
     </div>
   )
 }
@@ -267,7 +297,7 @@ function SafeLinkDialog({
   open,
 }: {
   readonly idPrefix: string
-  readonly linkError: string | null
+  readonly linkError: { readonly field: 'label' | 'url'; readonly message: string } | null
   readonly linkLabel: string
   readonly linkUrl: string
   readonly open: boolean
@@ -276,75 +306,65 @@ function SafeLinkDialog({
   readonly onOpenChange: (open: boolean) => void
   readonly onUrlChange: (value: string) => void
 }) {
+  const labelInputRef = useRef<HTMLInputElement>(null)
+  const urlInputRef = useRef<HTMLInputElement>(null)
+  const [errorFocusCount, setErrorFocusCount] = useState(0)
+
+  useEffect(() => {
+    if (errorFocusCount === 0 || !linkError) return
+    if (linkError.field === 'label') {
+      labelInputRef.current?.focus()
+    } else {
+      urlInputRef.current?.focus()
+    }
+  }, [errorFocusCount, linkError])
+
+  function handleInsertClick() {
+    onInsert()
+    setErrorFocusCount(count => count + 1)
+  }
+
   return (
-    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
-      <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-(--m04-overlay) backdrop-blur-[1px]" />
-        <BaseDialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <BaseDialog.Popup className="m04-sheet w-full max-w-md p-5 shadow-xl focus:outline-none">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <BaseDialog.Title className="text-base font-semibold text-(--m04-ink-primary)">
-                Sisipkan tautan HTTPS aman
-              </BaseDialog.Title>
-              <BaseDialog.Close
-                aria-label="Tutup dialog tautan"
-                className="m04-btn min-h-8 min-w-8 px-2 py-1"
-              >
-                <X aria-hidden="true" className="size-4" />
-              </BaseDialog.Close>
-            </div>
-            <BaseDialog.Description className="mb-4 text-sm text-(--m04-ink-secondary)">
-              Tautan harus memakai protokol https:// tanpa kredensial dan otomatis dibuka aman.
-            </BaseDialog.Description>
-            <div className="space-y-3">
-              <div>
-                <label
-                  className="mb-1 block text-xs font-semibold text-(--m04-ink-primary)"
-                  htmlFor={`${idPrefix}-link-label`}
-                >
-                  Teks tautan
-                </label>
-                <input
-                  className="m04-input"
-                  id={`${idPrefix}-link-label`}
-                  placeholder="Panduan lisensi cetak"
-                  type="text"
-                  value={linkLabel}
-                  onChange={event => onLabelChange(event.target.value)}
-                />
-              </div>
-              <div>
-                <label
-                  className="mb-1 block text-xs font-semibold text-(--m04-ink-primary)"
-                  htmlFor={`${idPrefix}-link-url`}
-                >
-                  Alamat HTTPS
-                </label>
-                <input
-                  className="m04-input"
-                  id={`${idPrefix}-link-url`}
-                  placeholder="https://beresin.example/lisensi"
-                  type="url"
-                  value={linkUrl}
-                  onChange={event => onUrlChange(event.target.value)}
-                />
-              </div>
-              {linkError ? (
-                <p className="text-xs font-medium text-(--m04-danger-fg)" role="alert">
-                  {linkError}
-                </p>
-              ) : null}
-              <div className="flex justify-end gap-2 pt-2">
-                <BaseDialog.Close className="m04-btn">Batal</BaseDialog.Close>
-                <button className="m04-btn m04-btn-primary" type="button" onClick={onInsert}>
-                  Sisipkan tautan
-                </button>
-              </div>
-            </div>
-          </BaseDialog.Popup>
-        </BaseDialog.Viewport>
-      </BaseDialog.Portal>
-    </BaseDialog.Root>
+    <Dialog
+      description="Tautan harus memakai protokol https:// tanpa kredensial dan otomatis dibuka aman."
+      open={open}
+      size="sm"
+      title="Sisipkan tautan HTTPS aman"
+      onClose={() => onOpenChange(false)}
+      footer={
+        <>
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)}>
+            Batal
+          </Button>
+          <Button size="sm" variant="primary" onClick={handleInsertClick}>
+            Sisipkan tautan
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <TextInput
+          ref={labelInputRef}
+          error={linkError?.field === 'label' ? linkError.message : undefined}
+          id={`${idPrefix}-link-label`}
+          label="Teks tautan"
+          placeholder="Panduan lisensi cetak"
+          type="text"
+          value={linkLabel}
+          onChange={event => onLabelChange(event.target.value)}
+        />
+        <TextInput
+          ref={urlInputRef}
+          error={linkError?.field === 'url' ? linkError.message : undefined}
+          id={`${idPrefix}-link-url`}
+          label="Alamat HTTPS"
+          placeholder="https://beresin.example/lisensi"
+          type="url"
+          value={linkUrl}
+          onChange={event => onUrlChange(event.target.value)}
+        />
+      </div>
+    </Dialog>
   )
 }
 
@@ -368,7 +388,10 @@ export function LexicalTermsEditor({
   const [linkDialogOpen, setLinkDialogOpen] = useState(false)
   const [linkLabel, setLinkLabel] = useState('')
   const [linkUrl, setLinkUrl] = useState('https://')
-  const [linkError, setLinkError] = useState<string | null>(null)
+  const [linkError, setLinkError] = useState<{
+    readonly field: 'label' | 'url'
+    readonly message: string
+  } | null>(null)
 
   const blockDrafts = documentToBlockDrafts(document)
   const safeActiveIndex = Math.min(activeBlockIndex, Math.max(0, blockDrafts.length - 1))
@@ -446,11 +469,21 @@ export function LexicalTermsEditor({
     const trimmedUrl = linkUrl.trim()
     const trimmedLabel = linkLabel.trim()
     if (!trimmedLabel) {
-      setLinkError('Isi label tautan terlebih dahulu.')
+      setLinkError({ field: 'label', message: 'Isi label tautan terlebih dahulu.' })
       return
     }
-    if (!isValidSafeHttpsUrl(trimmedUrl)) {
-      setLinkError('Gunakan tautan https:// yang valid tanpa spasi atau kredensial.')
+    if (trimmedLabel.includes(']') || containsForbiddenExpression(trimmedLabel)) {
+      setLinkError({
+        field: 'label',
+        message: 'Label tautan tidak boleh berisi tanda "]" atau sintaks ekspresi mentah.',
+      })
+      return
+    }
+    if (trimmedUrl.includes(')') || !isValidSafeHttpsUrl(trimmedUrl)) {
+      setLinkError({
+        field: 'url',
+        message: 'Gunakan tautan https:// yang valid tanpa spasi, tanda ")", atau kredensial.',
+      })
       return
     }
     appendToActiveTarget(`[${trimmedLabel}](${trimmedUrl})`)
@@ -524,107 +557,120 @@ export function LexicalTermsEditor({
     <div className="space-y-3">
       <div
         aria-label="Alat format ketentuan layanan"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-(--m04-border-hairline) bg-(--m04-bg-work) p-2"
+        className="border-border-subtle bg-surface-work flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2"
         role="toolbar"
       >
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
+          <Button
             aria-pressed={isBold}
-            className={`m04-btn min-h-8 px-2.5 py-1 text-xs ${isBold ? 'border-(--m04-accent) bg-(--m04-accent-soft) text-(--m04-accent)' : ''}`}
             disabled={disabled}
-            type="button"
+            size="sm"
+            variant="outline"
             onClick={() => toggleFormatBit(TEXT_FORMAT_BOLD)}
+            className={cn(
+              isBold &&
+                'border-brand-primary bg-brand-primary-soft text-brand-primary hover:bg-brand-primary-soft',
+            )}
           >
             Tebal
-          </button>
-          <button
+          </Button>
+          <Button
             aria-pressed={isItalic}
-            className={`m04-btn min-h-8 px-2.5 py-1 text-xs ${isItalic ? 'border-(--m04-accent) bg-(--m04-accent-soft) text-(--m04-accent)' : ''}`}
             disabled={disabled}
-            type="button"
+            size="sm"
+            variant="outline"
             onClick={() => toggleFormatBit(TEXT_FORMAT_ITALIC)}
+            className={cn(
+              isItalic &&
+                'border-brand-primary bg-brand-primary-soft text-brand-primary hover:bg-brand-primary-soft',
+            )}
           >
             Miring
-          </button>
-          <button
+          </Button>
+          <Button
             aria-pressed={isUnderline}
-            className={`m04-btn min-h-8 px-2.5 py-1 text-xs ${isUnderline ? 'border-(--m04-accent) bg-(--m04-accent-soft) text-(--m04-accent)' : ''}`}
             disabled={disabled}
-            type="button"
+            size="sm"
+            variant="outline"
             onClick={() => toggleFormatBit(TEXT_FORMAT_UNDERLINE)}
+            className={cn(
+              isUnderline &&
+                'border-brand-primary bg-brand-primary-soft text-brand-primary hover:bg-brand-primary-soft',
+            )}
           >
             Garis bawah
-          </button>
-          <button
-            className="m04-btn min-h-8 px-2.5 py-1 text-xs"
+          </Button>
+          <Button
             disabled={disabled}
-            type="button"
+            leftIcon={<Link2 aria-hidden="true" className="size-3.5 shrink-0" />}
+            size="sm"
+            variant="outline"
             onClick={() => {
               setLinkError(null)
               setLinkDialogOpen(true)
             }}
           >
-            <Link2 aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Tautan HTTPS</span>
-          </button>
+            Tautan HTTPS
+          </Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            className="m04-btn min-h-8 px-2.5 py-1 text-xs"
+          <Button
             disabled={disabled}
-            type="button"
+            leftIcon={<Plus aria-hidden="true" className="size-3.5 shrink-0" />}
+            size="sm"
+            variant="outline"
             onClick={() => addBlock('paragraph')}
           >
-            <Plus aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Paragraf</span>
-          </button>
-          <button
-            className="m04-btn min-h-8 px-2.5 py-1 text-xs"
+            Paragraf
+          </Button>
+          <Button
             disabled={disabled}
-            type="button"
+            leftIcon={<Type aria-hidden="true" className="size-3.5 shrink-0" />}
+            size="sm"
+            variant="outline"
             onClick={() => addBlock('h2')}
           >
-            <Type aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Subjudul</span>
-          </button>
-          <button
-            className="m04-btn min-h-8 px-2.5 py-1 text-xs"
+            Subjudul
+          </Button>
+          <Button
             disabled={disabled}
-            type="button"
+            leftIcon={<List aria-hidden="true" className="size-3.5 shrink-0" />}
+            size="sm"
+            variant="outline"
             onClick={() => addBlock('bullet')}
           >
-            <List aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Poin</span>
-          </button>
-          <button
-            className="m04-btn min-h-8 px-2.5 py-1 text-xs"
+            Poin
+          </Button>
+          <Button
             disabled={disabled}
-            type="button"
+            leftIcon={<ListOrdered aria-hidden="true" className="size-3.5 shrink-0" />}
+            size="sm"
+            variant="outline"
             onClick={() => addBlock('number')}
           >
-            <ListOrdered aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Bernomor</span>
-          </button>
+            Bernomor
+          </Button>
         </div>
       </div>
 
       <div className="space-y-1.5">
-        <p className="text-xs font-semibold text-(--m04-ink-secondary)">
+        <p className="text-ink-secondary text-xs font-semibold">
           Sisipkan 5 field dinamis resmi (otomatis mengikuti revisi layanan)
         </p>
         <div className="flex flex-wrap gap-1.5">
           {DYNAMIC_FIELD_CATALOG.map(item => (
-            <button
+            <Button
               key={item.key}
-              className="m04-btn-chip"
+              className="border-brand-primary-border bg-brand-primary-soft text-brand-primary hover:bg-mist min-h-8 rounded-full px-3 py-1 text-xs"
               disabled={disabled}
+              size="sm"
               title={item.sampleHint}
-              type="button"
+              variant="outline"
               onClick={() => appendToActiveTarget(`[[field:${item.key}]]`)}
             >
               + {item.label}
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -639,66 +685,62 @@ export function LexicalTermsEditor({
             <div
               key={block.blockId}
               onFocus={() => setActiveBlockIndex(index)}
-              className={`rounded-lg border p-3 transition-colors ${
-                isSelected
-                  ? 'border-(--m04-accent) bg-(--m04-bg-surface)'
-                  : 'border-(--m04-border-hairline) bg-(--m04-bg-surface)'
-              }`}
+              className={cn(
+                'bg-surface-card rounded-xl border p-3 transition-colors duration-150',
+                isSelected ? 'border-brand-primary' : 'border-border-subtle',
+              )}
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <label className="sr-only" htmlFor={`${textareaId}-kind`}>
-                    Jenis blok ketentuan ke-{index + 1}
-                  </label>
-                  <select
-                    className="m04-input min-h-8 w-auto py-1 text-xs font-medium"
-                    disabled={disabled}
-                    id={`${textareaId}-kind`}
-                    value={block.kind}
-                    onChange={event =>
-                      updateBlockDraft(index, {
-                        kind: event.target.value as BlockDraftView['kind'],
-                      })
-                    }
-                  >
-                    <option value="paragraph">Paragraf</option>
-                    <option value="h2">Subjudul H2</option>
-                    <option value="h3">Subjudul H3</option>
-                    <option value="h4">Subjudul H4</option>
-                    <option value="bullet">Daftar poin</option>
-                    <option value="number">Daftar bernomor</option>
-                  </select>
-                  <span className="text-xs text-(--m04-ink-muted)">Blok {index + 1}</span>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="w-44">
+                    <Select
+                      className="min-h-8 py-1 text-xs font-medium"
+                      disabled={disabled}
+                      id={`${textareaId}-kind`}
+                      label={`Jenis blok ${index + 1}`}
+                      options={BLOCK_KIND_OPTIONS}
+                      value={block.kind}
+                      onValueChange={val => {
+                        if (!val) return
+                        updateBlockDraft(index, {
+                          kind: val as BlockDraftView['kind'],
+                        })
+                      }}
+                    />
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-1">
-                  <button
+                  <Button
                     aria-label={`Pindahkan blok ${index + 1} ke atas`}
-                    className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs"
+                    className="min-h-8 min-w-8 px-2"
                     disabled={disabled || index === 0}
-                    type="button"
+                    size="sm"
+                    variant="outline"
                     onClick={() => moveBlock(index, -1)}
                   >
                     <ArrowUp aria-hidden="true" className="size-3.5" />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     aria-label={`Pindahkan blok ${index + 1} ke bawah`}
-                    className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs"
+                    className="min-h-8 min-w-8 px-2"
                     disabled={disabled || index === blockDrafts.length - 1}
-                    type="button"
+                    size="sm"
+                    variant="outline"
                     onClick={() => moveBlock(index, 1)}
                   >
                     <ArrowDown aria-hidden="true" className="size-3.5" />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     aria-label={`Hapus blok ${index + 1}`}
-                    className="m04-btn min-h-8 min-w-8 px-2 py-1 text-xs text-(--m04-danger-fg)"
+                    className="text-feedback-danger-fg min-h-8 min-w-8 px-2"
                     disabled={disabled || blockDrafts.length <= 1}
-                    type="button"
+                    size="sm"
+                    variant="outline"
                     onClick={() => removeBlock(index)}
                   >
                     <Trash2 aria-hidden="true" className="size-3.5" />
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -735,14 +777,14 @@ export function LexicalTermsEditor({
                   }}
                 />
               ) : (
-                <>
+                <div>
                   <label className="sr-only" htmlFor={textareaId}>
                     Isi blok ketentuan ke-{index + 1}
                   </label>
-                  <textarea
+                  <Textarea
                     aria-describedby={activeErrorMessage ? `${idPrefix}-terms-alert` : undefined}
-                    aria-invalid={activeErrorMessage ? 'true' : undefined}
-                    className="m04-input min-h-20 resize-y font-sans text-sm"
+                    aria-invalid={activeErrorMessage ? true : undefined}
+                    className="min-h-20 resize-y text-sm"
                     disabled={disabled}
                     id={textareaId}
                     placeholder="Tulis ketentuan layanan untuk klien. Gunakan tombol 5 field dinamis di atas."
@@ -751,7 +793,7 @@ export function LexicalTermsEditor({
                     onChange={event => updateBlockDraft(index, { text: event.target.value })}
                     onFocus={() => setActiveBlockIndex(index)}
                   />
-                </>
+                </div>
               )}
             </div>
           )
@@ -759,36 +801,38 @@ export function LexicalTermsEditor({
       </div>
 
       {activeErrorMessage ? (
-        <div
-          className="space-y-2.5 rounded-lg border border-(--m04-danger-border) bg-(--m04-danger-bg) p-3 text-sm text-(--m04-danger-fg)"
+        <Alert
+          description={activeErrorMessage}
           id={`${idPrefix}-terms-alert`}
-          role="alert"
-        >
-          <p className="font-medium">{activeErrorMessage}</p>
-          {showExpressionQuickFix ? (
-            <div className="flex flex-wrap gap-2">
-              <button
-                className="m04-btn min-h-8 border-(--m04-danger-border) bg-white px-3 py-1 text-xs text-(--m04-danger-fg)"
-                disabled={disabled}
-                type="button"
-                onClick={() => handleQuickFix('remove')}
-              >
-                Hapus ekspresi tidak didukung
-              </button>
-              <button
-                className="m04-btn min-h-8 px-3 py-1 text-xs"
-                disabled={disabled}
-                type="button"
-                onClick={() => handleQuickFix('replace')}
-              >
-                Ganti ke Estimasi hari kerja
-              </button>
-            </div>
-          ) : null}
-        </div>
+          role="status"
+          title="Dokumen ketentuan perlu diperbaiki"
+          variant="danger"
+          action={
+            showExpressionQuickFix ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  disabled={disabled}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleQuickFix('remove')}
+                >
+                  Hapus ekspresi tidak didukung
+                </Button>
+                <Button
+                  disabled={disabled}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleQuickFix('replace')}
+                >
+                  Ganti ke Estimasi hari kerja
+                </Button>
+              </div>
+            ) : undefined
+          }
+        />
       ) : null}
 
-      <p className="text-xs leading-relaxed text-(--m04-ink-muted)">
+      <p className="text-ink-muted text-xs leading-relaxed text-pretty">
         Hanya 5 field resmi di atas yang didukung. Sintaks ekspresi bebas seperti{' '}
         <code>{'{{...}}'}</code> atau <code>{'$' + '{...}'}</code> serta tautan non-HTTPS akan
         ditolak saat disimpan.
