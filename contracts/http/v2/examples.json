@@ -10021,6 +10021,1983 @@
     }
   },
   {
+    "name": "Valid OwnerWorkspaceProfile with retiredSlugs, avatar, portfolio, and publicLinks",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": true,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [
+        {
+          "slug": "demo-studio",
+          "retiredAt": "2026-12-10T08:00:00Z"
+        },
+        {
+          "slug": "studio-nadia",
+          "retiredAt": "2026-12-20T08:00:00Z"
+        }
+      ],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": {
+        "mediaId": "01950f50-0000-7000-8000-000000000011",
+        "fileName": "nadia-avatar.webp",
+        "contentType": "image/webp",
+        "sizeBytes": 184320,
+        "url": "https://media.beresin.example/public/nadia-karya/nadia-avatar.webp",
+        "altText": "Potret ilustrasi Nadia Karya",
+        "attachedAt": "2026-12-20T08:05:00Z"
+      },
+      "biography": "Ilustrator karakter dan editorial berbasis di Bandung.",
+      "publicLinks": [
+        {
+          "linkId": "01950f50-0000-7000-8000-000000000021",
+          "label": "Portofolio Behance",
+          "url": "https://nadia-karya.example/portofolio"
+        }
+      ],
+      "portfolio": [
+        {
+          "itemId": "01950f50-0000-7000-8000-000000000031",
+          "title": "Seri Avatar Senja",
+          "caption": "Kumpulan potret karakter dengan palet hangat untuk kampanye komunitas.",
+          "media": {
+            "mediaId": "01950f50-0000-7000-8000-000000000012",
+            "fileName": "avatar-senja.png",
+            "contentType": "image/png",
+            "sizeBytes": 612400,
+            "url": "https://media.beresin.example/public/nadia-karya/avatar-senja.png",
+            "altText": "Ilustrasi avatar bernuansa senja",
+            "attachedAt": "2026-12-20T08:10:00Z"
+          },
+          "position": 0,
+          "createdAt": "2026-12-20T08:10:00Z",
+          "updatedAt": "2026-12-21T09:00:00Z"
+        }
+      ],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Valid OwnerWorkspaceProfile with publicLocation only",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": true,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "Bandung, Indonesia",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Valid OwnerWorkspaceProfile with publicTimezone only",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": true,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": "Asia/Jakarta",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Valid OwnerWorkspaceProfile with publicLocation and publicTimezone",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": true,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "Bandung, Indonesia",
+      "publicTimezone": "WIB (UTC+7)",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile with null publicLocation",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile with null publicTimezone",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile with blank publicLocation",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "   ",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile with blank publicTimezone",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": "",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile leaking Account email",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z",
+      "email": "nadia@example.invalid"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile missing retiredSlugs",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest renaming slug and updating biography",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "expectedProfileRevision": 2,
+      "designerSlug": "nadia-karya",
+      "biography": "Ilustrator karakter dan editorial berbasis di Bandung."
+    }
+  },
+  {
+    "name": "Reject empty UpdateWorkspaceProfileRequest",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {}
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with expectedProfileRevision only",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "expectedProfileRevision": 1
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with http publicLinks URL",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicLinks": [
+        {
+          "label": "Situs Lama",
+          "url": "http://nadia-karya.example/portofolio"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with javascript publicLinks URL",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicLinks": [
+        {
+          "label": "Tautan Berbahaya",
+          "url": "javascript:alert(1)"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with 25 portfolio items",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "portfolio": [
+        { "title": "Karya 01", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000101" },
+        { "title": "Karya 02", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000102" },
+        { "title": "Karya 03", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000103" },
+        { "title": "Karya 04", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000104" },
+        { "title": "Karya 05", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000105" },
+        { "title": "Karya 06", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000106" },
+        { "title": "Karya 07", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000107" },
+        { "title": "Karya 08", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000108" },
+        { "title": "Karya 09", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000109" },
+        { "title": "Karya 10", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000110" },
+        { "title": "Karya 11", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000111" },
+        { "title": "Karya 12", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000112" },
+        { "title": "Karya 13", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000113" },
+        { "title": "Karya 14", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000114" },
+        { "title": "Karya 15", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000115" },
+        { "title": "Karya 16", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000116" },
+        { "title": "Karya 17", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000117" },
+        { "title": "Karya 18", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000118" },
+        { "title": "Karya 19", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000119" },
+        { "title": "Karya 20", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000120" },
+        { "title": "Karya 21", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000121" },
+        { "title": "Karya 22", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000122" },
+        { "title": "Karya 23", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000123" },
+        { "title": "Karya 24", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000124" },
+        { "title": "Karya 25", "caption": null, "mediaId": "01950f50-0000-7000-8000-000000000125" }
+      ]
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with unknown workspaceId",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "biography": "Ilustrator karakter."
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with out-of-range port in publicLinks",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicLinks": [
+        {
+          "label": "Portofolio Studio",
+          "url": "https://studio.example:99999/work"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest setting publicLocation only",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "expectedProfileRevision": 2,
+      "publicLocation": "Bandung, Indonesia"
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest setting publicTimezone only",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "expectedProfileRevision": 2,
+      "publicTimezone": "Asia/Jakarta"
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest clearing publicLocation and publicTimezone",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "expectedProfileRevision": 2,
+      "publicLocation": null,
+      "publicTimezone": null
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest with free-form publicLocation and publicTimezone",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "publicLocation": "Remote / Bandung",
+      "publicTimezone": "UTC+7 (WIB)"
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with empty publicLocation",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicLocation": ""
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with whitespace-only publicTimezone",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicTimezone": "   \t"
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with non-string publicLocation",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicLocation": 42
+    }
+  },
+  {
+    "name": "Valid CreateWorkspaceProfileMediaUploadRequest for avatar",
+    "schema": "CreateWorkspaceProfileMediaUploadRequest",
+    "valid": true,
+    "value": {
+      "purpose": "avatar",
+      "fileName": "nadia-avatar.webp",
+      "contentType": "image/webp",
+      "sizeBytes": 184320
+    }
+  },
+  {
+    "name": "Valid CreateWorkspaceProfileMediaUploadRequest for portfolio",
+    "schema": "CreateWorkspaceProfileMediaUploadRequest",
+    "valid": true,
+    "value": {
+      "purpose": "portfolio",
+      "fileName": "avatar-senja.png",
+      "contentType": "image/png",
+      "sizeBytes": 612400
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceProfileMediaUploadRequest with application/pdf",
+    "schema": "CreateWorkspaceProfileMediaUploadRequest",
+    "valid": false,
+    "value": {
+      "purpose": "portfolio",
+      "fileName": "katalog.pdf",
+      "contentType": "application/pdf",
+      "sizeBytes": 204800
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceProfileMediaUploadRequest with invalid purpose",
+    "schema": "CreateWorkspaceProfileMediaUploadRequest",
+    "valid": false,
+    "value": {
+      "purpose": "sample",
+      "fileName": "sample.png",
+      "contentType": "image/png",
+      "sizeBytes": 102400
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceProfileMediaUploadRequest with dot-dot fileName",
+    "schema": "CreateWorkspaceProfileMediaUploadRequest",
+    "valid": false,
+    "value": {
+      "purpose": "avatar",
+      "fileName": "..",
+      "contentType": "image/png",
+      "sizeBytes": 102400
+    }
+  },
+  {
+    "name": "Valid CreateWorkspaceServiceSampleUploadRequest for PNG",
+    "schema": "CreateWorkspaceServiceSampleUploadRequest",
+    "valid": true,
+    "value": {
+      "fileName": "ilustrasi-avatar-sample.png",
+      "contentType": "image/png",
+      "sizeBytes": 524288
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceServiceSampleUploadRequest exceeding 10 MB",
+    "schema": "CreateWorkspaceServiceSampleUploadRequest",
+    "valid": false,
+    "value": {
+      "fileName": "ilustrasi-avatar-huge.png",
+      "contentType": "image/png",
+      "sizeBytes": 10000001
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceServiceSampleUploadRequest with path traversal fileName",
+    "schema": "CreateWorkspaceServiceSampleUploadRequest",
+    "valid": false,
+    "value": {
+      "fileName": "../sample.png",
+      "contentType": "image/png",
+      "sizeBytes": 102400
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceServiceSampleUploadRequest with single dot fileName",
+    "schema": "CreateWorkspaceServiceSampleUploadRequest",
+    "valid": false,
+    "value": {
+      "fileName": ".",
+      "contentType": "image/png",
+      "sizeBytes": 102400
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceServiceSampleUploadRequest with dot-dot fileName",
+    "schema": "CreateWorkspaceServiceSampleUploadRequest",
+    "valid": false,
+    "value": {
+      "fileName": "..",
+      "contentType": "image/png",
+      "sizeBytes": 102400
+    }
+  },
+  {
+    "name": "Reject CreateWorkspaceServiceSampleUploadRequest with whitespace-padded dot-dot fileName",
+    "schema": "CreateWorkspaceServiceSampleUploadRequest",
+    "valid": false,
+    "value": {
+      "fileName": " .. ",
+      "contentType": "image/png",
+      "sizeBytes": 102400
+    }
+  },
+  {
+    "name": "Valid OwnerServiceStorefrontState in draft state",
+    "schema": "OwnerServiceStorefrontState",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000201",
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "serviceRevision": 1,
+      "serviceSlug": "draf-maskot",
+      "canonicalServicePath": "/designers/nadia-karya/services/draf-maskot",
+      "lifecycleState": "draft",
+      "published": false,
+      "serviceIntakeOpen": false,
+      "workspaceIntakeOpen": true,
+      "intakeStatus": {
+        "workspaceIntakeOpen": true,
+        "serviceIntakeOpen": false,
+        "submissionAvailable": false,
+        "unavailableReason": "service_intake_closed"
+      },
+      "archivedAt": null,
+      "samples": [],
+      "updatedAt": "2026-12-22T09:00:00Z"
+    }
+  },
+  {
+    "name": "Valid OwnerServiceStorefrontState in published state",
+    "schema": "OwnerServiceStorefrontState",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000200",
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "serviceRevision": 2,
+      "serviceSlug": "ilustrasi-avatar",
+      "canonicalServicePath": "/designers/nadia-karya/services/ilustrasi-avatar",
+      "lifecycleState": "published",
+      "published": true,
+      "serviceIntakeOpen": true,
+      "workspaceIntakeOpen": true,
+      "intakeStatus": {
+        "workspaceIntakeOpen": true,
+        "serviceIntakeOpen": true,
+        "submissionAvailable": true,
+        "unavailableReason": null
+      },
+      "archivedAt": null,
+      "samples": [
+        {
+          "sampleId": "01950f50-0000-7000-8000-000000000301",
+          "fileName": "ilustrasi-avatar-sample.png",
+          "contentType": "image/png",
+          "sizeBytes": 524288,
+          "url": "https://media.beresin.example/public/nadia-karya/ilustrasi-avatar-sample.png",
+          "altText": "Contoh ilustrasi avatar setengah badan",
+          "attachedAt": "2026-12-22T09:15:00Z"
+        }
+      ],
+      "updatedAt": "2026-12-22T09:15:00Z"
+    }
+  },
+  {
+    "name": "Valid OwnerServiceStorefrontState in archived state",
+    "schema": "OwnerServiceStorefrontState",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000202",
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "serviceRevision": 3,
+      "serviceSlug": "poster-lama",
+      "canonicalServicePath": "/designers/nadia-karya/services/poster-lama",
+      "lifecycleState": "archived",
+      "published": false,
+      "serviceIntakeOpen": true,
+      "workspaceIntakeOpen": true,
+      "intakeStatus": null,
+      "archivedAt": "2026-12-25T10:00:00Z",
+      "samples": [],
+      "updatedAt": "2026-12-25T10:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerServiceStorefrontState archived with non-null intakeStatus",
+    "schema": "OwnerServiceStorefrontState",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000202",
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "serviceRevision": 3,
+      "serviceSlug": "poster-lama",
+      "canonicalServicePath": "/designers/nadia-karya/services/poster-lama",
+      "lifecycleState": "archived",
+      "published": false,
+      "serviceIntakeOpen": true,
+      "workspaceIntakeOpen": true,
+      "intakeStatus": {
+        "workspaceIntakeOpen": true,
+        "serviceIntakeOpen": true,
+        "submissionAvailable": true,
+        "unavailableReason": null
+      },
+      "archivedAt": "2026-12-25T10:00:00Z",
+      "samples": [],
+      "updatedAt": "2026-12-25T10:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerServiceStorefrontState archived with published true",
+    "schema": "OwnerServiceStorefrontState",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000202",
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "serviceRevision": 3,
+      "serviceSlug": "poster-lama",
+      "canonicalServicePath": "/designers/nadia-karya/services/poster-lama",
+      "lifecycleState": "archived",
+      "published": true,
+      "serviceIntakeOpen": false,
+      "workspaceIntakeOpen": true,
+      "intakeStatus": null,
+      "archivedAt": "2026-12-25T10:00:00Z",
+      "samples": [],
+      "updatedAt": "2026-12-25T10:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerServiceStorefrontState draft with non-null archivedAt",
+    "schema": "OwnerServiceStorefrontState",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000201",
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "serviceRevision": 1,
+      "serviceSlug": "draf-maskot",
+      "canonicalServicePath": "/designers/nadia-karya/services/draf-maskot",
+      "lifecycleState": "draft",
+      "published": false,
+      "serviceIntakeOpen": false,
+      "workspaceIntakeOpen": true,
+      "intakeStatus": {
+        "workspaceIntakeOpen": true,
+        "serviceIntakeOpen": false,
+        "submissionAvailable": false,
+        "unavailableReason": "service_intake_closed"
+      },
+      "archivedAt": "2026-12-25T10:00:00Z",
+      "samples": [],
+      "updatedAt": "2026-12-25T10:00:00Z"
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceServiceStorefrontRequest toggling publication and intake",
+    "schema": "UpdateWorkspaceServiceStorefrontRequest",
+    "valid": true,
+    "value": {
+      "expectedServiceRevision": 2,
+      "published": true,
+      "serviceIntakeOpen": false,
+      "samples": [
+        {
+          "sampleId": "01950f50-0000-7000-8000-000000000301",
+          "altText": "Contoh ilustrasi avatar setengah badan"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject empty UpdateWorkspaceServiceStorefrontRequest",
+    "schema": "UpdateWorkspaceServiceStorefrontRequest",
+    "valid": false,
+    "value": {}
+  },
+  {
+    "name": "Reject UpdateWorkspaceServiceStorefrontRequest with expectedServiceRevision only",
+    "schema": "UpdateWorkspaceServiceStorefrontRequest",
+    "valid": false,
+    "value": {
+      "expectedServiceRevision": 2
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceServiceStorefrontRequest with private key on samples",
+    "schema": "UpdateWorkspaceServiceStorefrontRequest",
+    "valid": false,
+    "value": {
+      "samples": [
+        {
+          "sampleId": "01950f50-0000-7000-8000-000000000301",
+          "storageKey": "private/nadia/avatar.png"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Valid PublicIntakeStatus with both intakes open",
+    "schema": "PublicIntakeStatus",
+    "valid": true,
+    "value": {
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": true,
+      "submissionAvailable": true,
+      "unavailableReason": null
+    }
+  },
+  {
+    "name": "Valid PublicIntakeStatus with workspace intake closed",
+    "schema": "PublicIntakeStatus",
+    "valid": true,
+    "value": {
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": true,
+      "submissionAvailable": false,
+      "unavailableReason": "workspace_intake_closed"
+    }
+  },
+  {
+    "name": "Valid PublicIntakeStatus with service intake closed",
+    "schema": "PublicIntakeStatus",
+    "valid": true,
+    "value": {
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": false,
+      "submissionAvailable": false,
+      "unavailableReason": "service_intake_closed"
+    }
+  },
+  {
+    "name": "Valid PublicIntakeStatus with both intakes closed",
+    "schema": "PublicIntakeStatus",
+    "valid": true,
+    "value": {
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": false,
+      "submissionAvailable": false,
+      "unavailableReason": "both_intakes_closed"
+    }
+  },
+  {
+    "name": "Reject PublicIntakeStatus with submissionAvailable true when workspaceIntakeOpen is false",
+    "schema": "PublicIntakeStatus",
+    "valid": false,
+    "value": {
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": true,
+      "submissionAvailable": true,
+      "unavailableReason": "workspace_intake_closed"
+    }
+  },
+  {
+    "name": "Reject PublicIntakeStatus with null unavailableReason when serviceIntakeOpen is false",
+    "schema": "PublicIntakeStatus",
+    "valid": false,
+    "value": {
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": false,
+      "submissionAvailable": false,
+      "unavailableReason": null
+    }
+  },
+  {
+    "name": "Valid PublicProfileSlugResolution via retired alias",
+    "schema": "PublicProfileSlugResolution",
+    "valid": true,
+    "value": {
+      "requestedDesignerSlug": "demo-studio",
+      "canonicalDesignerSlug": "nadia-karya",
+      "resolvedViaAlias": true,
+      "canonicalPath": "/designers/nadia-karya",
+      "destinationKind": "designer_profile"
+    }
+  },
+  {
+    "name": "Reject PublicProfileSlugResolution with direct_service destinationKind",
+    "schema": "PublicProfileSlugResolution",
+    "valid": false,
+    "value": {
+      "requestedDesignerSlug": "demo-studio",
+      "canonicalDesignerSlug": "nadia-karya",
+      "resolvedViaAlias": true,
+      "canonicalPath": "/designers/nadia-karya",
+      "destinationKind": "direct_service"
+    }
+  },
+  {
+    "name": "Valid PublicServiceSlugResolution for poster QR alias",
+    "schema": "PublicServiceSlugResolution",
+    "valid": true,
+    "value": {
+      "requestedDesignerSlug": "demo-studio",
+      "canonicalDesignerSlug": "nadia-karya",
+      "resolvedViaAlias": true,
+      "canonicalPath": "/designers/nadia-karya/services/ilustrasi-avatar",
+      "destinationKind": "direct_service"
+    }
+  },
+  {
+    "name": "Reject PublicServiceSlugResolution with designer_profile destinationKind",
+    "schema": "PublicServiceSlugResolution",
+    "valid": false,
+    "value": {
+      "requestedDesignerSlug": "demo-studio",
+      "canonicalDesignerSlug": "nadia-karya",
+      "resolvedViaAlias": true,
+      "canonicalPath": "/designers/nadia-karya/services/ilustrasi-avatar",
+      "destinationKind": "designer_profile"
+    }
+  },
+  {
+    "name": "Valid PublicServiceDesignerSummary with published profile",
+    "schema": "PublicServiceDesignerSummary",
+    "valid": true,
+    "value": {
+      "profilePublished": true,
+      "profilePath": "/designers/nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "avatar": {
+        "mediaId": "01950f50-0000-7000-8000-000000000011",
+        "fileName": "nadia-avatar.webp",
+        "contentType": "image/webp",
+        "sizeBytes": 184320,
+        "url": "https://media.beresin.example/public/nadia-karya/nadia-avatar.webp",
+        "altText": "Potret ilustrasi Nadia Karya"
+      }
+    }
+  },
+  {
+    "name": "Valid PublicServiceDesignerSummary with unpublished profile",
+    "schema": "PublicServiceDesignerSummary",
+    "valid": true,
+    "value": {
+      "profilePublished": false,
+      "profilePath": null,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "avatar": null
+    }
+  },
+  {
+    "name": "Reject PublicServiceDesignerSummary with unpublished profile and non-null profilePath",
+    "schema": "PublicServiceDesignerSummary",
+    "valid": false,
+    "value": {
+      "profilePublished": false,
+      "profilePath": "/designers/nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "avatar": null
+    }
+  },
+  {
+    "name": "Reject PublicServiceDesignerSummary with unpublished profile and non-null avatar",
+    "schema": "PublicServiceDesignerSummary",
+    "valid": false,
+    "value": {
+      "profilePublished": false,
+      "profilePath": null,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "avatar": {
+        "mediaId": "01950f50-0000-7000-8000-000000000011",
+        "fileName": "nadia-avatar.webp",
+        "contentType": "image/webp",
+        "sizeBytes": 184320,
+        "url": "https://media.beresin.example/public/nadia-karya/nadia-avatar.webp",
+        "altText": "Potret ilustrasi Nadia Karya"
+      }
+    }
+  },
+  {
+    "name": "Valid PublicDesignerProfile with portfolio, links, and closed-intake service",
+    "schema": "PublicDesignerProfile",
+    "valid": true,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": {
+        "mediaId": "01950f50-0000-7000-8000-000000000011",
+        "fileName": "nadia-avatar.webp",
+        "contentType": "image/webp",
+        "sizeBytes": 184320,
+        "url": "https://media.beresin.example/public/nadia-karya/nadia-avatar.webp",
+        "altText": "Potret ilustrasi Nadia Karya"
+      },
+      "biography": "Ilustrator karakter dan editorial berbasis di Bandung.",
+      "publicLinks": [
+        {
+          "linkId": "01950f50-0000-7000-8000-000000000021",
+          "label": "Portofolio Behance",
+          "url": "https://nadia-karya.example/portofolio"
+        }
+      ],
+      "portfolio": [
+        {
+          "itemId": "01950f50-0000-7000-8000-000000000031",
+          "title": "Seri Avatar Senja",
+          "caption": "Kumpulan potret karakter dengan palet hangat untuk kampanye komunitas.",
+          "media": {
+            "mediaId": "01950f50-0000-7000-8000-000000000012",
+            "fileName": "avatar-senja.png",
+            "contentType": "image/png",
+            "sizeBytes": 612400,
+            "url": "https://media.beresin.example/public/nadia-karya/avatar-senja.png",
+            "altText": "Ilustrasi avatar bernuansa senja"
+          }
+        }
+      ],
+      "workspaceIntakeOpen": false,
+      "slugResolution": {
+        "requestedDesignerSlug": "demo-studio",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": true,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": [
+        {
+          "serviceId": "01950f50-0000-7000-8000-000000000200",
+          "serviceRevision": 2,
+          "serviceSlug": "ilustrasi-avatar",
+          "canonicalServicePath": "/designers/nadia-karya/services/ilustrasi-avatar",
+          "name": "Ilustrasi Avatar",
+          "summary": "Ilustrasi avatar karakter bergaya editorial untuk profil digital.",
+          "startingPrice": {
+            "currency": "IDR",
+            "amount": 450000
+          },
+          "baseEstimatedTurnaroundWorkingDays": 4,
+          "samples": [
+            {
+              "sampleId": "01950f50-0000-7000-8000-000000000301",
+              "fileName": "ilustrasi-avatar-sample.png",
+              "contentType": "image/png",
+              "sizeBytes": 524288,
+              "url": "https://media.beresin.example/public/nadia-karya/ilustrasi-avatar-sample.png",
+              "altText": "Contoh ilustrasi avatar setengah badan"
+            }
+          ],
+          "serviceIntakeOpen": true,
+          "intakeStatus": {
+            "workspaceIntakeOpen": false,
+            "serviceIntakeOpen": true,
+            "submissionAvailable": false,
+            "unavailableReason": "workspace_intake_closed"
+          },
+          "effectivePolicySummary": {
+            "includedRevisionCount": 2,
+            "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile leaking workspaceId",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile leaking email",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "email": "nadia@example.invalid",
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile leaking retiredSlugs",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "retiredSlugs": [
+        {
+          "slug": "demo-studio",
+          "retiredAt": "2026-12-10T08:00:00Z"
+        }
+      ],
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile leaking profileRevision",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "profileRevision": 3,
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile leaking published",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "published": true,
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Valid PublicDesignerProfile with publicLocation only",
+    "schema": "PublicDesignerProfile",
+    "valid": true,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "Bandung, Indonesia",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Valid PublicDesignerProfile with publicTimezone only",
+    "schema": "PublicDesignerProfile",
+    "valid": true,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": "Asia/Jakarta",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Valid PublicDesignerProfile with publicLocation and publicTimezone",
+    "schema": "PublicDesignerProfile",
+    "valid": true,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "Bandung, Indonesia",
+      "publicTimezone": "WIB (UTC+7)",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile with null publicLocation",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile with null publicTimezone",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile with blank publicLocation",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile with blank publicTimezone",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": "   ",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Valid PublicServiceDetail with M03.1 storefront fields and poster QR alias resolution",
+    "schema": "PublicServiceDetail",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000200",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-karya",
+      "serviceSlug": "ilustrasi-avatar",
+      "publicDesignerName": "Nadia Karya",
+      "name": "Ilustrasi Avatar",
+      "summary": "Ilustrasi avatar karakter bergaya editorial untuk profil digital.",
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 450000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "addOnGroups": [
+          {
+            "groupId": "01950f50-0000-7000-8000-000000000301",
+            "label": "Tambahan Berkas",
+            "required": false,
+            "selectionMode": "single",
+            "options": [
+              {
+                "addOnId": "01950f50-0000-7000-8000-000000000311",
+                "label": "File sumber berlapis",
+                "visibility": "client_selectable",
+                "unitRule": {
+                  "kind": "fixed",
+                  "unitAmount": {
+                    "currency": "IDR",
+                    "amount": 150000
+                  }
+                },
+                "defaultQuantity": 1,
+                "maxQuantity": 1,
+                "additionalTurnaround": {
+                  "enabled": false
+                },
+                "linkedFormChoice": {
+                  "fieldId": "01950f50-0000-7000-8000-000000000201",
+                  "optionId": "01950f50-0000-7000-8000-000000000211"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Ilustrasi Avatar",
+            "basePrice": "IDR 450,000",
+            "estimatedTurnaroundWorkingDays": "4 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Karya"
+          },
+          "renderedPlainText": "Termasuk 2 revisi.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f50-0000-7000-8000-000000000401",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Termasuk ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  },
+                  {
+                    "type": "resolved-dynamic-field",
+                    "version": 1,
+                    "field": "includedRevisionCount",
+                    "renderedText": "2"
+                  },
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": " revisi.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "fields": [
+          {
+            "fieldId": "01950f50-0000-7000-8000-000000000201",
+            "answerType": "choice",
+            "selectionMode": "single",
+            "label": "Format berkas",
+            "required": false,
+            "options": [
+              {
+                "optionId": "01950f50-0000-7000-8000-000000000211",
+                "label": "File sumber berlapis",
+                "linkedAddOnId": "01950f50-0000-7000-8000-000000000311"
+              }
+            ]
+          }
+        ]
+      },
+      "samples": [
+        {
+          "sampleId": "01950f50-0000-7000-8000-000000000301",
+          "fileName": "ilustrasi-avatar-sample.png",
+          "contentType": "image/png",
+          "sizeBytes": 524288,
+          "url": "https://media.beresin.example/public/nadia-karya/ilustrasi-avatar-sample.png",
+          "altText": "Contoh ilustrasi avatar setengah badan"
+        }
+      ],
+      "slugResolution": {
+        "requestedDesignerSlug": "demo-studio",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": true,
+        "canonicalPath": "/designers/nadia-karya/services/ilustrasi-avatar",
+        "destinationKind": "direct_service"
+      },
+      "intakeStatus": {
+        "workspaceIntakeOpen": false,
+        "serviceIntakeOpen": true,
+        "submissionAvailable": false,
+        "unavailableReason": "workspace_intake_closed"
+      },
+      "designerProfile": {
+        "profilePublished": true,
+        "profilePath": "/designers/nadia-karya",
+        "publicDisplayName": "Nadia Karya",
+        "designerSlug": "nadia-karya",
+        "avatar": {
+          "mediaId": "01950f50-0000-7000-8000-000000000011",
+          "fileName": "nadia-avatar.webp",
+          "contentType": "image/webp",
+          "sizeBytes": 184320,
+          "url": "https://media.beresin.example/public/nadia-karya/nadia-avatar.webp",
+          "altText": "Potret ilustrasi Nadia Karya"
+        }
+      }
+    }
+  },
+  {
+    "name": "Reject PublicServiceDetail leaking storageKey in samples",
+    "schema": "PublicServiceDetail",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000200",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-karya",
+      "serviceSlug": "ilustrasi-avatar",
+      "publicDesignerName": "Nadia Karya",
+      "name": "Ilustrasi Avatar",
+      "summary": "Ilustrasi avatar karakter bergaya editorial untuk profil digital.",
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 450000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Ilustrasi Avatar",
+            "basePrice": "IDR 450,000",
+            "estimatedTurnaroundWorkingDays": "4 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Karya"
+          },
+          "renderedPlainText": "Termasuk 2 revisi.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f50-0000-7000-8000-000000000401",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Termasuk ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "fields": []
+      },
+      "samples": [
+        {
+          "sampleId": "01950f50-0000-7000-8000-000000000301",
+          "fileName": "ilustrasi-avatar-sample.png",
+          "contentType": "image/png",
+          "sizeBytes": 524288,
+          "url": "https://media.beresin.example/public/nadia-karya/ilustrasi-avatar-sample.png",
+          "altText": "Contoh ilustrasi avatar setengah badan",
+          "storageKey": "private/nadia-karya/samples/ilustrasi-avatar-sample.png"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Reject PublicServiceDetail leaking accountEmail",
+    "schema": "PublicServiceDetail",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000200",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-karya",
+      "serviceSlug": "ilustrasi-avatar",
+      "publicDesignerName": "Nadia Karya",
+      "name": "Ilustrasi Avatar",
+      "summary": "Ilustrasi avatar karakter bergaya editorial untuk profil digital.",
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 450000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Ilustrasi Avatar",
+            "basePrice": "IDR 450,000",
+            "estimatedTurnaroundWorkingDays": "4 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Karya"
+          },
+          "renderedPlainText": "Termasuk 2 revisi.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f50-0000-7000-8000-000000000401",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Termasuk ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "fields": []
+      },
+      "accountEmail": "nadia@example.invalid"
+    }
+  },
+  {
+    "name": "Reject PublicServiceDetail leaking published",
+    "schema": "PublicServiceDetail",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000200",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-karya",
+      "serviceSlug": "ilustrasi-avatar",
+      "publicDesignerName": "Nadia Karya",
+      "name": "Ilustrasi Avatar",
+      "summary": "Ilustrasi avatar karakter bergaya editorial untuk profil digital.",
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 450000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Ilustrasi Avatar",
+            "basePrice": "IDR 450,000",
+            "estimatedTurnaroundWorkingDays": "4 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Karya"
+          },
+          "renderedPlainText": "Termasuk 2 revisi.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f50-0000-7000-8000-000000000401",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Termasuk ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "fields": []
+      },
+      "published": true
+    }
+  },
+  {
+    "name": "Reject PublicServiceDetail with designer_profile slugResolution destinationKind",
+    "schema": "PublicServiceDetail",
+    "valid": false,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000200",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-karya",
+      "serviceSlug": "ilustrasi-avatar",
+      "publicDesignerName": "Nadia Karya",
+      "name": "Ilustrasi Avatar",
+      "summary": "Ilustrasi avatar karakter bergaya editorial untuk profil digital.",
+      "workspaceIntakeOpen": false,
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 450000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Ilustrasi Avatar",
+            "basePrice": "IDR 450,000",
+            "estimatedTurnaroundWorkingDays": "4 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Karya"
+          },
+          "renderedPlainText": "Termasuk 2 revisi.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f50-0000-7000-8000-000000000401",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Termasuk ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "fields": []
+      },
+      "slugResolution": {
+        "requestedDesignerSlug": "demo-studio",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": true,
+        "canonicalPath": "/designers/nadia-karya/services/ilustrasi-avatar",
+        "destinationKind": "designer_profile"
+      }
+    }
+  },
+  {
+    "name": "Valid PublicServiceDetail with unpublished designer profile",
+    "schema": "PublicServiceDetail",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000200",
+      "serviceRevision": 2,
+      "designerSlug": "nadia-karya",
+      "serviceSlug": "ilustrasi-avatar",
+      "publicDesignerName": "Nadia Karya",
+      "name": "Ilustrasi Avatar",
+      "summary": "Ilustrasi avatar karakter bergaya editorial untuk profil digital.",
+      "workspaceIntakeOpen": true,
+      "serviceIntakeOpen": true,
+      "pricingBasis": {
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 450000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "addOnGroups": []
+      },
+      "effectivePolicy": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Ilustrasi Avatar",
+            "basePrice": "IDR 450,000",
+            "estimatedTurnaroundWorkingDays": "4 Working Days",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Nadia Karya"
+          },
+          "renderedPlainText": "Termasuk 2 revisi.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "01950f50-0000-7000-8000-000000000401",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Termasuk ",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "requestForm": {
+        "schemaVersion": 2,
+        "serviceId": "01950f50-0000-7000-8000-000000000200",
+        "serviceRevision": 2,
+        "fields": []
+      },
+      "samples": [],
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya/services/ilustrasi-avatar",
+        "destinationKind": "direct_service"
+      },
+      "intakeStatus": {
+        "workspaceIntakeOpen": true,
+        "serviceIntakeOpen": true,
+        "submissionAvailable": true,
+        "unavailableReason": null
+      },
+      "designerProfile": {
+        "profilePublished": false,
+        "profilePath": null,
+        "publicDisplayName": "Nadia Karya",
+        "designerSlug": "nadia-karya",
+        "avatar": null
+      }
+    }
+  },
+  {
+    "name": "Valid PublicMediaAsset",
+    "schema": "PublicMediaAsset",
+    "valid": true,
+    "value": {
+      "mediaId": "01950f50-0000-7000-8000-000000000011",
+      "fileName": "nadia-avatar.webp",
+      "contentType": "image/webp",
+      "sizeBytes": 184320,
+      "url": "https://cdn.beresin.example/public/workspaces/01950f50-0000-7000-8000-000000000001/media/01950f50-0000-7000-8000-000000000011.webp",
+      "altText": "Potret ilustrasi Nadia Karya"
+    }
+  },
+  {
+    "name": "Valid OwnerPublicMediaAsset",
+    "schema": "OwnerPublicMediaAsset",
+    "valid": true,
+    "value": {
+      "mediaId": "01950f50-0000-7000-8000-000000000011",
+      "fileName": "nadia-avatar.webp",
+      "contentType": "image/webp",
+      "sizeBytes": 184320,
+      "url": "https://cdn.beresin.example/public/workspaces/01950f50-0000-7000-8000-000000000001/media/01950f50-0000-7000-8000-000000000011.webp",
+      "altText": "Potret ilustrasi Nadia Karya",
+      "attachedAt": "2026-12-20T08:05:00Z"
+    }
+  },
+  {
+    "name": "Valid PublicServiceSample",
+    "schema": "PublicServiceSample",
+    "valid": true,
+    "value": {
+      "sampleId": "01950f50-0000-7000-8000-000000000301",
+      "fileName": "ilustrasi-avatar-sample.png",
+      "contentType": "image/png",
+      "sizeBytes": 524288,
+      "url": "https://cdn.beresin.example/public/workspaces/01950f50-0000-7000-8000-000000000001/media/01950f50-0000-7000-8000-000000000301.png",
+      "altText": "Contoh ilustrasi avatar setengah badan"
+    }
+  },
+  {
+    "name": "Valid OwnerServiceSample",
+    "schema": "OwnerServiceSample",
+    "valid": true,
+    "value": {
+      "sampleId": "01950f50-0000-7000-8000-000000000301",
+      "fileName": "ilustrasi-avatar-sample.png",
+      "contentType": "image/png",
+      "sizeBytes": 524288,
+      "url": "https://cdn.beresin.example/public/workspaces/01950f50-0000-7000-8000-000000000001/media/01950f50-0000-7000-8000-000000000301.png",
+      "altText": "Contoh ilustrasi avatar setengah badan",
+      "attachedAt": "2026-12-22T09:15:00Z"
+    }
+  },
+  {
+    "name": "Valid PublicCatalogServiceSummary",
+    "schema": "PublicCatalogServiceSummary",
+    "valid": true,
+    "value": {
+      "serviceId": "01950f50-0000-7000-8000-000000000200",
+      "serviceRevision": 2,
+      "serviceSlug": "ilustrasi-avatar",
+      "canonicalServicePath": "/designers/nadia-karya/services/ilustrasi-avatar",
+      "name": "Ilustrasi Avatar",
+      "summary": "Ilustrasi avatar karakter bergaya editorial untuk profil digital.",
+      "startingPrice": {
+        "currency": "IDR",
+        "amount": 450000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 4,
+      "samples": [
+        {
+          "sampleId": "01950f50-0000-7000-8000-000000000301",
+          "fileName": "ilustrasi-avatar-sample.png",
+          "contentType": "image/png",
+          "sizeBytes": 524288,
+          "url": "https://cdn.beresin.example/public/workspaces/01950f50-0000-7000-8000-000000000001/media/01950f50-0000-7000-8000-000000000301.png",
+          "altText": "Contoh ilustrasi avatar setengah badan"
+        }
+      ],
+      "serviceIntakeOpen": true,
+      "intakeStatus": {
+        "workspaceIntakeOpen": false,
+        "serviceIntakeOpen": true,
+        "submissionAvailable": false,
+        "unavailableReason": "workspace_intake_closed"
+      },
+      "effectivePolicySummary": {
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial."
+      }
+    }
+  },
+  {
+    "name": "Valid PublicEffectivePolicySummary",
+    "schema": "PublicEffectivePolicySummary",
+    "valid": true,
+    "value": {
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Penggunaan profil digital dan media sosial non-komersial."
+    }
+  },
+  {
+    "name": "Valid RetiredDesignerSlug",
+    "schema": "RetiredDesignerSlug",
+    "valid": true,
+    "value": {
+      "slug": "demo-studio",
+      "retiredAt": "2026-12-10T08:00:00Z"
+    }
+  },
+  {
     "name": "Disabled password registration returns uniform 503 registration_disabled problem",
     "schema": "RegistrationDisabledProblem",
     "valid": true,

@@ -26,6 +26,8 @@ tags:
     description: Deterministic scheduling feasibility, Working Day projections, peak Capacity assessments, immutable ScheduleCalculation snapshots, and Proposal send confirmation evidence checks.
   - name: ServiceAuthoring
     description: Workspace default Service Policy management, authorized Service authoring and immutable Service revisions, versioned Lexical terms, and public Service detail reads.
+  - name: PublicStorefront
+    description: Owner Profile, portfolio, Service storefront state, public Designer Profile reads, slug history and alias resolution, and direct public Service presentation around getPublicServiceDetail.
 paths:
   /accounts:
     post:
@@ -832,7 +834,7 @@ paths:
 
         PUT the file to the signed storage URL with every returned header. Do not send the Account cookie or the claim token with the PUT. Keep the file ID and claim token privately through sign-in, verification or session renewal. The claim lasts 30 minutes from reservation, is single-use and is independent of the signed PUT deadline. A completed upload remains eligible to claim until the claim expires even if the PUT URL expires sooner. An expired PUT URL does not allow another PUT. If the upload did not complete, reserve and upload that file again. An expired claim always requires a new reservation and upload for that file. A reservation never authorizes download.
 
-        Bind the claim to the exact file ID, Workspace, Service, optional field and declared metadata. Never put the claim token or signed PUT URL in application URLs, logs, Agent input or public projections.
+        Bind the claim to the exact file ID, Workspace, Service, optional field and declared metadata. Never put the claim token or signed PUT URL in application URLs, logs, Agent input or public projections. Resolves `{designerSlug}` across current slugs and permanently reserved retired aliases of the original Workspace; returns `404 not_found` when the Service is unpublished or archived.
       requestBody:
         required: true
         content:
@@ -882,9 +884,11 @@ paths:
 
         Each Analysis Run has a durable budget of two extra inference calls total across provider SDK, Mastra repairs and PostgreSQL Queue redeliveries. Disable automatic SDK retries. Authorize and count each repeat before dispatch, including a timed-out dispatched call with unknown outcome. Normal tool steps and first mandatory screenings are not retries. Stale work, authorization failures and hard safety failures cannot retry. An HTTP replay cannot enqueue another Run or reset that budget.
 
-        Scope each idempotency binding to the authenticated Account, resolved Service ID and exact submission. Store it with the Request. Compare parsed submission bodies. JSON object member order does not matter, but array order and values do. After response loss retry the same body with the same key. After checking current access, return the original 201 receipt without rechecking mutable Intake, revision or claim state, reclaiming uploads or dispatching another job. Concurrent exact repeats commit at most once. A different body with the same key in that scope returns `409 idempotency_key_conflict`. Never replay a receipt across Accounts or Services.
+        Scope each idempotency binding to the authenticated Account, resolved Service ID and exact submission. Store it with the Request. Compare parsed submission bodies. JSON object member order does not matter, but array order and values do. After response loss retry the same body with the same key. After checking current access, return the original `201` receipt for an exact replay of a committed submission, even if the Service has since been unpublished or archived. Do not recheck mutable Intake, revision or claim state, reclaim uploads, create another Commission, or enqueue another Analysis Run. Concurrent exact repeats commit at most once. A different body with the same key in that scope returns `409 idempotency_key_conflict`. Never replay a receipt across Accounts or Services.
 
         On `409 service_changed`, fetch the current public Service, keep compatible values, show material differences and wait for explicit reconfirmation before submitting under a fresh key. On `409 intake_closed`, keep the Brief but do not resubmit while Intake is closed. Respect `Retry-After` on 429. On a transient failure or unknown submission outcome, keep the draft and retry the same submission under the same key, reauthenticating as the same Account when needed. A private Commission URL is stable across its lifecycle. Every private read, mutation and file access must recheck authorization. Return 404 for private resources outside the caller's scope.
+
+        Resolve `{designerSlug}` across current slugs and permanently reserved retired aliases of the original Workspace. For a new submission, return `404 not_found` if the Service is unpublished or archived.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -941,7 +945,7 @@ paths:
 
         Exact duplicate array entries in `answers` or `selections` fail `uniqueItems: true` and return `400 invalid_request`. Repeating an `addOnId` with a different `quantity`, or any semantic duplicate after decoding, returns `422 duplicate_addon_selection`.
 
-        If `serviceRevision` does not match the current public Service revision, Go returns `409 service_changed`. Go returns `404` for a missing or unavailable Service. Domain validation failures return `422` with one of these problem codes.
+        If `serviceRevision` does not match the current public Service revision, Go returns `409 service_changed`. Go returns `404` for a missing or unavailable Service. Resolves `{designerSlug}` across current slugs and permanently reserved retired aliases of the original Workspace; returns `404 not_found` when the Service is unpublished or archived. Domain validation failures return `422` with one of these problem codes.
 
         - `missing_required_addon_group` when a required public Add-on group has no valid selection.
         - `addon_quantity_exceeds_maximum` when a requested quantity exceeds the option's `maxQuantity`.
@@ -1480,6 +1484,335 @@ paths:
           $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
+  /workspace/profile:
+    get:
+      operationId: getWorkspaceProfile
+      summary: Read the authenticated Designer Workspace Profile and slug history
+      tags: [PublicStorefront]
+      security:
+        - accountSession: []
+      description: |
+        Return the authenticated Designer's owner Profile projection, including `workspaceId`, `profileRevision`, `published`, `workspaceIntakeOpen`, `publicDisplayName`, `designerSlug`, `retiredSlugs`, `canonicalProfilePath`, `avatar`, `biography`, optional non-null `publicLocation` and `publicTimezone`, `publicLinks`, `portfolio`, and `updatedAt`. Cleared or unset `publicLocation` and `publicTimezone` fields are omitted instead of returned as `null`, and neither field inherits from private Account data or Workspace scheduling settings.
+
+        Require a valid `account_session` cookie with Workspace authority. Return `401 unauthorized` when no valid session is present, `403 forbidden` when the Account lacks Workspace authority, and `404 not_found` when no Workspace exists for the session. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Owner Workspace Profile and retired designer slug history.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerWorkspaceProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    patch:
+      operationId: updateWorkspaceProfile
+      summary: Update Workspace Profile fields, designer slug, public links, avatar, or portfolio
+      tags: [PublicStorefront]
+      security:
+        - accountSession: []
+      description: |
+        Partially update the authenticated Designer's public Profile. Omitted fields remain unchanged. Explicit `null` clears `avatar`, `biography`, `publicLocation`, or `publicTimezone`. `publicLocation` and `publicTimezone` accept any nonblank string without format restrictions or length limits, stay independently optional, never inherit from private Account data or Workspace scheduling settings, and are omitted from owner and anonymous reads when unset or cleared. Editing `publicTimezone` does not change Workspace scheduling settings.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `400 invalid_request` for malformed JSON, empty patches, `expectedProfileRevision`-only patches, unknown or read-only fields, or `null` on non-nullable fields; `401 unauthorized` when no valid session is present; `403 forbidden` when cross-site request forgery protection fails or the Account lacks Workspace authority; `404 not_found` when no Workspace exists for the session; `409 profile_revision_conflict` when `expectedProfileRevision` does not match the current `profileRevision`; `409 designer_slug_conflict` when `designerSlug` matches another Workspace's current slug or retired slug alias; `422 invalid_profile_configuration` when profile links, portfolio items, identifiers, or Unicode code-point limits are invalid; `422 invalid_terms_document` when a `publicDisplayName` update would push any non-archived Service's rendered terms past 40,000 Unicode code points (rolling back the Profile and all Service updates atomically); and `422 invalid_public_media` when referenced avatar or portfolio media uploads are missing, unverified, wrong-purpose, or belong to another Workspace.
+
+        Return `409 revision_exhausted` without changing the Profile or any Service if a required `profileRevision` or `serviceRevision` increment would exceed `9007199254740991`.
+
+        Designer slugs are globally unique across all Workspaces, including unpublished Workspaces, across both current slugs and `retiredSlugs`. Renaming `designerSlug` moves the previous slug into `retiredSlugs` with a retirement timestamp, increments `profileRevision`, and leaves every Service's `serviceRevision`, `serviceId`, and `serviceSlug` unchanged. Submitting the Workspace's own current slug with no other changes succeeds with `200` as a no-op without changing `profileRevision` or `retiredSlugs`. Submitting one of the Workspace's own retired aliases reclaims it as the current `designerSlug` and moves the previous current slug into `retiredSlugs`. Cross-Workspace collisions on current or retired slugs never reassign an alias and leave both Workspaces unchanged.
+
+        Omitting `altText` on a re-attached avatar or portfolio item preserves its existing `altText` and defaults to `null` on first attachment. Explicit `altText: null` clears it.
+
+        `publicDisplayName` and `updateWorkspaceDefaultPolicy.publicDesignerName` stay bidirectionally synchronized on the same Workspace display name. Changing either value validates rendered terms across all non-archived Services in the Workspace before committing and advances `serviceRevision` by 1 on those Services while leaving archived Services, historical revisions, bound Commissions, and frozen Proposals untouched. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceProfileRequest'
+      responses:
+        '200':
+          description: Updated owner Workspace Profile.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerWorkspaceProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/profile/media-uploads:
+    post:
+      operationId: createWorkspaceProfileMediaUpload
+      summary: Reserve a signed upload for an owner Profile avatar or portfolio image
+      tags: [PublicStorefront]
+      security:
+        - accountSession: []
+      description: |
+        Create a short-lived signed upload reservation scoped to the caller's Workspace and bound to `purpose` (`avatar` or `portfolio`). Only completed, verified `image/png`, `image/jpeg`, or `image/webp` files up to 10,000,000 bytes (10 MB) can later be attached to the matching Profile target.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `400 invalid_request` for malformed wire payloads, `401 unauthorized` when no valid session is present, `403 forbidden` when cross-site request forgery protection fails or the Account lacks Workspace authority, `404 not_found` when no Workspace exists for the session, and `422 invalid_public_media` when content type, file name, size, or purpose violates public media rules. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkspaceProfileMediaUploadRequest'
+      responses:
+        '201':
+          description: Signed upload reservation for a Profile avatar or portfolio image.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignedUpload'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/services/{serviceId}/storefront:
+    parameters:
+      - $ref: '#/components/parameters/ServiceId'
+    get:
+      operationId: getWorkspaceServiceStorefront
+      summary: Read the owner storefront state and public samples for a Service
+      tags: [PublicStorefront]
+      security:
+        - accountSession: []
+      description: |
+        Return the authenticated Designer's storefront lifecycle state for one Service in the caller's Workspace, including `lifecycleState` (`draft`, `published`, or `archived`), `published`, `serviceIntakeOpen`, `workspaceIntakeOpen`, `intakeStatus`, `archivedAt`, `samples`, and `canonicalServicePath`. Archived Services remain readable by their owning Workspace and report `intakeStatus: null` while preserving `serviceIntakeOpen` as audit state.
+
+        Require a valid `account_session` cookie with Workspace authority. Return `400 invalid_request` for a malformed `serviceId`, `401 unauthorized` when no valid session is present, `403 forbidden` when the Account lacks Workspace authority, and `404 not_found` when the Service does not exist or belongs to a foreign Workspace. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Owner Service storefront state and attached samples.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerServiceStorefrontState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    patch:
+      operationId: updateWorkspaceServiceStorefront
+      summary: Update Service publication, Intake toggle, or attached public samples
+      tags: [PublicStorefront]
+      security:
+        - accountSession: []
+      description: |
+        Partially update storefront visibility (`published`), Service Intake (`serviceIntakeOpen`), or ordered public `samples` for an unarchived Service in the caller's Workspace. Publication and Service Intake stay independent from the Workspace Profile `published` flag and `workspaceIntakeOpen`.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `400 invalid_request` for malformed JSON, empty patches, `expectedServiceRevision`-only patches, unknown or read-only fields, or malformed `serviceId`; `401 unauthorized` when no valid session is present; `403 forbidden` when cross-site request forgery protection fails or the Account lacks Workspace authority; `404 not_found` when the Service does not exist or belongs to a foreign Workspace; `409 service_archived` when the Service is archived; `409 service_revision_conflict` when `expectedServiceRevision` does not match the current `serviceRevision`; and `422 invalid_public_media` when sample uploads are missing, unverified, wrong-purpose, belong to another Workspace or Service, or duplicate an ID. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceServiceStorefrontRequest'
+      responses:
+        '200':
+          description: Updated owner Service storefront state.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerServiceStorefrontState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/services/{serviceId}/sample-uploads:
+    parameters:
+      - $ref: '#/components/parameters/ServiceId'
+    post:
+      operationId: createWorkspaceServiceSampleUpload
+      summary: Reserve a signed upload for a public Service sample image
+      tags: [PublicStorefront]
+      security:
+        - accountSession: []
+      description: |
+        Create a short-lived signed upload reservation scoped to the caller's Workspace and the target `serviceId`. Only completed, verified `image/png`, `image/jpeg`, or `image/webp` files up to 10,000,000 bytes (10 MB) can later be attached to that Service's `samples` list.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `400 invalid_request` for malformed wire payloads or `serviceId`, `401 unauthorized` when no valid session is present, `403 forbidden` when cross-site request forgery protection fails or the Account lacks Workspace authority, `404 not_found` when the Service does not exist or belongs to a foreign Workspace, `409 service_archived` when the Service is archived, and `422 invalid_public_media` when content type, file name, or size violates public media rules. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkspaceServiceSampleUploadRequest'
+      responses:
+        '201':
+          description: Signed upload reservation for a public Service sample image.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignedUpload'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/services/{serviceId}/archive:
+    parameters:
+      - $ref: '#/components/parameters/ServiceId'
+    post:
+      operationId: archiveWorkspaceService
+      summary: Archive a Service and remove it from public listings
+      tags: [PublicStorefront]
+      security:
+        - accountSession: []
+      description: |
+        Idempotently archive one Service in the caller's Workspace. Archiving preserves `serviceRevision`, sets `lifecycleState` to `"archived"`, `published` to `false`, and `intakeStatus` to `null` (while preserving `serviceIntakeOpen` as audit state), removes the Service from the active public catalog, makes its direct public URL return `404 not_found` on both canonical and retired designer slugs, and leaves private Commissions, historical Service revisions, and frozen Proposals unchanged. Calling archive on an already archived Service succeeds with `200` and returns the existing archived state.
+
+        Require a valid `account_session` cookie and cross-site request forgery protection. Return `400 invalid_request` for a malformed `serviceId`, `401 unauthorized` when no valid session is present, `403 forbidden` when cross-site request forgery protection fails or the Account lacks Workspace authority, and `404 not_found` when the Service does not exist or belongs to a foreign Workspace. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Archived owner Service storefront state.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnerServiceStorefrontState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /public/designers/{designerSlug}:
+    parameters:
+      - $ref: '#/components/parameters/DesignerSlug'
+    get:
+      operationId: getPublicDesignerProfile
+      summary: Read a published public Designer Profile, portfolio, and active Service catalog
+      tags: [PublicStorefront]
+      security: []
+      description: |
+        Return the anonymous public projection for a published Designer Profile addressed by its current canonical `designerSlug` or any retired alias belonging to that Workspace. Resolve chained renames in a single hop through `slugResolution` with `destinationKind: "designer_profile"`.
+
+        Optional non-null `publicLocation` and `publicTimezone` fields are omitted when unset or cleared and never inherit from private Account data or Workspace scheduling settings.
+
+        List only Services where `published: true` and the Service is not archived. Closed Workspace or Service Intake keeps the Profile and listed Services visible with `200` and reports availability through `workspaceIntakeOpen` and each Service's `intakeStatus`. Return `400 invalid_request` for a malformed `designerSlug`, and return `404 not_found` when the slug is unknown or the Profile has `published: false`, including requests through a retired alias.
+
+        Public responses strictly omit private Account, Workspace, Service, and Commission fields, including `workspaceId`, `email`, `retiredSlugs`, `profileRevision`, `published`, storage keys, `quote_only` options, private guidance, raw `termsDocument`, and policy provenance. Every response sends `Cache-Control: no-store`.
+      responses:
+        '200':
+          description: Published public Designer Profile and active Service catalog.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicDesignerProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
   /public/designers/{designerSlug}/services/{serviceSlug}:
     parameters:
       - $ref: '#/components/parameters/DesignerSlug'
@@ -1487,15 +1820,17 @@ paths:
     get:
       operationId: getPublicServiceDetail
       summary: Read the public Service detail, pricing basis, resolved effective policy, and Request Form
-      tags: [ServiceAuthoring]
+      tags: [ServiceAuthoring, PublicStorefront]
       security: []
       description: |
-        Return the public projection of the latest active Service addressed by `(designerSlug, serviceSlug)`, including live `workspaceIntakeOpen` and `serviceIntakeOpen` flags, `PublicServicePricingBasis`, `PublicEffectivePolicy` (with `PublicResolvedLexicalTermsDocument`), and `PublicRequestFormConfiguration`.
+        Return the public projection of the latest active published Service addressed by `(designerSlug, serviceSlug)`, including live `workspaceIntakeOpen` and `serviceIntakeOpen` flags, `intakeStatus`, `PublicServicePricingBasis` (with starting price `pricingBasis.basePrice` and turnaround `pricingBasis.baseEstimatedTurnaroundWorkingDays`), `PublicEffectivePolicy` (with `PublicResolvedLexicalTermsDocument`), `PublicRequestFormConfiguration`, public `samples`, `slugResolution`, and `designerProfile`. The four additive M03.1 properties (`samples`, `slugResolution`, `intakeStatus`, and `designerProfile`) remain optional in OpenAPI to preserve unchanged earlier fixtures, and Go M03.1 responses **MUST** emit all four.
 
-        Public responses strictly omit `workspaceId`, `quote_only` Add-on options, groups containing only `quote_only` options, `agentGuidance`, `serviceAgentGuidance`, `privatePolicyGuidance`, raw `termsDocument`, `fieldSources`, `effectivePolicyRef`, `sourcePolicyRef`, `workspaceDefaultPolicyRef`, and `serviceOverridePolicyRevision`. Return `404 not_found` when the Designer or Service does not exist or the Service is archived. Every response sends `Cache-Control: no-store`.
+        Resolve retired designer slugs in a single hop through `slugResolution` with `destinationKind: "direct_service"`, keeping previously shared poster QR destinations such as `/designers/demo-studio/services/ilustrasi-avatar` directly addressable without redirecting into sign-in or generic Profile routes. Alias resolution covers `designerSlug` renames only; Service-level `serviceSlug` aliasing is out of scope for M03.1. Closed Workspace or Service Intake keeps this endpoint returning `200` with `intakeStatus.submissionAvailable: false` and the matching `unavailableReason`. When the Designer Profile is unpublished while the Service itself has `published: true` and is unarchived, return `200` with `designerProfile.profilePublished: false`, `designerProfile.profilePath: null`, and `designerProfile.avatar: null`.
+
+        Public responses strictly omit `workspaceId`, `quote_only` Add-on options, groups containing only `quote_only` options, `agentGuidance`, `serviceAgentGuidance`, `privatePolicyGuidance`, raw `termsDocument`, `fieldSources`, `effectivePolicyRef`, `sourcePolicyRef`, `workspaceDefaultPolicyRef`, `serviceOverridePolicyRevision`, private Account fields, `retiredSlugs`, `profileRevision`, `published`, storage keys, and private Commission files. Return `400 invalid_request` for malformed slug parameters. Return `404 not_found` when the Designer or Service does not exist, the Service is unpublished (`published: false`), or the Service is archived, including requests through a retired alias. Every response sends `Cache-Control: no-store`.
       responses:
         '200':
-          description: Public Service detail for the latest active revision.
+          description: Public Service detail for the latest published, non-archived revision.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -1744,9 +2079,7 @@ components:
     Id:
       $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/Id'
     Slug:
-      type: string
-      pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
-      maxLength: 80
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/Slug'
     Revision:
       $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/Revision'
     Date:
@@ -4814,3 +5147,94 @@ components:
           $ref: '#/components/schemas/PublicEffectivePolicy'
         requestForm:
           $ref: '#/components/schemas/PublicRequestFormConfiguration'
+        samples:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/PublicServiceSample'
+        slugResolution:
+          $ref: '#/components/schemas/PublicServiceSlugResolution'
+        intakeStatus:
+          $ref: '#/components/schemas/PublicIntakeStatus'
+        designerProfile:
+          $ref: '#/components/schemas/PublicServiceDesignerSummary'
+    PublicDisplayName:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicDisplayName'
+    PortfolioItemTitle:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PortfolioItemTitle'
+    CatalogServiceName:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CatalogServiceName'
+    CatalogServiceSummaryText:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CatalogServiceSummaryText'
+    CatalogTurnaroundWorkingDays:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CatalogTurnaroundWorkingDays'
+    NullablePublicBiography:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/NullablePublicBiography'
+    NullablePortfolioCaption:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/NullablePortfolioCaption'
+    PublicLinkLabel:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicLinkLabel'
+    PublicHttpsUrl:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicHttpsUrl'
+    PublicImageContentType:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicImageContentType'
+    PublicImageFileName:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicImageFileName'
+    PublicImageSizeBytes:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicImageSizeBytes'
+    NullablePublicAltText:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/NullablePublicAltText'
+    CanonicalProfilePath:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CanonicalProfilePath'
+    CanonicalServicePath:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CanonicalServicePath'
+    PublicMediaAsset:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicMediaAsset'
+    OwnerPublicMediaAsset:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/OwnerPublicMediaAsset'
+    PublicServiceSample:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicServiceSample'
+    OwnerServiceSample:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/OwnerServiceSample'
+    PublicProfileLink:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicProfileLink'
+    PublicProfileLinkInput:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicProfileLinkInput'
+    PublicPortfolioItem:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicPortfolioItem'
+    OwnerPortfolioItem:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/OwnerPortfolioItem'
+    PortfolioItemInput:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PortfolioItemInput'
+    AvatarAttachmentInput:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/AvatarAttachmentInput'
+    ServiceSampleAttachmentInput:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/ServiceSampleAttachmentInput'
+    RetiredDesignerSlug:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/RetiredDesignerSlug'
+    PublicProfileSlugResolution:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicProfileSlugResolution'
+    PublicServiceSlugResolution:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicServiceSlugResolution'
+    PublicIntakeStatus:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicIntakeStatus'
+    PublicServiceDesignerSummary:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicServiceDesignerSummary'
+    PublicEffectivePolicySummary:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicEffectivePolicySummary'
+    PublicCatalogServiceSummary:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicCatalogServiceSummary'
+    OwnerWorkspaceProfile:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/OwnerWorkspaceProfile'
+    UpdateWorkspaceProfileRequest:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/UpdateWorkspaceProfileRequest'
+    CreateWorkspaceProfileMediaUploadRequest:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CreateWorkspaceProfileMediaUploadRequest'
+    CreateWorkspaceServiceSampleUploadRequest:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CreateWorkspaceServiceSampleUploadRequest'
+    OwnerServiceStorefrontState:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/OwnerServiceStorefrontState'
+    UpdateWorkspaceServiceStorefrontRequest:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/UpdateWorkspaceServiceStorefrontRequest'
+    PublicDesignerProfile:
+      $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicDesignerProfile'
