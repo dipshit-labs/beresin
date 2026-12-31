@@ -39,10 +39,19 @@ func (e *InvalidField) Error() string { return e.Message }
 type Store struct {
 	pool    *pgxpool.Pool
 	storage boundaries.ObjectStorage
+	clock   func() time.Time
 }
 
 func NewStore(pool *pgxpool.Pool, storage boundaries.ObjectStorage) *Store {
 	return &Store{pool: pool, storage: storage}
+}
+
+// WithScheduleClock returns a shallow copy of Store that evaluates
+// CalculateRunSchedule against clock instead of PostgreSQL clock_timestamp().
+func (s *Store) WithScheduleClock(clock func() time.Time) *Store {
+	cp := *s
+	cp.clock = clock
+	return &cp
 }
 
 type ServiceSlugs struct {

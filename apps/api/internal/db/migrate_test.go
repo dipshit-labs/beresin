@@ -806,6 +806,61 @@ func TestAnalysisQueueV2MigrationPreservesLegacyRowsAndRejectsDataLoss(t *testin
 	assertLegacyRows()
 }
 
+func TestRunScheduleMigrationAndRollbackGuard(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 18)
+
+	// Empty scheduling tables roll back cleanly from 18 to 17 and re-apply cleanly.
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 17))
+	testutil.MigrateUpTo(t, iso, 18)
+
+	g := seedMinimalCommission(t, ctx, iso.Pool, "sched-mig-guard")
+
+	// Guard 1: workspace_calendar_items blocks rollback.
+	calID := uuid.New()
+	_, err := iso.Pool.Exec(ctx, `
+		INSERT INTO workspace_calendar_items (id, workspace_id, item_kind, periods)
+		VALUES ($1, $2, 'external_work', '[{"kind":"all_day","startDate":"2027-01-04","endDate":"2027-01-05"}]'::jsonb)
+	`, calID, g.workspaceID)
+	require.NoError(t, err)
+	requirePgErrorCode(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 17), "23514")
+	_, err = iso.Pool.Exec(ctx, `DELETE FROM workspace_calendar_items WHERE id = $1`, calID)
+	require.NoError(t, err)
+
+	// Guard 2: project_work_schedules blocks rollback.
+	propID, agrID, projID := uuid.New(), uuid.New(), uuid.New()
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO proposal_versions (id, commission_id, version, status, terms, expires_at)
+		VALUES ($1, $2, 1, 'Accepted', '{}'::jsonb, now() + interval '72 hours')
+	`, propID, g.commissionID)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO agreements (id, commission_id, proposal_version_id, terms)
+		VALUES ($1, $2, $3, '{}'::jsonb)
+	`, agrID, g.commissionID, propID)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO projects (id, commission_id, workspace_id, agreement_id, status, current_terms)
+		VALUES ($1, $2, $3, $4, 'In Progress', '{}'::jsonb)
+	`, projID, g.commissionID, g.workspaceID, agrID)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO project_work_schedules (project_id, periods)
+		VALUES ($1, '[{"kind":"all_day","startDate":"2027-01-04","endDate":"2027-01-04"}]'::jsonb)
+	`, projID)
+	require.NoError(t, err)
+	requirePgErrorCode(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 17), "23514")
+	_, err = iso.Pool.Exec(ctx, `DELETE FROM project_work_schedules WHERE project_id = $1`, projID)
+	require.NoError(t, err)
+
+	// Draining both tables allows rollback to 17 and re-apply to 18.
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 17))
+	testutil.MigrateUpTo(t, iso, 18)
+}
+
 func migrateDownTo(ctx context.Context, databaseURL, migrationsDir string, version int64) error {
 	sqlDB, err := sql.Open("pgx", databaseURL)
 	if err != nil {

@@ -82,6 +82,10 @@ func TestWorkerDatabaseRoleLeastPrivilege(t *testing.T) {
 			"service_authoring_configs",
 			"service_authoring_revisions",
 			"commission_service_bases",
+			"run_quote_calculations",
+			"run_schedule_calculations",
+			"project_work_schedules",
+			"workspace_calendar_items",
 		}
 		for _, tbl := range deniedTables {
 			var count int
