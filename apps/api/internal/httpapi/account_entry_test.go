@@ -566,53 +566,140 @@ func TestPasswordAccountReturnChecksResourceAuthority(t *testing.T) {
 	}
 }
 
-func TestAccountEmailVerificationIsConsumedOnceConcurrently(t *testing.T) {
+func TestAccountEmailVerificationRetiresOutstandingTokensAndProtectsVerifiedSessions(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	server := httptest.NewTLSServer(env.Server.Config.Handler)
 	t.Cleanup(server.Close)
-	accountID := uuid.New()
-	_, err := env.Pool.Exec(t.Context(), "INSERT INTO accounts (id) VALUES ($1)", accountID)
-	require.NoError(t, err)
-	expiresAt := time.Now().Add(time.Hour)
-	token := seedAccountEmailToken(t, env, accountID, "email_verification", expiresAt)
 
-	type attempt struct {
-		browser  *http.Client
-		response *http.Response
-		err      error
+	credentials := map[string]string{"email": "client@example.org", "password": "fixture password"}
+	entry, initialCookie := postAccountEntry(t, env, accountRegisterPath, credentials, nil, http.StatusCreated)
+	accountID, err := uuid.Parse(entry.Session["accountId"].(string))
+	require.NoError(t, err)
+	workspaceID := uuid.New()
+	_, err = env.Pool.Exec(t.Context(), "INSERT INTO account_workspaces (id, account_id) VALUES ($1, $2)", workspaceID, accountID)
+	require.NoError(t, err)
+
+	firstToken := accountEmailToken(t, env, 0, credentials["email"], "/dashboard")
+	resendResp := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+accountResendPath, map[string]string{}, initialCookie)
+	require.Equal(t, http.StatusAccepted, resendResp.StatusCode)
+	require.NoError(t, resendResp.Body.Close())
+	secondToken := accountEmailToken(t, env, 1, credentials["email"], "/dashboard")
+	require.NotEqual(t, firstToken, secondToken)
+
+	// A pending password reset token for the same Account must remain unaffected by verification.
+	seedAccountEmailToken(t, env, accountID, auth.AccountPasswordResetPurpose, time.Now().Add(30*time.Minute))
+
+	confirmResp := doJSONRequest(t, newAccountBrowser(t, server, nil), http.MethodPost, server.URL+accountConfirmPath, map[string]string{"token": secondToken})
+	assertAccountConfirmation(t, confirmResp, false, entryReturn{Path: "/dashboard", Fallback: true})
+
+	verifiedBrowser := newAccountBrowser(t, server, nil)
+	signInResp := doJSONRequest(t, verifiedBrowser, http.MethodPost, server.URL+accountPasswordPath, credentials)
+	signedIn, _ := assertAccountEntryResponse(t, signInResp, http.StatusOK)
+	assert.Equal(t, true, signedIn.Session["emailVerified"])
+
+	// Redeeming the earlier verification link without a session must fail and keep the fresh verified session intact.
+	staleResp := doJSONRequest(t, newAccountBrowser(t, server, nil), http.MethodPost, server.URL+accountConfirmPath, map[string]string{"token": firstToken})
+	defer func() { _ = staleResp.Body.Close() }()
+	require.Equal(t, http.StatusUnprocessableEntity, staleResp.StatusCode)
+	assert.Equal(t, "no-store", staleResp.Header.Get("Cache-Control"))
+	assert.Empty(t, staleResp.Header.Values("Set-Cookie"))
+	assert.Equal(t, "invalid_verification_token", decodeProblem(t, staleResp).Code)
+
+	assertAccountBrowserSession(t, server, verifiedBrowser, http.StatusOK, true)
+	privateReturn := doJSONRequest(t, verifiedBrowser, http.MethodPost, server.URL+accountReturnDestinationPath, map[string]string{"returnTo": "/workspace/inbox"})
+	defer func() { _ = privateReturn.Body.Close() }()
+	require.Equal(t, http.StatusOK, privateReturn.StatusCode)
+
+	var pendingVerification, pendingReset int
+	require.NoError(t, env.Pool.QueryRow(t.Context(), `SELECT
+		(SELECT count(*) FROM account_email_tokens WHERE account_id = $1 AND purpose = $2 AND consumed_at IS NULL),
+		(SELECT count(*) FROM account_email_tokens WHERE account_id = $1 AND purpose = $3 AND consumed_at IS NULL)
+	`, accountID, auth.AccountVerificationPurpose, auth.AccountPasswordResetPurpose).Scan(&pendingVerification, &pendingReset))
+	assert.Zero(t, pendingVerification)
+	assert.Equal(t, 1, pendingReset)
+
+	// Defense in depth: even a pre-existing unconsumed verification token for an already-verified Account
+	// cannot redeem or revoke active verified sessions.
+	preexistingToken := seedAccountEmailToken(t, env, accountID, auth.AccountVerificationPurpose, time.Now().Add(time.Hour))
+	legacyResp := doJSONRequest(t, newAccountBrowser(t, server, nil), http.MethodPost, server.URL+accountConfirmPath, map[string]string{"token": preexistingToken})
+	defer func() { _ = legacyResp.Body.Close() }()
+	require.Equal(t, http.StatusUnprocessableEntity, legacyResp.StatusCode)
+	assert.Equal(t, "no-store", legacyResp.Header.Get("Cache-Control"))
+	assert.Empty(t, legacyResp.Header.Values("Set-Cookie"))
+	assert.Equal(t, "invalid_verification_token", decodeProblem(t, legacyResp).Code)
+	assertAccountBrowserSession(t, server, verifiedBrowser, http.StatusOK, true)
+}
+
+func TestAccountEmailVerificationIsConsumedOnceConcurrently(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name           string
+		distinctTokens bool
+	}{
+		{name: "same token", distinctTokens: false},
+		{name: "two distinct tokens", distinctTokens: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := testutil.NewTestEnv(t)
+			server := httptest.NewTLSServer(env.Server.Config.Handler)
+			t.Cleanup(server.Close)
+			accountID := uuid.New()
+			_, err := env.Pool.Exec(t.Context(), "INSERT INTO accounts (id) VALUES ($1)", accountID)
+			require.NoError(t, err)
+			expiresAt := time.Now().Add(time.Hour)
+			firstToken := seedAccountEmailToken(t, env, accountID, "email_verification", expiresAt)
+			tokens := []string{firstToken, firstToken}
+			if tc.distinctTokens {
+				tokens[1] = seedAccountEmailToken(t, env, accountID, "email_verification", expiresAt)
+			}
+
+			type attempt struct {
+				browser  *http.Client
+				response *http.Response
+				err      error
+			}
+			start := make(chan struct{})
+			results := make(chan attempt, 2)
+			for _, token := range tokens {
+				browser := newAccountBrowser(t, server, seedAccountSession(t, env, accountID, expiresAt, nil))
+				body, err := json.Marshal(map[string]string{"token": token})
+				require.NoError(t, err)
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+accountConfirmPath, strings.NewReader(string(body)))
+				require.NoError(t, err)
+				req.Header.Set("Content-Type", "application/json")
+				go func() {
+					<-start
+					resp, err := browser.Do(req)
+					results <- attempt{browser: browser, response: resp, err: err}
+				}()
+			}
+			close(start)
+			var statuses []int
+			for range 2 {
+				result := <-results
+				require.NoError(t, result.err)
+				resp := result.response
+				statuses = append(statuses, resp.StatusCode)
+				if resp.StatusCode == http.StatusOK {
+					assertAccountConfirmation(t, resp, true, entryReturn{Path: "/dashboard", Fallback: true})
+					assertAccountBrowserSession(t, server, result.browser, http.StatusOK, true)
+					continue
+				}
+				defer func() { _ = resp.Body.Close() }()
+				assert.Equal(t, "invalid_verification_token", decodeProblem(t, resp).Code)
+				assert.Empty(t, resp.Header.Values("Set-Cookie"))
+				assertAccountBrowserSession(t, server, result.browser, http.StatusUnauthorized, false)
+			}
+			assert.ElementsMatch(t, []int{http.StatusOK, http.StatusUnprocessableEntity}, statuses)
+
+			var unconsumed int
+			require.NoError(t, env.Pool.QueryRow(t.Context(), `
+				SELECT count(*) FROM account_email_tokens
+				WHERE account_id = $1 AND purpose = $2 AND consumed_at IS NULL
+			`, accountID, auth.AccountVerificationPurpose).Scan(&unconsumed))
+			assert.Zero(t, unconsumed)
+		})
 	}
-	start := make(chan struct{})
-	results := make(chan attempt, 2)
-	for range 2 {
-		browser := newAccountBrowser(t, server, seedAccountSession(t, env, accountID, expiresAt, nil))
-		body, err := json.Marshal(map[string]string{"token": token})
-		require.NoError(t, err)
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+accountConfirmPath, strings.NewReader(string(body)))
-		require.NoError(t, err)
-		req.Header.Set("Content-Type", "application/json")
-		go func() {
-			<-start
-			resp, err := browser.Do(req)
-			results <- attempt{browser: browser, response: resp, err: err}
-		}()
-	}
-	close(start)
-	var statuses []int
-	for range 2 {
-		result := <-results
-		require.NoError(t, result.err)
-		resp := result.response
-		statuses = append(statuses, resp.StatusCode)
-		if resp.StatusCode == http.StatusOK {
-			assertAccountConfirmation(t, resp, true, entryReturn{Path: "/dashboard", Fallback: true})
-			assertAccountBrowserSession(t, server, result.browser, http.StatusOK, true)
-			continue
-		}
-		defer func() { _ = resp.Body.Close() }()
-		assert.Equal(t, "invalid_verification_token", decodeProblem(t, resp).Code)
-		assert.Empty(t, resp.Header.Values("Set-Cookie"))
-		assertAccountBrowserSession(t, server, result.browser, http.StatusUnauthorized, false)
-	}
-	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusUnprocessableEntity}, statuses)
 }
