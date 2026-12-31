@@ -68,7 +68,7 @@ func openService(ctx context.Context, q queryRower, slugs ServiceSlugs, lock boo
 		SELECT w.id, s.id, s.title, w.currency, w.is_demo, w.demo_storage_generation, w.intake_open AND s.intake_open
 		FROM workspaces w
 		JOIN services s ON s.workspace_id = w.id
-		WHERE w.designer_slug = $1 AND s.slug = $2 AND s.archived_at IS NULL
+		WHERE w.designer_slug = $1 AND s.slug = $2 AND s.archived_at IS NULL AND s.authoring_schema_version = 1
 	`
 	if lock {
 		query += " FOR SHARE OF w, s"

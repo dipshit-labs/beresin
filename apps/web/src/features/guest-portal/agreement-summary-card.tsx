@@ -1,5 +1,6 @@
 import type { Agreement, Project } from '@/lib/api'
 
+import { cn } from 'cn'
 import { Calendar, CheckCircle2, ListChecks, ShieldCheck } from 'lucide-react'
 
 import {
@@ -12,7 +13,6 @@ import {
   ProjectStatusBadge,
 } from '@/components/ui'
 import { formatMoneyAmount } from '@/lib/catalog-helpers'
-import { cn } from '@/lib/cn'
 import { formatDateId, formatDateTimeWib } from '@/lib/format'
 
 import { MILESTONE_STATUS_LABELS } from './guest-verification-helpers'

@@ -66,7 +66,7 @@ func (s *Store) ListPublicServices(ctx context.Context, designerSlug string) (Pu
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, slug, title, description, base_price, estimated_turnaround_days, intake_open
 		FROM services
-		WHERE workspace_id = $1 AND archived_at IS NULL
+		WHERE workspace_id = $1 AND archived_at IS NULL AND authoring_schema_version = 1
 		ORDER BY created_at ASC, id ASC
 	`, workspaceID)
 	if err != nil {
@@ -153,6 +153,7 @@ func (s *Store) GetPublicService(ctx context.Context, designerSlug, serviceSlug 
 		WHERE w.designer_slug = $1
 		  AND s.slug = $2
 		  AND s.archived_at IS NULL
+		  AND s.authoring_schema_version = 1
 	`, designerSlug, serviceSlug).Scan(
 		&serviceID,
 		&out.Slug,

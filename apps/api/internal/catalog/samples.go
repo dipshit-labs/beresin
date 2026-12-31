@@ -79,7 +79,7 @@ func (s *Store) ReserveServiceSampleUpload(ctx context.Context, workspaceID, ser
 	err := s.pool.QueryRow(ctx, `
 		SELECT s.archived_at, w.demo_storage_generation
 		FROM services s JOIN workspaces w ON w.id = s.workspace_id
-		WHERE s.workspace_id = $1 AND s.id = $2
+		WHERE s.workspace_id = $1 AND s.id = $2 AND s.authoring_schema_version = 1
 	`, workspaceID, serviceID).Scan(&archivedAt, &generation)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -118,7 +118,7 @@ func (s *Store) ReserveServiceSampleUpload(ctx context.Context, workspaceID, ser
 		)
 		SELECT $1, w.id, 'service_sample', s.id, FALSE, $4, $5, $6, $7, 'Pending', $8
 		FROM workspaces w JOIN services s ON s.workspace_id = w.id
-		WHERE w.id = $2 AND s.id = $3 AND s.archived_at IS NULL
+		WHERE w.id = $2 AND s.id = $3 AND s.archived_at IS NULL AND s.authoring_schema_version = 1
 		  AND w.demo_storage_generation IS NOT DISTINCT FROM $9
 		FOR SHARE OF w, s
 	`, fileID, workspaceID, serviceID, in.FileName, in.ContentType, in.SizeBytes, storageKey, time.Now().UTC(), generation)
@@ -188,7 +188,7 @@ func (s *Store) verifySampleUploadsBeforeTx(ctx context.Context, workspaceID, se
 	err := s.pool.QueryRow(ctx, `
 		SELECT s.archived_at, w.demo_storage_generation
 		FROM services s JOIN workspaces w ON w.id = s.workspace_id
-		WHERE s.workspace_id = $1 AND s.id = $2
+		WHERE s.workspace_id = $1 AND s.id = $2 AND s.authoring_schema_version = 1
 	`, workspaceID, serviceID).Scan(&archivedAt, &generation)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

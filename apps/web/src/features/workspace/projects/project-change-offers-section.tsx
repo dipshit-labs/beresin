@@ -2,6 +2,7 @@
 
 import type { ApiTransport, ChangeOffer, Project } from '@/lib/api'
 
+import { cn } from 'cn'
 import { AlertTriangle, Calendar, RefreshCw, Scale, Send } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -19,7 +20,6 @@ import {
 } from '@/components/ui'
 import { isApiError, normalizeApiError } from '@/lib/api'
 import { formatMoneyAmount } from '@/lib/catalog-helpers'
-import { cn } from '@/lib/cn'
 import { formatDateId, formatDateTimeWib } from '@/lib/format'
 
 import {

@@ -2,6 +2,18 @@
 
 Use this guide alongside `DESIGN.md` and the installed `better-*` skills (`better-interface`, `better-accessibility`, `better-colors`, `better-layout`, `better-motion`, `better-typography`, `better-ui`, `better-writing`) when implementing or reviewing UI in `apps/web`. Tokens, fonts, mascot variants, and full voice rules live in `DESIGN.md`.
 
+## Application, state, and infrastructure
+
+Reuse existing components in `apps/web/src/components/ui`, built on `@base-ui/react` and Tailwind CSS v4, before creating new ones. Favor existing library features over custom glue. Introduce a dependency only when a real consumer needs it, and do not mandate speculative infrastructure.
+
+- **Fonts and class names.** Load shared `Nunito` and `Figtree` fonts once through `next/font/google`. Use npm `cn` from `https://github.com/shadcn-ui/cn` for class-name joining instead of a homemade joiner.
+- **Local and shared state.** Use local React state by default. Use Zustand only when state is truly shared across distant components.
+- **Forms, accessibility, and validation.** Use TanStack Form for complex forms. Require accessible labels, descriptions, error links, and keyboard focus across shared controls. Add schema validation, such as Zod, when useful. Split independently validated inputs into separate controls, such as separate location and timezone fields.
+- **Server and URL state.** Use TanStack Query for interactive server state. Use `nuqs` for shareable URL state.
+- **Auth, transport, and return paths.** Route auth and services through one tested HTTP v2 proxy with shared transport and providers. Keep tokens and safe return handling explicit.
+- **Localization.** Use `next-intl` with feature-scoped messages in Indonesian only, locale `id`.
+- **Restricted terms.** Evaluate Lexical for restricted-term editing or highlighting before building custom rich-text code.
+
 ## Anti-AI-slop UI hygiene
 
 Keep every screen calm, literal, and grounded in creative studio work.
@@ -42,9 +54,9 @@ For placeholders, attachments, and currency:
 
 - Never use recycled LLM fixture names: `Kopi Senja`, `Kedai Kopi`, `Kedai Rani`, `Toko Roti Pagi`, `Kebun Kota`, `Teh Sore`, `Acme`, `John Doe`.
 - Rotate realistic commission categories and specs:
-  - Poster and print: `Poster Konser A3 · 300 DPI`, `Sampul Zine Musik Indie · PDF cetak`.
-  - Illustration and stickers: `Ilustrasi Chibi 3 Pose · PNG 2048px`, `Paket Stiker Ekspresi 12 Pose`.
-  - Packaging and identity: `Kemasan Keramik Lokal · Dieline AI`, `Panduan Warna Label Sabun · PDF`.
+  - Poster and print: `Poster Konser A3, 300 DPI`, `Sampul Zine Musik Indie, PDF cetak`.
+  - Illustration and stickers: `Ilustrasi Chibi 3 Pose, PNG 2048px`, `Paket Stiker Ekspresi 12 Pose`.
+  - Packaging and identity: `Kemasan Keramik Lokal, Dieline AI`, `Panduan Warna Label Sabun, PDF`.
   - Realistic creative attachments: `moodboard.pdf`, `aset-brand.zip`, `sketsa-awal.png`, `revisi-palet.fig`.
 - Format every Rupiah value with `Intl.NumberFormat("id-ID")` and `tabular-nums`, with no space after `Rp` (for example `Rp79.000`, `Rp450.000`).
 
@@ -57,3 +69,4 @@ Run `better-interface` (and `better-accessibility` for keyboard, focus, and WCAG
 - Verify zero horizontal overflow at every width, readable text contrast on both `canvas` and `ink` surfaces, and adequate clearance so anchored content and floating elements never collide with the fixed pill navbar.
 - Toggle `prefers-reduced-motion: reduce` and confirm the hero, story flow, pricing card, and FAQ remain complete and legible without motion.
 - Check console errors and failed font loads (`Nunito` and `Figtree`) in the browser.
+- Use Playwright polling against Mailpit when verifying transactional email flows.

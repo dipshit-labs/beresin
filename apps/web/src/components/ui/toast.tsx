@@ -5,9 +5,8 @@ import type { ReactNode } from 'react'
 import type { ToastData, ToastVariant } from './toast-context'
 
 import { Toast as BaseToast } from '@base-ui/react/toast'
+import { cn } from 'cn'
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
-
-import { cn } from '@/lib/cn'
 
 const MAX_VISIBLE_TOASTS = 4
 
@@ -85,7 +84,7 @@ function ToastList() {
                 ) : null}
                 {action ? (
                   <BaseToast.Action
-                    className="text-brand-primary focus-visible:outline-ring-focus mt-1 cursor-pointer text-xs font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="text-brand-primary focus-visible:outline-ring-focus mt-1 cursor-pointer text-xs font-semibold hover:underline focus-visible:outline-3 focus-visible:outline-offset-2"
                     onClick={() => {
                       action.onClick()
                       close(item.id)
@@ -99,7 +98,7 @@ function ToastList() {
               <BaseToast.Close
                 aria-hidden={false}
                 aria-label="Tutup notifikasi"
-                className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="text-ink-muted hover:bg-surface-subtle hover:text-ink-primary focus-visible:outline-ring-focus inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-3 focus-visible:outline-offset-2"
               >
                 <X aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
               </BaseToast.Close>

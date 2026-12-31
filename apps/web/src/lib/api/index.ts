@@ -1,6 +1,16 @@
 export { type ApiMode, getApiClient, isMockApiMode, resolveApiMode } from './client'
 export { createHttpApiTransport, type HttpApiTransportOptions } from './http-transport'
 export {
+  createHttpV2Transport,
+  type HttpV2Method,
+  type HttpV2MethodOptions,
+  type HttpV2QueryParams,
+  type HttpV2RequestOptions,
+  type HttpV2Transport,
+  type HttpV2TransportOptions,
+  type SessionExpiryEvent,
+} from './http-v2-transport'
+export {
   MOCK_AGREED_COMMISSION_ID,
   MOCK_AGREED_TOKEN,
   MOCK_CLARIFICATION_COMMISSION_ID,
@@ -202,3 +212,10 @@ export {
   type WorkVersionComment,
   type WorkVersionCommentAuthorRole,
 } from './types'
+export {
+  classifyHttpV2Problem,
+  type HttpV2ConflictKind,
+  type HttpV2ProblemCategory,
+  type HttpV2ProblemSummary,
+  isSessionExpiredError,
+} from './v2-problem'

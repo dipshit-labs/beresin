@@ -2,6 +2,7 @@
 
 import type { ApiTransport, ChangeOfferDecision, Project } from '@/lib/api'
 
+import { cn } from 'cn'
 import { Check, RefreshCw, Scale, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -22,7 +23,6 @@ import {
 } from '@/features/workspace/projects/project-helpers'
 import { isApiError, normalizeApiError } from '@/lib/api'
 import { formatMoneyAmount } from '@/lib/catalog-helpers'
-import { cn } from '@/lib/cn'
 import { formatDateId, formatDateTimeWib } from '@/lib/format'
 
 export interface GuestChangeOfferSectionProps {

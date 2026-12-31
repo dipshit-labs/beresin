@@ -20,7 +20,7 @@ export default function HomePage() {
         <div className="flex flex-col items-start gap-4">
           <BrandMark priority size="lg" />
           <div className="space-y-2">
-            <h1 className="text-ink-primary text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h1 className="font-display text-ink-primary text-3xl font-bold tracking-[-0.03em] text-balance sm:text-4xl">
               Urusannya beres. Fokusmu berkarya.
             </h1>
             <p className="text-ink-secondary text-base leading-relaxed">

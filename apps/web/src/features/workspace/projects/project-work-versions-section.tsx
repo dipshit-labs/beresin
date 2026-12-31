@@ -3,6 +3,7 @@
 import type { CachedProjectUploadEntry } from './project-helpers'
 import type { ApiTransport, Project, Review, WorkVersion, WorkVersionComment } from '@/lib/api'
 
+import { cn } from 'cn'
 import { CheckCircle2, ClipboardCheck, FileUp, MessageSquare, Send, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -20,7 +21,6 @@ import {
   useToast,
 } from '@/components/ui'
 import { isApiError, normalizeApiError } from '@/lib/api'
-import { cn } from '@/lib/cn'
 import { formatDateTimeWib } from '@/lib/format'
 
 import { PrivateFileList } from './private-file-list'
@@ -85,7 +85,9 @@ function WorkVersionCardItem({
   const { toast } = useToast()
   const [commentBody, setCommentBody] = useState('')
   const [commentError, setCommentError] = useState<string | null>(null)
+  const [errorFocusRequest, setErrorFocusRequest] = useState(0)
   const [submittingComment, setSubmittingComment] = useState(false)
+  const commentTextareaRef = useRef<HTMLTextAreaElement>(null)
   const submitLockRef = useRef(false)
   const mountedRef = useRef(true)
 
@@ -96,6 +98,12 @@ function WorkVersionCardItem({
     }
   }, [])
 
+  useEffect(() => {
+    if (errorFocusRequest > 0 && commentError && !submittingComment) {
+      commentTextareaRef.current?.focus()
+    }
+  }, [errorFocusRequest, commentError, submittingComment])
+
   const hasPendingReview = version.reviews.some(review => review.status === 'Pending')
 
   async function handleSubmitComment() {
@@ -105,6 +113,7 @@ function WorkVersionCardItem({
     const trimmed = commentBody.trim()
     if (!trimmed) {
       setCommentError('Tuliskan isi komentar sebelum mengirim.')
+      setErrorFocusRequest(count => count + 1)
       return
     }
 
@@ -138,6 +147,7 @@ function WorkVersionCardItem({
       }
       const normalized = normalizeApiError(error, 'project')
       setCommentError(normalized.message)
+      setErrorFocusRequest(count => count + 1)
     } finally {
       submitLockRef.current = false
       if (mountedRef.current) {
@@ -273,6 +283,7 @@ function WorkVersionCardItem({
         {!readOnly ? (
           <div className="space-y-2">
             <Textarea
+              ref={commentTextareaRef}
               disabled={submittingComment}
               error={commentError ?? undefined}
               id={`designer-comment-${version.id}`}

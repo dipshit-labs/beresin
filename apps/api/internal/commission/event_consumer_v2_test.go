@@ -1494,18 +1494,24 @@ func TestV2EventConsumerReplayConcurrencyStaleSupersededAndRetiredGeneration(t *
 	t.Run("stale Brief and Service revisions settle current runs", func(t *testing.T) {
 		t.Parallel()
 		h := newV2ConsumerHarness(t)
-		for _, input := range []string{"Brief", "Service"} {
+		for _, input := range []string{"Brief", "Service", "ArchivedInheritedServiceWorkspaceDefault"} {
 			t.Run(input, func(t *testing.T) {
 				g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-stale-"+strings.ToLower(input), 1)
 				committed := h.commitInitial(t, g, true, true)
 				blockID := h.briefBlockID(t, g.briefID, 1)
-				if input == "Brief" {
+				switch input {
+				case "Brief":
 					_, err := h.iso.Pool.Exec(ctx, `UPDATE briefs SET version = 2, description = 'Updated Brief v2.' WHERE id = $1`, g.briefID)
 					require.NoError(t, err)
-				} else {
+				case "Service":
 					h.publishV2Event(t, committed, "CommissionAnalysisStarted", "2026-12-30T03:50:59Z", map[string]any{})
 					h.consumeExpectClaimed(t)
 					_, err := h.iso.Pool.Exec(ctx, `UPDATE services SET title = 'Updated Service title' WHERE id = $1`, g.serviceID)
+					require.NoError(t, err)
+				case "ArchivedInheritedServiceWorkspaceDefault":
+					_, err := h.iso.Pool.Exec(ctx, `UPDATE services SET archived_at = now(), updated_at = now() WHERE id = $1`, g.serviceID)
+					require.NoError(t, err)
+					_, err = h.iso.Pool.Exec(ctx, `UPDATE workspaces SET default_policy_included_revisions = 4 WHERE id = $1`, g.workspaceID)
 					require.NoError(t, err)
 				}
 				eventID := h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2026-12-30T03:51:00Z",

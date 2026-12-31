@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 
+import { cn } from 'cn'
 import { ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 
 import { BrandMark } from '@/components/brand/brand-mark'
-import { cn } from '@/lib/cn'
 
 export interface GuestPortalShellProps {
   banner?: ReactNode
@@ -72,12 +72,11 @@ export function GuestPortalShell({
 
           <div className="border-border-subtle flex flex-col gap-2.5 border-t pt-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0 space-y-1">
-              <div className="text-ink-muted flex flex-wrap items-center gap-2 text-xs">
+              <div className="text-ink-muted flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                 {designerName ? <span>Desainer: {designerName}</span> : null}
-                {designerName && referenceLabel ? <span aria-hidden="true">&middot;</span> : null}
                 {referenceLabel ? <span className="font-mono">{referenceLabel}</span> : null}
               </div>
-              <h1 className="text-ink-primary truncate text-xl font-semibold tracking-tight sm:text-2xl">
+              <h1 className="font-display text-ink-primary truncate text-xl font-bold tracking-[-0.025em] sm:text-2xl">
                 {serviceTitle}
               </h1>
             </div>

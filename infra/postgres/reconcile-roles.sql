@@ -36,6 +36,18 @@ SELECT to_regclass('public.agent_v2_tool_calls') IS NOT NULL AS has_agent_v2_too
 \if :has_agent_v2_tool_calls
 REVOKE UPDATE, DELETE ON public.agent_v2_tool_calls FROM beresin_api;
 \endif
+SELECT to_regclass('public.service_authoring_revisions') IS NOT NULL AS has_service_authoring_revisions \gset
+\if :has_service_authoring_revisions
+REVOKE UPDATE, DELETE ON public.service_authoring_revisions FROM beresin_api;
+\endif
+SELECT to_regclass('public.commission_service_bases') IS NOT NULL AS has_commission_service_bases \gset
+\if :has_commission_service_bases
+REVOKE DELETE ON public.commission_service_bases FROM beresin_api;
+\endif
+SELECT to_regclass('public.run_quote_calculations') IS NOT NULL AS has_run_quote_calculations \gset
+\if :has_run_quote_calculations
+REVOKE UPDATE, DELETE, TRUNCATE ON public.run_quote_calculations FROM beresin_api;
+\endif
 GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
 GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
 

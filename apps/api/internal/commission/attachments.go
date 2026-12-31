@@ -117,7 +117,7 @@ func (s *Store) ReserveUpload(ctx context.Context, slugs ServiceSlugs, file Uplo
 		       clock_timestamp() + make_interval(secs => $9)
 		FROM workspaces w JOIN services s ON s.workspace_id = w.id
 		WHERE w.id = $2 AND s.id = $3 AND w.intake_open AND s.intake_open
-		  AND s.archived_at IS NULL AND w.designer_slug = $10 AND s.slug = $11
+		  AND s.archived_at IS NULL AND s.authoring_schema_version = 1 AND w.designer_slug = $10 AND s.slug = $11
 		  AND w.demo_storage_generation IS NOT DISTINCT FROM $12
 		FOR SHARE OF w, s
 		RETURNING claim_expires_at

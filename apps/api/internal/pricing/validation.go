@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +23,7 @@ type parsedAnswer struct {
 	choiceIDs []uuid.UUID
 }
 
-func validateStandaloneSelectionsWire(selections []BriefAddOnSelection) error {
+func validateStandaloneSelectionsWire(selections []BriefAddOnSelection, wireValidated bool) error {
 	if selections == nil {
 		return invalidRequestErr("/selections", "selections array is required.")
 	}
@@ -38,15 +40,20 @@ func validateStandaloneSelectionsWire(selections []BriefAddOnSelection) error {
 			return invalidRequestErr("/selections/"+strconv.Itoa(i)+"/quantity", "quantity must be an integer between 1 and 9007199254740991.")
 		}
 		key := exactSel{addOnID: sel.AddOnID, quantity: sel.Quantity}
+		if wireValidated {
+			// Worker wire validation already rejected exact duplicates. Any
+			// repeated ID here takes precedence over catalog and quantity rules.
+			key.quantity = 0
+		}
 		if _, dup := seenExact[key]; dup {
-			return invalidRequestErr("/selections/"+strconv.Itoa(i), "Duplicate selection entry.")
+			return duplicateQuoteInput("/selections/"+strconv.Itoa(i), "Duplicate selection entry.", wireValidated)
 		}
 		seenExact[key] = struct{}{}
 	}
 	return nil
 }
 
-func validateAndParseAnswers(answers []BriefAnswerInput) ([]parsedAnswer, error) {
+func validateAndParseAnswers(answers []BriefAnswerInput, wireValidated bool) ([]parsedAnswer, error) {
 	if answers == nil {
 		return nil, invalidRequestErr("/answers", "answers array is required.")
 	}
@@ -58,13 +65,13 @@ func validateAndParseAnswers(answers []BriefAnswerInput) ([]parsedAnswer, error)
 		if ans.FieldID == uuid.Nil {
 			return nil, invalidRequestErr(ptr+"/fieldId", "fieldId must be a valid UUID.")
 		}
-		canonicalVal, choiceIDs, err := validateAnswerValue(ans.Type, ans.Value, ptr)
+		canonicalVal, choiceIDs, err := validateAnswerValue(ans.Type, ans.Value, ptr, wireValidated)
 		if err != nil {
 			return nil, err
 		}
 		exactKey := ans.FieldID.String() + "|" + ans.Type + "|" + canonicalVal
 		if _, dup := seenExact[exactKey]; dup {
-			return nil, invalidRequestErr(ptr, "Duplicate answer entry.")
+			return nil, duplicateQuoteInput(ptr, "Duplicate answer entry.", wireValidated)
 		}
 		seenExact[exactKey] = struct{}{}
 		parsed = append(parsed, parsedAnswer{
@@ -76,7 +83,7 @@ func validateAndParseAnswers(answers []BriefAnswerInput) ([]parsedAnswer, error)
 	return parsed, nil
 }
 
-func validateAnswerValue(kind string, raw json.RawMessage, answerPtr string) (string, []uuid.UUID, error) {
+func validateAnswerValue(kind string, raw json.RawMessage, answerPtr string, wireValidated bool) (string, []uuid.UUID, error) {
 	valuePtr := answerPtr + "/value"
 	trimmed := bytes.TrimSpace(raw)
 	switch kind {
@@ -96,14 +103,17 @@ func validateAnswerValue(kind string, raw json.RawMessage, answerPtr string) (st
 		b, _ := json.Marshal(s)
 		return string(b), nil, nil
 	case "choice":
-		ids, err := decodeUniqueUUIDSlice(trimmed, 1, 0, valuePtr)
+		ids, err := decodeUniqueUUIDSlice(trimmed, 1, 0, valuePtr, wireValidated)
 		if err != nil {
 			return "", nil, err
+		}
+		if wireValidated {
+			slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 		}
 		b, _ := json.Marshal(ids)
 		return string(b), ids, nil
 	case "number":
-		canonical, ok := canonicalizeJSONNumber(trimmed)
+		canonical, ok := CanonicalAnswerNumber(trimmed)
 		if !ok {
 			return "", nil, invalidRequestErr(valuePtr, "Number answer value must be a valid JSON number.")
 		}
@@ -119,7 +129,7 @@ func validateAnswerValue(kind string, raw json.RawMessage, answerPtr string) (st
 		b, _ := json.Marshal(s)
 		return string(b), nil, nil
 	case "files":
-		ids, err := decodeUniqueUUIDSlice(trimmed, 1, 5, valuePtr)
+		ids, err := decodeUniqueUUIDSlice(trimmed, 1, 5, valuePtr, wireValidated)
 		if err != nil {
 			return "", nil, err
 		}
@@ -130,7 +140,7 @@ func validateAnswerValue(kind string, raw json.RawMessage, answerPtr string) (st
 	}
 }
 
-func decodeUniqueUUIDSlice(raw []byte, minItems, maxItems int, ptr string) ([]uuid.UUID, error) {
+func decodeUniqueUUIDSlice(raw []byte, minItems, maxItems int, ptr string, wireValidated bool) ([]uuid.UUID, error) {
 	var ids []uuid.UUID
 	if err := json.Unmarshal(raw, &ids); err != nil {
 		return nil, invalidRequestErr(ptr, "Value must be an array of UUIDs.")
@@ -147,11 +157,21 @@ func decodeUniqueUUIDSlice(raw []byte, minItems, maxItems int, ptr string) ([]uu
 			return nil, invalidRequestErr(ptr, "Array must not contain nil UUIDs.")
 		}
 		if _, dup := seen[id]; dup {
-			return nil, invalidRequestErr(ptr, "Array items must be unique.")
+			return nil, duplicateQuoteInput(ptr, "Array items must be unique.", wireValidated)
 		}
 		seen[id] = struct{}{}
 	}
 	return ids, nil
+}
+
+func duplicateQuoteInput(pointer, message string, wireValidated bool) *ProblemError {
+	if wireValidated {
+		return newProblemError(http.StatusUnprocessableEntity, CodeDuplicateAddOnSelection, ProblemViolation{
+			Pointer: pointer,
+			Message: message,
+		})
+	}
+	return invalidRequestErr(pointer, message)
 }
 
 func validateCustomItemsWire(items []ConfirmedCustomQuoteItemInput) error {
@@ -375,10 +395,9 @@ func isValidJSONPointer(pointer string) bool {
 	return true
 }
 
-// canonicalizeJSONNumber validates RFC 8259 JSON number grammar and normalizes
-// mathematically equal numbers (e.g. 1, 1.0, 1e0, 10e-1; -0 and 0.0) into an
-// exact lossless decimal key without float64 rounding or huge-exponent expansion.
-func canonicalizeJSONNumber(raw []byte) (string, bool) {
+// CanonicalAnswerNumber normalizes a JSON number to an exact decimal key
+// without expanding exponents. Zero is "0". Other keys use coefficient e exponent.
+func CanonicalAnswerNumber(raw []byte) (string, bool) {
 	if !jsonNumberPattern.Match(raw) {
 		return "", false
 	}

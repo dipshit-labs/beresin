@@ -1,13 +1,11 @@
-import type { ReactNode } from 'react'
+import type { ComponentPropsWithRef, ReactNode } from 'react'
 
+import { cn } from 'cn'
 import { AlertCircle, RefreshCw } from 'lucide-react'
-
-import { cn } from '@/lib/cn'
 
 import { Button } from './button'
 
-export interface ErrorStateProps {
-  className?: string
+export interface ErrorStateProps extends Omit<ComponentPropsWithRef<'div'>, 'title'> {
   compact?: boolean
   description?: string
   errorCode?: string
@@ -20,27 +18,29 @@ export interface ErrorStateProps {
 export function ErrorState({
   className,
   compact = false,
-  description = 'Data belum dapat dimuat saat ini. Periksa koneksi Anda lalu coba kembali.',
+  description = 'Data belum bisa dimuat saat ini. Periksa koneksimu lalu coba lagi.',
   errorCode,
   onRetry,
   retryLabel = 'Coba lagi',
   secondaryAction,
   title = 'Gagal memuat data',
+  ...props
 }: ErrorStateProps) {
   return (
     <div
       role="alert"
       className={cn(
-        'border-feedback-danger-border bg-feedback-danger-bg/60 flex flex-col items-center justify-center rounded-xl border text-center',
+        'border-feedback-danger-border bg-feedback-danger-bg/75 flex flex-col items-center justify-center rounded-xl border text-center',
         compact ? 'px-5 py-8' : 'px-6 py-12',
         className,
       )}
+      {...props}
     >
       <div className="border-feedback-danger-border bg-surface-card text-feedback-danger-icon flex size-11 shrink-0 items-center justify-center rounded-full border shadow-xs">
         <AlertCircle aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
       </div>
 
-      <h3 className="text-ink-primary mt-4 text-base font-semibold tracking-tight text-balance">
+      <h3 className="font-display text-ink-primary mt-4 text-base font-bold tracking-[-0.02em] text-balance">
         {title}
       </h3>
       <p className="text-ink-secondary mt-1.5 max-w-md text-sm leading-relaxed text-pretty">

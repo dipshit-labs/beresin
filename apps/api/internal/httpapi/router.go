@@ -3,9 +3,12 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -16,9 +19,12 @@ import (
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
+	"github.com/dipshit-labs/beresin/apps/api/internal/brief"
 	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
+	"github.com/dipshit-labs/beresin/apps/api/internal/db"
 	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
+	"github.com/dipshit-labs/beresin/apps/api/internal/serviceauthoring"
 )
 
 const healthCheckTimeout = 2 * time.Second
@@ -26,6 +32,7 @@ const healthCheckTimeout = 2 * time.Second
 // Dependencies holds the runtime boundaries wired into the HTTP router.
 type Dependencies struct {
 	DB                      *pgxpool.Pool
+	Contracts               fs.FS
 	Email                   boundaries.EmailSender
 	AccountEmail            boundaries.AccountEmailSender
 	EmailPending            *sync.WaitGroup
@@ -56,10 +63,24 @@ func NewRouter(deps Dependencies) http.Handler {
 	var authSvc *auth.Service
 	var catalogStore *catalog.Store
 	var commissionStore *commission.Store
+	var serviceAuthoringStore *serviceauthoring.Store
 	if deps.DB != nil {
 		authSvc = auth.NewService(deps.DB)
 		catalogStore = catalog.NewStore(deps.DB, deps.Storage)
 		commissionStore = commission.NewStore(deps.DB, deps.PrivateStorage)
+		contractsFS := deps.Contracts
+		if contractsFS == nil {
+			if migDir, err := db.DefaultMigrationsDir(); err == nil {
+				contractsFS = os.DirFS(filepath.Join(migDir, "..", "..", "contracts"))
+			}
+		}
+		if contractsFS != nil {
+			if v, err := brief.NewValidator(contractsFS); err != nil {
+				logger.Error("initializing Request Form validator; v2 service authoring disabled", "error", err)
+			} else {
+				serviceAuthoringStore = serviceauthoring.NewStore(deps.DB, v)
+			}
+		}
 	}
 	signInLimit := deps.SignInRateLimit
 	if signInLimit <= 0 {
@@ -93,22 +114,8 @@ func NewRouter(deps Dependencies) http.Handler {
 		emailSlots: make(chan struct{}, 16), demoEmailSlots: make(chan struct{}, 16), emailPending: emailPending,
 	}
 
-	crossOrigin := http.NewCrossOriginProtection()
-	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeProblem(w, logger, http.StatusForbidden, "cross_origin_forbidden", "Forbidden", "Cross-origin requests from this origin are not allowed.")
-	}))
-	allowedOrigins := make(map[string]struct{}, len(deps.AllowedOrigins))
-	for _, rawOrigin := range deps.AllowedOrigins {
-		origin := strings.TrimSpace(rawOrigin)
-		if origin == "" {
-			continue
-		}
-		if err := crossOrigin.AddTrustedOrigin(origin); err != nil {
-			logger.Error("ignoring invalid allowed origin", "origin", origin, "error", err)
-			continue
-		}
-		allowedOrigins[origin] = struct{}{}
-	}
+	crossOrigin, allowedOrigins := newCrossOriginProtection(deps.AllowedOrigins, "cross_origin_forbidden", logger)
+	workspaceCrossOrigin, _ := newCrossOriginProtection(deps.AllowedOrigins, "forbidden", logger)
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
@@ -127,18 +134,38 @@ func NewRouter(deps Dependencies) http.Handler {
 		resetRequestLimit: newRateLimiter(10, time.Minute),
 		resetConfirmLimit: newRateLimiter(30, time.Minute),
 	}
+	serviceAuthoringH := &serviceAuthoringHandlers{
+		auth:   authSvc,
+		store:  serviceAuthoringStore,
+		logger: logger,
+	}
 	r.Route("/api/v2", func(api chi.Router) {
 		if len(allowedOrigins) > 0 {
 			api.Use(corsMiddleware(allowedOrigins))
 		}
-		api.Use(crossOrigin.Handler)
-		api.Get("/session", handleAccountSession(authSvc, logger))
-		api.Post("/accounts", accountEntryH.register)
-		api.Post("/session/password", accountEntryH.signIn)
-		api.Post("/auth/email-verification/resend", accountEntryH.resendVerification)
-		api.Post("/auth/email-verification/confirm", accountEntryH.confirmVerification)
-		api.Post("/auth/password-reset/request", accountEntryH.requestPasswordReset)
-		api.Post("/auth/password-reset/confirm", accountEntryH.confirmPasswordReset)
+		api.Group(func(authAPI chi.Router) {
+			authAPI.Use(crossOrigin.Handler)
+			authAPI.Get("/session", handleAccountSession(authSvc, logger))
+			authAPI.Delete("/session", handleAccountSignOut(authSvc, logger))
+			authAPI.Post("/session/return-destination", handleAccountReturnDestination(authSvc, logger))
+			authAPI.Post("/accounts", accountEntryH.register)
+			authAPI.Post("/session/password", accountEntryH.signIn)
+			authAPI.Post("/auth/email-verification/resend", accountEntryH.resendVerification)
+			authAPI.Post("/auth/email-verification/confirm", accountEntryH.confirmVerification)
+			authAPI.Post("/auth/password-reset/request", accountEntryH.requestPasswordReset)
+			authAPI.Post("/auth/password-reset/confirm", accountEntryH.confirmPasswordReset)
+		})
+		api.Route("/workspace", func(ws chi.Router) {
+			ws.Use(workspaceCrossOrigin.Handler)
+			ws.Use(serviceAuthoringH.requireWorkspaceAccountSession)
+			ws.Get("/default-policy", serviceAuthoringH.getWorkspaceDefaultPolicy)
+			ws.Patch("/default-policy", serviceAuthoringH.updateWorkspaceDefaultPolicy)
+			ws.Get("/services", serviceAuthoringH.listWorkspaceServices)
+			ws.Post("/services", serviceAuthoringH.createWorkspaceService)
+			ws.Get("/services/{serviceId}", serviceAuthoringH.getWorkspaceService)
+			ws.Patch("/services/{serviceId}", serviceAuthoringH.updateWorkspaceService)
+			ws.Get("/services/{serviceId}/revisions/{serviceRevision}", serviceAuthoringH.getWorkspaceServiceRevision)
+		})
 	})
 
 	r.Route("/api/v1", func(api chi.Router) {
@@ -252,6 +279,26 @@ func writeJSONResponse(w http.ResponseWriter, logger *slog.Logger, status int, p
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, logger, status, payload)
+}
+
+func newCrossOriginProtection(rawOrigins []string, denyCode string, logger *slog.Logger) (*http.CrossOriginProtection, map[string]struct{}) {
+	protection := http.NewCrossOriginProtection()
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, logger, http.StatusForbidden, denyCode, "Forbidden", "Cross-origin requests from this origin are not allowed.")
+	}))
+	allowed := make(map[string]struct{}, len(rawOrigins))
+	for _, rawOrigin := range rawOrigins {
+		origin := strings.TrimSpace(rawOrigin)
+		if origin == "" {
+			continue
+		}
+		if err := protection.AddTrustedOrigin(origin); err != nil {
+			logger.Error("ignoring invalid allowed origin", "origin", origin, "error", err)
+			continue
+		}
+		allowed[origin] = struct{}{}
+	}
+	return protection, allowed
 }
 
 func corsMiddleware(allowedOrigins map[string]struct{}) func(http.Handler) http.Handler {

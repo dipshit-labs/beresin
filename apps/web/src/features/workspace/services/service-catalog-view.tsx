@@ -2,6 +2,7 @@
 
 import type { Service } from '@/lib/api'
 
+import { cn } from 'cn'
 import {
   Archive,
   Briefcase,
@@ -35,7 +36,6 @@ import { useWorkspace } from '@/features/workspace/workspace-context'
 import { WorkspaceFrame } from '@/features/workspace/workspace-frame'
 import { normalizeApiError } from '@/lib/api'
 import { formatFeeSummary, formatMoneyAmount } from '@/lib/catalog-helpers'
-import { cn } from '@/lib/cn'
 import { formatDateId } from '@/lib/format'
 
 import { ServiceEditorForm } from './service-editor-form'

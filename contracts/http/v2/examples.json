@@ -11625,5 +11625,269 @@
       "slug": "demo-studio",
       "retiredAt": "2026-12-10T08:00:00Z"
     }
+  },
+  {
+    "name": "Disabled password registration returns uniform 503 registration_disabled problem",
+    "schema": "RegistrationDisabledProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled"
+    }
+  },
+  {
+    "name": "Disabled password registration accepts uniform non-disclosing detail and problem URI",
+    "schema": "RegistrationDisabledProblem",
+    "valid": true,
+    "value": {
+      "type": "https://beresin.app/problems/registration_disabled",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "detail": "Public password registration is currently disabled."
+    }
+  },
+  {
+    "name": "Disabled password registration validates against the POST /api/v2/accounts 503 response schema",
+    "schema": "RegistrationUnavailableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "detail": "Public password registration is currently disabled."
+    }
+  },
+  {
+    "name": "Disabled password registration also conforms to the shared RFC 9457 Problem schema",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled"
+    }
+  },
+  {
+    "name": "Unrelated authentication service outage preserves 503 service_unavailable on POST /api/v2/accounts",
+    "schema": "RegistrationUnavailableProblem",
+    "valid": true,
+    "value": {
+      "type": "https://beresin.app/problems/service_unavailable",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "service_unavailable",
+      "detail": "Authentication service is unavailable."
+    }
+  },
+  {
+    "name": "Unrelated verification email outage preserves 503 email_unavailable on POST /api/v2/accounts",
+    "schema": "RegistrationUnavailableProblem",
+    "valid": true,
+    "value": {
+      "type": "https://beresin.app/problems/email_unavailable",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "email_unavailable",
+      "detail": "Verification email delivery is unavailable."
+    }
+  },
+  {
+    "name": "Unrelated 503 availability error remains valid under the shared Problem schema",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "service_unavailable"
+    }
+  },
+  {
+    "name": "Disabled registration cannot be misclassified as 409 registration_conflict",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "registration_conflict"
+    }
+  },
+  {
+    "name": "Disabled registration cannot use 409 status with registration_disabled code",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "registration_disabled"
+    }
+  },
+  {
+    "name": "POST /api/v2/accounts 503 response cannot misclassify disabled registration as 503 registration_conflict",
+    "schema": "RegistrationUnavailableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_conflict"
+    }
+  },
+  {
+    "name": "POST /api/v2/accounts 503 response cannot return 409 registration_conflict",
+    "schema": "RegistrationUnavailableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "registration_conflict"
+    }
+  },
+  {
+    "name": "Disabled registration cannot use 403 status instead of 503",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "registration_disabled"
+    }
+  },
+  {
+    "name": "Disabled registration cannot reuse generic service_unavailable code",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "service_unavailable"
+    }
+  },
+  {
+    "name": "Disabled registration cannot disclose whether an Account exists",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "accountExists": true
+    }
+  },
+  {
+    "name": "Disabled registration cannot disclose an email address",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "email": "client@example.org"
+    }
+  },
+  {
+    "name": "Disabled registration cannot disclose an Account ID",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "accountId": "20000000-0000-4000-8000-000000000010"
+    }
+  },
+  {
+    "name": "Disabled registration cannot disclose existing authentication methods",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "existingMethods": ["google"]
+    }
+  },
+  {
+    "name": "Disabled registration cannot disclose email verification status",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "emailVerified": true
+    }
+  },
+  {
+    "name": "Disabled registration cannot include field-level validation errors",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "errors": [
+        {
+          "pointer": "/email",
+          "message": "Email already belongs to an Account."
+        }
+      ]
+    }
+  },
+  {
+    "name": "POST /api/v2/accounts 503 response rejects registration_disabled carrying field errors",
+    "schema": "RegistrationUnavailableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "errors": [
+        {
+          "pointer": "/email",
+          "message": "Email already belongs to an Account."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Disabled registration rejects an empty detail string",
+    "schema": "RegistrationDisabledProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "code": "registration_disabled",
+      "detail": ""
+    }
+  },
+  {
+    "name": "POST /api/v2/accounts 503 response rejects 403 cross_origin_forbidden",
+    "schema": "RegistrationUnavailableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "cross_origin_forbidden"
+    }
   }
 ]
