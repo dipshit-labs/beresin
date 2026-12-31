@@ -34,6 +34,10 @@ var workerBearerSyntax = regexp.MustCompile(`^[a-zA-Z0-9._~+/-]+=*$`)
 // NewInternalRouter builds the private HTTPS handler. The public router never
 // mounts it. contracts is rooted at the canonical contracts directory.
 func NewInternalRouter(pool *pgxpool.Pool, contracts fs.FS, credential, deployment string, logger *slog.Logger) (http.Handler, error) {
+	return newInternalRouter(commission.NewStore(pool, nil), contracts, credential, deployment, logger)
+}
+
+func newInternalRouter(store *commission.Store, contracts fs.FS, credential, deployment string, logger *slog.Logger) (http.Handler, error) {
 	if !workerBearerSyntax.MatchString(credential) || deployment == "" || strings.TrimSpace(deployment) != deployment {
 		return nil, errors.New("invalid private worker authentication or deployment configuration")
 	}
@@ -52,8 +56,12 @@ func NewInternalRouter(pool *pgxpool.Pool, contracts fs.FS, credential, deployme
 	if err != nil {
 		return nil, err
 	}
+	scheduleSchema, err := compiler.Compile(internalSchemasURL + "#/components/schemas/InternalScheduleCalculationRequest")
+	if err != nil {
+		return nil, err
+	}
 	handler := internalWorkerHandler{
-		store: commission.NewStore(pool, nil), deployment: deployment,
+		store: store, deployment: deployment,
 		credentialHash: sha256.Sum256([]byte(credential)), logger: logger,
 	}
 	router := chi.NewRouter()
@@ -65,6 +73,7 @@ func NewInternalRouter(pool *pgxpool.Pool, contracts fs.FS, credential, deployme
 	})
 	router.With(handler.requireWorker).Post(briefEvidencePath, handler.readBriefEvidence(briefSchema))
 	router.With(handler.requireWorker).Post(runQuotePath, handler.calculateRunQuote(quoteSchema))
+	router.With(handler.requireWorker).Post(runSchedulePath, handler.calculateRunSchedule(scheduleSchema))
 	return router, nil
 }
 

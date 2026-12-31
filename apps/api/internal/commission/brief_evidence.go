@@ -112,6 +112,14 @@ func bindWorkerRun(ctx context.Context, tx pgx.Tx, commandID uuid.UUID, input js
 }
 
 func (scope evidenceScope) lockCurrent(ctx context.Context, tx pgx.Tx, deployment string) error {
+	if err := scope.lockGeneration(ctx, tx, deployment); err != nil {
+		return err
+	}
+	_, err := scope.lockActiveCommissionAndRun(ctx, tx)
+	return err
+}
+
+func (scope evidenceScope) lockGeneration(ctx context.Context, tx pgx.Tx, deployment string) error {
 	if scope.deployment != deployment {
 		return ErrStaleRunInput
 	}
@@ -126,18 +134,22 @@ func (scope evidenceScope) lockCurrent(ctx context.Context, tx pgx.Tx, deploymen
 	if !active {
 		return ErrStaleRunInput
 	}
+	return nil
+}
 
+func (scope evidenceScope) lockActiveCommissionAndRun(ctx context.Context, tx pgx.Tx) (string, error) {
 	c, err := lockCommission(ctx, tx, scope.commission, &scope.workspace)
 	if errors.Is(err, ErrNotFound) || (err == nil && c.status != "Open") {
-		return ErrStaleRunInput
+		return "", ErrStaleRunInput
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	// The Commission lock serializes lifecycle changes and newer run creation.
 	// Share-lock the bound run and Brief so their revisions/state cannot change
 	// between the freshness check and the evidence lookup.
+	var active bool
 	err = tx.QueryRow(ctx, `
 		SELECT true
 		FROM agent_runs run
@@ -148,9 +160,9 @@ func (scope evidenceScope) lockCurrent(ctx context.Context, tx pgx.Tx, deploymen
 		FOR SHARE OF run, b
 	`, scope.run, scope.commission, scope.workspace, scope.brief, scope.revision).Scan(&active)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrStaleRunInput
+		return "", ErrStaleRunInput
 	}
-	return err
+	return c.status, err
 }
 
 func (scope evidenceScope) resolve(ctx context.Context, tx pgx.Tx, read BriefEvidenceRead) (BriefEvidence, error) {

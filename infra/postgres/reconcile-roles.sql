@@ -48,6 +48,18 @@ SELECT to_regclass('public.run_quote_calculations') IS NOT NULL AS has_run_quote
 \if :has_run_quote_calculations
 REVOKE UPDATE, DELETE, TRUNCATE ON public.run_quote_calculations FROM beresin_api;
 \endif
+SELECT to_regclass('public.run_schedule_calculations') IS NOT NULL AS has_run_schedule_calculations \gset
+\if :has_run_schedule_calculations
+REVOKE UPDATE, DELETE, TRUNCATE ON public.run_schedule_calculations FROM beresin_api;
+\endif
+SELECT to_regclass('public.project_work_schedules') IS NOT NULL AS has_project_work_schedules \gset
+\if :has_project_work_schedules
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.project_work_schedules FROM beresin_api;
+\endif
+SELECT to_regclass('public.workspace_calendar_items') IS NOT NULL AS has_workspace_calendar_items \gset
+\if :has_workspace_calendar_items
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.workspace_calendar_items FROM beresin_api;
+\endif
 GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
 GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
 

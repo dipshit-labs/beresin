@@ -77,17 +77,17 @@ func normalizeQuoteSchemaNumbers(document map[string]any) bool {
 		}
 		answer["value"] = ordinal
 	}
-	_, ok := compactQuoteIntegers(document)
+	_, ok := compactWorkerIntegers(document)
 	return ok
 }
 
-// compactQuoteIntegers keeps schema validation and the SQL RunInput comparison
+// compactWorkerIntegers keeps schema validation and the SQL RunInput comparison
 // bounded. Remaining numeric fields are safe integers or constant 2 in the wire contract.
-func compactQuoteIntegers(value any) (any, bool) {
+func compactWorkerIntegers(value any) (any, bool) {
 	switch value := value.(type) {
 	case map[string]any:
 		for key, child := range value {
-			compact, ok := compactQuoteIntegers(child)
+			compact, ok := compactWorkerIntegers(child)
 			if !ok {
 				return nil, false
 			}
@@ -95,7 +95,7 @@ func compactQuoteIntegers(value any) (any, bool) {
 		}
 	case []any:
 		for i, child := range value {
-			compact, ok := compactQuoteIntegers(child)
+			compact, ok := compactWorkerIntegers(child)
 			if !ok {
 				return nil, false
 			}
