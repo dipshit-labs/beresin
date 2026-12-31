@@ -34,15 +34,21 @@ paths:
       tags: [Identity]
       security: []
       description: |
-        Enforce cross-site request forgery and same-origin protection before validating the request. Return `403 cross_origin_forbidden` on violation.
+        Enforce cross-site request forgery and same-origin protection first, before checking the registration gate or validating the request. Return `403 cross_origin_forbidden` with `Cache-Control: no-store` and no `Set-Cookie` header on violation.
 
-        Create one Account with `emailVerified: false` and a password method hashed with Argon2id. Offer no role choice, create no automatic Workspace and omit `workspaceId` from the session. Do not offer magic-link login or link Accounts by email match.
+        Public password registration is disabled by default. Otherwise, while disabled, `POST /api/v2/accounts` returns `503` with `RegistrationDisabledProblem` (code `registration_disabled`). Every response sends `Cache-Control: no-store` and omits `Set-Cookie`. The disabled gate runs before checking email existence, validating password policy, reserving verification email, or returning `409 registration_conflict`.
 
-        If the normalized email already belongs to any Account, return `409 registration_conflict` without disclosing an Account ID, linked methods or verification status. Do not create a session on conflict. Validate password policy and return `422 invalid_password` with pointer `/password` when the password is invalid.
+        Return the same non-disclosing response for new and existing email addresses. Omit Account IDs, email echoes, linked methods, verification status, field errors, and Account-dependent details. Do not create an Account, issue or rotate a session, send `Set-Cookie`, or send mail. Do not add a public bypass. Isolated tests enable password registration only through non-public test configuration.
 
-        On success, rotate and replace any prior `account_session`, set the new `account_session` cookie and dispatch a one-use email verification link with a 24-hour lifetime. Place the verification token only in the URL fragment, never in query parameters or logs. Resolve `returnTo` against allowed in-app routes and Account authority. Fall back to `/dashboard` for missing, external, malformed or unauthorized destinations. Failure or return preserves any recoverable client-side unfinished Brief answers and still-valid attachment claims, never replaces unaffected valid attachments and never submits automatically.
+        Keep `503 registration_disabled` distinct from unrelated availability errors such as `503 service_unavailable` and `503 email_unavailable`. Those unrelated errors remain valid `503` problem responses when an authentication or verification email dependency is unavailable.
 
-        Unverified Accounts cannot submit Briefs and receive `403 email_verification_required`. Every response sends `Cache-Control: no-store`.
+        When password registration is explicitly enabled in isolated tests or after a separate public rollout decision, create one Account with `emailVerified: false` and a password method hashed with Argon2id. Offer no role choice, create no automatic Workspace, and omit `workspaceId` from the session. Do not offer magic-link login or link Accounts by email match.
+
+        If the normalized email already belongs to any Account, return `409 registration_conflict` without disclosing an Account ID, linked methods, or verification status. Do not create a session on conflict. Validate password policy and return `422 invalid_password` with pointer `/password` when the password is invalid.
+
+        On `201`, rotate and replace any prior `account_session`, set the new `account_session` cookie, and dispatch a one-use email verification link with a 24-hour lifetime. Place the verification token only in the URL fragment, never in query parameters or logs. Resolve `returnTo` against allowed in-app routes and Account authority. Fall back to `/dashboard` for missing, external, malformed, or unauthorized destinations. Failure or return preserves any recoverable client-side unfinished Brief answers and still-valid attachment claims, never replaces unaffected valid attachments, and never submits automatically.
+
+        Unverified Accounts cannot submit Briefs and receive `403 email_verification_required`. Every response sends `Cache-Control: no-store`. Public password registration remains disabled until explicitly authorized.
       requestBody:
         required: true
         content:
@@ -72,7 +78,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '503':
-          $ref: '#/components/responses/Unavailable'
+          $ref: '#/components/responses/RegistrationUnavailable'
         default:
           $ref: '#/components/responses/Unexpected'
   /session:
@@ -1714,6 +1720,17 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    RegistrationUnavailable:
+      description: >-
+        Public password registration is disabled by default (`503 registration_disabled`), or an underlying authentication or verification email dependency is temporarily unavailable (`503 service_unavailable` or `503 email_unavailable`).
+        Every response sends `Cache-Control: no-store` and omits `Set-Cookie`.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/RegistrationUnavailableProblem'
     Unexpected:
       description: An otherwise undocumented client or server error. No internal data is returned.
       headers:
@@ -1787,6 +1804,55 @@ components:
                 description: JSON Pointer to the affected request body value. An attachment pointer includes its array index.
               message:
                 type: string
+    RegistrationDisabledProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Uniform non-disclosing 503 RFC 9457 problem returned by POST /api/v2/accounts when public password registration is disabled.
+        The response must match for new and existing email addresses and must omit field errors, Account IDs, email echoes, linked methods, verification status, and session cookies.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Problem type URI reference as defined in RFC 9457.
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 503
+        code:
+          type: string
+          const: registration_disabled
+          description: Stable problem code for disabled public password registration. Do not branch on title or detail.
+        detail:
+          type: string
+          minLength: 1
+          description: Optional non-disclosing summary. The summary must match for new and existing addresses and must not disclose Account-dependent state.
+    RegistrationUnavailableProblem:
+      description: >-
+        RFC 9457 503 problem returned by POST /api/v2/accounts.
+        Disabled public password registration returns RegistrationDisabledProblem (`503 registration_disabled`) without field errors or Account-dependent fields.
+        Unrelated availability errors (for example `503 service_unavailable` and `503 email_unavailable`) preserve the standard Problem shape with status 503.
+        The schema excludes `registration_disabled` (covered by RegistrationDisabledProblem) and the registration or request codes `registration_conflict`, `cross_origin_forbidden`, `invalid_password`, `bad_request`, and `rate_limited`.
+      oneOf:
+        - $ref: '#/components/schemas/RegistrationDisabledProblem'
+        - allOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: object
+              properties:
+                status:
+                  const: 503
+                code:
+                  not:
+                    enum:
+                      - registration_disabled
+                      - registration_conflict
+                      - cross_origin_forbidden
+                      - invalid_password
+                      - bad_request
+                      - rate_limited
     Session:
       type: object
       additionalProperties: false
