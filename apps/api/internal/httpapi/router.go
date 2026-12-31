@@ -46,6 +46,8 @@ type Dependencies struct {
 	SignInRateLimit         int
 	AllowedOrigins          []string
 	TrustedProxies          []netip.Prefix
+	// EnablePasswordRegistrationForTests is only set by isolated test routers.
+	EnablePasswordRegistrationForTests bool
 }
 
 type healthResponse struct {
@@ -133,6 +135,8 @@ func NewRouter(deps Dependencies) http.Handler {
 		confirmLimit:      newRateLimiter(30, time.Minute),
 		resetRequestLimit: newRateLimiter(10, time.Minute),
 		resetConfirmLimit: newRateLimiter(30, time.Minute),
+
+		registrationEnabled: deps.EnablePasswordRegistrationForTests,
 	}
 	serviceAuthoringH := &serviceAuthoringHandlers{
 		auth:   authSvc,

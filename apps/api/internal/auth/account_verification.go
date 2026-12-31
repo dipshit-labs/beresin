@@ -93,7 +93,7 @@ type AccountVerificationResult struct {
 	ReturnTo      ReturnDestination `json:"returnTo"`
 }
 
-// ConfirmAccountVerification consumes the token and marks its Account verified in one transaction.
+// ConfirmAccountVerification consumes the token, verifies its Account and revokes sibling sessions in one transaction.
 func (s *Service) ConfirmAccountVerification(ctx context.Context, token, sessionToken, returnTo string) (AccountVerificationResult, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -105,17 +105,15 @@ func (s *Service) ConfirmAccountVerification(ctx context.Context, token, session
 	if err != nil {
 		return AccountVerificationResult{}, err
 	}
+	// The Account update serializes verification with password sign-in, which locks
+	// the Account before reading email_verified and creating a session.
 	if _, err := tx.Exec(ctx, `UPDATE accounts SET email_verified = TRUE WHERE id = $1`, accountID); err != nil {
 		return AccountVerificationResult{}, fmt.Errorf("verifying Account email: %w", err)
 	}
 
-	identity, err := authenticateAccount(ctx, tx, sessionToken)
-	if err != nil && !errors.Is(err, ErrInvalidAccountSession) {
+	identity, err := revokeOtherVerificationSessions(ctx, tx, accountID, sessionToken)
+	if err != nil {
 		return AccountVerificationResult{}, err
-	}
-	sessionActive := identity.AccountID == accountID
-	if !sessionActive {
-		identity = AccountIdentity{}
 	}
 	destination, err := resolveAccountReturn(ctx, tx, identity, returnTo)
 	if err != nil {
@@ -124,7 +122,35 @@ func (s *Service) ConfirmAccountVerification(ctx context.Context, token, session
 	if err := tx.Commit(ctx); err != nil {
 		return AccountVerificationResult{}, fmt.Errorf("committing email verification: %w", err)
 	}
-	return AccountVerificationResult{Verified: true, SessionActive: sessionActive, ReturnTo: destination}, nil
+	return AccountVerificationResult{Verified: true, SessionActive: identity.AccountID == accountID, ReturnTo: destination}, nil
+}
+
+func revokeOtherVerificationSessions(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, sessionToken string) (AccountIdentity, error) {
+	var identity AccountIdentity
+	var retainedSessionID *uuid.UUID
+	if sessionToken != "" {
+		var sessionID uuid.UUID
+		var workspaceID *uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT s.id, w.id`+liveAccountSessionFrom+`
+			AND s.account_id = $2
+			FOR UPDATE OF s
+		`, HashToken(sessionToken), accountID).Scan(&sessionID, &workspaceID)
+		switch {
+		case err == nil:
+			retainedSessionID = &sessionID
+			identity = AccountIdentity{AccountID: accountID, EmailVerified: true, WorkspaceID: workspaceID}
+		case !errors.Is(err, pgx.ErrNoRows):
+			return AccountIdentity{}, fmt.Errorf("checking Account session for email verification: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE account_sessions
+		SET revoked_at = clock_timestamp()
+		WHERE account_id = $1 AND revoked_at IS NULL AND id IS DISTINCT FROM $2::uuid
+	`, accountID, retainedSessionID); err != nil {
+		return AccountIdentity{}, fmt.Errorf("revoking Account sessions on email verification: %w", err)
+	}
+	return identity, nil
 }
 
 func consumeAccountVerification(ctx context.Context, tx pgx.Tx, tokenHash string) (uuid.UUID, error) {

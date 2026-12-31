@@ -234,6 +234,17 @@ func provisionPasswordlessAgentRole(ctx context.Context, adminURL, agentPassword
 // HTTP test server. All resources are cleaned up automatically when t finishes.
 func NewTestEnv(t *testing.T) *TestEnv {
 	t.Helper()
+	return newTestEnv(t, false)
+}
+
+// NewTestEnvWithPasswordRegistration enables registration on an isolated fixture router.
+func NewTestEnvWithPasswordRegistration(t *testing.T) *TestEnv {
+	t.Helper()
+	return newTestEnv(t, true)
+}
+
+func newTestEnv(t *testing.T, enablePasswordRegistration bool) *TestEnv {
+	t.Helper()
 
 	iso := NewMigratedDB(t)
 	agentPool := OpenAgentPool(t, iso.DatabaseURL)
@@ -252,6 +263,8 @@ func NewTestEnv(t *testing.T) *TestEnv {
 		PrivateStorage: privateStub,
 		WebBaseURL:     "https://web.test.local",
 		Logger:         logger,
+
+		EnablePasswordRegistrationForTests: enablePasswordRegistration,
 	})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)

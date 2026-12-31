@@ -32,6 +32,8 @@ type accountEntryHandlers struct {
 	confirmLimit      *rateLimiter
 	resetRequestLimit *rateLimiter
 	resetConfirmLimit *rateLimiter
+
+	registrationEnabled bool
 }
 
 type accountPasswordRequest struct {
@@ -47,6 +49,10 @@ type accountAuthResponse struct {
 }
 
 func (h *accountEntryHandlers) register(w http.ResponseWriter, r *http.Request) {
+	if !h.registrationEnabled {
+		writeProblem(w, h.logger, http.StatusServiceUnavailable, "registration_disabled", "Service Unavailable", "Public password registration is currently disabled.")
+		return
+	}
 	if !h.available(w) || !h.allow(w, r, h.registerLimit) {
 		return
 	}

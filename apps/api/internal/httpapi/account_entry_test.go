@@ -3,7 +3,10 @@ package httpapi_test
 import (
 	"encoding/json"
 	"io"
+	"mime"
 	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -36,9 +39,54 @@ type entryResult struct {
 	Return           entryReturn    `json:"returnTo"`
 }
 
-func TestPasswordAccountRegistration(t *testing.T) {
+func TestPasswordAccountRegistrationDisabledByDefault(t *testing.T) {
 	t.Parallel()
 	env := testutil.NewTestEnv(t)
+	accountID := uuid.New()
+	const existingEmail = "reserved@example.org"
+	_, err := env.Pool.Exec(t.Context(), `INSERT INTO accounts (id, email) VALUES ($1, $2)`, accountID, existingEmail)
+	require.NoError(t, err)
+	cookie := seedAccountSession(t, env, accountID, time.Now().Add(time.Hour), nil)
+
+	var disabledResponse []byte
+	for _, tc := range []struct {
+		body   string
+		cookie *http.Cookie
+	}{
+		{body: `{"email":"` + existingEmail + `","password":"fixture password 123"}`, cookie: cookie},
+		{body: `{"email":"new@example.org","password":"fixture password 123"}`},
+		{body: `{"email":"bad-address","password":"short"}`},
+		{body: `{"email":`},
+	} {
+		resp := doRawJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+accountRegisterPath, tc.body, tc.cookie)
+		raw, err := io.ReadAll(resp.Body)
+		require.NoError(t, resp.Body.Close())
+		require.NoError(t, err)
+		require.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+		mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		require.NoError(t, err)
+		assert.Equal(t, "application/problem+json", mediaType)
+		assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
+		assert.Empty(t, resp.Header.Values("Set-Cookie"))
+		assert.JSONEq(t, `{"type":"https://beresin.app/problems/registration_disabled","title":"Service Unavailable","status":503,"code":"registration_disabled","detail":"Public password registration is currently disabled."}`, string(raw))
+		if disabledResponse == nil {
+			disabledResponse = raw
+		}
+		assert.Equal(t, disabledResponse, raw)
+	}
+
+	assertAccountSession(t, env, accountSessionPath, cookie, `{"accountId":"`+accountID.String()+`","emailVerified":false}`)
+	var accountCount, methodCount, sessionCount, tokenCount int
+	require.NoError(t, env.Pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM accounts),
+		(SELECT count(*) FROM account_password_methods), (SELECT count(*) FROM account_sessions),
+		(SELECT count(*) FROM account_email_tokens)`).Scan(&accountCount, &methodCount, &sessionCount, &tokenCount))
+	assert.Equal(t, [4]int{1, 0, 1, 0}, [4]int{accountCount, methodCount, sessionCount, tokenCount})
+	assert.Empty(t, env.Email.AccountVerifications())
+}
+
+func TestPasswordAccountRegistration(t *testing.T) {
+	t.Parallel()
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	priorID := uuid.New()
 	_, err := env.Pool.Exec(t.Context(), "INSERT INTO accounts (id) VALUES ($1)", priorID)
 	require.NoError(t, err)
@@ -67,7 +115,11 @@ func TestPasswordAccountRegistration(t *testing.T) {
 
 func postAccountEntry(t *testing.T, env *testutil.TestEnv, path string, body any, prior *http.Cookie, status int) (entryResult, *http.Cookie) {
 	t.Helper()
-	resp := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+path, body, prior)
+	return assertAccountEntryResponse(t, doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+path, body, prior), status)
+}
+
+func assertAccountEntryResponse(t *testing.T, resp *http.Response, status int) (entryResult, *http.Cookie) {
+	t.Helper()
 	defer func() { _ = resp.Body.Close() }()
 	require.Equal(t, status, resp.StatusCode)
 	assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
@@ -99,7 +151,7 @@ func assertAccountEntryProblem(t *testing.T, env *testutil.TestEnv, path string,
 
 func TestPasswordAccountSignIn(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	credentials := map[string]string{"email": "client@example.org", "password": "password1234"}
 	registered, prior := postAccountEntry(t, env, accountRegisterPath, credentials, nil, http.StatusCreated)
 
@@ -125,7 +177,7 @@ func TestPasswordAccountSignIn(t *testing.T) {
 
 func TestAccountEmailVerificationResend(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	createIntakeService(t, env, "design-studio")
 	brief := "/designers/design-studio/services/poster/brief"
 	credentials := map[string]string{"email": "client@example.org", "password": "fixture password", "returnTo": brief}
@@ -194,7 +246,7 @@ func accountEmailToken(t *testing.T, env *testutil.TestEnv, index int, to, retur
 
 func TestAccountEmailVerificationResendRateLimit(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	credentials := map[string]string{"email": "client@example.org", "password": "fixture password"}
 	_, cookie := postAccountEntry(t, env, accountRegisterPath, credentials, nil, http.StatusCreated)
 
@@ -219,7 +271,7 @@ func TestAccountEmailVerificationResendRateLimit(t *testing.T) {
 
 func TestAccountEmailVerificationConfirm(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	createIntakeService(t, env, "poster-studio")
 	brief := "/designers/poster-studio/services/poster/brief"
 	credentials := map[string]string{"email": "client@example.org", "password": "fixture password"}
@@ -231,8 +283,9 @@ func TestAccountEmailVerificationConfirm(t *testing.T) {
 			cookie, http.StatusBadRequest, "bad_request")
 	}
 	confirmation := map[string]string{"token": token, "returnTo": brief}
-	assertAccountConfirmation(t, env, confirmation, nil, false, entryReturn{Path: brief})
-	assertAccountSession(t, env, accountSessionPath, cookie, `{"accountId":"`+entry.Session["accountId"].(string)+`","emailVerified":true}`)
+	resp := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+accountConfirmPath, confirmation)
+	assertAccountConfirmation(t, resp, false, entryReturn{Path: brief})
+	assertAccountSessionProblem(t, env, accountSessionPath, cookie, http.StatusUnauthorized, "unauthorized")
 	assertAccountSessionProblem(t, env, accountSessionPath, nil, http.StatusUnauthorized, "unauthorized")
 	assertAccountEntryProblem(t, env, accountConfirmPath, confirmation, cookie, http.StatusUnprocessableEntity, "invalid_verification_token")
 
@@ -253,9 +306,8 @@ func TestAccountEmailVerificationConfirm(t *testing.T) {
 	assert.Equal(t, [4]int{}, [4]int{commissions, briefs, requests, runs})
 }
 
-func assertAccountConfirmation(t *testing.T, env *testutil.TestEnv, body any, cookie *http.Cookie, sessionActive bool, destination entryReturn) {
+func assertAccountConfirmation(t *testing.T, resp *http.Response, sessionActive bool, destination entryReturn) {
 	t.Helper()
-	resp := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+accountConfirmPath, body, cookie)
 	defer func() { _ = resp.Body.Close() }()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
@@ -269,7 +321,7 @@ func assertAccountConfirmation(t *testing.T, env *testutil.TestEnv, body any, co
 
 func TestPasswordAccountRegistrationPolicy(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	credentials := map[string]string{"email": "client@example.org", "password": "valid password"}
 	credentials["role"] = "designer"
 	assertAccountEntryProblem(t, env, accountRegisterPath, credentials, nil, http.StatusBadRequest, "bad_request")
@@ -322,11 +374,14 @@ func TestPasswordAccountCrossOriginProtection(t *testing.T) {
 func TestAccountEmailVerificationRejectsInvalidTokens(t *testing.T) {
 	t.Parallel()
 	env := testutil.NewTestEnv(t)
+	server := httptest.NewTLSServer(env.Server.Config.Handler)
+	t.Cleanup(server.Close)
 	accountID := uuid.New()
 	_, err := env.Pool.Exec(t.Context(), "INSERT INTO accounts (id) VALUES ($1)", accountID)
 	require.NoError(t, err)
 	now := time.Now()
 	cookie := seedAccountSession(t, env, accountID, now.Add(time.Hour), nil)
+	independent := newAccountBrowser(t, server, seedAccountSession(t, env, accountID, now.Add(time.Hour), nil))
 	expired := seedAccountEmailToken(t, env, accountID, "email_verification", now.Add(-time.Second))
 	wrongPurpose := seedAccountEmailToken(t, env, accountID, "password_reset", now.Add(time.Hour))
 
@@ -342,6 +397,7 @@ func TestAccountEmailVerificationRejectsInvalidTokens(t *testing.T) {
 			http.StatusUnprocessableEntity, tc.code)
 	}
 	assertAccountSession(t, env, accountSessionPath, cookie, `{"accountId":"`+accountID.String()+`","emailVerified":false}`)
+	assertAccountBrowserSession(t, server, independent, http.StatusOK, false)
 	var consumed int
 	require.NoError(t, env.Pool.QueryRow(t.Context(), "SELECT count(*) FROM account_email_tokens WHERE consumed_at IS NOT NULL").Scan(&consumed))
 	assert.Zero(t, consumed)
@@ -350,40 +406,100 @@ func TestAccountEmailVerificationRejectsInvalidTokens(t *testing.T) {
 func TestAccountEmailVerificationUsesOnlyTheMatchingLiveSession(t *testing.T) {
 	t.Parallel()
 	env := testutil.NewTestEnv(t)
-	accountID, unrelatedID, workspaceID := uuid.New(), uuid.New(), uuid.New()
-	_, err := env.Pool.Exec(t.Context(), "INSERT INTO accounts (id) VALUES ($1), ($2)", accountID, unrelatedID)
-	require.NoError(t, err)
-	_, err = env.Pool.Exec(t.Context(), "INSERT INTO account_workspaces (id, account_id) VALUES ($1, $2)", workspaceID, accountID)
+	server := httptest.NewTLSServer(env.Server.Config.Handler)
+	t.Cleanup(server.Close)
+	unrelatedID := uuid.New()
+	_, err := env.Pool.Exec(t.Context(), "INSERT INTO accounts (id) VALUES ($1)", unrelatedID)
 	require.NoError(t, err)
 	now := time.Now()
-	active := seedAccountSession(t, env, accountID, now.Add(time.Hour), nil)
-	expired := seedAccountSession(t, env, accountID, now.Add(-time.Second), nil)
-	revoked := seedAccountSession(t, env, accountID, now.Add(time.Hour), &now)
 	unrelated := seedAccountSession(t, env, unrelatedID, now.Add(time.Hour), nil)
-	invalid := &http.Cookie{Name: "account_session", Value: "unknown-fixture"}
+	unrelatedBrowser := newAccountBrowser(t, server, unrelated)
 
 	for _, tc := range []struct {
-		name    string
-		session *http.Cookie
-		active  bool
+		name       string
+		wantActive bool
 	}{
-		{name: "matching active", session: active, active: true},
-		{name: "unrelated active", session: unrelated},
-		{name: "expired", session: expired},
-		{name: "revoked", session: revoked},
-		{name: "invalid", session: invalid},
+		{name: "matching active", wantActive: true},
+		{name: "unrelated active"},
+		{name: "expired"},
+		{name: "revoked"},
+		{name: "invalid"},
 		{name: "absent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			token := seedAccountEmailToken(t, env, accountID, "email_verification", now.Add(time.Hour))
-			want := entryReturn{Path: "/workspace/inbox"}
-			if !tc.active {
-				want = entryReturn{Path: "/dashboard", Fallback: true}
+			accountID, workspaceID := uuid.New(), uuid.New()
+			_, err := env.Pool.Exec(t.Context(), "INSERT INTO accounts (id) VALUES ($1)", accountID)
+			require.NoError(t, err)
+			_, err = env.Pool.Exec(t.Context(), "INSERT INTO account_workspaces (id, account_id) VALUES ($1, $2)", workspaceID, accountID)
+			require.NoError(t, err)
+			first := seedAccountSession(t, env, accountID, now.Add(time.Hour), nil)
+			second := seedAccountSession(t, env, accountID, now.Add(time.Hour), nil)
+			firstBrowser := newAccountBrowser(t, server, first)
+			secondBrowser := newAccountBrowser(t, server, second)
+			browser := firstBrowser
+			switch tc.name {
+			case "unrelated active":
+				browser = unrelatedBrowser
+			case "expired":
+				browser = newAccountBrowser(t, server, seedAccountSession(t, env, accountID, now.Add(-time.Second), nil))
+			case "revoked":
+				browser = newAccountBrowser(t, server, seedAccountSession(t, env, accountID, now.Add(time.Hour), &now))
+			case "invalid":
+				browser = newAccountBrowser(t, server, &http.Cookie{Name: "account_session", Value: "unknown-fixture"})
+			case "absent":
+				browser = newAccountBrowser(t, server, nil)
 			}
-			assertAccountConfirmation(t, env, map[string]string{"token": token, "returnTo": "/workspace/inbox"}, tc.session, tc.active, want)
+
+			token := seedAccountEmailToken(t, env, accountID, "email_verification", now.Add(time.Hour))
+			body := map[string]string{"token": token, "returnTo": "/workspace/inbox"}
+			want := entryReturn{Path: "/dashboard", Fallback: true}
+			if tc.wantActive {
+				want = entryReturn{Path: "/workspace/inbox"}
+			}
+			assertAccountConfirmation(t, doJSONRequest(t, browser, http.MethodPost, server.URL+accountConfirmPath, body), tc.wantActive, want)
+			assertAccountBrowserSession(t, server, secondBrowser, http.StatusUnauthorized, false)
+			if tc.wantActive {
+				assertAccountEntryProblem(t, env, accountConfirmPath, body, second, http.StatusUnprocessableEntity, "invalid_verification_token")
+				assertAccountBrowserSession(t, server, firstBrowser, http.StatusOK, true)
+			} else {
+				assertAccountBrowserSession(t, server, firstBrowser, http.StatusUnauthorized, false)
+			}
+			assertAccountBrowserSession(t, server, unrelatedBrowser, http.StatusOK, false)
+
+			privateReturn := doJSONRequest(t, secondBrowser, http.MethodPost, server.URL+accountReturnDestinationPath, map[string]string{"returnTo": "/workspace/inbox"})
+			assert.Equal(t, http.StatusUnauthorized, privateReturn.StatusCode)
+			require.NoError(t, privateReturn.Body.Close())
 		})
 	}
-	assertAccountSession(t, env, accountSessionPath, unrelated, `{"accountId":"`+unrelatedID.String()+`","emailVerified":false}`)
+}
+
+func newAccountBrowser(t *testing.T, server *httptest.Server, cookie *http.Cookie) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	require.NoError(t, err)
+	if cookie != nil {
+		base, err := url.Parse(server.URL + accountSessionPath)
+		require.NoError(t, err)
+		jar.SetCookies(base, []*http.Cookie{cookie})
+	}
+	client := *server.Client()
+	client.Jar = jar
+	return &client
+}
+
+func assertAccountBrowserSession(t *testing.T, server *httptest.Server, browser *http.Client, status int, verified bool) {
+	t.Helper()
+	resp := doJSONRequest(t, browser, http.MethodGet, server.URL+accountSessionPath, nil)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, status, resp.StatusCode)
+	if status == http.StatusOK {
+		var session struct {
+			EmailVerified *bool `json:"emailVerified"`
+		}
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&session))
+		require.NotNil(t, session.EmailVerified)
+		assert.Equal(t, verified, *session.EmailVerified)
+	}
 }
 
 func seedAccountEmailToken(t *testing.T, env *testutil.TestEnv, accountID uuid.UUID, purpose string, expiresAt time.Time) string {
@@ -399,7 +515,7 @@ func seedAccountEmailToken(t *testing.T, env *testutil.TestEnv, accountID uuid.U
 
 func TestPasswordAccountReturnChecksResourceAuthority(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	workspace, service, _ := createIntakeService(t, env, "public-studio")
 	unrelatedWorkspace, unrelatedService, _ := createIntakeService(t, env, "other-studio")
 	credentials := map[string]string{"email": "client@example.org", "password": "fixture password", "returnTo": "/workspace/settings"}
@@ -453,32 +569,50 @@ func TestPasswordAccountReturnChecksResourceAuthority(t *testing.T) {
 func TestAccountEmailVerificationIsConsumedOnceConcurrently(t *testing.T) {
 	t.Parallel()
 	env := testutil.NewTestEnv(t)
+	server := httptest.NewTLSServer(env.Server.Config.Handler)
+	t.Cleanup(server.Close)
 	accountID := uuid.New()
 	_, err := env.Pool.Exec(t.Context(), "INSERT INTO accounts (id) VALUES ($1)", accountID)
 	require.NoError(t, err)
-	token := seedAccountEmailToken(t, env, accountID, "email_verification", time.Now().Add(time.Hour))
+	expiresAt := time.Now().Add(time.Hour)
+	token := seedAccountEmailToken(t, env, accountID, "email_verification", expiresAt)
 
+	type attempt struct {
+		browser  *http.Client
+		response *http.Response
+		err      error
+	}
 	start := make(chan struct{})
-	statuses := make(chan int, 2)
+	results := make(chan attempt, 2)
 	for range 2 {
+		browser := newAccountBrowser(t, server, seedAccountSession(t, env, accountID, expiresAt, nil))
+		body, err := json.Marshal(map[string]string{"token": token})
+		require.NoError(t, err)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+accountConfirmPath, strings.NewReader(string(body)))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
 		go func() {
 			<-start
-			body := strings.NewReader(`{"token":"` + token + `"}`)
-			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.Server.URL+accountConfirmPath, body)
-			if err != nil {
-				statuses <- 0
-				return
-			}
-			req.Header.Set("Content-Type", "application/json")
-			resp, err := env.Client.Do(req)
-			if err != nil {
-				statuses <- 0
-				return
-			}
-			defer func() { _ = resp.Body.Close() }()
-			statuses <- resp.StatusCode
+			resp, err := browser.Do(req)
+			results <- attempt{browser: browser, response: resp, err: err}
 		}()
 	}
 	close(start)
-	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusUnprocessableEntity}, []int{<-statuses, <-statuses})
+	var statuses []int
+	for range 2 {
+		result := <-results
+		require.NoError(t, result.err)
+		resp := result.response
+		statuses = append(statuses, resp.StatusCode)
+		if resp.StatusCode == http.StatusOK {
+			assertAccountConfirmation(t, resp, true, entryReturn{Path: "/dashboard", Fallback: true})
+			assertAccountBrowserSession(t, server, result.browser, http.StatusOK, true)
+			continue
+		}
+		defer func() { _ = resp.Body.Close() }()
+		assert.Equal(t, "invalid_verification_token", decodeProblem(t, resp).Code)
+		assert.Empty(t, resp.Header.Values("Set-Cookie"))
+		assertAccountBrowserSession(t, server, result.browser, http.StatusUnauthorized, false)
+	}
+	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusUnprocessableEntity}, statuses)
 }
