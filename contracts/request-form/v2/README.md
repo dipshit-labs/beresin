@@ -12,10 +12,12 @@ These checks prove the specification, not runtime enforcement. This task changes
 
 This specification preserves the published HTTP v2 operations and schemas in [`contracts/http/v2/openapi.yaml`](../../http/v2/openapi.yaml) and the examples in [`contracts/http/v2/examples.json`](../../http/v2/examples.json):
 
-- Operations `createBriefUpload`, `submitBrief`, and `calculatePublicEstimate` keep their paths, request shapes, response shapes, and `Cache-Control: no-store` headers.
+- Operations `createBriefUpload` and `calculatePublicEstimate` keep their paths, request shapes, response shapes, and `Cache-Control: no-store` headers.
+- `submitBrief` keeps its path, request shape, `201 BriefReceipt`, `Cache-Control: no-store` headers, and non-422 outcomes. Its `422` response now uses `BriefSubmissionUnprocessable` (`BriefSubmissionUnprocessableProblem`, `BriefMissingRequiredFieldProblem`, and `BriefInvalidFieldAnswerProblem`).
 - `submitBrief` requires an `accountSession` cookie and one `Idempotency-Key` header matching `IdempotencyKey`, an unprefixed hyphenated RFC 9562 UUIDv4 string of length 36.
 - `createBriefUpload` keeps `security: []` so a visitor can upload files before authentication.
 - The unchanged request and response schemas are `BriefUploadRequest`, `BriefUploadReservation`, `BriefAttachmentClaim`, `BriefAnswerInput`, `BriefAddOnSelection`, `BriefSubmission`, `BriefReceipt`, `LinkedFormChoiceRef`, `PublicAddOnOption`, `PublicServicePricingBasis`, `AuthorizedServicePricingBasis`, and `Problem`.
+- `components/responses/Unprocessable` remains unchanged for all other HTTP v2 operations.
 - Shared definitions `Id`, `Revision`, and `Instant` come from [`contracts/messaging/v2/schemas/common.schema.json`](../../messaging/v2/schemas/common.schema.json).
 
 For v2 Request Forms, this specification replaces the legacy v1 `BriefQuestion` definition in [`contracts/http/v1/schemas/catalog.yaml`](../../http/v1/schemas/catalog.yaml).
@@ -164,28 +166,28 @@ Every error response uses RFC 9457 `Problem` with `Cache-Control: no-store`. `co
 
 When a submission contains both expired claims and other invalid claims, return top-level `422 invalid_attachment_claim`, point each expired entry at `/attachments/<index>/claimToken` with `"Upload this attachment again."`, and point each other invalid entry at `/attachments/<index>`.
 
-`422 missing_required_field` and `422 invalid_field_answer` are proposed M05.1 problem codes not yet published in `contracts/http/v2/openapi.yaml`. Because `Problem.errors[].pointer` targets present request body values, `missing_required_field` omits `errors` unless Backend defines a separate convention.
+`422 missing_required_field` and `422 invalid_field_answer` are published in `contracts/http/v2/openapi.yaml` through `BriefSubmissionUnprocessable`. `422 missing_required_field` (`BriefMissingRequiredFieldProblem`) **MUST** omit `errors` because no request body value exists to point at. `422 invalid_field_answer` (`BriefInvalidFieldAnswerProblem`) omits `errors` or points each entry to `/answers/<index>` (optionally `/fieldId`, `/type`, `/value`, or `/value/<itemIndex>`).
 
-| Status | Code                                     | Pointer                            | Condition                                                                                                          |
-| ------ | ---------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `400`  | `invalid_idempotency_key`                | Omitted                            | Missing, repeated, or malformed `Idempotency-Key` header                                                           |
-| `400`  | `invalid_request`                        | Omitted or affected body path      | Malformed JSON, schema failure, `uniqueItems` duplicate, 6 or more attachments, or injected price or identity      |
-| `401`  | `unauthorized`                           | Omitted                            | Missing, invalid, expired, or revoked Account session                                                              |
-| `403`  | `email_verification_required`            | Omitted                            | Authenticated Account email is not verified                                                                        |
-| `403`  | `self_commission_not_allowed`            | Omitted                            | Designer attempts to submit a Brief to their own Workspace, including from the Client context of that Account      |
-| `409`  | `intake_closed`                          | Omitted                            | Workspace Intake or Service Intake is closed, including on reconfirmation                                          |
-| `409`  | `service_changed`                        | Omitted                            | Submitted `serviceRevision` does not match the current public Service revision                                     |
-| `409`  | `idempotency_key_conflict`               | Omitted                            | Committed receipt scope conflict for the same `accountId`, `serviceId`, and `idempotencyKey` with a different body |
-| `422`  | `attachment_claim_expired`               | `/attachments/<index>/claimToken`  | Matching valid claim whose 30-minute claim window has elapsed and no other claim failure occurred                  |
-| `422`  | `invalid_attachment_claim`               | `/attachments/<index>`             | Invalid token, wrong scope or field, consumed, incomplete, mismatch, repeated file ID, or mixed with expiry        |
-| `422`  | `missing_required_field`, proposed M05.1 | Omitted                            | Required field in the effective Request Form lacks a valid answer                                                  |
-| `422`  | `invalid_field_answer`, proposed M05.1   | Omitted or affected answer path    | Unknown `fieldId`, duplicate `fieldId`, type mismatch, unknown `optionId`, or constraint violation                 |
-| `422`  | `duplicate_addon_selection`              | Omitted or affected selection path | Standalone `selections` repeats an `addOnId` with a differing `quantity`                                           |
-| `422`  | `duplicate_linked_addon_selection`       | Omitted or affected selection path | Two linked choices derive the same `addOnId`, or `selections` repeats a derived linked `addOnId`                   |
-| `422`  | `invalid_addon_selection`                | Omitted or affected selection path | Unknown Add-on ID or private `quote_only` Add-on ID on the public path                                             |
-| `422`  | `addon_quantity_exceeds_maximum`         | Omitted or affected selection path | Standalone `quantity` exceeds the option's `maxQuantity`                                                           |
-| `422`  | `missing_required_addon_group`           | Omitted                            | Required public Add-on group has no standalone or linked selection                                                 |
-| `422`  | `conflicting_addon_selection`            | Omitted or affected selection path | More than one distinct option selected in a `single` Add-on group                                                  |
+| Status | Code                               | Pointer                                  | Condition                                                                                                          |
+| ------ | ---------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `400`  | `invalid_idempotency_key`          | Omitted                                  | Missing, repeated, or malformed `Idempotency-Key` header                                                           |
+| `400`  | `invalid_request`                  | Omitted or affected body path            | Malformed JSON, schema failure, `uniqueItems` duplicate, 6 or more attachments, or injected price or identity      |
+| `401`  | `unauthorized`                     | Omitted                                  | Missing, invalid, expired, or revoked Account session                                                              |
+| `403`  | `email_verification_required`      | Omitted                                  | Authenticated Account email is not verified                                                                        |
+| `403`  | `self_commission_not_allowed`      | Omitted                                  | Designer attempts to submit a Brief to their own Workspace, including from the Client context of that Account      |
+| `409`  | `intake_closed`                    | Omitted                                  | Workspace Intake or Service Intake is closed, including on reconfirmation                                          |
+| `409`  | `service_changed`                  | Omitted                                  | Submitted `serviceRevision` does not match the current public Service revision                                     |
+| `409`  | `idempotency_key_conflict`         | Omitted                                  | Committed receipt scope conflict for the same `accountId`, `serviceId`, and `idempotencyKey` with a different body |
+| `422`  | `attachment_claim_expired`         | `/attachments/<index>/claimToken`        | Matching valid claim whose 30-minute claim window has elapsed and no other claim failure occurred                  |
+| `422`  | `invalid_attachment_claim`         | `/attachments/<index>`                   | Invalid token, wrong scope or field, consumed, incomplete, mismatch, repeated file ID, or mixed with expiry        |
+| `422`  | `missing_required_field`           | Omitted                                  | Required field in the effective Request Form lacks a valid answer                                                  |
+| `422`  | `invalid_field_answer`             | Omitted or `/answers/<index>` value path | Unknown `fieldId`, duplicate `fieldId`, type mismatch, unknown `optionId`, or constraint violation                 |
+| `422`  | `duplicate_addon_selection`        | Omitted or affected selection path       | Standalone `selections` repeats an `addOnId` with a differing `quantity`                                           |
+| `422`  | `duplicate_linked_addon_selection` | Omitted or affected selection path       | Two linked choices derive the same `addOnId`, or `selections` repeats a derived linked `addOnId`                   |
+| `422`  | `invalid_addon_selection`          | Omitted or affected selection path       | Unknown Add-on ID or private `quote_only` Add-on ID on the public path                                             |
+| `422`  | `addon_quantity_exceeds_maximum`   | Omitted or affected selection path       | Standalone `quantity` exceeds the option's `maxQuantity`                                                           |
+| `422`  | `missing_required_addon_group`     | Omitted                                  | Required public Add-on group has no standalone or linked selection                                                 |
+| `422`  | `conflicting_addon_selection`      | Omitted or affected selection path       | More than one distinct option selected in a `single` Add-on group                                                  |
 
 ## Verification and Go regression continuity
 

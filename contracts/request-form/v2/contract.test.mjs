@@ -65,6 +65,9 @@ const validateIdempotencyKeyV2 = getV2Validator('IdempotencyKey')
 const validateBriefSubmissionV2 = getV2Validator('BriefSubmission')
 const validateBriefReceiptV2 = getV2Validator('BriefReceipt')
 const validateProblemV2 = getV2Validator('Problem')
+const validateBriefMissingRequiredFieldV2 = getV2Validator('BriefMissingRequiredFieldProblem')
+const validateBriefInvalidFieldAnswerV2 = getV2Validator('BriefInvalidFieldAnswerProblem')
+const validateBriefSubmissionUnprocessableV2 = getV2Validator('BriefSubmissionUnprocessableProblem')
 
 const requestFormAjv = new Ajv2020({ allErrors: true, strict: true })
 addFormats(requestFormAjv)
@@ -171,6 +174,39 @@ function problemResult(status, code, title, errors) {
   const problem = { type: 'about:blank', code, status, title }
   if (errors) problem.errors = errors
   return { consumedFileIds: [], ok: false, problem, status }
+}
+
+const CANONICAL_ARRAY_INDEX = /^(?:0|[1-9]\d*)$/
+
+function stepJsonPointer(current, token) {
+  if (Array.isArray(current)) {
+    if (!CANONICAL_ARRAY_INDEX.test(token)) return { found: false }
+    const index = Number(token)
+    return index >= 0 && index < current.length
+      ? { found: true, value: current[index] }
+      : { found: false }
+  }
+  if (current !== null && typeof current === 'object' && Object.hasOwn(current, token)) {
+    return { found: true, value: current[token] }
+  }
+  return { found: false }
+}
+
+function resolveJsonPointer(document, pointer) {
+  if (typeof pointer !== 'string' || !pointer.startsWith('/')) {
+    return { found: false }
+  }
+  const tokens = pointer
+    .slice(1)
+    .split('/')
+    .map(token => token.replaceAll('~1', '/').replaceAll('~0', '~'))
+  let current = document
+  for (const token of tokens) {
+    const next = stepJsonPointer(current, token)
+    if (!next.found) return { found: false }
+    current = next.value
+  }
+  return { found: true, value: current }
 }
 
 function recordPricingOption(group, option, byAddOnId, seenChoiceKeys, errors) {
@@ -861,25 +897,56 @@ function lookupIdempotentReplay(committedReceipts, scope, submission) {
   return problemResult(409, 'idempotency_key_conflict', 'Conflict')
 }
 
+function buildInvalidAnswerValueProblem(answer, index, field) {
+  if (answer.type === 'files') return null
+  const compat = evaluateNonFileAnswerCompatibility(answer, field)
+  if (compat.disposition === 'retained') return null
+  if (compat.reason === 'option_removed') {
+    const removed = new Set(compat.removedOptionIds)
+    const errors = answer.value.flatMap((optionId, optionIndex) =>
+      removed.has(optionId)
+        ? [
+            {
+              message: 'Selected option is not available for this Service revision.',
+              pointer: `/answers/${index}/value/${optionIndex}`,
+            },
+          ]
+        : [],
+    )
+    return problemResult(422, 'invalid_field_answer', 'Unprocessable Content', errors)
+  }
+  return problemResult(422, 'invalid_field_answer', 'Unprocessable Content', [
+    {
+      message: 'Answer violates field constraints.',
+      pointer: `/answers/${index}/value`,
+    },
+  ])
+}
+
 function validateSubmissionAnswers(submission, fieldsById, form) {
   const seenFields = new Set()
   for (let index = 0; index < submission.answers.length; index += 1) {
     const answer = submission.answers[index]
     const field = fieldsById.get(answer.fieldId)
-    if (seenFields.has(answer.fieldId) || !field || field.answerType !== answer.type) {
+    if (seenFields.has(answer.fieldId) || !field) {
       return problemResult(422, 'invalid_field_answer', 'Unprocessable Content', [
-        { message: 'Answer does not match an effective field.', pointer: `/answers/${index}` },
+        {
+          message: 'Answer does not match an effective field.',
+          pointer: `/answers/${index}/fieldId`,
+        },
+      ])
+    }
+    if (field.answerType !== answer.type) {
+      return problemResult(422, 'invalid_field_answer', 'Unprocessable Content', [
+        {
+          message: 'Answer type does not match the effective field.',
+          pointer: `/answers/${index}/type`,
+        },
       ])
     }
     seenFields.add(answer.fieldId)
-    if (
-      answer.type !== 'files' &&
-      evaluateNonFileAnswerCompatibility(answer, field).disposition !== 'retained'
-    ) {
-      return problemResult(422, 'invalid_field_answer', 'Unprocessable Content', [
-        { message: 'Answer violates field constraints.', pointer: `/answers/${index}` },
-      ])
-    }
+    const valueProblem = buildInvalidAnswerValueProblem(answer, index, field)
+    if (valueProblem) return valueProblem
   }
   const missingRequired = form.fields.some(
     field => field.required && !seenFields.has(field.fieldId),
@@ -931,7 +998,7 @@ function validateSubmissionAttachments(submission, reservations, scope) {
 function checkFilesAnswerBinding(answer, index, claimByFileId, field, referencedFileIds) {
   if (answer.value.length > field.constraints.maxFiles) {
     return problemResult(422, 'invalid_field_answer', 'Unprocessable Content', [
-      { message: 'Too many files for this field.', pointer: `/answers/${index}` },
+      { message: 'Too many files for this field.', pointer: `/answers/${index}/value` },
     ])
   }
   for (const fileId of answer.value) {
@@ -1144,6 +1211,31 @@ function assertSubmissionProblem(result, expectedStatus, expectedCode, expectedP
   assert.equal(result.problem.code, expectedCode)
   assert.deepEqual(result.consumedFileIds, [])
   assert.equal(validateProblemV2(result.problem), true, JSON.stringify(validateProblemV2.errors))
+  if (expectedStatus === 422) {
+    assert.equal(
+      validateBriefSubmissionUnprocessableV2(result.problem),
+      true,
+      JSON.stringify(validateBriefSubmissionUnprocessableV2.errors),
+    )
+  } else {
+    assert.equal(validateBriefSubmissionUnprocessableV2(result.problem), false)
+  }
+  if (expectedCode === 'missing_required_field') {
+    assert.equal(
+      validateBriefMissingRequiredFieldV2(result.problem),
+      true,
+      JSON.stringify(validateBriefMissingRequiredFieldV2.errors),
+    )
+    assert.equal('errors' in result.problem, false)
+    assert.equal(validateBriefInvalidFieldAnswerV2(result.problem), false)
+  } else if (expectedCode === 'invalid_field_answer') {
+    assert.equal(
+      validateBriefInvalidFieldAnswerV2(result.problem),
+      true,
+      JSON.stringify(validateBriefInvalidFieldAnswerV2.errors),
+    )
+    assert.equal(validateBriefMissingRequiredFieldV2(result.problem), false)
+  }
   if (expectedPointer) {
     assert.ok(result.problem.errors?.some(item => item.pointer === expectedPointer))
   }
@@ -1297,6 +1389,15 @@ test('HTTP v2 preserves Brief upload, submission, estimate operations, and limit
   assertNoStoreHeaders(v2Bundle, upload.operation, 'createBriefUpload')
   assertNoStoreHeaders(v2Bundle, submit.operation, 'submitBrief')
   assertNoStoreHeaders(v2Bundle, estimate.operation, 'calculatePublicEstimate')
+  assert.equal(
+    submit.operation.responses?.['422']?.$ref,
+    '#/components/responses/BriefSubmissionUnprocessable',
+  )
+  assert.equal(
+    v2Bundle.components.responses.Unprocessable?.content?.['application/problem+json']?.schema
+      ?.$ref,
+    '#/components/schemas/Problem',
+  )
 
   assert.deepEqual(upload.operation.security, [])
   assert.deepEqual(submit.operation.security ?? v2Bundle.security, [{ accountSession: [] }])
@@ -2063,7 +2164,7 @@ test('calendar dates and text length bounds match canonical schema semantics acr
   const submissionCases = [
     [dateBoundsForm, 5, '0099-01-01', 201],
     [dateBoundsForm, 5, '2027-02-30', 400, 'invalid_request'],
-    [textBoundsForm, 0, '😀', 422, 'invalid_field_answer', '/answers/0'],
+    [textBoundsForm, 0, '😀', 422, 'invalid_field_answer', '/answers/0/value'],
     [textBoundsForm, 0, '😀a', 201],
   ]
   for (const [form, fieldIndex, value, status, code, pointer] of submissionCases) {
@@ -2095,7 +2196,7 @@ test('Brief submission validates answers, mixed attachment claim pointers, and d
     evaluateBriefSubmission(makeBaseSubmissionInput({ submission: badAnswer })),
     422,
     'invalid_field_answer',
-    '/answers/4',
+    '/answers/4/value',
   )
 
   // Verify that a matching expired claim reports attachment_claim_expired at the token pointer.
@@ -2258,6 +2359,193 @@ test('conformance reservation fixtures satisfy AttachmentReservationRecord schem
       validateReservationRecord(reservation),
       true,
       `reservation ${reservation.fileId}: ${JSON.stringify(validateReservationRecord.errors)}`,
+    )
+  }
+})
+
+function buildAcceptedValidationInput(entry) {
+  if (entry.mutation === 'none') return makeBaseSubmissionInput()
+  if (entry.mutation === 'empty_form') {
+    const form = structuredClone(conformance.forms[entry.formKey])
+    return makeBaseSubmissionInput({
+      form,
+      pricingBasis: structuredClone(conformance.pricingBases[entry.pricingBasisKey]),
+      reservations: [],
+      submission: {
+        answers: [],
+        attachments: [],
+        description: conformance.validFiveFileSubmission.description,
+        selections: [],
+        serviceRevision: form.serviceRevision,
+      },
+    })
+  }
+  const submission = structuredClone(conformance.validFiveFileSubmission)
+  if (entry.mutation === 'omit_optional_answers') {
+    const omittedFields = new Set(entry.omitFieldIds)
+    const omittedFiles = new Set(entry.omitAttachmentFileIds)
+    submission.answers = submission.answers.filter(item => !omittedFields.has(item.fieldId))
+    submission.attachments = submission.attachments.filter(item => !omittedFiles.has(item.fileId))
+  } else if (entry.mutation === 'set_answer_values') {
+    for (const [indexKey, value] of Object.entries(entry.valuesByIndex)) {
+      submission.answers[Number(indexKey)].value = value
+    }
+  } else {
+    assert.fail(`Unknown accepted mutation: ${entry.mutation}`)
+  }
+  return makeBaseSubmissionInput({ submission })
+}
+
+function buildInvalidAnswerInput(entry) {
+  const form = structuredClone(conformance.forms.rev2)
+  const submission = structuredClone(conformance.validFiveFileSubmission)
+  switch (entry.mutation) {
+    case 'append_answer':
+      submission.answers.push(structuredClone(entry.answer))
+      break
+    case 'replace_answer':
+      submission.answers[entry.index] = structuredClone(entry.answer)
+      break
+    case 'set_value':
+      submission.answers[entry.index].value = structuredClone(entry.value)
+      break
+    case 'set_repeated_char':
+      submission.answers[entry.index].value = entry.char.repeat(entry.repeat)
+      break
+    case 'set_integer_only_decimal':
+      form.fields[entry.index].constraints.integerOnly = true
+      submission.answers[entry.index].value = entry.value
+      break
+    case 'lower_files_max_files':
+      form.fields[entry.index].constraints.maxFiles = entry.maxFiles
+      break
+    case 'duplicate_answer_index':
+      submission.answers.push(structuredClone(submission.answers[entry.index]))
+      break
+    default:
+      assert.fail(`Unknown invalid answer mutation: ${entry.mutation}`)
+  }
+  return makeBaseSubmissionInput({ form, submission })
+}
+
+test('submitBrief field validation conformance checks accepted, missing, invalid, malformed, and invented pointer cases', () => {
+  const cases = conformance.submissionCases.fieldValidationCases
+
+  for (const entry of cases.accepted) {
+    const input = buildAcceptedValidationInput(entry)
+    assert.equal(
+      validateBriefSubmissionV2(input.submission),
+      true,
+      `${entry.id}: expected structurally valid BriefSubmission`,
+    )
+    const result = evaluateBriefSubmission(input)
+    assert.equal(result.ok, true, `${entry.id}: expected accepted submission`)
+    assert.equal(result.status, entry.expectedStatus, entry.id)
+    assert.equal(validateBriefReceiptV2(result.receipt), true, entry.id)
+  }
+
+  for (const entry of cases.missingRequired) {
+    const submission = structuredClone(conformance.validFiveFileSubmission)
+    const omittedFields = new Set(entry.omitFieldIds)
+    const omittedFiles = new Set(entry.omitAttachmentFileIds)
+    submission.answers = submission.answers.filter(item => !omittedFields.has(item.fieldId))
+    submission.attachments = submission.attachments.filter(item => !omittedFiles.has(item.fileId))
+    assert.equal(
+      validateBriefSubmissionV2(submission),
+      true,
+      `${entry.id}: expected structurally valid BriefSubmission`,
+    )
+    const result = evaluateBriefSubmission(makeBaseSubmissionInput({ submission }))
+    assertSubmissionProblem(result, entry.expectedStatus, entry.expectedCode)
+    assert.equal(
+      cases.disallowedMisclassificationCodes.includes(result.problem.code),
+      false,
+      `${entry.id}: must not misclassify as ${result.problem.code}`,
+    )
+    assert.equal(
+      validateBriefMissingRequiredFieldV2({
+        ...result.problem,
+        errors: [{ message: 'Invented pointer.', pointer: '/answers/0' }],
+      }),
+      false,
+      `${entry.id}: missing_required_field must reject invented pointer`,
+    )
+    assert.equal(
+      validateBriefSubmissionUnprocessableV2({
+        ...result.problem,
+        errors: [],
+      }),
+      false,
+      `${entry.id}: submitBrief 422 union must reject missing_required_field with empty errors`,
+    )
+  }
+
+  for (const entry of cases.invalidAnswers) {
+    const input = buildInvalidAnswerInput(entry)
+    assert.equal(
+      validateBriefSubmissionV2(input.submission),
+      true,
+      `${entry.id}: expected structurally valid BriefSubmission`,
+    )
+    const result = evaluateBriefSubmission(input)
+    assertSubmissionProblem(result, entry.expectedStatus, entry.expectedCode, entry.expectedPointer)
+    assert.equal(
+      cases.disallowedMisclassificationCodes.includes(result.problem.code),
+      false,
+      `${entry.id}: must not misclassify as ${result.problem.code}`,
+    )
+    assert.ok(result.problem.errors?.length >= 1, `${entry.id}: expected errors array`)
+    for (const item of result.problem.errors) {
+      const resolved = resolveJsonPointer(input.submission, item.pointer)
+      assert.equal(resolved.found, true, `${entry.id}: pointer ${item.pointer} must exist`)
+    }
+    if ('expectedValue' in entry) {
+      const resolved = resolveJsonPointer(input.submission, entry.expectedPointer)
+      assert.deepEqual(resolved.value, entry.expectedValue, `${entry.id}: unexpected target value`)
+    }
+  }
+
+  for (const entry of cases.wireMalformed) {
+    const input = buildInvalidAnswerInput(entry)
+    assert.equal(
+      validateBriefSubmissionV2(input.submission),
+      false,
+      `${entry.id}: expected structurally invalid BriefSubmission`,
+    )
+    assertSubmissionProblem(
+      evaluateBriefSubmission(input),
+      entry.expectedStatus,
+      entry.expectedCode,
+    )
+  }
+
+  const baseInvalidProblem = {
+    type: 'about:blank',
+    code: 'invalid_field_answer',
+    status: 422,
+    title: 'Unprocessable Content',
+  }
+  for (const pointer of cases.rejectedInventedPointers.schemaInvalid) {
+    const candidate = {
+      ...baseInvalidProblem,
+      errors: [{ message: 'Invalid pointer.', pointer }],
+    }
+    assert.equal(
+      validateBriefInvalidFieldAnswerV2(candidate),
+      false,
+      `BriefInvalidFieldAnswerProblem must reject ${pointer}`,
+    )
+    assert.equal(
+      validateBriefSubmissionUnprocessableV2(candidate),
+      false,
+      `BriefSubmissionUnprocessableProblem must reject ${pointer}`,
+    )
+  }
+  for (const pointer of cases.rejectedInventedPointers.submissionOutOfBounds) {
+    assert.equal(
+      resolveJsonPointer(conformance.validFiveFileSubmission, pointer).found,
+      false,
+      `pointer ${pointer} must not resolve inside validFiveFileSubmission`,
     )
   }
 })

@@ -12260,5 +12260,939 @@
       "status": 403,
       "code": "cross_origin_forbidden"
     }
+  },
+  {
+    "name": "Brief with duplicate fieldId and distinct answer values passes structural schema validation",
+    "schema": "BriefSubmission",
+    "valid": true,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster for the neighborhood film festival.",
+      "answers": [
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000001",
+          "type": "text",
+          "value": "First title"
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000001",
+          "type": "text",
+          "value": "Second title"
+        }
+      ],
+      "selections": [],
+      "attachments": []
+    }
+  },
+  {
+    "name": "Brief with exact duplicate answer entry fails structural uniqueItems validation",
+    "schema": "BriefSubmission",
+    "valid": false,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster for the neighborhood film festival.",
+      "answers": [
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000001",
+          "type": "text",
+          "value": "Film festival poster"
+        },
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000001",
+          "type": "text",
+          "value": "Film festival poster"
+        }
+      ],
+      "selections": [],
+      "attachments": []
+    }
+  },
+  {
+    "name": "Brief date answer with impossible calendar date fails structural format validation",
+    "schema": "BriefSubmission",
+    "valid": false,
+    "value": {
+      "serviceRevision": 2,
+      "description": "Illustrate a poster for the neighborhood film festival.",
+      "answers": [
+        {
+          "fieldId": "30000000-0000-4000-8000-000000000004",
+          "type": "date",
+          "value": "2027-02-29"
+        }
+      ],
+      "selections": [],
+      "attachments": []
+    }
+  },
+  {
+    "name": "Missing required Brief field returns 422 missing_required_field without errors",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field"
+    }
+  },
+  {
+    "name": "Missing required Brief field accepts non-disclosing detail and problem URI",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": true,
+    "value": {
+      "type": "https://beresin.app/problems/missing_required_field",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "detail": "One or more required Request Form answers are missing."
+    }
+  },
+  {
+    "name": "Missing required Brief field validates against submitBrief 422 response schema",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "detail": "One or more required Request Form answers are missing."
+    }
+  },
+  {
+    "name": "Missing required Brief field also conforms to the shared RFC 9457 Problem schema",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field"
+    }
+  },
+  {
+    "name": "Missing required Brief field rejects invented /answers/0 pointer",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "errors": [
+        {
+          "pointer": "/answers/0",
+          "message": "This required field is missing."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Missing required Brief field rejects invented field UUID pointer",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "errors": [
+        {
+          "pointer": "/answers/30000000-0000-4000-8000-000000000001",
+          "message": "This required field is missing."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Missing required Brief field rejects Request Form config pointer /fields/0",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "errors": [
+        {
+          "pointer": "/fields/0",
+          "message": "This required field is missing."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Missing required Brief field rejects empty errors array",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "errors": []
+    }
+  },
+  {
+    "name": "Missing required Brief field rejects 400 status",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "code": "missing_required_field"
+    }
+  },
+  {
+    "name": "Missing required Brief field rejects empty detail string",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "detail": ""
+    }
+  },
+  {
+    "name": "Missing required Brief field rejects disclosing missingFieldIds property",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "missingFieldIds": ["30000000-0000-4000-8000-000000000001"]
+    }
+  },
+  {
+    "name": "Missing required Brief field rejects disclosing fieldId property",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "fieldId": "30000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "Missing required Brief field cannot be misclassified as invalid_field_answer",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer"
+    }
+  },
+  {
+    "name": "Missing required Brief field cannot be misclassified as invalid_attachment_claim",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_attachment_claim"
+    }
+  },
+  {
+    "name": "Missing required Brief field cannot be misclassified as attachment_claim_expired",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "attachment_claim_expired"
+    }
+  },
+  {
+    "name": "Missing required Brief field cannot be misclassified as missing_required_addon_group",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_addon_group"
+    }
+  },
+  {
+    "name": "Missing required Brief field cannot be misclassified as invalid_addon_selection",
+    "schema": "BriefMissingRequiredFieldProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_addon_selection"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects missing_required_field carrying invented pointer",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "errors": [
+        {
+          "pointer": "/answers/0",
+          "message": "This required field is missing."
+        }
+      ]
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects missing_required_field carrying empty errors array",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field",
+      "errors": []
+    }
+  },
+  {
+    "name": "Invalid Brief field answer returns 422 invalid_field_answer with optional errors omitted",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer"
+    }
+  },
+  {
+    "name": "Invalid Brief field answer points to the answer entry at /answers/0",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/0",
+          "message": "Answer does not match an effective field."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer points to unknown fieldId at /answers/0/fieldId",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/0/fieldId",
+          "message": "Answer does not match an effective field."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer points to duplicate fieldId at /answers/1/fieldId",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/1/fieldId",
+          "message": "Field was answered more than once."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer points to incorrect type at /answers/0/type",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/0/type",
+          "message": "Answer type does not match the effective field."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer points to unavailable option at /answers/2/value/0",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/2/value/0",
+          "message": "Selected option is not available for this Service revision."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer points to constraint violation at /answers/4/value",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/4/value",
+          "message": "Answer violates field constraints."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer validates against submitBrief 422 response schema",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/2/value/0",
+          "message": "Selected option is not available for this Service revision."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer also conforms to the shared RFC 9457 Problem schema",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/4/value",
+          "message": "Answer violates field constraints."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects root array pointer /answers",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers",
+          "message": "Answer violates field constraints."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects append pointer /answers/-",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/-",
+          "message": "Answer violates field constraints."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects leading-zero array index /answers/01/value",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/01/value",
+          "message": "Answer violates field constraints."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects field UUID pointer",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/30000000-0000-4000-8000-000000000001",
+          "message": "Answer violates field constraints."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects nonexistent property /answers/0/optionId",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/0/optionId",
+          "message": "Selected option is not available."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects Request Form config pointer /fields/0",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/fields/0",
+          "message": "Answer violates field constraints."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects attachment pointer /attachments/0",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/attachments/0",
+          "message": "Attachment claim is invalid."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects pricing pointer /selections/0/addOnId",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/selections/0/addOnId",
+          "message": "Selection is not available."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects empty errors array",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": []
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects empty error message",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/0/value",
+          "message": ""
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects 400 status",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "code": "invalid_field_answer"
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects disclosing fieldId property",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "fieldId": "30000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "Invalid Brief field answer rejects disclosing allowedOptionIds property",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "allowedOptionIds": ["40000000-0000-4000-8000-000000000001"]
+    }
+  },
+  {
+    "name": "Invalid Brief field answer cannot be misclassified as missing_required_field",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_field"
+    }
+  },
+  {
+    "name": "Invalid Brief field answer cannot be misclassified as invalid_attachment_claim",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_attachment_claim"
+    }
+  },
+  {
+    "name": "Invalid Brief field answer cannot be misclassified as attachment_claim_expired",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "attachment_claim_expired"
+    }
+  },
+  {
+    "name": "Invalid Brief field answer cannot be misclassified as invalid_addon_selection",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_addon_selection"
+    }
+  },
+  {
+    "name": "Invalid Brief field answer cannot be misclassified as duplicate_linked_addon_selection",
+    "schema": "BriefInvalidFieldAnswerProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "duplicate_linked_addon_selection"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects invalid_field_answer carrying /attachments/0 pointer",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/attachments/0",
+          "message": "Attachment claim is invalid."
+        }
+      ]
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects invalid_field_answer carrying /selections/0/addOnId pointer",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/selections/0/addOnId",
+          "message": "Selection is not available."
+        }
+      ]
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects invalid_field_answer carrying field UUID pointer",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": [
+        {
+          "pointer": "/answers/30000000-0000-4000-8000-000000000001",
+          "message": "Answer violates field constraints."
+        }
+      ]
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects invalid_field_answer carrying empty errors array",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_field_answer",
+      "errors": []
+    }
+  },
+  {
+    "name": "Preserved 422 attachment_claim_expired validates against submitBrief 422 response schema",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "attachment_claim_expired",
+      "errors": [
+        {
+          "pointer": "/attachments/1/claimToken",
+          "message": "Upload this attachment again."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Preserved mixed 422 invalid_attachment_claim validates against submitBrief 422 response schema",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_attachment_claim",
+      "errors": [
+        {
+          "pointer": "/attachments/2",
+          "message": "Attachment claim is invalid."
+        },
+        {
+          "pointer": "/attachments/3/claimToken",
+          "message": "Upload this attachment again."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Preserved 422 invalid_addon_selection validates against submitBrief 422 response schema",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_addon_selection",
+      "errors": [
+        {
+          "pointer": "/selections/0/addOnId",
+          "message": "Selection is not available for this Service revision."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Preserved 422 duplicate_linked_addon_selection validates against submitBrief 422 response schema",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "duplicate_linked_addon_selection"
+    }
+  },
+  {
+    "name": "Preserved 422 missing_required_addon_group validates against submitBrief 422 response schema",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "missing_required_addon_group"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects 400 invalid_request",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "code": "invalid_request"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects 422 invalid_request",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_request"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects 409 service_changed",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "service_changed"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects 422 service_changed",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "service_changed"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects 409 intake_closed",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "intake_closed"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects 409 idempotency_key_conflict",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "idempotency_key_conflict"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects 403 self_commission_not_allowed",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "self_commission_not_allowed"
+    }
+  },
+  {
+    "name": "submitBrief 422 response rejects 401 unauthorized",
+    "schema": "BriefSubmissionUnprocessableProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unauthorized",
+      "status": 401,
+      "code": "unauthorized"
+    }
   }
 ]

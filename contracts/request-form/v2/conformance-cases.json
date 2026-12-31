@@ -15,11 +15,13 @@
     "fieldFilesSecondary": "30000000-0000-4000-8000-000000000008",
     "fieldReplacementSameLabel": "30000000-0000-4000-8000-000000000009",
     "fieldAddedRequired": "30000000-0000-4000-8000-000000000010",
+    "unknownFieldId": "30000000-0000-4000-8000-000000000099",
     "optSingleStandard": "40000000-0000-4000-8000-000000000001",
     "optSingleReplacement": "40000000-0000-4000-8000-000000000003",
     "optMultiPrint": "40000000-0000-4000-8000-000000000011",
     "optMultiSource": "40000000-0000-4000-8000-000000000013",
     "optMultiAddedLinked": "40000000-0000-4000-8000-000000000015",
+    "unknownOptionId": "40000000-0000-4000-8000-000000000099",
     "filePrimaryPdf": "50000000-0000-4000-8000-000000000001",
     "filePrimaryPng": "50000000-0000-4000-8000-000000000002",
     "fileSecondaryWebp": "50000000-0000-4000-8000-000000000003",
@@ -917,7 +919,320 @@
         "expectedStatus": 422,
         "expectedCode": "duplicate_addon_selection"
       }
-    ]
+    ],
+    "fieldValidationCases": {
+      "disallowedMisclassificationCodes": [
+        "attachment_claim_expired",
+        "invalid_attachment_claim",
+        "missing_required_addon_group",
+        "addon_quantity_exceeds_maximum",
+        "duplicate_addon_selection",
+        "duplicate_linked_addon_selection",
+        "conflicting_addon_selection",
+        "invalid_addon_selection",
+        "pricing_calculation_overflow",
+        "currency_mismatch"
+      ],
+      "accepted": [
+        {
+          "id": "full_five_file",
+          "mutation": "none",
+          "expectedStatus": 201
+        },
+        {
+          "id": "optional_fields_omitted",
+          "mutation": "omit_optional_answers",
+          "omitFieldIds": [
+            "30000000-0000-4000-8000-000000000002",
+            "30000000-0000-4000-8000-000000000006",
+            "30000000-0000-4000-8000-000000000008"
+          ],
+          "omitAttachmentFileIds": ["50000000-0000-4000-8000-000000000003"],
+          "expectedStatus": 201
+        },
+        {
+          "id": "exact_boundaries",
+          "mutation": "set_answer_values",
+          "valuesByIndex": {
+            "0": "🎨🎨🎨",
+            "3": [
+              "40000000-0000-4000-8000-000000000011",
+              "40000000-0000-4000-8000-000000000012",
+              "40000000-0000-4000-8000-000000000013"
+            ],
+            "4": 1,
+            "5": "2027-06-30"
+          },
+          "expectedStatus": 201
+        },
+        {
+          "id": "empty_form",
+          "mutation": "empty_form",
+          "formKey": "emptyRev1",
+          "pricingBasisKey": "emptyPublicRev1",
+          "expectedStatus": 201
+        }
+      ],
+      "missingRequired": [
+        {
+          "id": "missing_required_text",
+          "omitFieldIds": ["30000000-0000-4000-8000-000000000001"],
+          "omitAttachmentFileIds": [],
+          "expectedStatus": 422,
+          "expectedCode": "missing_required_field"
+        },
+        {
+          "id": "missing_required_choice_linked_addon_group",
+          "omitFieldIds": ["30000000-0000-4000-8000-000000000003"],
+          "omitAttachmentFileIds": [],
+          "expectedStatus": 422,
+          "expectedCode": "missing_required_field"
+        },
+        {
+          "id": "missing_required_number",
+          "omitFieldIds": ["30000000-0000-4000-8000-000000000005"],
+          "omitAttachmentFileIds": [],
+          "expectedStatus": 422,
+          "expectedCode": "missing_required_field"
+        },
+        {
+          "id": "missing_required_files_and_attachments",
+          "omitFieldIds": ["30000000-0000-4000-8000-000000000007"],
+          "omitAttachmentFileIds": [
+            "50000000-0000-4000-8000-000000000001",
+            "50000000-0000-4000-8000-000000000002"
+          ],
+          "expectedStatus": 422,
+          "expectedCode": "missing_required_field"
+        }
+      ],
+      "invalidAnswers": [
+        {
+          "id": "unknown_field_id",
+          "mutation": "append_answer",
+          "answer": {
+            "fieldId": "30000000-0000-4000-8000-000000000099",
+            "type": "text",
+            "value": "Extra note"
+          },
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/8/fieldId",
+          "expectedValue": "30000000-0000-4000-8000-000000000099"
+        },
+        {
+          "id": "duplicate_field_id_distinct_value",
+          "mutation": "append_answer",
+          "answer": {
+            "fieldId": "30000000-0000-4000-8000-000000000001",
+            "type": "text",
+            "value": "Duplicate title"
+          },
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/8/fieldId",
+          "expectedValue": "30000000-0000-4000-8000-000000000001"
+        },
+        {
+          "id": "incorrect_type_on_text_field",
+          "mutation": "replace_answer",
+          "index": 0,
+          "answer": {
+            "fieldId": "30000000-0000-4000-8000-000000000001",
+            "type": "number",
+            "value": 42
+          },
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/0/type",
+          "expectedValue": "number"
+        },
+        {
+          "id": "incorrect_type_on_files_field",
+          "mutation": "replace_answer",
+          "index": 6,
+          "answer": {
+            "fieldId": "30000000-0000-4000-8000-000000000007",
+            "type": "text",
+            "value": "not a file array"
+          },
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/6/type",
+          "expectedValue": "text"
+        },
+        {
+          "id": "unavailable_single_choice_option",
+          "mutation": "set_value",
+          "index": 2,
+          "value": ["40000000-0000-4000-8000-000000000099"],
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/2/value/0",
+          "expectedValue": "40000000-0000-4000-8000-000000000099"
+        },
+        {
+          "id": "unavailable_second_multiple_choice_option",
+          "mutation": "set_value",
+          "index": 3,
+          "value": ["40000000-0000-4000-8000-000000000011", "40000000-0000-4000-8000-000000000099"],
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/3/value/1",
+          "expectedValue": "40000000-0000-4000-8000-000000000099"
+        },
+        {
+          "id": "text_min_length_code_points",
+          "mutation": "set_value",
+          "index": 0,
+          "value": "🎨🎨",
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/0/value",
+          "expectedValue": "🎨🎨"
+        },
+        {
+          "id": "text_max_length_exceeded",
+          "mutation": "set_repeated_char",
+          "index": 0,
+          "char": "a",
+          "repeat": 121,
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/0/value"
+        },
+        {
+          "id": "single_choice_multiple_options",
+          "mutation": "set_value",
+          "index": 2,
+          "value": ["40000000-0000-4000-8000-000000000001", "40000000-0000-4000-8000-000000000002"],
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/2/value",
+          "expectedValue": [
+            "40000000-0000-4000-8000-000000000001",
+            "40000000-0000-4000-8000-000000000002"
+          ]
+        },
+        {
+          "id": "multiple_choice_max_selections",
+          "mutation": "set_value",
+          "index": 3,
+          "value": [
+            "40000000-0000-4000-8000-000000000011",
+            "40000000-0000-4000-8000-000000000012",
+            "40000000-0000-4000-8000-000000000013",
+            "40000000-0000-4000-8000-000000000014"
+          ],
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/3/value",
+          "expectedValue": [
+            "40000000-0000-4000-8000-000000000011",
+            "40000000-0000-4000-8000-000000000012",
+            "40000000-0000-4000-8000-000000000013",
+            "40000000-0000-4000-8000-000000000014"
+          ]
+        },
+        {
+          "id": "number_max_exceeded",
+          "mutation": "set_value",
+          "index": 4,
+          "value": 11,
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/4/value",
+          "expectedValue": 11
+        },
+        {
+          "id": "number_integer_only_violation",
+          "mutation": "set_integer_only_decimal",
+          "index": 4,
+          "value": 2.5,
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/4/value",
+          "expectedValue": 2.5
+        },
+        {
+          "id": "date_max_exceeded",
+          "mutation": "set_value",
+          "index": 5,
+          "value": "2027-07-01",
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/5/value",
+          "expectedValue": "2027-07-01"
+        },
+        {
+          "id": "files_max_files_exceeded",
+          "mutation": "lower_files_max_files",
+          "index": 6,
+          "maxFiles": 1,
+          "expectedStatus": 422,
+          "expectedCode": "invalid_field_answer",
+          "expectedPointer": "/answers/6/value",
+          "expectedValue": [
+            "50000000-0000-4000-8000-000000000001",
+            "50000000-0000-4000-8000-000000000002"
+          ]
+        }
+      ],
+      "wireMalformed": [
+        {
+          "id": "exact_duplicate_answer",
+          "mutation": "duplicate_answer_index",
+          "index": 0,
+          "expectedStatus": 400,
+          "expectedCode": "invalid_request"
+        },
+        {
+          "id": "choice_display_label",
+          "mutation": "set_value",
+          "index": 2,
+          "value": ["Commercial use"],
+          "expectedStatus": 400,
+          "expectedCode": "invalid_request"
+        },
+        {
+          "id": "impossible_calendar_date",
+          "mutation": "set_value",
+          "index": 5,
+          "value": "2027-02-29",
+          "expectedStatus": 400,
+          "expectedCode": "invalid_request"
+        },
+        {
+          "id": "type_value_wire_mismatch",
+          "mutation": "set_value",
+          "index": 4,
+          "value": "2",
+          "expectedStatus": 400,
+          "expectedCode": "invalid_request"
+        },
+        {
+          "id": "empty_text_value",
+          "mutation": "set_value",
+          "index": 0,
+          "value": "",
+          "expectedStatus": 400,
+          "expectedCode": "invalid_request"
+        }
+      ],
+      "rejectedInventedPointers": {
+        "schemaInvalid": [
+          "/answers",
+          "/answers/-",
+          "/answers/01/value",
+          "/answers/30000000-0000-4000-8000-000000000001",
+          "/fields/0",
+          "/answers/0/optionId",
+          "/attachments/0",
+          "/selections/0/addOnId"
+        ],
+        "submissionOutOfBounds": ["/answers/99", "/answers/0/value/0", "/answers/2/value/5"]
+      }
+    }
   },
   "materialChangeExpectedKinds": [
     "field_removed",
