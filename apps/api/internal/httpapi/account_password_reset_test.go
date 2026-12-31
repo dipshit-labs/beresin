@@ -34,7 +34,7 @@ const (
 
 func TestPasswordResetRequestReceiptsAndDispatch(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	createIntakeService(t, env, "recovery-studio")
 	briefPath := "/designers/recovery-studio/services/poster/brief"
 
@@ -177,6 +177,8 @@ func TestPasswordResetTokenNeverLogged(t *testing.T) {
 		EmailPending: &emailPending,
 		WebBaseURL:   "https://web.test.local",
 		Logger:       logger,
+
+		EnablePasswordRegistrationForTests: true,
 	})
 	server := httptest.NewServer(router)
 	t.Cleanup(func() {
@@ -286,7 +288,9 @@ func accountPasswordResetToken(t *testing.T, env *testutil.TestEnv, to string, o
 
 func TestPasswordResetConfirmAndFreshSignIn(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
+	server := httptest.NewTLSServer(env.Server.Config.Handler)
+	t.Cleanup(server.Close)
 	briefWorkspaceID, briefServiceID, _ := createIntakeService(t, env, "recovery-brief-studio")
 	briefPath := "/designers/recovery-brief-studio/services/poster/brief"
 
@@ -313,7 +317,12 @@ func TestPasswordResetConfirmAndFreshSignIn(t *testing.T) {
 	}, nil, http.StatusCreated)
 	unverifiedAccountID, err := uuid.Parse(unverifiedEntry.Session["accountId"].(string))
 	require.NoError(t, err)
-	sessionB := seedAccountSession(t, env, unverifiedAccountID, time.Now().Add(time.Hour), nil)
+	_, sessionB := postAccountEntry(t, env, accountPasswordPath, map[string]string{
+		"email": "reserved@example.org", "password": unverifiedOldPass,
+	}, nil, http.StatusOK)
+	browserA := newAccountBrowser(t, server, sessionA)
+	browserB := newAccountBrowser(t, server, sessionB)
+	mailboxBrowser := newAccountBrowser(t, server, nil)
 
 	// Unrelated Account whose session must stay active after recovery of reserved@example.org.
 	unrelatedEntry, unrelatedSession := postAccountEntry(t, env, accountRegisterPath, map[string]string{
@@ -329,16 +338,18 @@ func TestPasswordResetConfirmAndFreshSignIn(t *testing.T) {
 	secondResetToken := accountPasswordResetToken(t, env, "reserved@example.org", 1, briefPath)
 	assert.NotEqual(t, firstResetToken, secondResetToken)
 
-	// Confirm the second token while presenting sessionA; confirm must clear the cookie and revoke ALL sessions.
-	assertPasswordResetConfirm(t, env, map[string]string{
+	// The mailbox owner can redeem the reset without a session for the reserved Account.
+	reset := doJSONRequest(t, mailboxBrowser, http.MethodPost, server.URL+passwordResetConfirmPath, map[string]string{
 		"token":       secondResetToken,
 		"newPassword": unverifiedNewPass,
 		"returnTo":    briefPath,
-	}, sessionA, entryReturn{Path: briefPath})
+	})
+	assertPasswordResetResult(t, reset, entryReturn{Path: briefPath})
 
 	// Both sessions for the recovered Account fail; unrelated Account's session still succeeds.
-	assertAccountSessionProblem(t, env, accountSessionPath, sessionA, http.StatusUnauthorized, "unauthorized")
-	assertAccountSessionProblem(t, env, accountSessionPath, sessionB, http.StatusUnauthorized, "unauthorized")
+	assertAccountBrowserSession(t, server, browserA, http.StatusUnauthorized, false)
+	assertAccountBrowserSession(t, server, browserB, http.StatusUnauthorized, false)
+	assertAccountBrowserSession(t, server, mailboxBrowser, http.StatusUnauthorized, false)
 	assertAccountSession(t, env, accountSessionPath, unrelatedSession, `{"accountId":"`+unrelatedAccountID+`","emailVerified":false}`)
 
 	// Replaying the consumed token and attempting the other pending token both fail cleanly.
@@ -356,14 +367,15 @@ func TestPasswordResetConfirmAndFreshSignIn(t *testing.T) {
 		"email":    "reserved@example.org",
 		"password": unverifiedOldPass,
 	}, nil, http.StatusUnauthorized, "invalid_credentials")
-	signedIn, freshCookie := postAccountEntry(t, env, accountPasswordPath, map[string]string{
+	signIn := doJSONRequest(t, mailboxBrowser, http.MethodPost, server.URL+accountPasswordPath, map[string]string{
 		"email":    "reserved@example.org",
 		"password": unverifiedNewPass,
 		"returnTo": briefPath,
-	}, nil, http.StatusOK)
+	})
+	signedIn, _ := assertAccountEntryResponse(t, signIn, http.StatusOK)
 	assert.Equal(t, map[string]any{"accountId": unverifiedAccountID.String(), "emailVerified": false}, signedIn.Session)
 	assert.Equal(t, entryReturn{Path: briefPath}, signedIn.Return)
-	assertAccountSession(t, env, accountSessionPath, freshCookie, `{"accountId":"`+unverifiedAccountID.String()+`","emailVerified":false}`)
+	assertAccountBrowserSession(t, server, mailboxBrowser, http.StatusOK, false)
 
 	// Email verification token issued at registration was not invalidated by password reset.
 	var unconsumedVerification int
@@ -443,7 +455,7 @@ func TestPasswordResetConfirmAndFreshSignIn(t *testing.T) {
 
 func TestPasswordResetConfirmRejectsInvalidTokensAndWeakPasswords(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 
 	oldPass := "original password 123"
 	entry, cookie := postAccountEntry(t, env, accountRegisterPath, map[string]string{
@@ -536,7 +548,11 @@ func TestPasswordResetConfirmRejectsInvalidTokensAndWeakPasswords(t *testing.T) 
 
 func assertPasswordResetConfirm(t *testing.T, env *testutil.TestEnv, body any, cookie *http.Cookie, destination entryReturn) {
 	t.Helper()
-	resp := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+passwordResetConfirmPath, body, cookie)
+	assertPasswordResetResult(t, doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+passwordResetConfirmPath, body, cookie), destination)
+}
+
+func assertPasswordResetResult(t *testing.T, resp *http.Response, destination entryReturn) {
+	t.Helper()
 	defer func() { _ = resp.Body.Close() }()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
@@ -578,7 +594,7 @@ func TestPasswordResetConfirmRace(t *testing.T) {
 
 	runRace := func(t *testing.T, twoDistinctTokens bool) {
 		t.Helper()
-		env := testutil.NewTestEnv(t)
+		env := testutil.NewTestEnvWithPasswordRegistration(t)
 		oldPass := "race original pass 12"
 		entry, session1 := postAccountEntry(t, env, accountRegisterPath, map[string]string{
 			"email":    "race@example.org",
@@ -707,7 +723,7 @@ func TestPasswordResetConfirmRace(t *testing.T) {
 
 func TestPasswordResetAllowsOnlyContractedNonPrivateReturnDestinations(t *testing.T) {
 	t.Parallel()
-	env := testutil.NewTestEnv(t)
+	env := testutil.NewTestEnvWithPasswordRegistration(t)
 	workspace, service, _ := createIntakeService(t, env, "public-studio")
 	archivedService := uuid.New()
 	_, err := env.Pool.Exec(t.Context(), `
@@ -883,6 +899,8 @@ func TestPasswordResetEligibleFailureReturnsGenericReceipt(t *testing.T) {
 		EmailPending: &emailPending,
 		WebBaseURL:   "https://web.test.local",
 		Logger:       logger,
+
+		EnablePasswordRegistrationForTests: true,
 	})
 	server := httptest.NewServer(router)
 	t.Cleanup(func() {
@@ -1012,6 +1030,8 @@ func TestPasswordResetIsolatesVerificationResendCapacity(t *testing.T) {
 			netip.MustParsePrefix("127.0.0.1/32"),
 			netip.MustParsePrefix("::1/128"),
 		},
+
+		EnablePasswordRegistrationForTests: true,
 	})
 	server := httptest.NewServer(router)
 	var releaseOnce sync.Once
