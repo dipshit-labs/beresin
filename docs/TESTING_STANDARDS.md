@@ -49,11 +49,11 @@ Use focused, disposable payloads for cases the contract checks miss. Reserve run
 
 Push a Web change to a PR, including a draft. The [CI workflow](../.github/workflows/ci.yml) runs Chromium on a fresh Ubuntu runner with production Next.js, the Go API, PostgreSQL 17 and Mailpit. One contributor can run and inspect the check. No local Docker, shared database, operator token, storage account or model key is needed.
 
-The job migrates a disposable database, seeds the demo and adds a fictional Designer with an editable v2 Service. Registration stays disabled. The [hosted Playwright configuration](../apps/web/playwright.ci.config.ts) runs the demo launcher and the Account and Service editor specs present in the tested revision. A journey listed as absent has no evidence. A selected spec with no executed tests, a skip or a failure fails the check. The [full demo suite](../apps/web/e2e/README.md) still needs its own live dependencies.
+The job migrates a disposable database, seeds the demo and adds a fictional Designer with an editable v2 Service. Registration stays disabled. The job uses the [existing Playwright configuration](../apps/web/playwright.config.ts) to run the demo launcher and the Account and Service editor specs present in the tested revision. A notice identifies absent journeys. A selected spec with no tests, a skip or a failure fails the check. The [full demo suite](../apps/web/e2e/README.md) still needs its own live dependencies.
 
 To repeat a run, open the PR checks and choose **Re-run jobs** in GitHub Actions. To test a pushed branch directly, run `gh workflow run ci.yml --ref <branch>` on a branch that includes the job. For an older PR, merge or rebase onto the updated `dev` first.
 
-Read `results.txt` in the run artifact. Record the run URL, tested revision and named outcomes in the PR. A PR run tests GitHub's merge revision. Check the failing spec and line before retrying. Only synthetic demo and Service screenshots are eligible for upload. Never attach raw traces, Account screenshots, mailbox links, cookies, passwords or database URLs.
+Read the Playwright annotations in the PR. For the full HTML report, download and extract the `playwright-report` artifact within seven days. Run `pnpm --filter web exec playwright show-report <absolute-path-to-extracted-folder>` to inspect failure screenshots and traces. Record the run URL, tested revision and named outcomes in the PR. A PR run tests GitHub's merge revision. Use only disposable fixtures. Never give this job real credentials, shared data or infrastructure secrets.
 
 ## How to confirm a case ran
 

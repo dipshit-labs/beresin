@@ -282,9 +282,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git diff --exit-code --no-renames --diff-filter=D "$BASE_SHA" HEAD -- \
-            apps/web/e2e/05-m01-password-account-entry.spec.ts \
-            apps/web/e2e/06-m04-service-authoring.spec.ts
+          git diff --exit-code --no-renames --diff-filter=D "$BASE_SHA" HEAD -- 'apps/web/e2e/0[456]-*.spec.ts'
 
       - name: Setup workspace
         uses: ./.github/actions/setup-pnpm
@@ -305,7 +303,6 @@ jobs:
       - name: Generate synthetic E2E credentials
         run: |
           pw="$(openssl rand -hex 24)"
-          echo "::add-mask::$pw"
           echo "E2E_ACCOUNT_PASSWORD=$pw" >> "$GITHUB_ENV"
 
       - name: Build Go API
@@ -344,16 +341,32 @@ jobs:
 
       - name: Run Playwright E2E
         id: playwright
-        run: pnpm --filter web exec playwright test --config=playwright.ci.config.ts
+        working-directory: apps/web
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/results.json
+        run: |
+          specs=(04-demo-launcher.spec.ts)
+          for spec in 05-m01-password-account-entry.spec.ts 06-m04-service-authoring.spec.ts; do
+            if [[ -f "e2e/$spec" ]]; then
+              specs+=("$spec")
+            else
+              echo "::notice::Not in this revision, no coverage: $spec"
+            fi
+          done
+          pnpm exec playwright test --forbid-only --reporter=github,html,json "${specs[@]}"
+          jq -e '
+            if .stats.skipped > 0 then error("Selected tests were skipped")
+            elif ($ARGS.positional - [.suites[].file]) != [] then error("Missing selected spec")
+            else true end
+          ' "$PLAYWRIGHT_JSON_OUTPUT_FILE" --args "${specs[@]}"
 
-      - name: Upload E2E evidence
+      - name: Upload Playwright report
         if: always() && steps.playwright.outcome != 'skipped'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: web-e2e-evidence
-          path: |
-            apps/web/e2e-evidence/results.txt
-            apps/web/e2e-evidence/*.png
+          name: playwright-report
+          path: apps/web/playwright-report/
           retention-days: 7
           if-no-files-found: error
 
