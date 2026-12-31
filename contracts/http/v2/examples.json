@@ -10082,6 +10082,154 @@
     }
   },
   {
+    "name": "Valid OwnerWorkspaceProfile with publicLocation only",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": true,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "Bandung, Indonesia",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Valid OwnerWorkspaceProfile with publicTimezone only",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": true,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": "Asia/Jakarta",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Valid OwnerWorkspaceProfile with publicLocation and publicTimezone",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": true,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "Bandung, Indonesia",
+      "publicTimezone": "WIB (UTC+7)",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile with null publicLocation",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile with null publicTimezone",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile with blank publicLocation",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "   ",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
+    "name": "Reject OwnerWorkspaceProfile with blank publicTimezone",
+    "schema": "OwnerWorkspaceProfile",
+    "valid": false,
+    "value": {
+      "workspaceId": "01950f50-0000-7000-8000-000000000001",
+      "profileRevision": 3,
+      "published": true,
+      "workspaceIntakeOpen": true,
+      "publicDisplayName": "Nadia Karya",
+      "designerSlug": "nadia-karya",
+      "retiredSlugs": [],
+      "canonicalProfilePath": "/designers/nadia-karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": "",
+      "publicLinks": [],
+      "portfolio": [],
+      "updatedAt": "2026-12-21T09:00:00Z"
+    }
+  },
+  {
     "name": "Reject OwnerWorkspaceProfile leaking Account email",
     "schema": "OwnerWorkspaceProfile",
     "valid": false,
@@ -10225,6 +10373,67 @@
           "url": "https://studio.example:99999/work"
         }
       ]
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest setting publicLocation only",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "expectedProfileRevision": 2,
+      "publicLocation": "Bandung, Indonesia"
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest setting publicTimezone only",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "expectedProfileRevision": 2,
+      "publicTimezone": "Asia/Jakarta"
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest clearing publicLocation and publicTimezone",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "expectedProfileRevision": 2,
+      "publicLocation": null,
+      "publicTimezone": null
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceProfileRequest with free-form publicLocation and publicTimezone",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": true,
+    "value": {
+      "publicLocation": "Remote / Bandung",
+      "publicTimezone": "UTC+7 (WIB)"
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with empty publicLocation",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicLocation": ""
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with whitespace-only publicTimezone",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicTimezone": "   \t"
+    }
+  },
+  {
+    "name": "Reject UpdateWorkspaceProfileRequest with non-string publicLocation",
+    "schema": "UpdateWorkspaceProfileRequest",
+    "valid": false,
+    "value": {
+      "publicLocation": 42
     }
   },
   {
@@ -10902,6 +11111,168 @@
       "publicDisplayName": "Nadia Karya",
       "avatar": null,
       "biography": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Valid PublicDesignerProfile with publicLocation only",
+    "schema": "PublicDesignerProfile",
+    "valid": true,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "Bandung, Indonesia",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Valid PublicDesignerProfile with publicTimezone only",
+    "schema": "PublicDesignerProfile",
+    "valid": true,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": "Asia/Jakarta",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Valid PublicDesignerProfile with publicLocation and publicTimezone",
+    "schema": "PublicDesignerProfile",
+    "valid": true,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "Bandung, Indonesia",
+      "publicTimezone": "WIB (UTC+7)",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile with null publicLocation",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile with null publicTimezone",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": null,
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile with blank publicLocation",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicLocation": "",
+      "publicLinks": [],
+      "portfolio": [],
+      "workspaceIntakeOpen": true,
+      "slugResolution": {
+        "requestedDesignerSlug": "nadia-karya",
+        "canonicalDesignerSlug": "nadia-karya",
+        "resolvedViaAlias": false,
+        "canonicalPath": "/designers/nadia-karya",
+        "destinationKind": "designer_profile"
+      },
+      "services": []
+    }
+  },
+  {
+    "name": "Reject PublicDesignerProfile with blank publicTimezone",
+    "schema": "PublicDesignerProfile",
+    "valid": false,
+    "value": {
+      "designerSlug": "nadia-karya",
+      "publicDisplayName": "Nadia Karya",
+      "avatar": null,
+      "biography": null,
+      "publicTimezone": "   ",
       "publicLinks": [],
       "portfolio": [],
       "workspaceIntakeOpen": true,

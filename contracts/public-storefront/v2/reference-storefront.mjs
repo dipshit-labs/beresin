@@ -41,6 +41,8 @@ const PROFILE_PATCH_KEYS = new Set([
   'designerSlug',
   'avatar',
   'biography',
+  'publicLocation',
+  'publicTimezone',
   'publicLinks',
   'portfolio',
 ])
@@ -100,13 +102,12 @@ function checkRevisionIncrement(revision, key) {
   return storefrontProblem(409, 'revision_exhausted', `/${key}`, `${key} is at its maximum`)
 }
 
+function isNonBlankString(value) {
+  return typeof value === 'string' && value.length > 0 && /\S/.test(value)
+}
+
 function isNonBlankWithinLimit(value, limit) {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    /\S/.test(value) &&
-    !exceedsCharacterLimit(value, limit)
-  )
+  return isNonBlankString(value) && !exceedsCharacterLimit(value, limit)
 }
 
 function isValidSlug(value) {
@@ -261,8 +262,18 @@ function projectPublicResolvedTerms(resolvedTerms) {
   return publicTerms
 }
 
+function assignOptionalProfileFields(target, workspace) {
+  if (workspace.publicLocation !== undefined && workspace.publicLocation !== null) {
+    target.publicLocation = workspace.publicLocation
+  }
+  if (workspace.publicTimezone !== undefined && workspace.publicTimezone !== null) {
+    target.publicTimezone = workspace.publicTimezone
+  }
+  return target
+}
+
 function projectOwnerWorkspaceProfile(workspace) {
-  return {
+  const profile = {
     avatar: projectOwnerMedia(workspace.avatar),
     biography: workspace.biography,
     canonicalProfilePath: canonicalProfilePath(workspace.designerSlug),
@@ -292,6 +303,7 @@ function projectOwnerWorkspaceProfile(workspace) {
       slug: entry.slug,
     })),
   }
+  return assignOptionalProfileFields(profile, workspace)
 }
 
 function toOwnerServiceStorefrontState(workspace, service) {
@@ -933,6 +945,22 @@ export function createReferenceStorefront({
     }
   }
 
+  const optionalProfileText = ['publicLocation', 'publicTimezone']
+
+  function validateOptionalProfileText(body) {
+    for (const key of optionalProfileText) {
+      if (Object.hasOwn(body, key) && body[key] !== null && !isNonBlankString(body[key])) {
+        return storefrontProblem(
+          422,
+          'invalid_profile_configuration',
+          `/${key}`,
+          `${key} must be non-blank`,
+        )
+      }
+    }
+    return null
+  }
+
   function validateProfileDomainValues(workspace, body) {
     if (
       Object.hasOwn(body, 'expectedProfileRevision') &&
@@ -976,6 +1004,8 @@ export function createReferenceStorefront({
         'biography must be non-blank and at most 2000 code points',
       )
     }
+    const textError = validateOptionalProfileText(body)
+    if (textError) return textError
     if (Object.hasOwn(body, 'designerSlug')) {
       const owner = findSlugOwner(body.designerSlug)
       if (owner && owner.workspaceId !== workspace.workspaceId) {
@@ -1023,7 +1053,7 @@ export function createReferenceStorefront({
     do {
       id = nextId()
     } while (usedIds.has(id))
-    usedIds.add(id)
+    if (usedIds instanceof Set) usedIds.add(id)
     return id
   }
 
@@ -1117,12 +1147,27 @@ export function createReferenceStorefront({
     return Object.hasOwn(body, key) && body[key] !== current[key]
   }
 
+  function optionalProfileTextChanged(body, workspace, key) {
+    return Object.hasOwn(body, key) && body[key] !== (workspace[key] ?? null)
+  }
+
+  function applyOptionalProfileText(workspace, body) {
+    for (const key of optionalProfileText) {
+      if (!optionalProfileTextChanged(body, workspace, key)) continue
+      if (body[key] === null) delete workspace[key]
+      else workspace[key] = body[key]
+    }
+  }
+
   function commitProfileMutation(workspace, body, plans, now) {
     const slugChanged = fieldChanged(body, workspace, 'designerSlug')
     const displayNameChanged = fieldChanged(body, workspace, 'publicDisplayName')
     const publishedChanged = fieldChanged(body, workspace, 'published')
     const intakeChanged = fieldChanged(body, workspace, 'workspaceIntakeOpen')
     const biographyChanged = fieldChanged(body, workspace, 'biography')
+    const textChanged = optionalProfileText.some(key =>
+      optionalProfileTextChanged(body, workspace, key),
+    )
     const avatarUpdate = resolveNextAvatar(workspace, plans.avatarPlan, now)
     // A missing ID guarantees a collection change. Allocate only after preflight succeeds.
     const linksUpdate = plans.linksPlan?.links.some(link => link.linkId === null)
@@ -1137,6 +1182,7 @@ export function createReferenceStorefront({
       displayNameChanged ||
       publishedChanged ||
       intakeChanged ||
+      textChanged ||
       biographyChanged ||
       avatarUpdate.changed ||
       linksUpdate === null ||
@@ -1166,6 +1212,7 @@ export function createReferenceStorefront({
     if (publishedChanged) workspace.published = body.published
     if (intakeChanged) workspace.workspaceIntakeOpen = body.workspaceIntakeOpen
     if (biographyChanged) workspace.biography = body.biography
+    if (textChanged) applyOptionalProfileText(workspace, body)
     if (avatarUpdate.changed) workspace.avatar = avatarUpdate.value
     if (nextLinks.changed) workspace.publicLinks = nextLinks.value
     if (nextPortfolio.changed) workspace.portfolio = nextPortfolio.value
@@ -1193,6 +1240,8 @@ export function createReferenceStorefront({
         { key: 'publicDisplayName', type: 'string' },
         { key: 'designerSlug', type: 'string' },
         { key: 'biography', type: 'string', nullable: true },
+        { key: 'publicLocation', type: 'string', nullable: true },
+        { key: 'publicTimezone', type: 'string', nullable: true },
       ],
     })
     const err = shapeErr ?? validateProfileDomainValues(auth.workspace, body)
@@ -1260,7 +1309,7 @@ export function createReferenceStorefront({
     const metaErr = validateUploadMetadata(body)
     if (metaErr) return metaErr
 
-    const mediaId = nextId()
+    const mediaId = allocateUniqueId(uploadMap)
     const expiresAt = nextTimestamp()
     uploadMap.set(mediaId, {
       completed: false,
@@ -1479,7 +1528,7 @@ export function createReferenceStorefront({
     const metaErr = validateUploadMetadata(body)
     if (metaErr) return metaErr
 
-    const sampleId = nextId()
+    const sampleId = allocateUniqueId(uploadMap)
     const expiresAt = nextTimestamp()
     uploadMap.set(sampleId, {
       completed: false,
@@ -1555,35 +1604,36 @@ export function createReferenceStorefront({
         },
       })
     }
+    const profile = {
+      avatar: projectPublicMedia(workspace.avatar),
+      biography: workspace.biography,
+      designerSlug: workspace.designerSlug,
+      publicDisplayName: workspace.publicDisplayName,
+      services: activeServices,
+      workspaceIntakeOpen: workspace.workspaceIntakeOpen,
+      portfolio: workspace.portfolio.map(item => ({
+        caption: item.caption,
+        itemId: item.itemId,
+        media: projectPublicMedia(item.media),
+        title: item.title,
+      })),
+      publicLinks: workspace.publicLinks.map(link => ({
+        label: link.label,
+        linkId: link.linkId,
+        url: link.url,
+      })),
+      slugResolution: {
+        canonicalDesignerSlug: workspace.designerSlug,
+        canonicalPath: canonicalProfilePath(workspace.designerSlug),
+        destinationKind: 'designer_profile',
+        requestedDesignerSlug: designerSlug,
+        resolvedViaAlias: designerSlug !== workspace.designerSlug,
+      },
+    }
     return {
       ok: true,
+      result: assignOptionalProfileFields(profile, workspace),
       status: 200,
-      result: {
-        avatar: projectPublicMedia(workspace.avatar),
-        biography: workspace.biography,
-        designerSlug: workspace.designerSlug,
-        publicDisplayName: workspace.publicDisplayName,
-        services: activeServices,
-        workspaceIntakeOpen: workspace.workspaceIntakeOpen,
-        portfolio: workspace.portfolio.map(item => ({
-          caption: item.caption,
-          itemId: item.itemId,
-          media: projectPublicMedia(item.media),
-          title: item.title,
-        })),
-        publicLinks: workspace.publicLinks.map(link => ({
-          label: link.label,
-          linkId: link.linkId,
-          url: link.url,
-        })),
-        slugResolution: {
-          canonicalDesignerSlug: workspace.designerSlug,
-          canonicalPath: canonicalProfilePath(workspace.designerSlug),
-          destinationKind: 'designer_profile',
-          requestedDesignerSlug: designerSlug,
-          resolvedViaAlias: designerSlug !== workspace.designerSlug,
-        },
-      },
     }
   }
 

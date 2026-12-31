@@ -45,7 +45,8 @@ Patch requests on `updateWorkspaceProfile` and `updateWorkspaceServiceStorefront
 
 - Omitted mutable properties keep their current value.
 - Omitted `altText` on a re-attached avatar, portfolio item, or Service sample preserves its existing `altText`. First attachment defaults omitted `altText` to `null`.
-- Passing `avatar: null`, `biography: null`, `caption: null`, or `altText: null` clears that optional field.
+- Passing `avatar: null`, `biography: null`, `publicLocation: null`, `publicTimezone: null`, `caption: null`, or `altText: null` clears that optional field.
+- Cleared or unset `publicLocation` and `publicTimezone` fields are omitted from `OwnerWorkspaceProfile` and `PublicDesignerProfile` instead of returned as `null`.
 - Passing `{}`, a patch with only `expectedProfileRevision`, or a patch with only `expectedServiceRevision` **MUST** return `400 invalid_request` without mutating state.
 - Passing unknown properties, caller-supplied read-only fields such as `workspaceId`, `profileRevision`, `serviceRevision`, or `retiredSlugs`, or `null` on non-nullable fields **MUST** return `400 invalid_request`.
 
@@ -53,15 +54,18 @@ Patch requests on `updateWorkspaceProfile` and `updateWorkspaceServiceStorefront
 
 The Designer authors public Designer Profile fields explicitly on the Workspace. The API **MUST NOT** fall back to Account email, Account legal name, OAuth subject, or other Account security data when constructing `OwnerWorkspaceProfile`, `PublicDesignerProfile`, or `PublicServiceDetail`.
 
-| Category                       | Owner projection (`OwnerWorkspaceProfile`, `OwnerServiceStorefrontState`)   | Anonymous projection (`PublicDesignerProfile`, `PublicServiceDetail`)    |
-| ------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Identity and revision metadata | `workspaceId`, `profileRevision`, `serviceRevision`, `updatedAt`            | Omitted except `serviceId` and `serviceRevision` on Service records      |
-| Slug history                   | Current `designerSlug`, `canonicalProfilePath`, and `retiredSlugs`          | Current `designerSlug` and `slugResolution` only; `retiredSlugs` omitted |
-| Publication state              | `published`, `lifecycleState`, `archivedAt`                                 | Omitted; unpublished or archived records return `404 not_found`          |
-| Media metadata                 | `mediaId` or `sampleId`, file fields, `url`, `altText`, `attachedAt`        | File fields, `url`, `altText`, and identifier; `attachedAt` omitted      |
-| Portfolio ordering and stamps  | `itemId`, `title`, `caption`, `media`, `position`, `createdAt`, `updatedAt` | `itemId`, `title`, `caption`, and `media` in saved order                 |
-| Intake state                   | `workspaceIntakeOpen`, `serviceIntakeOpen`, and `intakeStatus` or `null`    | `workspaceIntakeOpen`, `serviceIntakeOpen`, and `intakeStatus`           |
-| Policy and terms               | Managed through Service authoring operations                                | `effectivePolicy` or `effectivePolicySummary` only                       |
+`publicLocation` and `publicTimezone` are separately optional, independently editable, explicitly public-only nonblank string fields with no format restriction or maximum length bound. Neither field inherits from or infers values from private Account data or Workspace scheduling settings. Editing `publicTimezone` does not change Workspace scheduling settings. Neither field is added to `PublicServiceDetail` or `PublicServiceDesignerSummary`.
+
+| Category                       | Owner projection (`OwnerWorkspaceProfile`, `OwnerServiceStorefrontState`)   | Anonymous projection (`PublicDesignerProfile`, `PublicServiceDetail`)       |
+| ------------------------------ | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Identity and revision metadata | `workspaceId`, `profileRevision`, `serviceRevision`, `updatedAt`            | Omitted except `serviceId` and `serviceRevision` on Service records         |
+| Slug history                   | Current `designerSlug`, `canonicalProfilePath`, and `retiredSlugs`          | Current `designerSlug` and `slugResolution` only; `retiredSlugs` omitted    |
+| Publication state              | `published`, `lifecycleState`, `archivedAt`                                 | Omitted; unpublished or archived records return `404 not_found`             |
+| Media metadata                 | `mediaId` or `sampleId`, file fields, `url`, `altText`, `attachedAt`        | File fields, `url`, `altText`, and identifier; `attachedAt` omitted         |
+| Portfolio ordering and stamps  | `itemId`, `title`, `caption`, `media`, `position`, `createdAt`, `updatedAt` | `itemId`, `title`, `caption`, and `media` in saved order                    |
+| Intake state                   | `workspaceIntakeOpen`, `serviceIntakeOpen`, and `intakeStatus` or `null`    | `workspaceIntakeOpen`, `serviceIntakeOpen`, and `intakeStatus`              |
+| Policy and terms               | Managed through Service authoring operations                                | `effectivePolicy` or `effectivePolicySummary` only                          |
+| Public location and timezone   | Optional non-null `publicLocation` and `publicTimezone`, omitted when unset | Optional non-null `publicLocation` and `publicTimezone`, omitted when unset |
 
 Anonymous responses **MUST** omit every private field listed below:
 
@@ -128,7 +132,7 @@ Backend database migrations and runtime handlers are outside issue #138 scope. R
 
 1. Add a `workspace_slug_aliases` table with a globally unique index covering all current and retired designer slugs.
 2. Share `workspaces.public_display_name` as the single backing column for both `publicDisplayName` and `publicDesignerName`.
-3. Add `workspaces.profile_published`, `workspaces.profile_revision`, `workspaces.biography`, `workspaces.avatar_media_id`, and `workspaces.public_links` columns.
+3. Add `workspaces.profile_published`, `workspaces.profile_revision`, `workspaces.biography`, `workspaces.public_location`, `workspaces.public_timezone`, `workspaces.avatar_media_id`, and `workspaces.public_links` columns.
 4. Add `services.published` separate from `services.intake_open` and `services.archived_at`.
 5. Add `profile_media` and `portfolio_items` tables scoped to `workspace_id`, plus Service sample attachment storage scoped to `service_id`.
 6. Lock `workspaces` rows before `services` rows whenever a Designer Profile update cascades `publicDisplayName` changes to non-archived Services.

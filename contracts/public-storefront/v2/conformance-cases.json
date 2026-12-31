@@ -31,11 +31,15 @@
   "forbiddenPublicKeys": [
     "accountEmail",
     "accountLegalName",
+    "accountLocation",
+    "accountTimezone",
     "agentGuidance",
     "archivedAt",
     "attachedAt",
     "authMethods",
     "briefFiles",
+    "calendarExceptions",
+    "capacitySoftLimit",
     "createdAt",
     "effectivePolicyRef",
     "email",
@@ -46,17 +50,22 @@
     "ownerAccountId",
     "passwordHash",
     "position",
+    "privateLocation",
     "privatePolicyGuidance",
     "profileRevision",
     "published",
     "quote_only",
     "retiredSlugs",
+    "schedulingBasis",
     "serviceAgentGuidance",
     "serviceOverridePolicyRevision",
     "sourcePolicyRef",
     "storageKey",
     "termsDocument",
+    "timeZone",
     "updatedAt",
+    "workingHours",
+    "workloadItems",
     "workspaceDefaultPolicyRef",
     "workspaceId",
     "workVersionFiles"
@@ -76,6 +85,8 @@
     "INTERNAL_QUOTE_ONLY_OPTION_SECRET",
     "PRIVATE_BRIEF_FILE_SECRET",
     "PRIVATE_WORK_VERSION_SECRET",
+    "PRIVATE_ACCOUNT_LOCATION_DO_NOT_LEAK",
+    "PRIVATE_WORKSPACE_LOCATION_DO_NOT_LEAK",
     "private-object/"
   ],
   "workspaces": [
@@ -1460,5 +1471,74 @@
     "https:///no-host",
     "https://instagram.com/with space",
     "https://studio.example:99999/work"
-  ]
+  ],
+  "publicLocationTimezone": {
+    "combinations": [
+      {
+        "name": "both_unset",
+        "workspace": {},
+        "expected": {}
+      },
+      {
+        "name": "location_only",
+        "workspace": {
+          "publicLocation": "Bandung, Indonesia / Remote"
+        },
+        "expected": {
+          "publicLocation": "Bandung, Indonesia / Remote"
+        }
+      },
+      {
+        "name": "timezone_only",
+        "workspace": {
+          "publicTimezone": "WIB (UTC+7)"
+        },
+        "expected": {
+          "publicTimezone": "WIB (UTC+7)"
+        }
+      },
+      {
+        "name": "both_set",
+        "workspace": {
+          "publicLocation": "Bandung, Indonesia / Remote",
+          "publicTimezone": "WIB (UTC+7)"
+        },
+        "expected": {
+          "publicLocation": "Bandung, Indonesia / Remote",
+          "publicTimezone": "WIB (UTC+7)"
+        }
+      }
+    ],
+    "privateAccountFields": {
+      "accountLocation": "PRIVATE_ACCOUNT_LOCATION_DO_NOT_LEAK",
+      "accountTimezone": "Pacific/Chatham"
+    },
+    "privateWorkspaceFields": {
+      "privateLocation": "PRIVATE_WORKSPACE_LOCATION_DO_NOT_LEAK",
+      "schedulingBasis": {
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "timeZone": "Asia/Jakarta",
+        "evaluatedAt": "2027-01-10T08:00:00Z",
+        "workingHours": [
+          {
+            "dayOfWeek": "monday",
+            "startTime": "09:00",
+            "endTime": "17:00"
+          }
+        ],
+        "calendarExceptions": [],
+        "capacitySoftLimit": 3,
+        "workloadItems": []
+      }
+    },
+    "invalidValues": [
+      { "value": "", "status": 422, "code": "invalid_profile_configuration" },
+      { "value": "   ", "status": 422, "code": "invalid_profile_configuration" },
+      { "value": "\t\n ", "status": 422, "code": "invalid_profile_configuration" },
+      { "value": 123, "status": 400, "code": "invalid_request" },
+      { "value": true, "status": 400, "code": "invalid_request" },
+      { "value": {}, "status": 400, "code": "invalid_request" },
+      { "value": [], "status": 400, "code": "invalid_request" }
+    ]
+  }
 }

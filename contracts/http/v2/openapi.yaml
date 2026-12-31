@@ -1492,7 +1492,7 @@ paths:
       security:
         - accountSession: []
       description: |
-        Return the authenticated Designer's owner Profile projection, including `workspaceId`, `profileRevision`, `published`, `workspaceIntakeOpen`, `publicDisplayName`, `designerSlug`, `retiredSlugs`, `canonicalProfilePath`, `avatar`, `biography`, `publicLinks`, `portfolio`, and `updatedAt`.
+        Return the authenticated Designer's owner Profile projection, including `workspaceId`, `profileRevision`, `published`, `workspaceIntakeOpen`, `publicDisplayName`, `designerSlug`, `retiredSlugs`, `canonicalProfilePath`, `avatar`, `biography`, optional non-null `publicLocation` and `publicTimezone`, `publicLinks`, `portfolio`, and `updatedAt`. Cleared or unset `publicLocation` and `publicTimezone` fields are omitted instead of returned as `null`, and neither field inherits from private Account data or Workspace scheduling settings.
 
         Require a valid `account_session` cookie with Workspace authority. Return `401 unauthorized` when no valid session is present, `403 forbidden` when the Account lacks Workspace authority, and `404 not_found` when no Workspace exists for the session. Every response sends `Cache-Control: no-store`.
       responses:
@@ -1524,7 +1524,7 @@ paths:
       security:
         - accountSession: []
       description: |
-        Partially update the authenticated Designer's public Profile. Omitted fields remain unchanged. Explicit `null` clears `avatar` or `biography`.
+        Partially update the authenticated Designer's public Profile. Omitted fields remain unchanged. Explicit `null` clears `avatar`, `biography`, `publicLocation`, or `publicTimezone`. `publicLocation` and `publicTimezone` accept any nonblank string without format restrictions or length limits, stay independently optional, never inherit from private Account data or Workspace scheduling settings, and are omitted from owner and anonymous reads when unset or cleared. Editing `publicTimezone` does not change Workspace scheduling settings.
 
         Require a valid `account_session` cookie and cross-site request forgery protection. Return `400 invalid_request` for malformed JSON, empty patches, `expectedProfileRevision`-only patches, unknown or read-only fields, or `null` on non-nullable fields; `401 unauthorized` when no valid session is present; `403 forbidden` when cross-site request forgery protection fails or the Account lacks Workspace authority; `404 not_found` when no Workspace exists for the session; `409 profile_revision_conflict` when `expectedProfileRevision` does not match the current `profileRevision`; `409 designer_slug_conflict` when `designerSlug` matches another Workspace's current slug or retired slug alias; `422 invalid_profile_configuration` when profile links, portfolio items, identifiers, or Unicode code-point limits are invalid; `422 invalid_terms_document` when a `publicDisplayName` update would push any non-archived Service's rendered terms past 40,000 Unicode code points (rolling back the Profile and all Service updates atomically); and `422 invalid_public_media` when referenced avatar or portfolio media uploads are missing, unverified, wrong-purpose, or belong to another Workspace.
 
@@ -1787,6 +1787,8 @@ paths:
       security: []
       description: |
         Return the anonymous public projection for a published Designer Profile addressed by its current canonical `designerSlug` or any retired alias belonging to that Workspace. Resolve chained renames in a single hop through `slugResolution` with `destinationKind: "designer_profile"`.
+
+        Optional non-null `publicLocation` and `publicTimezone` fields are omitted when unset or cleared and never inherit from private Account data or Workspace scheduling settings.
 
         List only Services where `published: true` and the Service is not archived. Closed Workspace or Service Intake keeps the Profile and listed Services visible with `200` and reports availability through `workspaceIntakeOpen` and each Service's `intakeStatus`. Return `400 invalid_request` for a malformed `designerSlug`, and return `404 not_found` when the slug is unknown or the Profile has `published: false`, including requests through a retired alias.
 

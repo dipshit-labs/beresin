@@ -1606,3 +1606,273 @@ test('10. Generated Profile collection IDs avoid existing, supplied, and newly a
     )
   }
 })
+
+test('11. Optional publicLocation and publicTimezone support all combinations, independent edits, clearing, validation, and privacy isolation', () => {
+  const fields = ['publicLocation', 'publicTimezone']
+  const fixtures = conformance.publicLocationTimezone
+  const longFreeForm = `📍 ${'Bandung / Remote '.repeat(150)}`
+
+  const makePrivateEngine = (workspacePatch = {}) => {
+    const accounts = structuredClone(conformance.accounts)
+    const nadiaAccount = accounts.find(entry => entry.accountId === nadiaCtx.session.accountId)
+    Object.assign(nadiaAccount, structuredClone(fixtures.privateAccountFields))
+
+    const workspaces = structuredClone(conformance.workspaces)
+    const nadiaWorkspace = workspaces.find(
+      entry => entry.workspaceId === nadiaCtx.session.workspaceId,
+    )
+    for (const field of fields) delete nadiaWorkspace[field]
+    Object.assign(nadiaWorkspace, structuredClone(fixtures.privateWorkspaceFields), workspacePatch)
+
+    return makeEngine({ accounts, workspaces })
+  }
+
+  const assertNoPrivateProfileValues = (payload, label) => {
+    const json = JSON.stringify(payload)
+    for (const secret of [
+      ...conformance.privateLeakStrings,
+      fixtures.privateAccountFields.accountTimezone,
+      fixtures.privateWorkspaceFields.schedulingBasis.timeZone,
+    ]) {
+      assert.equal(json.includes(secret), false, `${label} leaked private value: ${secret}`)
+    }
+    for (const key of [
+      ...Object.keys(fixtures.privateAccountFields),
+      ...Object.keys(fixtures.privateWorkspaceFields),
+      'timeZone',
+      'workingHours',
+      'calendarExceptions',
+      'capacitySoftLimit',
+      'workloadItems',
+    ]) {
+      assert.equal(json.includes(`"${key}"`), false, `${label} leaked private key: ${key}`)
+    }
+  }
+
+  const assertProjectedFields = (profile, expected, label) => {
+    for (const field of fields) {
+      if (Object.hasOwn(expected, field)) {
+        assert.equal(Object.hasOwn(profile, field), true, `${label} must include ${field}`)
+        assert.equal(profile[field], expected[field], `${label} mismatch for ${field}`)
+      } else {
+        assert.equal(Object.hasOwn(profile, field), false, `${label} must omit ${field}`)
+      }
+    }
+  }
+
+  const assertBothProjections = (targetEngine, expected, label) => {
+    const owner = targetEngine.getWorkspaceProfile(nadiaCtx)
+    assert.equal(owner.ok, true, `${label} owner`)
+    assertValidV2('OwnerWorkspaceProfile', owner.result)
+    assertValidStorefront('OwnerWorkspaceProfile', owner.result)
+    assertProjectedFields(owner.result, expected, `${label} owner`)
+    assertNoPrivateProfileValues(owner.result, `${label} owner`)
+
+    const pub = targetEngine.getPublicDesignerProfile('demo-studio')
+    assert.equal(pub.ok, true, `${label} public`)
+    assertValidV2('PublicDesignerProfile', pub.result)
+    assertValidStorefront('PublicDesignerProfile', pub.result)
+    assertProjectedFields(pub.result, expected, `${label} public`)
+    assertNoPublicLeaks(pub.result, `${label} public`)
+    assertNoPrivateProfileValues(pub.result, `${label} public`)
+  }
+
+  // All four combinations plus seeded nulls, privacy/non-inference, and PublicServiceDetail isolation.
+  const combos = [
+    ...fixtures.combinations,
+    {
+      name: 'seeded_nulls',
+      expected: {},
+      workspace: { publicLocation: null, publicTimezone: null },
+    },
+  ]
+  for (const combo of combos) {
+    const comboEngine = makePrivateEngine(combo.workspace)
+    assertBothProjections(comboEngine, combo.expected, combo.name)
+
+    const detail = comboEngine.getPublicServiceDetail('demo-studio', 'ilustrasi-avatar')
+    assert.equal(detail.ok, true)
+    assertValidV2('PublicServiceDetail', detail.result)
+    assertNoPublicLeaks(detail.result, `${combo.name} service detail`)
+    assertNoPrivateProfileValues(detail.result, `${combo.name} service detail`)
+    for (const field of fields) {
+      assert.equal(Object.hasOwn(detail.result, field), false)
+      assert.equal(Object.hasOwn(detail.result.designerProfile, field), false)
+    }
+  }
+
+  // Independent edits (omission preserves), free-form length, no-ops, clears, and no schedule mutation.
+  const engine = makePrivateEngine()
+  const before = engine.inspectState()
+  const beforeWs = before.workspaces.find(w => w.workspaceId === nadiaCtx.session.workspaceId)
+
+  const steps = [
+    [
+      'set location only',
+      { expectedProfileRevision: 1, publicLocation: 'Bandung, Indonesia / Remote' },
+      { publicLocation: 'Bandung, Indonesia / Remote' },
+      2,
+    ],
+    [
+      'set timezone only',
+      { expectedProfileRevision: 2, publicTimezone: 'WIB (UTC+7)' },
+      { publicLocation: 'Bandung, Indonesia / Remote', publicTimezone: 'WIB (UTC+7)' },
+      3,
+    ],
+    [
+      'update location to long free-form string',
+      { expectedProfileRevision: 3, publicLocation: longFreeForm },
+      { publicLocation: longFreeForm, publicTimezone: 'WIB (UTC+7)' },
+      4,
+    ],
+    [
+      'repeat same values (no-op)',
+      { expectedProfileRevision: 4, publicLocation: longFreeForm, publicTimezone: 'WIB (UTC+7)' },
+      { publicLocation: longFreeForm, publicTimezone: 'WIB (UTC+7)' },
+      4,
+    ],
+    [
+      'clear location only',
+      { expectedProfileRevision: 4, publicLocation: null },
+      { publicTimezone: 'WIB (UTC+7)' },
+      5,
+    ],
+    [
+      'repeat clear location (no-op)',
+      { expectedProfileRevision: 5, publicLocation: null },
+      { publicTimezone: 'WIB (UTC+7)' },
+      5,
+    ],
+    ['clear timezone', { expectedProfileRevision: 5, publicTimezone: null }, {}, 6],
+  ]
+  let lastRevision = 1
+  let lastUpdatedAt = null
+  for (const [label, patch, expected, expectedRev] of steps) {
+    const res = engine.updateWorkspaceProfile(nadiaCtx, patch)
+    assert.equal(res.ok, true, label)
+    assert.equal(res.result.profileRevision, expectedRev, label)
+    if (expectedRev === lastRevision) assert.equal(res.result.updatedAt, lastUpdatedAt, label)
+    assertValidV2('OwnerWorkspaceProfile', res.result)
+    assertProjectedFields(res.result, expected, `${label} patch`)
+    assertBothProjections(engine, expected, label)
+    lastRevision = res.result.profileRevision
+    lastUpdatedAt = res.result.updatedAt
+  }
+
+  const after = engine.inspectState()
+  const afterWs = after.workspaces.find(w => w.workspaceId === nadiaCtx.session.workspaceId)
+  assert.deepStrictEqual(after.accounts, before.accounts)
+  assert.deepStrictEqual(after.commissions, before.commissions)
+  assert.deepStrictEqual(after.proposalSnapshots, before.proposalSnapshots)
+  assert.deepStrictEqual(after.services, before.services)
+  assert.equal(afterWs.privateLocation, beforeWs.privateLocation)
+  assert.deepStrictEqual(afterWs.schedulingBasis, beforeWs.schedulingBasis)
+
+  // Simultaneous set + clear transitions cleanly.
+  const swapEngine = makePrivateEngine({ publicLocation: 'Bandung, Indonesia' })
+  const swapped = swapEngine.updateWorkspaceProfile(nadiaCtx, {
+    expectedProfileRevision: 1,
+    publicLocation: null,
+    publicTimezone: 'UTC+8 (Flexible)',
+  })
+  assert.equal(swapped.ok, true)
+  assertProjectedFields(swapped.result, { publicTimezone: 'UTC+8 (Flexible)' }, 'swap patch')
+  assertBothProjections(swapEngine, { publicTimezone: 'UTC+8 (Flexible)' }, 'swap')
+
+  // Invalid values fail in evaluator and schemas with zero state mutation.
+  const invalidEngine = makePrivateEngine({
+    publicLocation: 'Bandung, Indonesia',
+    publicTimezone: 'WIB (UTC+7)',
+  })
+  const invalidBefore = invalidEngine.inspectState()
+  const validOwner = invalidEngine.getWorkspaceProfile(nadiaCtx).result
+  const validPublic = invalidEngine.getPublicDesignerProfile('demo-studio').result
+  for (const field of fields) {
+    for (const { value, status, code } of fixtures.invalidValues) {
+      const patch = { [field]: value }
+      assertProblem(
+        invalidEngine.updateWorkspaceProfile(nadiaCtx, patch),
+        status,
+        code,
+        `/${field}`,
+      )
+      assert.equal(getV2Validator('UpdateWorkspaceProfileRequest')(patch), false)
+      assert.equal(
+        getV2Validator('OwnerWorkspaceProfile')({ ...validOwner, [field]: value }),
+        false,
+      )
+      assert.equal(
+        getV2Validator('PublicDesignerProfile')({ ...validPublic, [field]: value }),
+        false,
+      )
+    }
+    assertProblem(
+      invalidEngine.updateWorkspaceProfile(nadiaCtx, { [field]: undefined }),
+      400,
+      'invalid_request',
+      `/${field}`,
+    )
+    assert.equal(getV2Validator('OwnerWorkspaceProfile')({ ...validOwner, [field]: null }), false)
+    assert.equal(getV2Validator('PublicDesignerProfile')({ ...validPublic, [field]: null }), false)
+  }
+  assert.deepStrictEqual(invalidEngine.inspectState(), invalidBefore)
+})
+
+test('12. Generated media upload IDs avoid seeded uploads without overwriting them', () => {
+  const seededAvatarId = '41000000-0000-4000-8000-000000000001'
+  const seededSampleId = '41000000-0000-4000-8000-000000000004'
+  const freshProfileMediaId = '92000000-0000-4000-8000-000000000001'
+  const freshSampleId = '92000000-0000-4000-8000-000000000002'
+  const candidates = [seededAvatarId, freshProfileMediaId, seededSampleId, freshSampleId].values()
+
+  const engine = makeEngine({
+    nextId: () => {
+      const next = candidates.next()
+      assert.equal(next.done, false)
+      return next.value
+    },
+  })
+
+  const profileUpload = engine.createWorkspaceProfileMediaUpload(nadiaCtx, {
+    contentType: 'image/webp',
+    fileName: 'new-portfolio.webp',
+    purpose: 'portfolio',
+    sizeBytes: 512,
+  })
+  assert.equal(profileUpload.ok, true)
+  assert.equal(profileUpload.status, 201)
+  assert.equal(profileUpload.result.fileId, freshProfileMediaId)
+  assert.equal(engine.completeUpload(freshProfileMediaId).ok, true)
+
+  const updatedProfile = engine.updateWorkspaceProfile(nadiaCtx, {
+    avatar: { mediaId: seededAvatarId },
+    portfolio: [{ caption: null, mediaId: freshProfileMediaId, title: 'Fresh Portfolio' }],
+  })
+  assert.equal(updatedProfile.ok, true)
+  assert.equal(updatedProfile.result.avatar.fileName, 'studio-avatar.png')
+  assert.equal(updatedProfile.result.avatar.contentType, 'image/png')
+  assert.equal(updatedProfile.result.avatar.sizeBytes, 245760)
+  assert.equal(updatedProfile.result.portfolio[0].media.mediaId, freshProfileMediaId)
+  assert.equal(updatedProfile.result.portfolio[0].media.fileName, 'new-portfolio.webp')
+
+  const sampleUpload = engine.createWorkspaceServiceSampleUpload(nadiaCtx, SERVICE_AVATAR_ID, {
+    contentType: 'image/jpeg',
+    fileName: 'new-sample.jpg',
+    sizeBytes: 768,
+  })
+  assert.equal(sampleUpload.ok, true)
+  assert.equal(sampleUpload.status, 201)
+  assert.equal(sampleUpload.result.fileId, freshSampleId)
+  assert.equal(engine.completeUpload(freshSampleId).ok, true)
+
+  const updatedService = engine.updateWorkspaceServiceStorefront(nadiaCtx, SERVICE_AVATAR_ID, {
+    samples: [{ sampleId: seededSampleId }, { sampleId: freshSampleId }],
+  })
+  assert.equal(updatedService.ok, true)
+  assert.equal(updatedService.result.samples[0].sampleId, seededSampleId)
+  assert.equal(updatedService.result.samples[0].fileName, 'avatar-sample-1.png')
+  assert.equal(updatedService.result.samples[0].contentType, 'image/png')
+  assert.equal(updatedService.result.samples[0].sizeBytes, 420000)
+  assert.equal(updatedService.result.samples[1].sampleId, freshSampleId)
+  assert.equal(updatedService.result.samples[1].fileName, 'new-sample.jpg')
+})

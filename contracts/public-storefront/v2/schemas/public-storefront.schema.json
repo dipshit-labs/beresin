@@ -44,6 +44,16 @@
       "maxLength": 2000,
       "pattern": "\\S"
     },
+    "PublicNonBlankString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "NullablePublicNonBlankString": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "pattern": "\\S"
+    },
     "NullablePortfolioCaption": {
       "type": ["string", "null"],
       "minLength": 1,
@@ -677,6 +687,12 @@
         "biography": {
           "$ref": "#/$defs/NullablePublicBiography"
         },
+        "publicLocation": {
+          "$ref": "#/$defs/PublicNonBlankString"
+        },
+        "publicTimezone": {
+          "$ref": "#/$defs/PublicNonBlankString"
+        },
         "publicLinks": {
           "type": "array",
           "maxItems": 10,
@@ -728,6 +744,12 @@
         },
         "biography": {
           "$ref": "#/$defs/NullablePublicBiography"
+        },
+        "publicLocation": {
+          "$ref": "#/$defs/NullablePublicNonBlankString"
+        },
+        "publicTimezone": {
+          "$ref": "#/$defs/NullablePublicNonBlankString"
         },
         "publicLinks": {
           "type": "array",
@@ -951,6 +973,12 @@
         },
         "biography": {
           "$ref": "#/$defs/NullablePublicBiography"
+        },
+        "publicLocation": {
+          "$ref": "#/$defs/PublicNonBlankString"
+        },
+        "publicTimezone": {
+          "$ref": "#/$defs/PublicNonBlankString"
         },
         "publicLinks": {
           "type": "array",
