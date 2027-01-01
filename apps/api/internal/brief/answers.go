@@ -283,6 +283,12 @@ func (r *Revision) Validate(in Input) (pricing.PublicEstimateResult, error) {
 // Draft recovery tolerates repeated claims to explain which copy survived.
 // New submissions must also satisfy the wire-level BriefSubmission schema and uniqueItems rules.
 func (in Input) validateSubmissionShape() error {
+	if in.ServiceRevision < 1 || in.ServiceRevision > pricing.MaxSafeInt {
+		return newProblemError(http.StatusBadRequest, CodeInvalidRequest, ProblemViolation{
+			Pointer: "/serviceRevision",
+			Message: "serviceRevision must be an integer between 1 and 9007199254740991.",
+		})
+	}
 	if in.Answers == nil {
 		return newProblemError(http.StatusBadRequest, CodeInvalidRequest, ProblemViolation{
 			Pointer: "/answers",
@@ -309,6 +315,18 @@ func (in Input) validateSubmissionShape() error {
 	}
 	seenClaims := make(map[Claim]struct{}, len(in.Attachments))
 	for i, claim := range in.Attachments {
+		if claim.FileID == uuid.Nil {
+			return newProblemError(http.StatusBadRequest, CodeInvalidRequest, ProblemViolation{
+				Pointer: fmt.Sprintf("/attachments/%d/fileId", i),
+				Message: "fileId must be a valid UUID.",
+			})
+		}
+		if claim.ClaimToken == "" {
+			return newProblemError(http.StatusBadRequest, CodeInvalidRequest, ProblemViolation{
+				Pointer: fmt.Sprintf("/attachments/%d/claimToken", i),
+				Message: "claimToken is required.",
+			})
+		}
 		if _, dup := seenClaims[claim]; dup {
 			return newProblemError(http.StatusBadRequest, CodeInvalidRequest, ProblemViolation{
 				Pointer: fmt.Sprintf("/attachments/%d", i),
@@ -417,7 +435,14 @@ func canonicalWireAnswerValue(a pricing.BriefAnswerInput, index int) (string, er
 				Message: "Answer value must be a valid list of unique UUIDs.",
 			})
 		}
-		encoded, _ := json.Marshal(ids)
+		var rawIDs []string
+		if json.Unmarshal(trimmed, &rawIDs) != nil {
+			return "", newProblemError(http.StatusBadRequest, CodeInvalidRequest, ProblemViolation{
+				Pointer: fmt.Sprintf("/answers/%d/value", index),
+				Message: "Answer value must be a valid list of unique UUIDs.",
+			})
+		}
+		encoded, _ := json.Marshal(rawIDs)
 		return string(encoded), nil
 	}
 }
