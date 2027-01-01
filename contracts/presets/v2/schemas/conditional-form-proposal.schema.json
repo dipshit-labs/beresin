@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/presets/v2/conditional-form-proposal.schema.json",
+  "title": "PROPOSAL: Bounded earlier-answer conditions and contextual form images",
+  "description": "Review proposal for Team Lead approval. Not settled scope. Extends Request Form fields with bounded non-scriptable earlier-answer conditions, hidden-field evaluation decisions, and optional image references. Image rights/ownership, accessibility altText policy, and copied reference lifetime/retention remain unsettled.",
+  "$defs": {
+    "ChoiceConditionClause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "op", "optionId"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "op": {
+          "type": "string",
+          "enum": ["option_selected", "option_not_selected"]
+        },
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "NumberConditionClause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "op", "value"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "op": {
+          "type": "string",
+          "enum": ["eq", "gt", "gte", "lt", "lte"]
+        },
+        "value": {
+          "type": "number"
+        }
+      }
+    },
+    "DateConditionClause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "op", "value"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "op": {
+          "type": "string",
+          "enum": ["eq", "before", "after"]
+        },
+        "value": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/CalendarDate"
+        }
+      }
+    },
+    "ConditionClause": {
+      "oneOf": [
+        { "$ref": "#/$defs/ChoiceConditionClause" },
+        { "$ref": "#/$defs/NumberConditionClause" },
+        { "$ref": "#/$defs/DateConditionClause" }
+      ]
+    },
+    "FieldCondition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["logic", "clauses"],
+      "description": "PROPOSAL: Flat non-nested condition with 1 to 5 clauses referencing strictly earlier choice, number, or date fields. Arbitrary scripts, expressions, regexes, and forward or cyclic references are rejected.",
+      "properties": {
+        "logic": {
+          "type": "string",
+          "enum": ["all", "any"]
+        },
+        "clauses": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/ConditionClause"
+          }
+        }
+      }
+    },
+    "ProposedFormImageRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mediaId",
+        "ownerWorkspaceId",
+        "fileName",
+        "contentType",
+        "sizeBytes",
+        "url",
+        "altText",
+        "ownershipPolicy",
+        "retentionPolicy"
+      ],
+      "description": "PROPOSAL ONLY. Image rights/ownership, accessibility altText policy, and copied reference lifetime/retention are not settled and require Team Lead approval.",
+      "properties": {
+        "mediaId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "ownerWorkspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id",
+          "description": "Owning Workspace for authorization checks. Cross-Workspace references are denied."
+        },
+        "fileName": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/PublicImageFileName"
+        },
+        "contentType": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/PublicImageContentType"
+        },
+        "sizeBytes": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/PublicImageSizeBytes"
+        },
+        "url": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/PublicHttpsUrl"
+        },
+        "altText": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/NullablePublicAltText",
+          "description": "UNSETTLED PROPOSAL: Whether altText is mandatory non-null for all form images or nullable only for explicitly decorative images awaits Lead approval."
+        },
+        "decorative": {
+          "type": "boolean",
+          "description": "UNSETTLED PROPOSAL: Explicit decorative marker when altText is null."
+        },
+        "ownershipPolicy": {
+          "type": "string",
+          "enum": ["copy_object", "shared_workspace_ref"],
+          "description": "UNSETTLED PROPOSAL: Object copy versus Workspace-scoped shared reference."
+        },
+        "retentionPolicy": {
+          "type": "string",
+          "enum": ["pin_per_revision", "ref_counted", "retain_until_deleted"],
+          "description": "UNSETTLED PROPOSAL: Lifetime of copied image references after source edit, archive, or deletion."
+        }
+      }
+    },
+    "ProposedOptionPresentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["optionId", "label"],
+      "description": "PROPOSAL: Extends choice option display with optional image while preserving mandatory readable label.",
+      "properties": {
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankLabel"
+        },
+        "image": {
+          "$ref": "#/$defs/ProposedFormImageRef"
+        }
+      }
+    },
+    "ProposedFieldExtension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "label"],
+      "description": "PROPOSAL: Per-field overlay carrying optional condition, informational image, and option image presentations alongside the mandatory readable label.",
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankLabel"
+        },
+        "infoImage": {
+          "$ref": "#/$defs/ProposedFormImageRef"
+        },
+        "visibleWhen": {
+          "$ref": "#/$defs/FieldCondition"
+        },
+        "optionImages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProposedOptionPresentation"
+          }
+        }
+      }
+    },
+    "ConditionalFieldDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "visible", "effectiveRequired", "reason"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "visible": { "type": "boolean" },
+        "effectiveRequired": { "type": "boolean" },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "always_visible",
+            "condition_met",
+            "condition_not_met",
+            "ancestor_hidden",
+            "trigger_unanswered"
+          ]
+        }
+      },
+      "if": {
+        "properties": { "visible": { "const": false } }
+      },
+      "then": {
+        "properties": { "effectiveRequired": { "const": false } }
+      }
+    },
+    "ConditionalSubmissionOutcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accepted",
+        "fieldDecisions",
+        "missingRequiredFieldIds",
+        "rejectedHiddenAnswerFieldIds",
+        "rejectedHiddenAddOnIds",
+        "derivedLinkedAddOnIds"
+      ],
+      "properties": {
+        "accepted": { "type": "boolean" },
+        "fieldDecisions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ConditionalFieldDecision" }
+        },
+        "missingRequiredFieldIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "rejectedHiddenAnswerFieldIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "rejectedHiddenAddOnIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "derivedLinkedAddOnIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        }
+      }
+    }
+  }
+}

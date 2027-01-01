@@ -1,0 +1,441 @@
+{
+  "ids": {
+    "workspaceA": "11111111-1111-4111-8111-111111111111",
+    "workspaceB": "22222222-2222-4222-8222-222222222222",
+    "builtInServicePreset": "33333333-3333-4333-8333-333333333301",
+    "personalTermsPreset": "33333333-3333-4333-8333-333333333302",
+    "personalFormPreset": "33333333-3333-4333-8333-333333333303",
+    "sourceService": "44444444-4444-4444-8444-444444444401",
+    "destService": "44444444-4444-4444-8444-444444444402",
+    "sourceGroup": "55555555-5555-4555-8555-555555555501",
+    "destGroup": "55555555-5555-4555-8555-555555555502",
+    "sourceAddOnCommercial": "66666666-6666-4666-8666-666666666601",
+    "destAddOnCommercial": "66666666-6666-4666-8666-666666666602",
+    "sourceAddOnRush": "66666666-6666-4666-8666-666666666603",
+    "destAddOnQuoteOnly": "66666666-6666-4666-8666-666666666604",
+    "missingDestAddOn": "66666666-6666-4666-8666-666666666699",
+    "fieldUseCase": "77777777-7777-4777-8777-777777777701",
+    "optionPersonal": "88888888-8888-4888-8888-888888888801",
+    "optionCommercial": "88888888-8888-4888-8888-888888888802",
+    "fieldBrandCount": "77777777-7777-4777-8777-777777777702",
+    "fieldLicenseTier": "77777777-7777-4777-8777-777777777703",
+    "optionExtended": "88888888-8888-4888-8888-888888888803",
+    "fieldLaunchDate": "77777777-7777-4777-8777-777777777704",
+    "fieldBrandNotes": "77777777-7777-4777-8777-777777777705",
+    "fieldReferenceFiles": "77777777-7777-4777-8777-777777777706",
+    "fieldUnknown": "77777777-7777-4777-8777-777777777799",
+    "optionUnknown": "88888888-8888-4888-8888-888888888899",
+    "mediaWorkspaceA": "99999999-9999-4999-8999-999999999901",
+    "mediaWorkspaceB": "99999999-9999-4999-8999-999999999902"
+  },
+  "validPresets": [
+    {
+      "name": "built-in service preset with null ownerWorkspaceId",
+      "record": {
+        "presetId": "33333333-3333-4333-8333-333333333301",
+        "presetRevision": 1,
+        "kind": "service",
+        "scope": "built_in",
+        "ownerWorkspaceId": null,
+        "name": "Character Avatar Starter",
+        "description": "Reusable starting point for a bust illustration Service.",
+        "payload": {
+          "kind": "service",
+          "name": "Character Avatar",
+          "summary": "Bust illustration in PNG and PSD deliverables.",
+          "basePrice": { "currency": "IDR", "amount": 500000 },
+          "baseEstimatedTurnaroundWorkingDays": 5,
+          "policyConfiguration": {
+            "includedRevisionCount": { "mode": "override", "value": 2 },
+            "offeredUsageRights": { "mode": "inherit" },
+            "termsDocument": { "mode": "inherit" },
+            "privatePolicyGuidance": { "mode": "inherit" }
+          },
+          "requestFormFields": [],
+          "addOnTemplates": [
+            {
+              "addOnId": "66666666-6666-4666-8666-666666666601",
+              "groupId": "55555555-5555-4555-8555-555555555501",
+              "label": "Commercial Use",
+              "visibility": "client_selectable",
+              "unitAmount": { "currency": "IDR", "amount": 250000 }
+            }
+          ]
+        },
+        "createdAt": "2027-01-01T00:00:00Z",
+        "updatedAt": "2027-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "personal terms preset scoped to workspaceA",
+      "record": {
+        "presetId": "33333333-3333-4333-8333-333333333302",
+        "presetRevision": 2,
+        "kind": "terms",
+        "scope": "personal",
+        "ownerWorkspaceId": "11111111-1111-4111-8111-111111111111",
+        "name": "Studio Standard Terms",
+        "payload": {
+          "kind": "terms",
+          "termsDocument": {
+            "schemaVersion": 1,
+            "editor": "lexical",
+            "root": {
+              "type": "root",
+              "version": 1,
+              "direction": null,
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "paragraph",
+                  "version": 1,
+                  "blockId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                  "direction": null,
+                  "format": "",
+                  "indent": 0,
+                  "children": [
+                    {
+                      "type": "text",
+                      "version": 1,
+                      "text": "Deposit required before drafting.",
+                      "format": 0,
+                      "detail": 0,
+                      "mode": "normal",
+                      "style": ""
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "createdAt": "2027-01-01T00:00:00Z",
+        "updatedAt": "2027-01-01T01:00:00Z"
+      }
+    },
+    {
+      "name": "personal request_form preset scoped to workspaceA",
+      "record": {
+        "presetId": "33333333-3333-4333-8333-333333333303",
+        "presetRevision": 1,
+        "kind": "request_form",
+        "scope": "personal",
+        "ownerWorkspaceId": "11111111-1111-4111-8111-111111111111",
+        "name": "Commercial Usage Questions",
+        "payload": {
+          "kind": "request_form",
+          "fields": [
+            {
+              "fieldId": "77777777-7777-4777-8777-777777777701",
+              "answerType": "choice",
+              "selectionMode": "single",
+              "label": "Intended usage",
+              "required": true,
+              "options": [
+                {
+                  "optionId": "88888888-8888-4888-8888-888888888801",
+                  "label": "Personal"
+                },
+                {
+                  "optionId": "88888888-8888-4888-8888-888888888802",
+                  "label": "Commercial Use",
+                  "linkedAddOnId": "66666666-6666-4666-8666-666666666601"
+                }
+              ]
+            }
+          ]
+        },
+        "createdAt": "2027-01-01T00:00:00Z",
+        "updatedAt": "2027-01-01T00:00:00Z"
+      }
+    }
+  ],
+  "invalidPresets": [
+    {
+      "name": "built-in preset cannot carry ownerWorkspaceId",
+      "record": {
+        "presetId": "33333333-3333-4333-8333-333333333301",
+        "presetRevision": 1,
+        "kind": "request_form",
+        "scope": "built_in",
+        "ownerWorkspaceId": "11111111-1111-4111-8111-111111111111",
+        "name": "Invalid Built-in",
+        "payload": { "kind": "request_form", "fields": [] },
+        "createdAt": "2027-01-01T00:00:00Z",
+        "updatedAt": "2027-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "personal preset requires ownerWorkspaceId",
+      "record": {
+        "presetId": "33333333-3333-4333-8333-333333333303",
+        "presetRevision": 1,
+        "kind": "request_form",
+        "scope": "personal",
+        "ownerWorkspaceId": null,
+        "name": "Orphan Personal",
+        "payload": { "kind": "request_form", "fields": [] },
+        "createdAt": "2027-01-01T00:00:00Z",
+        "updatedAt": "2027-01-01T00:00:00Z"
+      }
+    },
+    {
+      "name": "mismatched preset kind and payload kind",
+      "record": {
+        "presetId": "33333333-3333-4333-8333-333333333303",
+        "presetRevision": 1,
+        "kind": "terms",
+        "scope": "personal",
+        "ownerWorkspaceId": "11111111-1111-4111-8111-111111111111",
+        "name": "Kind Mismatch",
+        "payload": { "kind": "request_form", "fields": [] },
+        "createdAt": "2027-01-01T00:00:00Z",
+        "updatedAt": "2027-01-01T00:00:00Z"
+      }
+    }
+  ],
+  "validCopiedServiceResult": {
+    "provenance": {
+      "source": {
+        "sourceKind": "service",
+        "sourceId": "44444444-4444-4444-8444-444444444401",
+        "sourceRevision": 3
+      },
+      "destination": {
+        "destinationKind": "service",
+        "destinationId": "44444444-4444-4444-8444-444444444402",
+        "destinationRevision": 1
+      },
+      "copyMode": "duplicate_service",
+      "copiedAt": "2027-01-01T02:00:00Z",
+      "liveLinked": false
+    },
+    "slug": "character-avatar-copy",
+    "name": "Character Avatar Copy",
+    "published": false,
+    "serviceIntakeOpen": false,
+    "policyConfiguration": {
+      "includedRevisionCount": { "mode": "override", "value": 4 },
+      "offeredUsageRights": { "mode": "override", "value": "Personal streaming only." },
+      "termsDocument": { "mode": "inherit" },
+      "privatePolicyGuidance": { "mode": "override", "value": "Confirm palette before lineart." }
+    },
+    "addOnMappings": [
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777701",
+        "optionId": "88888888-8888-4888-8888-888888888802",
+        "sourceAddOnId": "66666666-6666-4666-8666-666666666601",
+        "destinationAddOnId": "66666666-6666-4666-8666-666666666602",
+        "status": "mapped"
+      }
+    ],
+    "publicationGate": {
+      "canPublish": true,
+      "canOpenIntake": true,
+      "blockedReason": null,
+      "unresolvedMappings": []
+    },
+    "copiedPrivateRecordCounts": {
+      "commissions": 0,
+      "briefs": 0,
+      "clientAttachments": 0
+    }
+  },
+  "invalidCopiedServiceResults": [
+    {
+      "name": "auto-published duplicate rejected",
+      "mutate": { "published": true }
+    },
+    {
+      "name": "open intake duplicate rejected",
+      "mutate": { "serviceIntakeOpen": true }
+    },
+    {
+      "name": "live-linked copy rejected",
+      "mutate": { "liveLinked": true }
+    },
+    {
+      "name": "copied private commission rejected",
+      "mutate": { "commissions": 1 }
+    },
+    {
+      "name": "unresolved mapping with canPublish true rejected",
+      "mutate": { "unresolvedGate": true }
+    }
+  ],
+  "invalidPresetFormOptions": [
+    {
+      "name": "copied price amount forbidden on option",
+      "option": {
+        "optionId": "88888888-8888-4888-8888-888888888802",
+        "label": "Commercial Use",
+        "linkedAddOnId": "66666666-6666-4666-8666-666666666601",
+        "unitAmount": { "currency": "IDR", "amount": 250000 }
+      }
+    },
+    {
+      "name": "copied agentGuidance forbidden on option",
+      "option": {
+        "optionId": "88888888-8888-4888-8888-888888888802",
+        "label": "Commercial Use",
+        "linkedAddOnId": "66666666-6666-4666-8666-666666666601",
+        "agentGuidance": "Charge extra for broadcast."
+      }
+    }
+  ],
+  "conditionalForm": {
+    "fields": [
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777701",
+        "answerType": "choice",
+        "selectionMode": "single",
+        "label": "Intended usage",
+        "required": true,
+        "options": [
+          { "optionId": "88888888-8888-4888-8888-888888888801", "label": "Personal" },
+          {
+            "optionId": "88888888-8888-4888-8888-888888888802",
+            "label": "Commercial Use",
+            "linkedAddOnId": "66666666-6666-4666-8666-666666666602"
+          }
+        ]
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777702",
+        "answerType": "number",
+        "label": "Distribution channels",
+        "required": true,
+        "constraints": { "min": 1, "max": 50, "integerOnly": true }
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777703",
+        "answerType": "choice",
+        "selectionMode": "single",
+        "label": "License tier",
+        "required": true,
+        "options": [
+          {
+            "optionId": "88888888-8888-4888-8888-888888888803",
+            "label": "Extended License",
+            "linkedAddOnId": "66666666-6666-4666-8666-666666666603"
+          }
+        ]
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777704",
+        "answerType": "date",
+        "label": "Campaign launch date",
+        "required": false
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777705",
+        "answerType": "text",
+        "label": "Brand notes",
+        "required": false,
+        "presentation": { "textStyle": "short_text" }
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777706",
+        "answerType": "files",
+        "label": "Reference images",
+        "required": false,
+        "constraints": {
+          "maxFiles": 2,
+          "allowedContentTypes": ["image/png", "image/jpeg"],
+          "maxSizeBytes": 5000000
+        }
+      }
+    ],
+    "extensions": [
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777701",
+        "label": "Intended usage",
+        "infoImage": {
+          "mediaId": "99999999-9999-4999-8999-999999999901",
+          "ownerWorkspaceId": "11111111-1111-4111-8111-111111111111",
+          "fileName": "usage-guide.png",
+          "contentType": "image/png",
+          "sizeBytes": 120000,
+          "url": "https://cdn.beresin.example/media/usage-guide.png",
+          "altText": "Comparison of personal and commercial avatar usage.",
+          "ownershipPolicy": "copy_object",
+          "retentionPolicy": "pin_per_revision"
+        },
+        "optionImages": [
+          {
+            "optionId": "88888888-8888-4888-8888-888888888802",
+            "label": "Commercial Use",
+            "image": {
+              "mediaId": "99999999-9999-4999-8999-999999999901",
+              "ownerWorkspaceId": "11111111-1111-4111-8111-111111111111",
+              "fileName": "commercial-badge.webp",
+              "contentType": "image/webp",
+              "sizeBytes": 45000,
+              "url": "https://cdn.beresin.example/media/commercial-badge.webp",
+              "altText": "Commercial badge example.",
+              "ownershipPolicy": "shared_workspace_ref",
+              "retentionPolicy": "ref_counted"
+            }
+          }
+        ]
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777702",
+        "label": "Distribution channels",
+        "visibleWhen": {
+          "logic": "all",
+          "clauses": [
+            {
+              "fieldId": "77777777-7777-4777-8777-777777777701",
+              "op": "option_selected",
+              "optionId": "88888888-8888-4888-8888-888888888802"
+            }
+          ]
+        }
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777703",
+        "label": "License tier",
+        "visibleWhen": {
+          "logic": "all",
+          "clauses": [
+            {
+              "fieldId": "77777777-7777-4777-8777-777777777702",
+              "op": "gte",
+              "value": 3
+            }
+          ]
+        }
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777704",
+        "label": "Campaign launch date",
+        "visibleWhen": {
+          "logic": "any",
+          "clauses": [
+            {
+              "fieldId": "77777777-7777-4777-8777-777777777703",
+              "op": "option_selected",
+              "optionId": "88888888-8888-4888-8888-888888888803"
+            }
+          ]
+        }
+      },
+      {
+        "fieldId": "77777777-7777-4777-8777-777777777705",
+        "label": "Brand notes",
+        "visibleWhen": {
+          "logic": "all",
+          "clauses": [
+            {
+              "fieldId": "77777777-7777-4777-8777-777777777704",
+              "op": "after",
+              "value": "2027-02-01"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
