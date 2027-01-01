@@ -154,7 +154,7 @@ function buildCapacityEvidence({ draftRevision, schedule, peakCount, busiestDate
     riskState = peakCount > softLimit ? 'over_capacity' : 'within_capacity'
   }
   return {
-    busiestDates,
+    busiestDates: [...busiestDates],
     draftRevision,
     peakCount,
     proposedDeliveryDate: schedule.deliveryDate,
@@ -207,10 +207,15 @@ function buildProposalDiff(fromVersion, toVersion) {
       fromVersion.offerTerms.milestones,
       toVersion.offerTerms.milestones,
     ),
-    priceChanged: !isDeepStrictEqual(
-      fromVersion.pricingSnapshot.totalAmount,
-      toVersion.pricingSnapshot.totalAmount,
-    ),
+    priceChanged:
+      !isDeepStrictEqual(
+        fromVersion.pricingSnapshot.totalAmount,
+        toVersion.pricingSnapshot.totalAmount,
+      ) ||
+      !isDeepStrictEqual(
+        fromVersion.offerTerms.extraRevisionPrice,
+        toVersion.offerTerms.extraRevisionPrice,
+      ),
     scheduleChanged: !isDeepStrictEqual(
       fromVersion.offerTerms.schedule,
       toVersion.offerTerms.schedule,
@@ -219,7 +224,11 @@ function buildProposalDiff(fromVersion, toVersion) {
       fromVersion.termsBasis.serviceRevision !== toVersion.termsBasis.serviceRevision,
     termsChanged:
       fromVersion.termsSnapshot.resolvedTerms.renderedPlainText !==
-      toVersion.termsSnapshot.resolvedTerms.renderedPlainText,
+        toVersion.termsSnapshot.resolvedTerms.renderedPlainText ||
+      !isDeepStrictEqual(
+        fromVersion.termsSnapshot.resolvedTerms.root,
+        toVersion.termsSnapshot.resolvedTerms.root,
+      ),
     usageRightsChanged:
       fromVersion.offerTerms.offeredUsageRights !== toVersion.offerTerms.offeredUsageRights ||
       fromVersion.offerTerms.usageRightsTerms !== toVersion.offerTerms.usageRightsTerms,
@@ -256,13 +265,17 @@ function createReferenceProposalService(initialState) {
         return { code: 'invalid_date_range', status: 422 }
       }
     }
-    if (draft.currency !== state.serviceBasis.basePrice.currency) {
+    if (
+      draft.currency !== state.serviceBasis.basePrice.currency ||
+      (draft.extraRevisionPrice !== null &&
+        draft.extraRevisionPrice.currency !== state.serviceBasis.basePrice.currency)
+    ) {
       return { code: 'currency_mismatch', status: 422 }
     }
     return null
   }
 
-  function computeDraftPreview(draft) {
+  function computeDraftPreview(draft, nowIso) {
     const pricing = evaluatePricing({
       basis: state.serviceBasis,
       boundServiceRevision: state.serviceBasis.serviceRevision,
@@ -271,18 +284,21 @@ function createReferenceProposalService(initialState) {
       currentCatalogRevision: state.serviceBasis.serviceRevision,
       customItems: draft.customItems,
       path: 'authorized_quote',
+      policySuggestions: state.policySuggestions ?? [],
       request: {
         answers: [],
         selections: draft.addOnSelections,
         serviceRevision: state.serviceBasis.serviceRevision,
       },
     })
-    assert.equal(pricing.ok, true, `pricing evaluation failed: ${JSON.stringify(pricing)}`)
+    if (!pricing.ok) {
+      return { error: { code: pricing.problem.code, status: pricing.status } }
+    }
     const q = pricing.result
 
     const termsDoc = draft.termsDocument ?? state.defaultTermsDocument
     const termsErr = lexical.validateLexicalDocument(termsDoc)
-    assert.equal(termsErr, null, `lexical validation failed: ${JSON.stringify(termsErr)}`)
+    if (termsErr) return { error: termsErr }
 
     const resolved = lexical.resolveLexicalDocument(termsDoc, {
       serviceRevision: state.serviceBasis.serviceRevision,
@@ -295,7 +311,7 @@ function createReferenceProposalService(initialState) {
         serviceName: 'Sora Brand Kit',
       },
     })
-    assert.equal(resolved.error, undefined, `lexical resolve failed: ${JSON.stringify(resolved)}`)
+    if (resolved.error) return { error: resolved.error }
     const resolvedOwner = resolved.value
     const { sourcePolicyRef: _omitSourcePolicyRef, ...resolvedPublic } = resolvedOwner
     const capacityEvidence = buildCapacityEvidence({
@@ -391,7 +407,9 @@ function createReferenceProposalService(initialState) {
       resolvedTerms: resolvedPublic,
     }
 
-    const hasActiveHold = state.activeHold?.status === 'Active'
+    const hasActiveHold =
+      state.activeHold?.status === 'Active' &&
+      Date.parse(nowIso) < Date.parse(state.activeHold.expiresAt)
     let holdEffect = 'no_hold'
     if (schedule.kind === 'dated') {
       holdEffect = hasActiveHold ? 'replace_active_hold' : 'create_tentative_hold'
@@ -413,7 +431,7 @@ function createReferenceProposalService(initialState) {
 
   function expireOverdue(nowIso) {
     for (const version of state.versions) {
-      if (version.status === 'Valid' && nowIso >= version.expiresAt) {
+      if (version.status === 'Valid' && Date.parse(nowIso) >= Date.parse(version.expiresAt)) {
         version.status = 'Expired'
         version.actionable = false
         version.clientProjection.status = 'Expired'
@@ -571,7 +589,8 @@ function createReferenceProposalService(initialState) {
       }
       const err = requireCompleteTerms(state.draft.draft)
       if (err) return err
-      const computed = computeDraftPreview(state.draft.draft)
+      const computed = computeDraftPreview(state.draft.draft, nowIso)
+      if (computed.error) return computed.error
       return {
         status: 200,
         body: {
@@ -661,7 +680,8 @@ function createReferenceProposalService(initialState) {
       const err = requireCompleteTerms(state.draft.draft)
       if (err) return err
 
-      const computed = computeDraftPreview(state.draft.draft)
+      const computed = computeDraftPreview(state.draft.draft, nowIso)
+      if (computed.error) return computed.error
       const capRequired = computed.capacityEvidence?.riskState === 'over_capacity'
       const rightsRequired = computed.usageRightsEvidence.riskState === 'differs_from_intended_use'
       const gateErr = checkCapacityGate(req, computed) ?? checkUsageRightsGate(req, computed)
@@ -761,6 +781,7 @@ function makeBaseState() {
     newerServiceRevisionAvailable: false,
     nextQuoteRefId: ids.quoteRefId,
     nextScheduleRefId: ids.scheduleRefId,
+    policySuggestions: [],
     proposalId: ids.proposalId,
     serviceBasis: structuredClone(servicePricingBasis),
     versions: [],
@@ -1092,4 +1113,530 @@ test('pricing half-up rounding, feeAdjustsDates false, independent confirmations
   assert.equal(expired.status, 200)
   assert.equal(expired.body.status, 'Expired')
   assert.equal(expired.body.actionable, false)
+})
+
+test('capacity evidence clones busiestDates across preview, confirmation, and sent reads', () => {
+  const { ids } = cases.fixtures
+  const service = createReferenceProposalService(makeBaseState())
+  const saved = service.saveDraft(
+    ids.workspaceId,
+    { ...cases.validSchemas[1].payload, expectedDraftRevision: 0 },
+    '2027-01-10T09:00:00Z',
+  )
+  assert.equal(saved.status, 201)
+
+  const preview = service.preview(
+    ids.workspaceId,
+    { draftRevision: 1, expectedServiceRevision: 2 },
+    '2027-01-10T09:05:00Z',
+  )
+  assert.equal(preview.status, 200)
+
+  // Mutating the live array must not alter earlier preview evidence and must invalidate send.
+  service.state.capacity.busiestDates.push('2027-02-05')
+  assert.deepEqual(preview.body.confirmationGates.capacityEvidence.busiestDates, ['2027-02-04'])
+
+  const invalidated = service.send(
+    ids.workspaceId,
+    {
+      confirmSend: true,
+      draftRevision: 1,
+      expectedServiceRevision: 2,
+      capacityConfirmation: {
+        confirmedOverCapacity: true,
+        evidence: preview.body.confirmationGates.capacityEvidence,
+      },
+      usageRightsConfirmation: {
+        confirmedRightsDifference: true,
+        evidence: preview.body.confirmationGates.usageRightsEvidence,
+      },
+    },
+    '2027-01-10T09:10:00Z',
+    ids.proposalVersion1Id,
+    ids.hold1Id,
+  )
+  assert.equal(invalidated.status, 409)
+  assert.equal(invalidated.body.code, 'capacity_confirmation_invalidated')
+  assert.deepEqual(invalidated.body.capacityInvalidationReasons, ['busiest_dates_changed'])
+
+  // Mutating after send must not alter the recorded confirmation evidence.
+  const freshPreview = service.preview(
+    ids.workspaceId,
+    { draftRevision: 1, expectedServiceRevision: 2 },
+    '2027-01-10T09:11:00Z',
+  )
+  const sent = service.send(
+    ids.workspaceId,
+    {
+      confirmSend: true,
+      draftRevision: 1,
+      expectedServiceRevision: 2,
+      capacityConfirmation: {
+        confirmedOverCapacity: true,
+        evidence: freshPreview.body.confirmationGates.capacityEvidence,
+      },
+      usageRightsConfirmation: {
+        confirmedRightsDifference: true,
+        evidence: freshPreview.body.confirmationGates.usageRightsEvidence,
+      },
+    },
+    '2027-01-10T09:12:00Z',
+    ids.proposalVersion1Id,
+    ids.hold1Id,
+  )
+  assert.equal(sent.status, 201)
+  service.state.capacity.busiestDates.push('2027-02-06')
+  const readBack = service.getVersion(
+    ids.workspaceId,
+    ids.proposalVersion1Id,
+    '2027-01-10T09:13:00Z',
+  )
+  assert.deepEqual(readBack.body.confirmations.capacity.evidence.busiestDates, [
+    '2027-02-04',
+    '2027-02-05',
+  ])
+})
+
+test('version diff detects extraRevisionPrice changes and Lexical link destination changes', () => {
+  const { ids } = cases.fixtures
+  const base = makeBaseState()
+  base.capacity.peakCount = 1
+  base.intendedUse = 'Personal portfolio use only'
+  const service = createReferenceProposalService(base)
+
+  const linkTerms = url => ({
+    editor: 'lexical',
+    schemaVersion: 1,
+    root: {
+      type: 'root',
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      version: 1,
+      children: [
+        {
+          type: 'paragraph',
+          blockId: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1',
+          direction: 'ltr',
+          format: '',
+          indent: 0,
+          version: 1,
+          children: [
+            {
+              type: 'link',
+              rel: 'noopener noreferrer',
+              target: '_blank',
+              url,
+              version: 1,
+              children: [
+                {
+                  type: 'text',
+                  detail: 0,
+                  format: 0,
+                  mode: 'normal',
+                  style: '',
+                  text: 'Terms',
+                  version: 1,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  })
+
+  const draft1 = {
+    ...cases.validSchemas[1].payload.draft,
+    extraRevisionPrice: { amount: 10000, currency: 'IDR' },
+    termsDocument: linkTerms('https://example.com/terms-a'),
+  }
+  assert.equal(
+    service.saveDraft(
+      ids.workspaceId,
+      { draft: draft1, expectedDraftRevision: 0, saveKind: 'manual' },
+      '2027-01-10T09:00:00Z',
+    ).status,
+    201,
+  )
+  assert.equal(
+    service.send(
+      ids.workspaceId,
+      { confirmSend: true, draftRevision: 1, expectedServiceRevision: 2 },
+      '2027-01-10T09:05:00Z',
+      ids.proposalVersion1Id,
+      ids.hold1Id,
+    ).status,
+    201,
+  )
+
+  const draft2 = {
+    ...draft1,
+    extraRevisionPrice: { amount: 90000, currency: 'IDR' },
+    termsDocument: linkTerms('https://example.com/terms-b'),
+  }
+  assert.equal(
+    service.saveDraft(
+      ids.workspaceId,
+      { draft: draft2, expectedDraftRevision: 1, saveKind: 'manual' },
+      '2027-01-10T09:10:00Z',
+    ).status,
+    200,
+  )
+  assert.equal(
+    service.send(
+      ids.workspaceId,
+      { confirmSend: true, draftRevision: 2, expectedServiceRevision: 2 },
+      '2027-01-10T09:15:00Z',
+      ids.proposalVersion2Id,
+      ids.hold2Id,
+    ).status,
+    201,
+  )
+
+  const cmp = service.compare(
+    ids.workspaceId,
+    ids.proposalVersion1Id,
+    ids.proposalVersion2Id,
+    '2027-01-10T09:16:00Z',
+  )
+  assert.equal(cmp.status, 200)
+  assert.equal(
+    cmp.body.fromVersion.pricingSnapshot.totalAmount.amount,
+    cmp.body.toVersion.pricingSnapshot.totalAmount.amount,
+  )
+  assert.equal(
+    cmp.body.fromVersion.termsSnapshot.resolvedTerms.renderedPlainText,
+    cmp.body.toVersion.termsSnapshot.resolvedTerms.renderedPlainText,
+  )
+  assert.equal(cmp.body.diff.priceChanged, true)
+  assert.equal(cmp.body.diff.termsChanged, true)
+})
+
+test('currency mismatch, suggestion-linked custom items, and lexical errors return documented errors', () => {
+  const { ids } = cases.fixtures
+  const suggestionId = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1'
+  const base = makeBaseState()
+  base.capacity.peakCount = 1
+  base.intendedUse = 'Personal portfolio use only'
+  base.policySuggestions = [
+    {
+      includedInTotal: false,
+      label: 'Extra character turnaround prep',
+      proposedQuantity: 1,
+      proposedUnitRule: { kind: 'fixed', unitAmount: { amount: 15000, currency: 'IDR' } },
+      status: 'pending_confirmation',
+      suggestionId,
+      citations: [
+        {
+          locator: { kind: 'Field', pointer: '/pricingNotes/turnaround' },
+          source: { id: ids.serviceId, kind: 'ServicePolicy', revision: 2 },
+        },
+      ],
+    },
+  ]
+  const service = createReferenceProposalService(base)
+
+  // Mismatched extraRevisionPrice currency returns 422 currency_mismatch.
+  const badExtra = {
+    ...cases.validSchemas[1].payload.draft,
+    extraRevisionPrice: { amount: 1000, currency: 'USD' },
+  }
+  service.saveDraft(
+    ids.workspaceId,
+    { draft: badExtra, expectedDraftRevision: 0, saveKind: 'manual' },
+    '2027-01-10T09:00:00Z',
+  )
+  assert.deepEqual(
+    service.preview(
+      ids.workspaceId,
+      { draftRevision: 1, expectedServiceRevision: 2 },
+      '2027-01-10T09:01:00Z',
+    ),
+    { code: 'currency_mismatch', status: 422 },
+  )
+  assert.deepEqual(
+    service.send(
+      ids.workspaceId,
+      { confirmSend: true, draftRevision: 1, expectedServiceRevision: 2 },
+      '2027-01-10T09:02:00Z',
+      ids.proposalVersion1Id,
+      ids.hold1Id,
+    ),
+    { code: 'currency_mismatch', status: 422 },
+  )
+
+  // Mismatched customItem currency propagates evaluatePricing's 422 currency_mismatch instead of throwing.
+  const badItem = {
+    ...cases.validSchemas[1].payload.draft,
+    customItems: [
+      {
+        ...cases.validSchemas[1].payload.draft.customItems[0],
+        unitRule: { kind: 'fixed', unitAmount: { amount: 15000, currency: 'USD' } },
+      },
+    ],
+  }
+  service.saveDraft(
+    ids.workspaceId,
+    { draft: badItem, expectedDraftRevision: 1, saveKind: 'manual' },
+    '2027-01-10T09:03:00Z',
+  )
+  assert.equal(
+    service.preview(
+      ids.workspaceId,
+      { draftRevision: 2, expectedServiceRevision: 2 },
+      '2027-01-10T09:04:00Z',
+    ).code,
+    'currency_mismatch',
+  )
+  assert.equal(
+    service.send(
+      ids.workspaceId,
+      { confirmSend: true, draftRevision: 2, expectedServiceRevision: 2 },
+      '2027-01-10T09:05:00Z',
+      ids.proposalVersion1Id,
+      ids.hold1Id,
+    ).code,
+    'currency_mismatch',
+  )
+
+  // Invalid Lexical document returns 422 invalid_terms_document instead of throwing.
+  const badTerms = {
+    ...cases.validSchemas[1].payload.draft,
+    termsDocument: { editor: 'lexical', root: { type: 'root', children: [] }, schemaVersion: 1 },
+  }
+  service.saveDraft(
+    ids.workspaceId,
+    { draft: badTerms, expectedDraftRevision: 2, saveKind: 'manual' },
+    '2027-01-10T09:06:00Z',
+  )
+  const termsPreview = service.preview(
+    ids.workspaceId,
+    { draftRevision: 3, expectedServiceRevision: 2 },
+    '2027-01-10T09:07:00Z',
+  )
+  assert.equal(termsPreview.status, 422)
+  assert.equal(termsPreview.code, 'invalid_terms_document')
+  const termsSend = service.send(
+    ids.workspaceId,
+    { confirmSend: true, draftRevision: 3, expectedServiceRevision: 2 },
+    '2027-01-10T09:08:00Z',
+    ids.proposalVersion1Id,
+    ids.hold1Id,
+  )
+  assert.equal(termsSend.status, 422)
+  assert.equal(termsSend.code, 'invalid_terms_document')
+
+  // Unknown sourceSuggestionId returns 422 instead of throwing.
+  const unknownLinked = {
+    ...cases.validSchemas[1].payload.draft,
+    customItems: [
+      {
+        ...cases.validSchemas[1].payload.draft.customItems[0],
+        sourceSuggestionId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1',
+      },
+    ],
+  }
+  service.saveDraft(
+    ids.workspaceId,
+    { draft: unknownLinked, expectedDraftRevision: 3, saveKind: 'manual' },
+    '2027-01-10T09:09:00Z',
+  )
+  assert.equal(
+    service.preview(
+      ids.workspaceId,
+      { draftRevision: 4, expectedServiceRevision: 2 },
+      '2027-01-10T09:10:00Z',
+    ).status,
+    422,
+  )
+
+  // Valid suggestion-linked customItem succeeds in both preview and send with no new analysis run.
+  const validLinked = {
+    ...cases.validSchemas[1].payload.draft,
+    customItems: [
+      {
+        ...cases.validSchemas[1].payload.draft.customItems[0],
+        sourceSuggestionId: suggestionId,
+      },
+    ],
+  }
+  service.saveDraft(
+    ids.workspaceId,
+    { draft: validLinked, expectedDraftRevision: 4, saveKind: 'manual' },
+    '2027-01-10T09:11:00Z',
+  )
+  const linkedPreview = service.preview(
+    ids.workspaceId,
+    { draftRevision: 5, expectedServiceRevision: 2 },
+    '2027-01-10T09:12:00Z',
+  )
+  assert.equal(linkedPreview.status, 200)
+  assert.equal(linkedPreview.body.pricingSnapshot.customItems[0].sourceSuggestionId, suggestionId)
+  const linkedSend = service.send(
+    ids.workspaceId,
+    { confirmSend: true, draftRevision: 5, expectedServiceRevision: 2 },
+    '2027-01-10T09:13:00Z',
+    ids.proposalVersion1Id,
+    ids.hold1Id,
+  )
+  assert.equal(linkedSend.status, 201)
+  assert.equal(linkedSend.body.pricingSnapshot.customItems[0].sourceSuggestionId, suggestionId)
+})
+
+test('preview excludes logically expired Holds without mutating state', () => {
+  const { ids } = cases.fixtures
+  const base = makeBaseState()
+  base.capacity.peakCount = 1
+  base.intendedUse = 'Personal portfolio use only'
+  const service = createReferenceProposalService(base)
+
+  const datedDraft = {
+    ...cases.validSchemas[1].payload.draft,
+    validityHours: 24,
+  }
+  assert.equal(
+    service.saveDraft(
+      ids.workspaceId,
+      { draft: datedDraft, expectedDraftRevision: 0, saveKind: 'manual' },
+      '2027-01-10T09:00:00Z',
+    ).status,
+    201,
+  )
+  const sent = service.send(
+    ids.workspaceId,
+    { confirmSend: true, draftRevision: 1, expectedServiceRevision: 2 },
+    '2027-01-10T09:00:00Z',
+    ids.proposalVersion1Id,
+    ids.hold1Id,
+  )
+  assert.equal(sent.status, 201)
+  assert.equal(service.state.activeHold.status, 'Active')
+
+  // Before expiry, dated preview replaces the active Hold.
+  const beforeExpiry = service.preview(
+    ids.workspaceId,
+    { draftRevision: 1, expectedServiceRevision: 2 },
+    '2027-01-11T08:59:59Z',
+  )
+  assert.equal(beforeExpiry.body.holdEffect, 'replace_active_hold')
+
+  // At expiry without a lazy-expiry read, dated preview creates a tentative Hold and does not mutate state.
+  const atExpiryDated = service.preview(
+    ids.workspaceId,
+    { draftRevision: 1, expectedServiceRevision: 2 },
+    '2027-01-11T09:00:00Z',
+  )
+  assert.equal(atExpiryDated.body.holdEffect, 'create_tentative_hold')
+  assert.equal(service.state.activeHold.status, 'Active')
+  assert.equal(service.state.versions[0].status, 'Valid')
+
+  // Undated draft after expiry reports no_hold instead of release_active_hold.
+  assert.equal(
+    service.saveDraft(
+      ids.workspaceId,
+      {
+        draft: { ...datedDraft, schedule: { dateFlexibility: 'Q1 2027', kind: 'undated' } },
+        expectedDraftRevision: 1,
+        saveKind: 'manual',
+      },
+      '2027-01-11T09:01:00Z',
+    ).status,
+    200,
+  )
+  const atExpiryUndated = service.preview(
+    ids.workspaceId,
+    { draftRevision: 2, expectedServiceRevision: 2 },
+    '2027-01-11T09:02:00Z',
+  )
+  assert.equal(atExpiryUndated.body.holdEffect, 'no_hold')
+  assert.equal(service.state.activeHold.status, 'Active')
+  assert.equal(service.state.versions[0].status, 'Valid')
+})
+
+test('bundled operation 409 response schemas enforce specialized stale and confirmation payloads', () => {
+  const bundle = loadBundledHttpV2()
+  const ajv = createAjv()
+  const bundleId = 'http-v2/openapi.json'
+  ajv.addSchema(bundle, bundleId)
+
+  const escapePtr = segment => segment.replaceAll('~', '~0').replaceAll('/', '~1')
+  const get409Validator = (pathKey, method) => {
+    const ref = `${bundleId}#/paths/${escapePtr(pathKey)}/${method}/responses/409/content/application~1problem+json/schema`
+    const validate = ajv.getSchema(ref)
+    assert.ok(validate, `missing 409 schema for ${method} ${pathKey}`)
+    return validate
+  }
+
+  const save409 = get409Validator('/workspace/commissions/{commissionId}/draft', 'put')
+  const preview409 = get409Validator(
+    '/workspace/commissions/{commissionId}/proposals/preview',
+    'post',
+  )
+  const send409 = get409Validator('/workspace/commissions/{commissionId}/proposals', 'post')
+
+  const staleDraft = cases.validSchemas.find(e => e.def === 'StaleDraftConflictProblem').payload
+  const { currentDraft: _omitDraft, ...staleWithoutDraft } = staleDraft
+  const commissionNotOpen = {
+    type: 'https://beresin.example/problems/commission-not-open',
+    code: 'commission_not_open',
+    status: 409,
+    title: 'Commission is not open',
+  }
+  const serviceMismatch = {
+    type: 'https://beresin.example/problems/service-revision-mismatch',
+    code: 'service_revision_mismatch',
+    status: 409,
+    title: 'Service revision mismatch',
+  }
+  const confirmReq = cases.validSchemas.find(e => e.def === 'SendProposalVersionRequest').payload
+  const capRequired = {
+    type: 'https://beresin.example/problems/capacity-confirmation-required',
+    capacityEvidence: confirmReq.capacityConfirmation.evidence,
+    code: 'capacity_confirmation_required',
+    status: 409,
+    title: 'Over-capacity confirmation required',
+    usageRightsEvidence: confirmReq.usageRightsConfirmation.evidence,
+  }
+  const { capacityEvidence: _omitCap, ...capMissingCapacity } = capRequired
+  const { usageRightsEvidence: _omitRights, ...capMissingRights } = capRequired
+
+  // saveCommissionDraft 409
+  assert.equal(save409(staleDraft), true)
+  assert.equal(save409(commissionNotOpen), true)
+  assert.equal(save409(staleWithoutDraft), false)
+  assert.equal(save409(serviceMismatch), false)
+  assert.equal(save409(capRequired), false)
+  assert.equal(save409({ ...commissionNotOpen, status: 422 }), false)
+
+  // previewProposalSend 409
+  assert.equal(preview409(staleDraft), true)
+  assert.equal(preview409(commissionNotOpen), true)
+  assert.equal(preview409(serviceMismatch), true)
+  assert.equal(preview409(staleWithoutDraft), false)
+  assert.equal(preview409(capRequired), false)
+
+  // sendProposalVersion 409
+  assert.equal(send409(staleDraft), true)
+  assert.equal(send409(commissionNotOpen), true)
+  assert.equal(send409(serviceMismatch), true)
+  assert.equal(send409(capRequired), true)
+  assert.equal(send409(staleWithoutDraft), false)
+  assert.equal(send409(capMissingCapacity), false)
+  assert.equal(send409(capMissingRights), false)
+  assert.equal(
+    send409({
+      ...capRequired,
+      code: 'capacity_confirmation_invalidated',
+    }),
+    false,
+  )
+  assert.equal(
+    send409({
+      ...capRequired,
+      code: 'usage_rights_confirmation_invalidated',
+    }),
+    false,
+  )
+  assert.equal(send409({ ...commissionNotOpen, code: 'unexpected_conflict' }), false)
 })
