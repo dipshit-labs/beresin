@@ -1,0 +1,897 @@
+import addFormats from 'ajv-formats'
+import Ajv2020 from 'ajv/dist/2020.js'
+import assert from 'node:assert/strict'
+import { globSync, readFileSync } from 'node:fs'
+// oxlint-disable-next-line vitest/no-import-node-test -- The contract check runs directly on Node.js.
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const readJson = (path, base = import.meta.url) =>
+  JSON.parse(readFileSync(new URL(path, base), 'utf8'))
+
+const agreementSchema = readJson('./schemas/agreement.schema.json')
+const lexicalTermsSchema = readJson('../../service-authoring/v2/schemas/lexical-terms.schema.json')
+const serviceAuthoringSchema = readJson(
+  '../../service-authoring/v2/schemas/service-authoring.schema.json',
+)
+const conformance = readJson('./conformance-cases.json')
+
+const ajv = new Ajv2020({ allErrors: true, strict: true })
+addFormats(ajv)
+
+const messagingSchemaDir = new URL('../../messaging/v2/schemas/', import.meta.url)
+for (const file of globSync('*.schema.json', { cwd: fileURLToPath(messagingSchemaDir) })) {
+  const schema = readJson(file, messagingSchemaDir)
+  ajv.addSchema(schema)
+  ajv.addSchema(schema, `https://schemas.beresin.example/messaging/v2/schemas/${file}`)
+}
+ajv.addSchema(lexicalTermsSchema)
+ajv.addSchema(
+  lexicalTermsSchema,
+  'https://schemas.beresin.example/service-authoring/v2/schemas/lexical-terms.schema.json',
+)
+ajv.addSchema(serviceAuthoringSchema)
+ajv.addSchema(
+  serviceAuthoringSchema,
+  'https://schemas.beresin.example/service-authoring/v2/schemas/service-authoring.schema.json',
+)
+ajv.addSchema(agreementSchema)
+
+function getValidator(defName) {
+  const validate = ajv.getSchema(`${agreementSchema.$id}#/$defs/${defName}`)
+  assert.ok(validate, `Missing schema definition ${defName}`)
+  return validate
+}
+
+function assertValid(defName, value, label = defName) {
+  const validate = getValidator(defName)
+  assert.equal(
+    validate(value),
+    true,
+    `${label} should be valid: ${JSON.stringify(validate.errors)}`,
+  )
+}
+
+function assertInvalid(defName, value, label = defName) {
+  const validate = getValidator(defName)
+  assert.equal(validate(value), false, `${label} should be rejected`)
+}
+
+const { ids, fixtures } = conformance
+
+const validAgreementDated = {
+  acceptedAt: '2027-01-06T09:00:00Z',
+  agreementDates: { deliveryDate: '2027-01-19', startDate: '2027-01-11' },
+  agreementId: ids.agreementDated,
+  clientAccountId: ids.clientAccount,
+  commissionId: ids.commissionDated,
+  convertedFromHoldId: ids.holdDatedV2,
+  proposalId: ids.proposalDated,
+  proposalVersionId: ids.proposalVersionV2,
+  terms: fixtures.frozenTermsDatedV2,
+  version: 2,
+  workspaceId: ids.workspaceA,
+}
+
+const validAgreementUndated = {
+  acceptedAt: '2027-01-06T12:00:00Z',
+  agreementDates: null,
+  agreementId: ids.agreementUndated,
+  clientAccountId: ids.clientAccount,
+  commissionId: ids.commissionUndated,
+  convertedFromHoldId: null,
+  proposalId: ids.proposalUndated,
+  proposalVersionId: ids.proposalVersionUndatedV1,
+  terms: fixtures.frozenTermsUndated,
+  version: 1,
+  workspaceId: ids.workspaceA,
+}
+
+const validClientAgreementDated = {
+  acceptedAt: '2027-01-06T09:00:00Z',
+  agreementDates: { deliveryDate: '2027-01-19', startDate: '2027-01-11' },
+  agreementId: ids.agreementDated,
+  clientAccountId: ids.clientAccount,
+  commissionId: ids.commissionDated,
+  proposalId: ids.proposalDated,
+  proposalVersionId: ids.proposalVersionV2,
+  terms: fixtures.clientTermsDatedV2,
+  version: 2,
+}
+
+const validProjectDated = {
+  agreementDates: { deliveryDate: '2027-01-19', startDate: '2027-01-11' },
+  agreementId: ids.agreementDated,
+  clientAccountId: ids.clientAccount,
+  commissionId: ids.commissionDated,
+  convertedFromHoldId: ids.holdDatedV2,
+  createdAt: '2027-01-06T09:00:00Z',
+  currentTerms: fixtures.frozenTermsDatedV2,
+  includedRevisionCount: 2,
+  milestones: fixtures.initialMilestones,
+  projectId: ids.projectDated,
+  proposalVersion: fixtures.proposalVersionRefV2,
+  status: 'To Do',
+  usedRevisions: 0,
+  workspaceId: ids.workspaceA,
+}
+
+const validProjectUndated = {
+  agreementDates: null,
+  agreementId: ids.agreementUndated,
+  clientAccountId: ids.clientAccount,
+  commissionId: ids.commissionUndated,
+  convertedFromHoldId: null,
+  createdAt: '2027-01-06T12:00:00Z',
+  currentTerms: fixtures.frozenTermsUndated,
+  includedRevisionCount: 1,
+  milestones: fixtures.initialMilestones,
+  projectId: ids.projectUndated,
+  proposalVersion: fixtures.proposalVersionRefUndated,
+  status: 'To Do',
+  usedRevisions: 0,
+  workspaceId: ids.workspaceA,
+}
+
+const validClientProjectDated = {
+  agreementDates: { deliveryDate: '2027-01-19', startDate: '2027-01-11' },
+  agreementId: ids.agreementDated,
+  commissionId: ids.commissionDated,
+  createdAt: '2027-01-06T09:00:00Z',
+  currentTerms: fixtures.clientTermsDatedV2,
+  includedRevisionCount: 2,
+  milestones: fixtures.initialMilestones,
+  projectId: ids.projectDated,
+  proposalVersion: fixtures.proposalVersionRefV2,
+  status: 'To Do',
+  usedRevisions: 0,
+}
+
+const FORBIDDEN_CLIENT_KEYS = new Set([
+  'workspaceId',
+  'hold',
+  'holdId',
+  'convertedFromHoldId',
+  'capacity',
+  'capacitySoftLimit',
+  'workSchedule',
+  'externalWork',
+  'internalNotes',
+  'draft',
+  'draftRevision',
+  'analysisRuns',
+  'agentGuidance',
+  'privatePolicyGuidance',
+  'effectivePolicyRef',
+  'sourcePolicyRef',
+  'fieldSources',
+  'termsDocument',
+  'claimToken',
+  'storageKey',
+])
+
+function findForbiddenKeys(value, found = []) {
+  if (!value || typeof value !== 'object') return found
+  if (Array.isArray(value)) {
+    for (const item of value) findForbiddenKeys(item, found)
+    return found
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    if (FORBIDDEN_CLIENT_KEYS.has(key)) found.push(key)
+    findForbiddenKeys(entry, found)
+  }
+  return found
+}
+
+// Pure reference evaluator for the M10.1 contract rules (does not execute Go, HTTP, or PostgreSQL).
+function buildWorld() {
+  return {
+    [ids.commissionDated]: {
+      agreementCount: 0,
+      attachedFiles: new Set([ids.fileAttachedDated]),
+      clientAccountId: ids.clientAccount,
+      clientBound: true,
+      clientEmail: 'rina@client.example',
+      legacyOrigin: 'v2_account',
+      projectCount: 0,
+      status: 'Open',
+      workspaceId: ids.workspaceA,
+      hold: {
+        expiresAt: '2027-01-08T09:00:00Z',
+        proposalVersionId: ids.proposalVersionV2,
+        status: 'Active',
+      },
+      versions: {
+        [ids.proposalVersionV1]: {
+          dated: true,
+          expiresAt: '2027-01-07T09:00:00Z',
+          status: 'Superseded',
+        },
+        [ids.proposalVersionV2]: {
+          dated: true,
+          expiresAt: '2027-01-08T09:00:00Z',
+          status: 'Valid',
+        },
+      },
+    },
+    [ids.commissionLegacyCutover]: {
+      agreementCount: 1,
+      attachedFiles: new Set(),
+      clientAccountId: ids.clientAccount,
+      clientBound: true,
+      clientEmail: 'rina@client.example',
+      hold: null,
+      legacyOrigin: 'v1_explicit_cutover',
+      projectCount: 1,
+      status: 'Agreed',
+      versions: {},
+      workspaceId: ids.workspaceA,
+    },
+    [ids.commissionLegacyIsolated]: {
+      agreementCount: 0,
+      attachedFiles: new Set(),
+      clientAccountId: null,
+      clientBound: false,
+      clientEmail: 'rina@client.example',
+      hold: null,
+      legacyOrigin: 'v1_isolated_legacy',
+      projectCount: 0,
+      status: 'Open',
+      versions: {},
+      workspaceId: ids.workspaceA,
+    },
+    [ids.commissionUndated]: {
+      agreementCount: 0,
+      attachedFiles: new Set(),
+      clientAccountId: ids.clientAccount,
+      clientBound: true,
+      clientEmail: 'rina@client.example',
+      hold: null,
+      legacyOrigin: 'v2_account',
+      projectCount: 0,
+      status: 'Open',
+      workspaceId: ids.workspaceA,
+      versions: {
+        [ids.proposalVersionUndatedV1]: {
+          dated: false,
+          expiresAt: '2027-01-10T09:00:00Z',
+          status: 'Valid',
+        },
+      },
+    },
+  }
+}
+
+function hydrateState(state) {
+  const world = buildWorld()
+  const dated = world[ids.commissionDated]
+  if (state === 'agreed_dated_v2') {
+    dated.status = 'Agreed'
+    dated.versions[ids.proposalVersionV2].status = 'Accepted'
+    dated.hold.status = 'Locked'
+    dated.agreementCount = 1
+    dated.projectCount = 1
+  } else if (state === 'open_dated_declined_v2') {
+    dated.versions[ids.proposalVersionV2].status = 'Declined'
+    dated.hold.status = 'Released'
+  } else if (state === 'open_dated_missing_hold_v2') {
+    dated.hold = null
+  }
+  return world
+}
+
+function checkActorSession(actor, commission) {
+  if (!actor.authenticated) return { code: 'unauthorized', httpStatus: 401 }
+  if (!actor.emailVerified) return { code: 'email_verification_required', httpStatus: 403 }
+  if (!commission) return { code: 'not_found', httpStatus: 404 }
+  return null
+}
+
+function authorize(actor, commission, operation) {
+  const sessionError = checkActorSession(actor, commission)
+  if (sessionError) return sessionError
+
+  const isOwningDesigner =
+    actor.workspaceId !== null && actor.workspaceId === commission.workspaceId
+  const isOwningClient =
+    commission.clientBound &&
+    commission.clientAccountId !== null &&
+    actor.accountId === commission.clientAccountId
+
+  const checkDecision = () => {
+    if (isOwningDesigner && !isOwningClient) {
+      return { code: 'client_role_required', httpStatus: 403 }
+    }
+    return isOwningClient ? null : { code: 'not_found', httpStatus: 404 }
+  }
+  const checks = {
+    accept_proposal: checkDecision,
+    decline_proposal: checkDecision,
+    download_file: () =>
+      isOwningDesigner || isOwningClient ? null : { code: 'not_found', httpStatus: 404 },
+    read_client_commission: () => (isOwningClient ? null : { code: 'not_found', httpStatus: 404 }),
+    read_designer_commission: () =>
+      isOwningDesigner ? null : { code: 'not_found', httpStatus: 404 },
+    update_project_milestone: () => ({ code: 'out_of_scope_project_write', httpStatus: 501 }),
+  }
+  const check = checks[operation]
+  return check ? check() : { code: 'invalid_request', httpStatus: 400 }
+}
+
+function evaluateRead(entry, commission) {
+  if (entry.operation === 'read_client_commission') {
+    const actionable =
+      commission.status === 'Open'
+        ? (Object.entries(commission.versions).find(([, v]) => v.status === 'Valid')?.[0] ?? null)
+        : null
+    const extra =
+      commission.legacyOrigin === 'v1_explicit_cutover'
+        ? { legacyOrigin: commission.legacyOrigin }
+        : { actionableProposalVersionId: actionable }
+    return { httpStatus: 200, projection: 'client', ...extra }
+  }
+  if (entry.operation === 'read_designer_commission') {
+    return {
+      clientBound: commission.clientBound,
+      httpStatus: 200,
+      legacyOrigin: commission.legacyOrigin,
+      projection: 'designer',
+    }
+  }
+  if (!commission.attachedFiles.has(entry.target.fileId)) {
+    return { code: 'not_found', httpStatus: 404 }
+  }
+  return { cacheControl: 'no-store', contentDisposition: 'attachment', httpStatus: 200 }
+}
+
+function rejectNonActionableVersion(commission, version, nowMs) {
+  if (commission.status !== 'Open') return { code: 'commission_not_open', httpStatus: 409 }
+
+  if (version.status === 'Valid' && nowMs >= Date.parse(version.expiresAt)) {
+    version.status = 'Expired'
+    if (commission.hold && commission.hold.status === 'Active') {
+      commission.hold.status = 'Released'
+    }
+    return {
+      agreementCount: commission.agreementCount,
+      code: 'proposal_version_expired',
+      holdStatus: commission.hold?.status ?? null,
+      httpStatus: 409,
+      projectCount: commission.projectCount,
+      proposalStatus: version.status,
+    }
+  }
+
+  const terminalCodes = {
+    Declined: 'proposal_version_declined',
+    Expired: 'proposal_version_expired',
+    Superseded: 'proposal_version_superseded',
+  }
+  const code = terminalCodes[version.status]
+  if (!code) return null
+  return {
+    agreementCount: commission.agreementCount,
+    code,
+    httpStatus: 409,
+    projectCount: commission.projectCount,
+  }
+}
+
+function applyDecision(entry, commission, version, nowMs) {
+  if (entry.operation === 'decline_proposal') {
+    version.status = 'Declined'
+    if (commission.hold && commission.hold.status === 'Active') {
+      commission.hold.status = 'Released'
+    }
+    return {
+      agreementCount: commission.agreementCount,
+      commissionStatus: commission.status,
+      holdStatus: commission.hold?.status ?? null,
+      httpStatus: 200,
+      projectCount: commission.projectCount,
+      proposalStatus: version.status,
+    }
+  }
+
+  const holdInvalid =
+    version.dated &&
+    (!commission.hold ||
+      commission.hold.proposalVersionId !== entry.target.proposalVersionId ||
+      commission.hold.status !== 'Active' ||
+      Date.parse(commission.hold.expiresAt) <= nowMs)
+  if (holdInvalid) {
+    return {
+      agreementCount: commission.agreementCount,
+      code: 'proposal_version_not_actionable',
+      httpStatus: 409,
+      projectCount: commission.projectCount,
+    }
+  }
+
+  if (version.dated) commission.hold.status = 'Locked'
+  version.status = 'Accepted'
+  commission.status = 'Agreed'
+  commission.agreementCount += 1
+  commission.projectCount += 1
+  return {
+    agreementCount: commission.agreementCount,
+    commissionStatus: commission.status,
+    holdStatus: commission.hold?.status ?? null,
+    httpStatus: 200,
+    projectCount: commission.projectCount,
+    projectStatus: 'To Do',
+    proposalStatus: version.status,
+    replayed: false,
+  }
+}
+
+function evaluateCase(entry) {
+  const world = hydrateState(entry.state)
+  const commission = world[entry.target.commissionId]
+  const denied = authorize(entry.actor, commission, entry.operation)
+  if (denied) return denied
+
+  if (entry.operation !== 'accept_proposal' && entry.operation !== 'decline_proposal') {
+    return evaluateRead(entry, commission)
+  }
+
+  if (
+    entry.target.bodyProposalVersionId !== entry.target.proposalVersionId ||
+    entry.target.bodyCommissionId !== entry.target.commissionId
+  ) {
+    return { code: 'invalid_request', httpStatus: 400 }
+  }
+
+  const version = commission.versions[entry.target.proposalVersionId]
+  if (!version) return { code: 'not_found', httpStatus: 404 }
+
+  if (
+    entry.operation === 'accept_proposal' &&
+    commission.status === 'Agreed' &&
+    version.status === 'Accepted'
+  ) {
+    return {
+      agreementCount: commission.agreementCount,
+      commissionStatus: commission.status,
+      holdStatus: commission.hold?.status ?? null,
+      httpStatus: 200,
+      projectCount: commission.projectCount,
+      projectStatus: 'To Do',
+      proposalStatus: version.status,
+      replayed: true,
+    }
+  }
+
+  const nowMs = Date.parse(entry.now)
+  const rejected = rejectNonActionableVersion(commission, version, nowMs)
+  if (rejected) return rejected
+
+  return applyDecision(entry, commission, version, nowMs)
+}
+
+function stepAcceptV2(commission) {
+  const v2 = commission.versions[ids.proposalVersionV2]
+  if (commission.status === 'Agreed' && v2.status === 'Accepted') return { code: null, status: 200 }
+  if (commission.status !== 'Open') return { code: 'commission_not_open', status: 409 }
+  if (v2.status === 'Superseded') return { code: 'proposal_version_superseded', status: 409 }
+  if (v2.status === 'Declined') return { code: 'proposal_version_declined', status: 409 }
+
+  commission.hold.status = 'Locked'
+  v2.status = 'Accepted'
+  commission.status = 'Agreed'
+  commission.agreementCount = 1
+  commission.projectCount = 1
+  return { code: null, status: 200 }
+}
+
+function stepSendV3(commission) {
+  if (commission.status !== 'Open') return { code: 'commission_not_open', status: 409 }
+  const v3Id = '30000000-0000-4000-8000-000000000604'
+  commission.versions[ids.proposalVersionV2].status = 'Superseded'
+  commission.versions[v3Id] = { dated: true, expiresAt: '2027-01-09T09:00:00Z', status: 'Valid' }
+  commission.hold = {
+    expiresAt: '2027-01-09T09:00:00Z',
+    proposalVersionId: v3Id,
+    status: 'Active',
+  }
+  return { code: null, status: 201 }
+}
+
+function stepDeclineV2(commission) {
+  const v2 = commission.versions[ids.proposalVersionV2]
+  if (v2.status === 'Declined') return { code: 'proposal_version_declined', status: 409 }
+  v2.status = 'Declined'
+  commission.hold.status = 'Released'
+  return { code: null, status: 200 }
+}
+
+function runSerializedPair(initialState, ops) {
+  const commission = hydrateState(initialState)[ids.commissionDated]
+  const handlers = {
+    accept_v2: stepAcceptV2,
+    decline_v2: stepDeclineV2,
+    request_changes_v2: stepDeclineV2,
+    send_v3: stepSendV3,
+  }
+  const results = ops.map(op => handlers[op](commission))
+  return {
+    agreementCount: commission.agreementCount,
+    codes: results.map(r => r.code),
+    holdStatus: commission.hold?.status ?? null,
+    projectCount: commission.projectCount,
+    statuses: results.map(r => r.status),
+  }
+}
+
+test('upstream FrozenProposalTermsSnapshot and PublicResolvedLexicalTermsDocument validate fixtures', () => {
+  const validateFrozen = ajv.getSchema(
+    `${serviceAuthoringSchema.$id}#/$defs/FrozenProposalTermsSnapshot`,
+  )
+  const validatePublicLexical = ajv.getSchema(
+    `${lexicalTermsSchema.$id}#/$defs/PublicResolvedLexicalTermsDocument`,
+  )
+  assert.ok(validateFrozen)
+  assert.ok(validatePublicLexical)
+  assert.equal(
+    validateFrozen(fixtures.frozenTermsDatedV2),
+    true,
+    JSON.stringify(validateFrozen.errors),
+  )
+  assert.equal(
+    validateFrozen(fixtures.frozenTermsUndated),
+    true,
+    JSON.stringify(validateFrozen.errors),
+  )
+  assert.equal(
+    validatePublicLexical(fixtures.clientTermsDatedV2.resolvedTerms),
+    true,
+    JSON.stringify(validatePublicLexical.errors),
+  )
+  assert.equal(
+    validatePublicLexical(fixtures.clientTermsUndated.resolvedTerms),
+    true,
+    JSON.stringify(validatePublicLexical.errors),
+  )
+})
+
+test('ProposalVersionRef and exact-version decision requests accept valid shapes and reject mismatches', () => {
+  assertValid('ProposalVersionRef', fixtures.proposalVersionRefV2)
+  assertInvalid(
+    'ProposalVersionRef',
+    { ...fixtures.proposalVersionRefV2, kind: 'Proposal' },
+    'wrong kind',
+  )
+  assertInvalid(
+    'ProposalVersionRef',
+    { ...fixtures.proposalVersionRefV2, version: 0 },
+    'zero version',
+  )
+  assertInvalid(
+    'ProposalVersionRef',
+    { ...fixtures.proposalVersionRefV2, extra: true },
+    'extra property',
+  )
+
+  assertValid('AcceptProposalRequest', { proposalVersion: fixtures.proposalVersionRefV2 })
+  assertInvalid('AcceptProposalRequest', {}, 'missing proposalVersion')
+  assertInvalid(
+    'AcceptProposalRequest',
+    { confirm: true, proposalVersion: fixtures.proposalVersionRefV2 },
+    'extra accept field',
+  )
+
+  assertValid('DeclineProposalRequest', {
+    decision: 'Decline',
+    proposalVersion: fixtures.proposalVersionRefV2,
+  })
+  assertValid('DeclineProposalRequest', {
+    decision: 'Decline',
+    note: 'Budget changed this quarter.',
+    proposalVersion: fixtures.proposalVersionRefV2,
+  })
+  assertValid('DeclineProposalRequest', {
+    decision: 'RequestChanges',
+    note: 'Please move delivery to January 22.',
+    proposalVersion: fixtures.proposalVersionRefV2,
+  })
+  assertInvalid(
+    'DeclineProposalRequest',
+    { decision: 'RequestChanges', proposalVersion: fixtures.proposalVersionRefV2 },
+    'RequestChanges missing note',
+  )
+  assertInvalid(
+    'DeclineProposalRequest',
+    { decision: 'RequestChanges', note: '   ', proposalVersion: fixtures.proposalVersionRefV2 },
+    'RequestChanges blank note',
+  )
+  assertInvalid(
+    'DeclineProposalRequest',
+    {
+      decision: 'RequestChanges',
+      note: 'a'.repeat(1001),
+      proposalVersion: fixtures.proposalVersionRefV2,
+    },
+    'note over 1000 chars',
+  )
+  assertInvalid(
+    'DeclineProposalRequest',
+    { decision: 'Accept', proposalVersion: fixtures.proposalVersionRefV2 },
+    'wrong decision enum',
+  )
+})
+
+test('AgreementRecord, ProjectIdentityBasis, and ProposalAcceptanceResult enforce dated Hold conversion invariants', () => {
+  assertValid('AgreementRecord', validAgreementDated, 'dated AgreementRecord')
+  assertValid('AgreementRecord', validAgreementUndated, 'undated AgreementRecord')
+  assertInvalid(
+    'AgreementRecord',
+    { ...validAgreementDated, convertedFromHoldId: null },
+    'dated Agreement missing convertedFromHoldId',
+  )
+  assertInvalid(
+    'AgreementRecord',
+    { ...validAgreementUndated, convertedFromHoldId: ids.holdDatedV2 },
+    'undated Agreement with convertedFromHoldId',
+  )
+
+  assertValid('ProjectIdentityBasis', validProjectDated, 'dated ProjectIdentityBasis')
+  assertValid('ProjectIdentityBasis', validProjectUndated, 'undated ProjectIdentityBasis')
+  assertInvalid(
+    'ProjectIdentityBasis',
+    { ...validProjectDated, status: 'In Progress' },
+    'non-initial status',
+  )
+  assertInvalid(
+    'ProjectIdentityBasis',
+    { ...validProjectDated, usedRevisions: 1 },
+    'non-zero usedRevisions',
+  )
+  assertInvalid(
+    'ProjectIdentityBasis',
+    {
+      ...validProjectDated,
+      milestones: [{ ...fixtures.initialMilestones[0], status: 'Done' }],
+    },
+    'non-Pending initial milestone',
+  )
+
+  assertValid(
+    'ProposalAcceptanceResult',
+    { agreement: validAgreementDated, hold: fixtures.holdLockedV2, project: validProjectDated },
+    'dated acceptance with Locked hold',
+  )
+  assertValid(
+    'ProposalAcceptanceResult',
+    { agreement: validAgreementUndated, hold: null, project: validProjectUndated },
+    'undated acceptance with null hold',
+  )
+  assertInvalid(
+    'ProposalAcceptanceResult',
+    { agreement: validAgreementDated, hold: fixtures.holdActiveV2, project: validProjectDated },
+    'dated acceptance with Active hold',
+  )
+  assertInvalid(
+    'ProposalAcceptanceResult',
+    { agreement: validAgreementDated, hold: null, project: validProjectDated },
+    'dated acceptance with null hold',
+  )
+  assertInvalid(
+    'ProposalAcceptanceResult',
+    { agreement: validAgreementUndated, hold: fixtures.holdLockedV2, project: validProjectUndated },
+    'undated acceptance with non-null hold',
+  )
+})
+
+test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and internal policy references', () => {
+  const clientAcceptance = {
+    agreement: validClientAgreementDated,
+    project: validClientProjectDated,
+  }
+  assertValid('ClientProposalAcceptanceResult', clientAcceptance)
+  assert.deepEqual(findForbiddenKeys(clientAcceptance), [])
+
+  assertInvalid(
+    'ClientProposalAcceptanceResult',
+    { ...clientAcceptance, hold: fixtures.holdLockedV2 },
+    'leaked hold on client acceptance',
+  )
+  assertInvalid(
+    'ClientAgreementView',
+    { ...validClientAgreementDated, workspaceId: ids.workspaceA },
+    'leaked workspaceId on client agreement',
+  )
+  assertInvalid(
+    'ClientAgreementView',
+    { ...validClientAgreementDated, convertedFromHoldId: ids.holdDatedV2 },
+    'leaked convertedFromHoldId on client agreement',
+  )
+  assertInvalid(
+    'ClientTermsProjection',
+    fixtures.frozenTermsDatedV2,
+    'leaked effectivePolicyRef/sourcePolicyRef on client terms',
+  )
+
+  const clientProposalView = {
+    agreementDates: { deliveryDate: '2027-01-19', startDate: '2027-01-11' },
+    expiresAt: '2027-01-08T09:00:00Z',
+    ref: fixtures.proposalVersionRefV2,
+    sentAt: '2027-01-05T09:00:00Z',
+    status: 'Valid',
+    terms: fixtures.clientTermsDatedV2,
+  }
+  assertValid('ClientProposalVersionView', clientProposalView)
+  assertInvalid(
+    'ClientProposalVersionView',
+    { ...clientProposalView, status: 'Declined' },
+    'Declined without decline record',
+  )
+  assertInvalid(
+    'ClientProposalVersionView',
+    {
+      ...clientProposalView,
+      decline: { decision: 'Decline', declinedAt: '2027-01-06T09:00:00Z' },
+    },
+    'Valid with decline record',
+  )
+
+  const designerProposalViewUndated = {
+    agreementDates: null,
+    expiresAt: '2027-01-10T09:00:00Z',
+    hold: null,
+    ref: fixtures.proposalVersionRefUndated,
+    sentAt: '2027-01-06T09:00:00Z',
+    status: 'Valid',
+    terms: fixtures.frozenTermsUndated,
+  }
+  assertValid('DesignerProposalVersionView', designerProposalViewUndated)
+  assertInvalid(
+    'DesignerProposalVersionView',
+    { ...designerProposalViewUndated, hold: fixtures.holdActiveV2 },
+    'undated designer proposal with non-null hold',
+  )
+
+  const clientCommission = {
+    activeView: 'client',
+    agreement: null,
+    clientAccountId: ids.clientAccount,
+    commissionId: ids.commissionDated,
+    createdAt: '2027-01-04T09:00:00Z',
+    files: [fixtures.fileMetadataAttached],
+    latestProposalVersion: clientProposalView,
+    legacyAccess: { guestTokenAccepted: false, origin: 'v2_account' },
+    project: null,
+    proposalHistory: [clientProposalView],
+    stableUrl: `/commissions/${ids.commissionDated}`,
+    status: 'Open',
+    updatedAt: '2027-01-05T09:00:00Z',
+    availableActions: {
+      actionableProposalVersionId: ids.proposalVersionV2,
+      canAcceptProposal: true,
+      canDeclineProposal: true,
+      canRequestChanges: true,
+    },
+  }
+  assertValid('PrivateCommissionClientView', clientCommission)
+  assert.deepEqual(findForbiddenKeys(clientCommission), [])
+
+  assertInvalid(
+    'PrivateCommissionClientView',
+    { ...clientCommission, legacyAccess: { guestTokenAccepted: true, origin: 'v2_account' } },
+    'guestTokenAccepted true rejected',
+  )
+  assertInvalid(
+    'PrivateCommissionClientView',
+    {
+      ...clientCommission,
+      availableActions: {
+        actionableProposalVersionId: null,
+        canAcceptProposal: true,
+        canDeclineProposal: false,
+        canRequestChanges: false,
+      },
+    },
+    'inconsistent availableActions',
+  )
+
+  assertValid('PrivateCommissionDesignerView', {
+    activeView: 'designer',
+    agreement: null,
+    clientAccountId: null,
+    commissionId: ids.commissionLegacyIsolated,
+    createdAt: '2026-12-20T09:00:00Z',
+    files: [],
+    hold: null,
+    latestProposalVersion: null,
+    legacyAccess: { clientBound: false, guestTokenAccepted: false, origin: 'v1_isolated_legacy' },
+    project: null,
+    proposalHistory: [],
+    stableUrl: `/workspace/inbox/${ids.commissionLegacyIsolated}`,
+    status: 'Open',
+    updatedAt: '2026-12-20T09:00:00Z',
+    workspaceId: ids.workspaceA,
+  })
+})
+
+test('PrivateFileMetadata, PrivateFileDownloadGrant, and Problem enforce security invariants', () => {
+  assertValid('PrivateFileMetadata', fixtures.fileMetadataAttached)
+  assertInvalid(
+    'PrivateFileMetadata',
+    { ...fixtures.fileMetadataAttached, storageKey: 'private/commissions/ref.png' },
+    'leaked storageKey',
+  )
+  assertInvalid(
+    'PrivateFileMetadata',
+    { ...fixtures.fileMetadataAttached, claimToken: 'secret-claim-token' },
+    'leaked claimToken',
+  )
+
+  const validGrant = {
+    cacheControl: 'no-store',
+    contentDisposition: 'attachment',
+    contentType: fixtures.fileMetadataAttached.contentType,
+    downloadUrl: 'https://storage.beresin.example/private/signed?X-Amz-Expires=300',
+    expiresAt: '2027-01-06T09:05:00Z',
+    fileId: fixtures.fileMetadataAttached.fileId,
+    fileName: fixtures.fileMetadataAttached.fileName,
+    sizeBytes: fixtures.fileMetadataAttached.sizeBytes,
+  }
+  assertValid('PrivateFileDownloadGrant', validGrant)
+  assertInvalid(
+    'PrivateFileDownloadGrant',
+    { ...validGrant, downloadUrl: 'http://storage.beresin.example/private/signed' },
+    'insecure http downloadUrl',
+  )
+  assertInvalid(
+    'PrivateFileDownloadGrant',
+    { ...validGrant, cacheControl: 'public, max-age=60' },
+    'cacheable download grant',
+  )
+  assertInvalid(
+    'PrivateFileDownloadGrant',
+    { ...validGrant, contentDisposition: 'inline' },
+    'inline download grant',
+  )
+
+  assertValid('Problem', {
+    type: 'https://errors.beresin.example/problems/proposal_version_superseded',
+    code: 'proposal_version_superseded',
+    detail: 'This Proposal Version has been replaced and cannot be accepted.',
+    status: 409,
+    title: 'Conflict',
+  })
+  assertInvalid(
+    'Problem',
+    {
+      type: 'https://errors.beresin.example/problems/bad',
+      code: 'NotSnakeCase',
+      status: 409,
+      title: 'Conflict',
+    },
+    'invalid problem code casing',
+  )
+})
+
+test('access, file authorization, role switching, legacy isolation, and decision rules match conformance cases', () => {
+  assert.ok(conformance.accessAndDecisionCases.length >= 25)
+  for (const entry of conformance.accessAndDecisionCases) {
+    assert.deepEqual(evaluateCase(entry), entry.expect, `Failed case: ${entry.name}`)
+  }
+})
+
+test('concurrent decision pairs serialize on Commission lock without duplicate Agreements or Projects', () => {
+  for (const entry of conformance.concurrencyCases) {
+    const result = runSerializedPair(entry.initialState, entry.operations)
+    const expectedStatuses = entry.expectedStatuses ?? entry.expectedWinnerStatuses
+    assert.deepEqual(result.statuses, expectedStatuses, `Status mismatch for ${entry.name}`)
+    if (entry.expectedSecondCode) {
+      assert.equal(
+        result.codes[1],
+        entry.expectedSecondCode,
+        `Second code mismatch for ${entry.name}`,
+      )
+    }
+    assert.equal(result.agreementCount, entry.expectedAgreementCount, entry.name)
+    assert.equal(result.projectCount, entry.expectedProjectCount, entry.name)
+    assert.equal(result.holdStatus, entry.expectedHoldStatus, entry.name)
+  }
+})
