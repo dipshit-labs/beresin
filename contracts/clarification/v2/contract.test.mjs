@@ -97,6 +97,13 @@ function checkEvidenceRecord(record) {
     verifiedSnapshot.kind,
     `Snapshot kind must match citation locator kind for ${record.citationId}`,
   )
+  if (citation.locator.kind === 'Field' || citation.locator.kind === 'CalculationLine') {
+    assert.equal(
+      citation.locator.pointer,
+      verifiedSnapshot.pointer,
+      `Snapshot pointer must match citation locator pointer for ${record.citationId}`,
+    )
+  }
   if (citation.locator.kind === 'Block') {
     assert.equal(citation.locator.blockId, verifiedSnapshot.blockId)
     assert.equal(citation.locator.quote, verifiedSnapshot.quote)
@@ -108,7 +115,31 @@ function checkEvidenceRecord(record) {
   if (citation.locator.kind === 'FileRegion') {
     assert.ok(citation.locator.left < citation.locator.right, 'FileRegion left must precede right')
     assert.ok(citation.locator.top < citation.locator.bottom, 'FileRegion top must precede bottom')
-    assert.equal(citation.locator.page, verifiedSnapshot.page)
+    assert.equal(
+      citation.locator.page,
+      verifiedSnapshot.page,
+      `FileRegion snapshot page must match citation locator for ${record.citationId}`,
+    )
+    assert.equal(
+      citation.locator.left,
+      verifiedSnapshot.left,
+      `FileRegion snapshot left must match citation locator for ${record.citationId}`,
+    )
+    assert.equal(
+      citation.locator.top,
+      verifiedSnapshot.top,
+      `FileRegion snapshot top must match citation locator for ${record.citationId}`,
+    )
+    assert.equal(
+      citation.locator.right,
+      verifiedSnapshot.right,
+      `FileRegion snapshot right must match citation locator for ${record.citationId}`,
+    )
+    assert.equal(
+      citation.locator.bottom,
+      verifiedSnapshot.bottom,
+      `FileRegion snapshot bottom must match citation locator for ${record.citationId}`,
+    )
   }
   if (sourceFreshness === 'superseded' && 'revision' in citation.source) {
     assert.ok(
@@ -138,7 +169,7 @@ function checkRoundQuestions(questions) {
   return questionIds
 }
 
-function checkAnsweredRound(round, questionIds) {
+function checkAnsweredRound(round, questionIds, runsById, expectedReplies) {
   const answeredIds = new Set()
   for (const answer of round.answers) {
     assert.ok(questionIds.has(answer.questionId), 'Answer references unknown questionId')
@@ -159,11 +190,38 @@ function checkAnsweredRound(round, questionIds) {
   if (round.originCommandId) {
     assert.notEqual(round.disposition.triggeredCommandId, round.originCommandId)
   }
+  assert.equal(
+    round.disposition.replyRevision,
+    round.replyRevision,
+    'Answered disposition replyRevision must match round replyRevision',
+  )
+  const triggeredRun = runsById.get(round.disposition.triggeredRunId)
+  assert.ok(
+    triggeredRun,
+    `Answered disposition triggeredRunId must exist in runs: ${round.disposition.triggeredRunId}`,
+  )
+  assert.ok(triggeredRun.commandId, 'Triggered run must have a commandId')
+  assert.equal(
+    triggeredRun.commandId,
+    round.disposition.triggeredCommandId,
+    'Answered disposition triggeredCommandId must match triggered run commandId',
+  )
+  assert.deepEqual(
+    triggeredRun.input.replies,
+    expectedReplies,
+    'Triggered run input replies must match ordered committed replies through this round',
+  )
+  assert.equal(
+    triggeredRun.input.autonomousRoundAvailable,
+    false,
+    'Reply-triggered run must have autonomousRoundAvailable set to false',
+  )
 }
 
 function checkClarificationHistory(projection) {
   const rounds = projection.clarifications
   const roundIds = new Map()
+  const runsById = new Map(projection.runs.map(run => [run.runId, run]))
   const committedReplies = []
   let pendingCount = 0
   let autonomousCount = 0
@@ -180,11 +238,11 @@ function checkClarificationHistory(projection) {
 
     const questionIds = checkRoundQuestions(round.questions)
     if (round.status === 'answered') {
-      checkAnsweredRound(round, questionIds)
       committedReplies.push({
         clarificationId: round.clarificationId,
         replyRevision: round.replyRevision,
       })
+      checkAnsweredRound(round, questionIds, runsById, committedReplies)
     }
   }
 
@@ -219,6 +277,8 @@ function checkClarificationHistory(projection) {
   )
 }
 
+const CALCULATION_SOURCE_KINDS = new Set(['QuoteCalculation', 'ScheduleCalculation'])
+
 function checkLatestResult(latestResult) {
   const citationMap = new Map()
   for (const record of latestResult.citations) {
@@ -241,7 +301,17 @@ function checkLatestResult(latestResult) {
   const checkIds = ids => {
     for (const id of ids) assert.ok(citationMap.has(id), `Unresolved citationId: ${id}`)
   }
-  for (const f of latestResult.findings) checkIds(f.citationIds)
+  for (const f of latestResult.findings) {
+    checkIds(f.citationIds)
+    if (f.kind === 'Calculation') {
+      assert.ok(
+        f.citationIds.some(id =>
+          CALCULATION_SOURCE_KINDS.has(citationMap.get(id).citation.source.kind),
+        ),
+        'Calculation finding must cite a QuoteCalculation or ScheduleCalculation source',
+      )
+    }
+  }
   for (const u of latestResult.unknowns) checkIds(u.citationIds)
   for (const a of latestResult.requiredActions) checkIds(a.citationIds)
   for (const p of latestResult.policyOnlyFeeSuggestions) {
@@ -278,28 +348,53 @@ test('authorized Designer projection satisfies schema, lifecycle, attribution, a
   checkDesignerProjection(fixtures.designerProjectionValid)
 })
 
-test('Client projection is strictly redacted and matches sent Clarification rounds', () => {
-  assertValid('ClientClarificationProjection', fixtures.clientProjectionValid)
-  assertNoForbiddenKeys(fixtures.clientProjectionValid, FORBIDDEN_CLIENT_KEYS)
-
-  const designerById = new Map(
-    fixtures.designerProjectionValid.clarifications.map(r => [r.clarificationId, r]),
-  )
-  const visibleRounds = [
-    ...fixtures.clientProjectionValid.clarificationHistory,
-    ...(fixtures.clientProjectionValid.pendingClarification
-      ? [fixtures.clientProjectionValid.pendingClarification]
-      : []),
-  ]
-  for (const round of visibleRounds) {
-    const source = designerById.get(round.clarificationId)
-    assert.ok(source, 'Client round must exist in Designer history')
-    assert.equal(round.status, source.status)
-    assert.deepEqual(
-      round.questions.map(({ order, questionId, text }) => ({ order, questionId, text })),
-      source.questions.map(({ order, questionId, text }) => ({ order, questionId, text })),
-    )
+function toClientRoundView(round) {
+  const view = {
+    clarificationId: round.clarificationId,
+    roundNumber: round.roundNumber,
+    status: round.status,
+    ...(round.language !== undefined ? { language: round.language } : {}),
+    askedAt: round.askedAt,
+    questions: round.questions.map(({ order, questionId, text }) => ({
+      order,
+      questionId,
+      text,
+    })),
   }
+  if (round.status === 'answered') {
+    view.replyRevision = round.replyRevision
+    view.repliedAt = round.repliedAt
+    view.answers = round.answers.map(({ questionId, text }) => ({ questionId, text }))
+    view.unansweredQuestionIds = round.unansweredQuestionIds
+  }
+  if (round.status === 'bypassed' || round.status === 'closed') {
+    view.endedAt = round.disposition.actedAt
+  }
+  return view
+}
+
+function checkClientProjection(clientProjection, designerProjection) {
+  assertValid('ClientClarificationProjection', clientProjection)
+  assertNoForbiddenKeys(clientProjection, FORBIDDEN_CLIENT_KEYS)
+
+  const expectedRounds = designerProjection.clarifications.map(toClientRoundView)
+  const expectedPending = expectedRounds.find(r => r.status === 'pending')
+  const expectedHistory = expectedRounds.filter(r => r.status !== 'pending')
+
+  assert.deepEqual(
+    clientProjection.pendingClarification,
+    expectedPending,
+    'Client pendingClarification must match the pending Designer round',
+  )
+  assert.deepEqual(
+    clientProjection.clarificationHistory,
+    expectedHistory,
+    'Client clarificationHistory must match non-pending Designer rounds',
+  )
+}
+
+test('Client projection is strictly redacted and matches sent Clarification rounds', () => {
+  checkClientProjection(fixtures.clientProjectionValid, fixtures.designerProjectionValid)
 })
 
 test('superseded ServicePolicy citation remains readable with historicalPreserved and newer revision flag', () => {
@@ -352,21 +447,40 @@ test('clear sales brief and infeasible fixed date results conform to canonical m
   )
 })
 
+function checkEventDispositions(events) {
+  let currentRunId = events[0]?.runId
+  for (const [idx, event] of events.entries()) {
+    if (event.type === 'CommissionAnalysisStarted') {
+      currentRunId = event.runId
+      assert.equal(
+        event.expectedDisposition,
+        'Applied',
+        `Event ${idx} (${event.type} for ${event.runId}) must be Applied`,
+      )
+      continue
+    }
+    if (event.runId !== currentRunId) {
+      assert.equal(
+        event.expectedDisposition,
+        'Ignored',
+        `Stale event ${idx} (${event.type} for ${event.runId}) after ${currentRunId} started must be Ignored`,
+      )
+    } else {
+      assert.equal(
+        event.expectedDisposition,
+        'Applied',
+        `Current-run event ${idx} (${event.type} for ${event.runId}) must be Applied`,
+      )
+    }
+  }
+}
+
 test('bypass/replace, stale submit problem, and late event dispositions match contract rules', () => {
   const { events, staleSubmitProblem } = fixtures.scenarios.bypassReplaceAndLateEvent
   assertValid('Problem', staleSubmitProblem)
   assert.equal(staleSubmitProblem.status, 409)
   assert.equal(staleSubmitProblem.code, 'clarification_not_pending')
-
-  const activeRunId = fixtures.ids.run2Id
-  for (const event of events) {
-    if (event.runId !== activeRunId && event.type === 'CommissionAnalysisCompleted') {
-      assert.equal(event.expectedDisposition, 'Ignored')
-    }
-    if (event.runId !== activeRunId && event.expectedDisposition === 'Applied') {
-      assert.equal(event.type, 'CommissionClarificationNeeded')
-    }
-  }
+  checkEventDispositions(events)
 })
 
 test('all documented RFC 9457 error problems conform to schema', () => {
@@ -412,6 +526,93 @@ test('cross-field invariants reject off-platform client attribution, quote misma
   const resumedRun = structuredClone(fixtures.designerProjectionValid)
   resumedRun.clarifications[0].disposition.triggeredRunId = resumedRun.clarifications[0].originRunId
   assert.throws(() => checkDesignerProjection(resumedRun), /fresh Analysis Run/)
+
+  const badFieldPointer = structuredClone(fixtures.designerProjectionValid)
+  const fieldCitation = badFieldPointer.latestResult.citations.find(
+    c => c.citation.locator.kind === 'Field',
+  )
+  fieldCitation.verifiedSnapshot.pointer = '/differentField'
+  assert.throws(() => checkDesignerProjection(badFieldPointer), /Snapshot pointer must match/)
+
+  const badCalcPointer = structuredClone(fixtures.designerProjectionValid)
+  const calcCitation = badCalcPointer.latestResult.citations.find(
+    c => c.citation.locator.kind === 'CalculationLine',
+  )
+  calcCitation.verifiedSnapshot.pointer = '/dates/differentDate'
+  assert.throws(() => checkDesignerProjection(badCalcPointer), /Snapshot pointer must match/)
+
+  const badRegionSnapshot = structuredClone(fixtures.designerProjectionValid)
+  const regionSnapshot = badRegionSnapshot.latestResult.citations.find(
+    c => c.citation.locator.kind === 'FileRegion',
+  )
+  regionSnapshot.verifiedSnapshot.left = 0.9
+  regionSnapshot.verifiedSnapshot.right = 0.2
+  assert.throws(
+    () => checkDesignerProjection(badRegionSnapshot),
+    /FileRegion snapshot left must match/,
+  )
+
+  const badReplyRevision = structuredClone(fixtures.designerProjectionValid)
+  badReplyRevision.clarifications[0].disposition.replyRevision = 2
+  assert.throws(() => checkDesignerProjection(badReplyRevision), /replyRevision must match/)
+
+  const missingTriggeredRun = structuredClone(fixtures.designerProjectionValid)
+  missingTriggeredRun.clarifications[0].disposition.triggeredRunId =
+    '99999999-0000-4000-8000-000000000099'
+  assert.throws(
+    () => checkDesignerProjection(missingTriggeredRun),
+    /triggeredRunId must exist in runs/,
+  )
+
+  const mismatchedCommand = structuredClone(fixtures.designerProjectionValid)
+  mismatchedCommand.clarifications[0].disposition.triggeredCommandId =
+    '99999999-0000-4000-8000-000000000098'
+  assert.throws(() => checkDesignerProjection(mismatchedCommand), /triggeredCommandId must match/)
+
+  const missingReplyInRun = structuredClone(fixtures.designerProjectionValid)
+  missingReplyInRun.runs[1].input.replies = []
+  assert.throws(
+    () => checkDesignerProjection(missingReplyInRun),
+    /input replies must match ordered committed replies/,
+  )
+
+  const badAutonomousFlag = structuredClone(fixtures.designerProjectionValid)
+  badAutonomousFlag.runs[1].input.autonomousRoundAvailable = true
+  assert.throws(
+    () => checkClarificationHistory(badAutonomousFlag),
+    /autonomousRoundAvailable set to false/,
+  )
+
+  const badCalcCitation = structuredClone(fixtures.designerProjectionValid)
+  const briefCitationId = badCalcCitation.latestResult.citations.find(
+    c => c.citation.source.kind === 'Brief',
+  ).citationId
+  badCalcCitation.latestResult.findings.find(f => f.kind === 'Calculation').citationIds = [
+    briefCitationId,
+  ]
+  assert.throws(
+    () => checkDesignerProjection(badCalcCitation),
+    /Calculation finding must cite a QuoteCalculation or ScheduleCalculation source/,
+  )
+
+  const emptyClientHistory = structuredClone(fixtures.clientProjectionValid)
+  emptyClientHistory.clarificationHistory = []
+  delete emptyClientHistory.pendingClarification
+  assert.throws(
+    () => checkClientProjection(emptyClientHistory, fixtures.designerProjectionValid),
+    /pendingClarification must match/,
+  )
+
+  const tamperedClientAnswer = structuredClone(fixtures.clientProjectionValid)
+  tamperedClientAnswer.clarificationHistory[0].answers[0].text = 'Different answer'
+  assert.throws(
+    () => checkClientProjection(tamperedClientAnswer, fixtures.designerProjectionValid),
+    /clarificationHistory must match/,
+  )
+
+  const appliedLateEvent = structuredClone(fixtures.scenarios.bypassReplaceAndLateEvent.events)
+  appliedLateEvent.at(-1).expectedDisposition = 'Applied'
+  assert.throws(() => checkEventDispositions(appliedLateEvent), /must be Ignored/)
 })
 
 for (const { description, def, value } of fixtures.rejectedSchemaCases) {
