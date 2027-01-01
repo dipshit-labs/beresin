@@ -778,7 +778,7 @@
           "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
         },
         "includedRevisionCount": {
-          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+          "$ref": "https://schemas.beresin.example/project/v2/project.schema.json#/$defs/LegacyIncludedRevisionCount"
         },
         "files": {
           "type": "array",
@@ -830,7 +830,7 @@
           "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
         },
         "includedRevisionCount": {
-          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+          "$ref": "https://schemas.beresin.example/project/v2/project.schema.json#/$defs/LegacyIncludedRevisionCount"
         },
         "files": {
           "type": "array",
