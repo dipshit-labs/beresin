@@ -337,9 +337,14 @@ test('recurring unavailable time feed emits distinct stable UIDs across override
 
   assert.equal(after.events[0].entryRevision, after.events[1].entryRevision)
   assert.equal(after.events[0].sourceRef.revision, after.events[1].sourceRef.revision)
-  assert.deepEqual(after.events[0].interval, before.events[0].interval)
-  assert.equal(after.events[0].sequence, before.events[0].sequence)
-  assert.equal(after.events[0].lastModified, before.events[0].lastModified)
+  assert.deepEqual(after.events[0], {
+    ...before.events[0],
+    entryRevision: after.events[1].entryRevision,
+    sourceRef: {
+      ...before.events[0].sourceRef,
+      revision: after.events[1].sourceRef.revision,
+    },
+  })
   const movedBefore = before.events[1]
   const movedAfter = after.events[1]
   assert.deepEqual(coveredLocalDates(movedAfter.interval, movedAfter.timeZone), ['2027-02-25'])
