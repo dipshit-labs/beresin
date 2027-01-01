@@ -1,0 +1,398 @@
+{
+  "status": "ProposedUnapproved",
+  "fictional": true,
+  "hypotheticalRates": true,
+  "baselineRevision": "bac8ddd60738ef632ec2240f0dcde71f560ce6af",
+  "note": "All IDs, rate cards, slot labels, and events are strictly fictional worked examples for issue #200 under #92. Do not use as production identifiers, vendor terms, or approved schemas.",
+  "rateCards": {
+    "hypothetical-rate-v1": {
+      "provenance": "FictionalWorkedExampleOnly",
+      "effectiveFrom": "2026-01-01T00:00:00Z",
+      "effectiveTo": "2026-06-30T23:59:59Z",
+      "inputUncachedPer1M": 2000000,
+      "cacheReadPer1M": 200000,
+      "cacheWritePer1M": 2500000,
+      "outputPer1M": 10000000
+    },
+    "hypothetical-rate-v2": {
+      "provenance": "FictionalWorkedExampleOnly",
+      "effectiveFrom": "2026-07-01T00:00:00Z",
+      "effectiveTo": null,
+      "inputUncachedPer1M": 3000000,
+      "cacheReadPer1M": 300000,
+      "cacheWritePer1M": 3750000,
+      "outputPer1M": 12000000
+    }
+  },
+  "providerDataTermChecklist": {
+    "status": "EvidenceRequired",
+    "items": [
+      "trainingOptOut",
+      "retentionWindow",
+      "subprocessors",
+      "region",
+      "apiTermsUrl",
+      "verifiedBy",
+      "verifiedAt"
+    ]
+  },
+  "c1CompletedWithRetryAndReplay": {
+    "commissionId": "00000000-0000-4000-8000-00000000c101",
+    "workspaceId": "00000000-0000-4000-8000-000000000001",
+    "clientReplyWaitMs": 18000000,
+    "runs": [
+      {
+        "runId": "00000000-0000-4000-8000-00000000a101",
+        "commandId": "00000000-0000-4000-8000-00000000b101",
+        "outcome": "CommissionClarificationNeeded",
+        "usableDraft": false,
+        "runtimeLatencyMs": 4200,
+        "events": [
+          {
+            "eventId": "00000000-0000-4000-8000-00000000e101",
+            "attemptId": "00000000-0000-4000-8000-00000000f101",
+            "kind": "InferenceAttempt",
+            "capability": "guardrail",
+            "profileSlot": "proposed-slot-guardrail-a",
+            "callType": "InitialScreening",
+            "isExtraAttempt": false,
+            "dispatched": true,
+            "dispatchedAt": "2026-05-10T10:00:00Z",
+            "rateCardRef": "hypothetical-rate-v1",
+            "usage": {
+              "inputUncachedTokens": 1000,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "outputTokens": 200
+            }
+          },
+          {
+            "eventId": "00000000-0000-4000-8000-00000000e102",
+            "attemptId": "00000000-0000-4000-8000-00000000f102",
+            "kind": "InferenceAttempt",
+            "capability": "reasoning",
+            "profileSlot": "proposed-slot-reasoning-a",
+            "callType": "InitialStep",
+            "isExtraAttempt": false,
+            "dispatched": true,
+            "dispatchedAt": "2026-05-10T10:00:01Z",
+            "failureCode": "Timeout",
+            "rateCardRef": "hypothetical-rate-v1",
+            "usage": null
+          },
+          {
+            "eventId": "00000000-0000-4000-8000-00000000e103",
+            "attemptId": "00000000-0000-4000-8000-00000000f103",
+            "kind": "InferenceAttempt",
+            "capability": "reasoning",
+            "profileSlot": "proposed-slot-reasoning-a",
+            "callType": "Repeat",
+            "origin": "Provider",
+            "reason": "Timeout",
+            "isExtraAttempt": true,
+            "dispatched": true,
+            "dispatchedAt": "2026-05-10T10:00:03Z",
+            "rateCardRef": "hypothetical-rate-v1",
+            "usage": {
+              "inputUncachedTokens": 2000,
+              "cacheReadTokens": 1000,
+              "cacheWriteTokens": 500,
+              "outputTokens": 400
+            }
+          },
+          {
+            "eventId": "00000000-0000-4000-8000-00000000e104",
+            "kind": "QueueRedelivery",
+            "dispatched": false,
+            "dispatchedAt": "2026-05-10T10:00:10Z",
+            "usage": null
+          },
+          {
+            "eventId": "00000000-0000-4000-8000-00000000e103",
+            "attemptId": "00000000-0000-4000-8000-00000000f103",
+            "kind": "InferenceAttempt",
+            "capability": "reasoning",
+            "profileSlot": "proposed-slot-reasoning-a",
+            "callType": "Repeat",
+            "origin": "Provider",
+            "reason": "Timeout",
+            "isExtraAttempt": true,
+            "dispatched": true,
+            "dispatchedAt": "2026-05-10T10:00:03Z",
+            "rateCardRef": "hypothetical-rate-v1",
+            "usage": {
+              "inputUncachedTokens": 2000,
+              "cacheReadTokens": 1000,
+              "cacheWriteTokens": 500,
+              "outputTokens": 400
+            }
+          }
+        ]
+      },
+      {
+        "runId": "00000000-0000-4000-8000-00000000a102",
+        "commandId": "00000000-0000-4000-8000-00000000b102",
+        "outcome": "CommissionAnalysisCompleted",
+        "usableDraft": true,
+        "runtimeLatencyMs": 3100,
+        "events": [
+          {
+            "eventId": "00000000-0000-4000-8000-00000000e105",
+            "attemptId": "00000000-0000-4000-8000-00000000f105",
+            "kind": "InferenceAttempt",
+            "capability": "guardrail",
+            "profileSlot": "proposed-slot-guardrail-a",
+            "callType": "InitialScreening",
+            "isExtraAttempt": false,
+            "dispatched": true,
+            "dispatchedAt": "2026-05-10T15:00:00Z",
+            "rateCardRef": "hypothetical-rate-v1",
+            "usage": {
+              "inputUncachedTokens": 1000,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "outputTokens": 200
+            }
+          },
+          {
+            "eventId": "00000000-0000-4000-8000-00000000e106",
+            "attemptId": "00000000-0000-4000-8000-00000000f106",
+            "kind": "InferenceAttempt",
+            "capability": "reasoning",
+            "profileSlot": "proposed-slot-reasoning-a",
+            "callType": "InitialStep",
+            "isExtraAttempt": false,
+            "dispatched": true,
+            "dispatchedAt": "2026-05-10T15:00:01Z",
+            "rateCardRef": "hypothetical-rate-v1",
+            "usage": {
+              "inputUncachedTokens": 1000,
+              "cacheReadTokens": 2000,
+              "cacheWriteTokens": 0,
+              "outputTokens": 600
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "c2MissingUsageOnly": {
+    "runId": "00000000-0000-4000-8000-00000000a201",
+    "outcome": "CommissionAnalysisFailed",
+    "usableDraft": false,
+    "runtimeLatencyMs": 1500,
+    "events": [
+      {
+        "eventId": "00000000-0000-4000-8000-00000000e201",
+        "attemptId": "00000000-0000-4000-8000-00000000f201",
+        "kind": "InferenceAttempt",
+        "capability": "reasoning",
+        "profileSlot": "proposed-slot-reasoning-a",
+        "callType": "InitialStep",
+        "isExtraAttempt": false,
+        "dispatched": true,
+        "dispatchedAt": "2026-05-12T08:00:00Z",
+        "failureCode": "ProviderUnavailable",
+        "rateCardRef": "hypothetical-rate-v1",
+        "usage": null
+      }
+    ]
+  },
+  "c3PartialRateMissing": {
+    "runId": "00000000-0000-4000-8000-00000000a301",
+    "outcome": "CommissionAnalysisCompleted",
+    "usableDraft": true,
+    "runtimeLatencyMs": 2600,
+    "events": [
+      {
+        "eventId": "00000000-0000-4000-8000-00000000e301",
+        "attemptId": "00000000-0000-4000-8000-00000000f301",
+        "kind": "InferenceAttempt",
+        "capability": "guardrail",
+        "profileSlot": "proposed-slot-guardrail-a",
+        "callType": "InitialScreening",
+        "isExtraAttempt": false,
+        "dispatched": true,
+        "dispatchedAt": "2026-05-13T09:00:00Z",
+        "rateCardRef": "hypothetical-rate-v1",
+        "usage": {
+          "inputUncachedTokens": 500,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 100
+        }
+      },
+      {
+        "eventId": "00000000-0000-4000-8000-00000000e302",
+        "attemptId": "00000000-0000-4000-8000-00000000f302",
+        "kind": "InferenceAttempt",
+        "capability": "vision",
+        "profileSlot": "proposed-slot-vision-a",
+        "callType": "InitialStep",
+        "isExtraAttempt": false,
+        "dispatched": true,
+        "dispatchedAt": "2026-05-13T09:00:01Z",
+        "rateCardRef": null,
+        "usage": {
+          "inputUncachedTokens": 1000,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "outputTokens": 200
+        }
+      }
+    ]
+  },
+  "c4HistoricalRates": [
+    {
+      "eventId": "00000000-0000-4000-8000-00000000e401",
+      "attemptId": "00000000-0000-4000-8000-00000000f401",
+      "kind": "InferenceAttempt",
+      "capability": "reasoning",
+      "profileSlot": "proposed-slot-reasoning-a",
+      "callType": "InitialStep",
+      "isExtraAttempt": false,
+      "dispatched": true,
+      "dispatchedAt": "2026-06-30T23:59:00Z",
+      "rateCardRef": "hypothetical-rate-v1",
+      "usage": {
+        "inputUncachedTokens": 2000,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 500
+      }
+    },
+    {
+      "eventId": "00000000-0000-4000-8000-00000000e402",
+      "attemptId": "00000000-0000-4000-8000-00000000f402",
+      "kind": "InferenceAttempt",
+      "capability": "reasoning",
+      "profileSlot": "proposed-slot-reasoning-a",
+      "callType": "InitialStep",
+      "isExtraAttempt": false,
+      "dispatched": true,
+      "dispatchedAt": "2026-07-01T00:01:00Z",
+      "rateCardRef": "hypothetical-rate-v2",
+      "usage": {
+        "inputUncachedTokens": 2000,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0,
+        "outputTokens": 500
+      }
+    }
+  ],
+  "c5ProtectedContent": {
+    "canary": "CANARY-BRIEF-9F3K2L",
+    "candidateEvent": {
+      "eventId": "00000000-0000-4000-8000-00000000e501",
+      "workspaceId": "00000000-0000-4000-8000-000000000001",
+      "runId": "00000000-0000-4000-8000-00000000a501",
+      "rawPrompt": "Summarize CANARY-BRIEF-9F3K2L",
+      "hiddenReasoning": "internal step text",
+      "attachmentUrl": "https://r2.example.invalid/signed/file.png?sig=demo",
+      "note": "contains CANARY-BRIEF-9F3K2L"
+    },
+    "crossWorkspaceRead": {
+      "actorWorkspaceId": "00000000-0000-4000-8000-000000000002",
+      "targetWorkspaceId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "c6SubstantiveEditsVsApprovals": [
+    {
+      "draftId": "d1",
+      "approved": true,
+      "aiHashes": {
+        "summary": "hash-s1",
+        "scope": "hash-sc1",
+        "usageRights": "hash-ur1",
+        "validityHours": "72"
+      },
+      "finalHashes": {
+        "summary": "hash-s1",
+        "scope": "hash-sc1",
+        "usageRights": "hash-ur1",
+        "validityHours": "72"
+      }
+    },
+    {
+      "draftId": "d2",
+      "approved": true,
+      "aiHashes": {
+        "summary": "hash-s2",
+        "scope": "hash-sc2",
+        "usageRights": "hash-ur2",
+        "validityHours": "72"
+      },
+      "finalHashes": {
+        "summary": "hash-s2",
+        "scope": "hash-sc2",
+        "usageRights": "hash-ur2",
+        "validityHours": "96"
+      }
+    },
+    {
+      "draftId": "d3",
+      "approved": true,
+      "aiHashes": {
+        "summary": "hash-s3",
+        "scope": "hash-sc3",
+        "usageRights": "hash-ur3",
+        "validityHours": "72"
+      },
+      "finalHashes": {
+        "summary": "hash-s3",
+        "scope": "hash-sc3-edited",
+        "usageRights": "hash-ur3-edited",
+        "validityHours": "72"
+      }
+    }
+  ],
+  "c7Comparability": {
+    "incomparablePair": {
+      "baseline": {
+        "taskKind": "FullDraftWithTools",
+        "toolsAvailable": true,
+        "failedRunsIncluded": true
+      },
+      "alternative": {
+        "taskKind": "DecisionOnlyClassification",
+        "toolsAvailable": false,
+        "failedRunsIncluded": true
+      }
+    },
+    "droppedFailurePair": {
+      "baseline": {
+        "taskKind": "FullDraftWithTools",
+        "toolsAvailable": true,
+        "failedRunsIncluded": true
+      },
+      "alternative": {
+        "taskKind": "FullDraftWithTools",
+        "toolsAvailable": true,
+        "failedRunsIncluded": false
+      }
+    },
+    "smallLatencySample": {
+      "minSampleSize": 20,
+      "windowStart": "2026-05-01T00:00:00Z",
+      "windowEnd": "2026-05-14T00:00:00Z",
+      "runtimeLatenciesMs": [2100, 2600, 3100, 4200, 5000]
+    }
+  },
+  "c8RetryBudgetBoundary": [
+    { "callType": "InitialScreening", "isExtraAttempt": false },
+    { "callType": "InitialStep", "isExtraAttempt": false },
+    { "callType": "Repeat", "isExtraAttempt": true, "origin": "Provider", "reason": "Timeout" },
+    {
+      "callType": "Repeat",
+      "isExtraAttempt": true,
+      "origin": "Mastra",
+      "reason": "InvalidStructuredOutput"
+    },
+    {
+      "callType": "Repeat",
+      "isExtraAttempt": true,
+      "origin": "QueueRedelivery",
+      "reason": "Timeout"
+    }
+  ]
+}
