@@ -1,0 +1,1297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/annotations/v2/annotations.schema.json",
+  "title": "Versioned Point Annotations, image comparison, and review warning definitions",
+  "description": "Wire schemas for version-bound and image-bound Point Annotation threads, role-safe actor projections, two-version comparison views, non-image fallbacks, and non-blocking Review Request unresolved-pin warnings. Distinct from private AI Vision FileRegion citations in messaging/v2/analysis-result.schema.json.",
+  "$defs": {
+    "ImageContentType": {
+      "type": "string",
+      "enum": ["image/png", "image/jpeg", "image/webp"]
+    },
+    "NonImageContentType": {
+      "type": "string",
+      "enum": ["application/pdf"]
+    },
+    "FileName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "\\S"
+    },
+    "FileSizeBytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000
+    },
+    "FilePosition": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "BodyText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "pattern": "\\S"
+    },
+    "DisplayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "ActorRole": {
+      "type": "string",
+      "enum": ["designer", "client"]
+    },
+    "ThreadStatus": {
+      "type": "string",
+      "enum": ["Open", "Resolved"]
+    },
+    "ProjectStatus": {
+      "type": "string",
+      "enum": ["To Do", "In Progress", "In Review", "Completed"]
+    },
+    "ActiveProjectStatus": {
+      "type": "string",
+      "enum": ["To Do", "In Progress", "In Review"]
+    },
+    "ReviewStatus": {
+      "$ref": "https://schemas.beresin.example/project/v2/project.schema.json#/$defs/ReviewRequestStatus"
+    },
+    "CalendarDate": {
+      "type": "string",
+      "format": "date",
+      "description": "Calendar date in the Service Workspace's time zone."
+    },
+    "NormalizedCoordinate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Finite normalized ratio in [0, 1] relative to the EXIF-oriented displayed image content box. Origin (0, 0) is top-left; (1, 1) is bottom-right."
+    },
+    "OrientationBasis": {
+      "type": "string",
+      "const": "exif_applied_display_dimensions"
+    },
+    "ExifOrientation": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+    },
+    "PixelDimension": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32768
+    },
+    "PointCoordinates": {
+      "type": "object",
+      "description": "Human-authored single point coordinate on a raster image. Distinct from AI Vision FileRegion bounding boxes (left, top, right, bottom, optional page).",
+      "additionalProperties": false,
+      "required": ["kind", "x", "y"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Point"
+        },
+        "x": {
+          "$ref": "#/$defs/NormalizedCoordinate"
+        },
+        "y": {
+          "$ref": "#/$defs/NormalizedCoordinate"
+        }
+      }
+    },
+    "ImagePresentationBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["orientationBasis", "naturalWidthPx", "naturalHeightPx", "exifOrientation"],
+      "properties": {
+        "orientationBasis": {
+          "$ref": "#/$defs/OrientationBasis"
+        },
+        "naturalWidthPx": {
+          "$ref": "#/$defs/PixelDimension"
+        },
+        "naturalHeightPx": {
+          "$ref": "#/$defs/PixelDimension"
+        },
+        "exifOrientation": {
+          "$ref": "#/$defs/ExifOrientation"
+        }
+      }
+    },
+    "ProposalVersionRef": {
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/ProposalVersionRef"
+    },
+    "AgreementDateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startDate", "deliveryDate"],
+      "properties": {
+        "startDate": {
+          "$ref": "#/$defs/CalendarDate"
+        },
+        "deliveryDate": {
+          "$ref": "#/$defs/CalendarDate"
+        }
+      }
+    },
+    "InitialMilestone": {
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/InitialMilestone"
+    },
+    "ProjectIdentityBasis": {
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/ProjectIdentityBasis"
+    },
+    "WorkVersionRef": {
+      "type": "object",
+      "description": "Immutable downstream Work Version identity (#198).",
+      "additionalProperties": false,
+      "required": ["projectId", "workVersionId", "version"],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workVersionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "AgreementTermsRef": {
+      "type": "object",
+      "description": "Immutable reference to a Project's Agreement terms revision (#198). Accepted Change Offers advance termsRevision for current terms only.",
+      "additionalProperties": false,
+      "required": ["projectId", "agreementId", "termsRevision"],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "termsRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "ImageTargetRef": {
+      "type": "object",
+      "description": "Immutable Work Version and specific image identity binding one Point Annotation thread.",
+      "additionalProperties": false,
+      "required": ["projectId", "workVersionId", "version", "fileId", "fileRevision"],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workVersionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "fileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "fileRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "ImageFileDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileId",
+        "fileRevision",
+        "fileName",
+        "contentType",
+        "sizeBytes",
+        "position",
+        "isAnnotatableImage",
+        "pinningAllowed",
+        "presentation"
+      ],
+      "properties": {
+        "fileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "fileRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "fileName": {
+          "$ref": "#/$defs/FileName"
+        },
+        "contentType": {
+          "$ref": "#/$defs/ImageContentType"
+        },
+        "sizeBytes": {
+          "$ref": "#/$defs/FileSizeBytes"
+        },
+        "position": {
+          "$ref": "#/$defs/FilePosition"
+        },
+        "isAnnotatableImage": {
+          "type": "boolean",
+          "const": true
+        },
+        "pinningAllowed": {
+          "type": "boolean",
+          "const": true
+        },
+        "presentation": {
+          "$ref": "#/$defs/ImagePresentationBasis"
+        }
+      }
+    },
+    "NonImageFileDescriptor": {
+      "type": "object",
+      "description": "Private non-image Work Version file without image pins. Accessible via file download and whole-version comments only.",
+      "additionalProperties": false,
+      "required": [
+        "fileId",
+        "fileRevision",
+        "fileName",
+        "contentType",
+        "sizeBytes",
+        "position",
+        "isAnnotatableImage",
+        "pinningAllowed",
+        "fallbackKind"
+      ],
+      "properties": {
+        "fileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "fileRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "fileName": {
+          "$ref": "#/$defs/FileName"
+        },
+        "contentType": {
+          "$ref": "#/$defs/NonImageContentType"
+        },
+        "sizeBytes": {
+          "$ref": "#/$defs/FileSizeBytes"
+        },
+        "position": {
+          "$ref": "#/$defs/FilePosition"
+        },
+        "isAnnotatableImage": {
+          "type": "boolean",
+          "const": false
+        },
+        "pinningAllowed": {
+          "type": "boolean",
+          "const": false
+        },
+        "fallbackKind": {
+          "type": "string",
+          "const": "file_download_and_version_comment"
+        }
+      }
+    },
+    "VersionFileDescriptor": {
+      "oneOf": [
+        { "$ref": "#/$defs/ImageFileDescriptor" },
+        { "$ref": "#/$defs/NonImageFileDescriptor" }
+      ]
+    },
+    "DesignerThreadActor": {
+      "type": "object",
+      "description": "Actor projection returned only to the authorized Designer. Omits email, session data, and storage keys.",
+      "additionalProperties": false,
+      "required": ["actorRole", "accountId", "displayName"],
+      "properties": {
+        "actorRole": {
+          "$ref": "#/$defs/ActorRole"
+        },
+        "accountId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "displayName": {
+          "$ref": "#/$defs/DisplayName"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        }
+      },
+      "if": {
+        "properties": { "actorRole": { "const": "client" } },
+        "required": ["actorRole"]
+      },
+      "then": {
+        "properties": { "workspaceId": false }
+      }
+    },
+    "ClientThreadActor": {
+      "type": "object",
+      "description": "Role-safe actor projection returned to the authorized Client. Omits workspaceId, email, and counterparty accountId.",
+      "additionalProperties": false,
+      "required": ["actorRole", "displayName", "isCurrentActor"],
+      "properties": {
+        "actorRole": {
+          "$ref": "#/$defs/ActorRole"
+        },
+        "displayName": {
+          "$ref": "#/$defs/DisplayName"
+        },
+        "isCurrentActor": {
+          "type": "boolean"
+        }
+      }
+    },
+    "DesignerThreadReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replyId", "body", "actor", "createdAt"],
+      "properties": {
+        "replyId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "body": {
+          "$ref": "#/$defs/BodyText"
+        },
+        "actor": {
+          "$ref": "#/$defs/DesignerThreadActor"
+        },
+        "createdAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "ClientThreadReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replyId", "body", "actor", "createdAt"],
+      "properties": {
+        "replyId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "body": {
+          "$ref": "#/$defs/BodyText"
+        },
+        "actor": {
+          "$ref": "#/$defs/ClientThreadActor"
+        },
+        "createdAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "ThreadStatusAction": {
+      "type": "string",
+      "enum": ["created", "resolved", "reopened"]
+    },
+    "DesignerThreadStatusEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["eventId", "action", "status", "feedbackRevision", "actor", "occurredAt"],
+      "properties": {
+        "eventId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "action": {
+          "$ref": "#/$defs/ThreadStatusAction"
+        },
+        "status": {
+          "$ref": "#/$defs/ThreadStatus"
+        },
+        "feedbackRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "actor": {
+          "$ref": "#/$defs/DesignerThreadActor"
+        },
+        "occurredAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        }
+      },
+      "if": {
+        "properties": { "action": { "const": "resolved" } },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": { "status": { "const": "Resolved" } }
+      },
+      "else": {
+        "properties": { "status": { "const": "Open" } }
+      }
+    },
+    "ClientThreadStatusEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["eventId", "action", "status", "feedbackRevision", "actor", "occurredAt"],
+      "properties": {
+        "eventId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "action": {
+          "$ref": "#/$defs/ThreadStatusAction"
+        },
+        "status": {
+          "$ref": "#/$defs/ThreadStatus"
+        },
+        "feedbackRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "actor": {
+          "$ref": "#/$defs/ClientThreadActor"
+        },
+        "occurredAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        }
+      },
+      "if": {
+        "properties": { "action": { "const": "resolved" } },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": { "status": { "const": "Resolved" } }
+      },
+      "else": {
+        "properties": { "status": { "const": "Open" } }
+      }
+    },
+    "DesignerPointAnnotationThread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feedbackId",
+        "target",
+        "coordinates",
+        "orientationBasis",
+        "status",
+        "feedbackRevision",
+        "projectRevision",
+        "body",
+        "createdBy",
+        "createdAt",
+        "updatedAt",
+        "resolvedAt",
+        "resolvedBy",
+        "replies",
+        "statusHistory"
+      ],
+      "properties": {
+        "feedbackId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "target": {
+          "$ref": "#/$defs/ImageTargetRef"
+        },
+        "coordinates": {
+          "$ref": "#/$defs/PointCoordinates"
+        },
+        "orientationBasis": {
+          "$ref": "#/$defs/OrientationBasis"
+        },
+        "status": {
+          "$ref": "#/$defs/ThreadStatus"
+        },
+        "feedbackRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "projectRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "body": {
+          "$ref": "#/$defs/BodyText"
+        },
+        "createdBy": {
+          "$ref": "#/$defs/DesignerThreadActor"
+        },
+        "createdAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "resolvedAt": {
+          "oneOf": [
+            {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+            },
+            { "type": "null" }
+          ]
+        },
+        "resolvedBy": {
+          "oneOf": [{ "$ref": "#/$defs/DesignerThreadActor" }, { "type": "null" }]
+        },
+        "replies": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DesignerThreadReply" }
+        },
+        "statusHistory": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/DesignerThreadStatusEvent" }
+        }
+      },
+      "if": {
+        "properties": { "status": { "const": "Resolved" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "resolvedAt": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+          },
+          "resolvedBy": { "$ref": "#/$defs/DesignerThreadActor" }
+        }
+      },
+      "else": {
+        "properties": {
+          "resolvedAt": { "type": "null" },
+          "resolvedBy": { "type": "null" }
+        }
+      }
+    },
+    "ClientPointAnnotationThread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feedbackId",
+        "target",
+        "coordinates",
+        "orientationBasis",
+        "status",
+        "feedbackRevision",
+        "projectRevision",
+        "body",
+        "createdBy",
+        "createdAt",
+        "updatedAt",
+        "resolvedAt",
+        "resolvedBy",
+        "replies",
+        "statusHistory"
+      ],
+      "properties": {
+        "feedbackId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "target": {
+          "$ref": "#/$defs/ImageTargetRef"
+        },
+        "coordinates": {
+          "$ref": "#/$defs/PointCoordinates"
+        },
+        "orientationBasis": {
+          "$ref": "#/$defs/OrientationBasis"
+        },
+        "status": {
+          "$ref": "#/$defs/ThreadStatus"
+        },
+        "feedbackRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "projectRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "body": {
+          "$ref": "#/$defs/BodyText"
+        },
+        "createdBy": {
+          "$ref": "#/$defs/ClientThreadActor"
+        },
+        "createdAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "resolvedAt": {
+          "oneOf": [
+            {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+            },
+            { "type": "null" }
+          ]
+        },
+        "resolvedBy": {
+          "oneOf": [{ "$ref": "#/$defs/ClientThreadActor" }, { "type": "null" }]
+        },
+        "replies": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClientThreadReply" }
+        },
+        "statusHistory": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ClientThreadStatusEvent" }
+        }
+      },
+      "if": {
+        "properties": { "status": { "const": "Resolved" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "resolvedAt": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+          },
+          "resolvedBy": { "$ref": "#/$defs/ClientThreadActor" }
+        }
+      },
+      "else": {
+        "properties": {
+          "resolvedAt": { "type": "null" },
+          "resolvedBy": { "type": "null" }
+        }
+      }
+    },
+    "CreatePointAnnotationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "coordinates", "body"],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/ImageTargetRef"
+        },
+        "coordinates": {
+          "$ref": "#/$defs/PointCoordinates"
+        },
+        "body": {
+          "$ref": "#/$defs/BodyText"
+        }
+      }
+    },
+    "ReplyPointAnnotationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedFeedbackRevision", "body"],
+      "properties": {
+        "expectedFeedbackRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "body": {
+          "$ref": "#/$defs/BodyText"
+        }
+      }
+    },
+    "SetPointAnnotationStatusRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedFeedbackRevision", "status"],
+      "properties": {
+        "expectedFeedbackRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "status": {
+          "$ref": "#/$defs/ThreadStatus"
+        }
+      }
+    },
+    "RevisionEffect": {
+      "type": "object",
+      "description": "Confirms that Point Annotation writes, file uploads, and Review Request approvals do not spend a revision.",
+      "additionalProperties": false,
+      "required": ["spentRevision", "revisionDelta", "usedRevisions"],
+      "properties": {
+        "spentRevision": {
+          "type": "boolean",
+          "const": false
+        },
+        "revisionDelta": {
+          "type": "integer",
+          "const": 0
+        },
+        "usedRevisions": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        }
+      }
+    },
+    "DesignerAnnotationMutationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thread", "revisionEffect", "reviewStateChanged"],
+      "properties": {
+        "thread": {
+          "$ref": "#/$defs/DesignerPointAnnotationThread"
+        },
+        "revisionEffect": {
+          "$ref": "#/$defs/RevisionEffect"
+        },
+        "reviewStateChanged": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "ClientAnnotationMutationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thread", "revisionEffect", "reviewStateChanged"],
+      "properties": {
+        "thread": {
+          "$ref": "#/$defs/ClientPointAnnotationThread"
+        },
+        "revisionEffect": {
+          "$ref": "#/$defs/RevisionEffect"
+        },
+        "reviewStateChanged": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "DesignerWorkVersionAnnotationsView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "workspaceId",
+        "workVersion",
+        "agreementTerms",
+        "projectStatus",
+        "projectRevision",
+        "usedRevisions",
+        "includedRevisionCount",
+        "files",
+        "threads",
+        "unresolvedCount"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workVersion": {
+          "$ref": "#/$defs/WorkVersionRef"
+        },
+        "agreementTerms": {
+          "$ref": "#/$defs/AgreementTermsRef"
+        },
+        "projectStatus": {
+          "$ref": "#/$defs/ProjectStatus"
+        },
+        "projectRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "usedRevisions": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "includedRevisionCount": {
+          "$ref": "https://schemas.beresin.example/project/v2/project.schema.json#/$defs/LegacyIncludedRevisionCount"
+        },
+        "files": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/VersionFileDescriptor" }
+        },
+        "threads": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DesignerPointAnnotationThread" }
+        },
+        "unresolvedCount": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        }
+      }
+    },
+    "ClientWorkVersionAnnotationsView": {
+      "type": "object",
+      "description": "Client-redacted Work Version annotation view. Omits workspaceId, policy refs, hold, capacity, workSchedule, internalNotes, Draft, and analysis.",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "workVersion",
+        "agreementTerms",
+        "projectStatus",
+        "projectRevision",
+        "usedRevisions",
+        "includedRevisionCount",
+        "files",
+        "threads",
+        "unresolvedCount"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workVersion": {
+          "$ref": "#/$defs/WorkVersionRef"
+        },
+        "agreementTerms": {
+          "$ref": "#/$defs/AgreementTermsRef"
+        },
+        "projectStatus": {
+          "$ref": "#/$defs/ProjectStatus"
+        },
+        "projectRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "usedRevisions": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "includedRevisionCount": {
+          "$ref": "https://schemas.beresin.example/project/v2/project.schema.json#/$defs/LegacyIncludedRevisionCount"
+        },
+        "files": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/VersionFileDescriptor" }
+        },
+        "threads": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClientPointAnnotationThread" }
+        },
+        "unresolvedCount": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        }
+      }
+    },
+    "ComparisonMatchBasis": {
+      "type": "string",
+      "enum": ["explicit_selection", "same_filename"]
+    },
+    "ComparisonDisabledReason": {
+      "type": "string",
+      "enum": ["non_image_file", "unpaired_file", "aspect_ratio_mismatch"]
+    },
+    "ComparisonMode": {
+      "type": "string",
+      "enum": ["side_by_side", "swipe"]
+    },
+    "ComparisonPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pairId",
+        "leftFileId",
+        "rightFileId",
+        "matchBasis",
+        "imageComparable",
+        "synchronizedPanZoomAllowed",
+        "disabledReason"
+      ],
+      "properties": {
+        "pairId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "leftFileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "rightFileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "matchBasis": {
+          "$ref": "#/$defs/ComparisonMatchBasis"
+        },
+        "imageComparable": {
+          "type": "boolean"
+        },
+        "synchronizedPanZoomAllowed": {
+          "type": "boolean"
+        },
+        "disabledReason": {
+          "oneOf": [
+            { "type": "string", "enum": ["non_image_file", "aspect_ratio_mismatch"] },
+            { "type": "null" }
+          ]
+        }
+      },
+      "if": {
+        "properties": { "synchronizedPanZoomAllowed": { "const": true } },
+        "required": ["synchronizedPanZoomAllowed"]
+      },
+      "then": {
+        "properties": {
+          "imageComparable": { "const": true },
+          "disabledReason": { "type": "null" }
+        }
+      },
+      "else": {
+        "properties": {
+          "disabledReason": {
+            "type": "string",
+            "enum": ["non_image_file", "aspect_ratio_mismatch"]
+          }
+        }
+      }
+    },
+    "ComparisonViewportState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "mode", "sharedNormalizedCenter", "zoom", "disabledReason"],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "$ref": "#/$defs/ComparisonMode"
+        },
+        "sharedNormalizedCenter": {
+          "oneOf": [{ "$ref": "#/$defs/PointCoordinates" }, { "type": "null" }]
+        },
+        "zoom": {
+          "oneOf": [{ "type": "number", "minimum": 1, "maximum": 8 }, { "type": "null" }]
+        },
+        "disabledReason": {
+          "oneOf": [{ "$ref": "#/$defs/ComparisonDisabledReason" }, { "type": "null" }]
+        }
+      },
+      "if": {
+        "properties": { "enabled": { "const": true } },
+        "required": ["enabled"]
+      },
+      "then": {
+        "properties": {
+          "sharedNormalizedCenter": { "$ref": "#/$defs/PointCoordinates" },
+          "zoom": { "type": "number", "minimum": 1, "maximum": 8 },
+          "disabledReason": { "type": "null" }
+        }
+      },
+      "else": {
+        "properties": {
+          "sharedNormalizedCenter": { "type": "null" },
+          "zoom": { "type": "null" },
+          "disabledReason": { "$ref": "#/$defs/ComparisonDisabledReason" }
+        }
+      }
+    },
+    "DesignerComparisonPane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workVersion", "files", "threads"],
+      "properties": {
+        "workVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "files": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/VersionFileDescriptor" }
+        },
+        "threads": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DesignerPointAnnotationThread" }
+        }
+      }
+    },
+    "ClientComparisonPane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workVersion", "files", "threads"],
+      "properties": {
+        "workVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "files": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/VersionFileDescriptor" }
+        },
+        "threads": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClientPointAnnotationThread" }
+        }
+      }
+    },
+    "DesignerWorkVersionComparisonView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "workspaceId",
+        "projectStatus",
+        "projectRevision",
+        "agreementTerms",
+        "left",
+        "right",
+        "filePairs",
+        "synchronizedViewport",
+        "threadsReassigned"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "projectStatus": { "$ref": "#/$defs/ProjectStatus" },
+        "projectRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "agreementTerms": { "$ref": "#/$defs/AgreementTermsRef" },
+        "left": { "$ref": "#/$defs/DesignerComparisonPane" },
+        "right": { "$ref": "#/$defs/DesignerComparisonPane" },
+        "filePairs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ComparisonPair" }
+        },
+        "synchronizedViewport": { "$ref": "#/$defs/ComparisonViewportState" },
+        "threadsReassigned": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "ClientWorkVersionComparisonView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "projectStatus",
+        "projectRevision",
+        "agreementTerms",
+        "left",
+        "right",
+        "filePairs",
+        "synchronizedViewport",
+        "threadsReassigned"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "projectStatus": { "$ref": "#/$defs/ProjectStatus" },
+        "projectRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "agreementTerms": { "$ref": "#/$defs/AgreementTermsRef" },
+        "left": { "$ref": "#/$defs/ClientComparisonPane" },
+        "right": { "$ref": "#/$defs/ClientComparisonPane" },
+        "filePairs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ComparisonPair" }
+        },
+        "synchronizedViewport": { "$ref": "#/$defs/ComparisonViewportState" },
+        "threadsReassigned": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "UnresolvedPinSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feedbackId",
+        "fileId",
+        "fileRevision",
+        "fileName",
+        "coordinates",
+        "feedbackRevision"
+      ],
+      "properties": {
+        "feedbackId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "fileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "fileRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "fileName": { "$ref": "#/$defs/FileName" },
+        "coordinates": { "$ref": "#/$defs/PointCoordinates" },
+        "feedbackRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "ReviewUnresolvedPinWarning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "warningCode",
+        "projectId",
+        "reviewRequestId",
+        "targetVersion",
+        "unresolvedCount",
+        "unresolvedPins",
+        "blocksApproval",
+        "spendsRevision"
+      ],
+      "properties": {
+        "warningCode": {
+          "type": "string",
+          "const": "unresolved_point_annotations"
+        },
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "reviewRequestId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "unresolvedCount": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "unresolvedPins": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/UnresolvedPinSummary" }
+        },
+        "blocksApproval": {
+          "type": "boolean",
+          "const": false
+        },
+        "spendsRevision": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "ReviewReadWithWarnings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "reviewRequestId",
+        "targetVersion",
+        "status",
+        "requestedAt",
+        "latestWorkVersion",
+        "newerVersionExists",
+        "unresolvedPinWarning",
+        "finalDeliveryAccepted"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "reviewRequestId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "status": { "$ref": "#/$defs/ReviewStatus" },
+        "requestedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "latestWorkVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "newerVersionExists": { "type": "boolean" },
+        "unresolvedPinWarning": {
+          "oneOf": [{ "$ref": "#/$defs/ReviewUnresolvedPinWarning" }, { "type": "null" }]
+        },
+        "finalDeliveryAccepted": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "ApproveReviewWithWarningRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "note", "expectedReviewRequestId", "targetVersion"],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "const": "approve"
+        },
+        "note": { "$ref": "#/$defs/BodyText" },
+        "expectedReviewRequestId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "acknowledgeUnresolvedPins": { "type": "boolean" }
+      }
+    },
+    "ApproveReviewWithWarningResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "reviewRequestId",
+        "targetVersion",
+        "status",
+        "decidedAt",
+        "decisionNote",
+        "unresolvedPinWarning",
+        "revisionEffect",
+        "finalDeliveryAccepted",
+        "projectStatus"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "reviewRequestId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "status": {
+          "type": "string",
+          "const": "Approved"
+        },
+        "decidedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "decisionNote": { "$ref": "#/$defs/BodyText" },
+        "unresolvedPinWarning": {
+          "oneOf": [{ "$ref": "#/$defs/ReviewUnresolvedPinWarning" }, { "type": "null" }]
+        },
+        "revisionEffect": { "$ref": "#/$defs/RevisionEffect" },
+        "finalDeliveryAccepted": {
+          "type": "boolean",
+          "const": false
+        },
+        "projectStatus": { "$ref": "#/$defs/ActiveProjectStatus" }
+      }
+    },
+    "ProblemCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "unauthorized",
+        "forbidden",
+        "resource_not_found",
+        "wrong_version_target",
+        "file_not_claimed_in_version",
+        "target_not_annotatable_image",
+        "invalid_coordinates",
+        "invalid_comparison_target",
+        "feedback_revision_conflict",
+        "thread_already_resolved",
+        "thread_already_open",
+        "project_completed",
+        "review_not_pending"
+      ]
+    },
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "code": {
+          "$ref": "#/$defs/ProblemCode"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
