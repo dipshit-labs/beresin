@@ -494,6 +494,7 @@ function RequestBannerAlert({
 }
 
 interface EditorStatusBannersProps {
+  readonly activeTab: 'editor' | 'preview'
   readonly conflictAdoptedFields: readonly ServiceConflictFieldKey[]
   readonly conflictCollidingFields: readonly ServiceConflictFieldKey[]
   readonly conflictComparisonLatest: AuthorizedServiceAuthoringRecord | null
@@ -508,6 +509,7 @@ interface EditorStatusBannersProps {
   readonly onInspectPreviousRevision: () => void
   readonly onKeepDraftForColliding: () => void
   readonly onReloadConflict: (mode: 'compare_keep_draft' | 'replace_with_latest') => void
+  readonly onReturnToEditor: () => void
   readonly onRetrySave: () => void
   readonly onUseServerForColliding: () => void
   readonly persistedService: AuthorizedServiceAuthoringRecord | null
@@ -520,7 +522,56 @@ interface EditorStatusBannersProps {
   readonly workspaceSyncNote: string | null
 }
 
+function ConflictComparisonBannerSlot({
+  activeTab,
+  adoptedFields,
+  collidingFields,
+  latest,
+  onClose,
+  onKeepDraftForColliding,
+  onReturnToEditor,
+  onUseServerForColliding,
+}: {
+  readonly activeTab: 'editor' | 'preview'
+  readonly adoptedFields: readonly ServiceConflictFieldKey[]
+  readonly collidingFields: readonly ServiceConflictFieldKey[]
+  readonly latest: AuthorizedServiceAuthoringRecord
+  readonly onClose: () => void
+  readonly onKeepDraftForColliding: () => void
+  readonly onReturnToEditor: () => void
+  readonly onUseServerForColliding: () => void
+}) {
+  const tActions = useTranslations('serviceEditor.actions')
+  const tComp = useTranslations('serviceEditor.comparison')
+
+  if (activeTab !== 'editor') {
+    return (
+      <Alert
+        description={tComp('comparisonReadyInEditor')}
+        variant="info"
+        action={
+          <Button size="sm" variant="outline" onClick={onReturnToEditor}>
+            {tActions('returnToEditor')}
+          </Button>
+        }
+      />
+    )
+  }
+
+  return (
+    <ConflictComparisonCard
+      adoptedFields={adoptedFields}
+      collidingFields={collidingFields}
+      latest={latest}
+      onClose={onClose}
+      onKeepDraftForColliding={onKeepDraftForColliding}
+      onUseServerForColliding={onUseServerForColliding}
+    />
+  )
+}
+
 function EditorStatusBanners({
+  activeTab,
   conflictAdoptedFields,
   conflictCollidingFields,
   conflictComparisonLatest,
@@ -535,6 +586,7 @@ function EditorStatusBanners({
   onInspectPreviousRevision,
   onKeepDraftForColliding,
   onReloadConflict,
+  onReturnToEditor,
   onRetrySave,
   onUseServerForColliding,
   persistedService,
@@ -593,12 +645,14 @@ function EditorStatusBanners({
       ) : null}
 
       {conflictComparisonLatest ? (
-        <ConflictComparisonCard
+        <ConflictComparisonBannerSlot
+          activeTab={activeTab}
           adoptedFields={conflictAdoptedFields}
           collidingFields={conflictCollidingFields}
           latest={conflictComparisonLatest}
           onClose={onCloseConflictComparison}
           onKeepDraftForColliding={onKeepDraftForColliding}
+          onReturnToEditor={onReturnToEditor}
           onUseServerForColliding={onUseServerForColliding}
         />
       ) : null}
@@ -621,7 +675,7 @@ function EditorStatusBanners({
         />
       ) : null}
 
-      {historicalSnapshot ? (
+      {historicalSnapshot && activeTab === 'editor' ? (
         <HistoricalSnapshotCard snapshot={historicalSnapshot} onClose={onCloseHistorical} />
       ) : null}
 
@@ -1042,11 +1096,13 @@ function buildInitialWorkspaceState(
 
 interface WorkspaceStagePanelProps {
   readonly activeTab: 'editor' | 'preview'
+  readonly basePriceRawInput: string | null
   readonly conflictAdoptedFields: readonly ServiceConflictFieldKey[]
   readonly conflictCollidingFields: readonly ServiceConflictFieldKey[]
   readonly conflictComparisonLatest: AuthorizedServiceAuthoringRecord | null
   readonly draft: ServiceAuthoringDraft
   readonly errorSummaryRef: RefObject<HTMLDivElement | null>
+  readonly fixedAddOnRawInputs: Readonly<Record<string, string>>
   readonly headingRef: RefObject<HTMLHeadingElement | null>
   readonly historicalSnapshot: AuthorizedServiceRevisionSnapshot | null
   readonly isArchived: boolean
@@ -1055,10 +1111,13 @@ interface WorkspaceStagePanelProps {
   readonly isPending: boolean
   readonly loadError: { readonly message: string; readonly title: string } | null
   readonly loadingRevision: boolean
+  readonly onBasePriceRawChange: (raw: string | null) => void
+  readonly onClearFixedAddOnRaw: (addOnIds: readonly string[]) => void
   readonly onCloseConflictComparison: () => void
   readonly onCloseHistorical: () => void
   readonly onCloseWorkspaceSync: () => void
   readonly onFillStarter: () => void
+  readonly onFixedAddOnRawChange: (addOnId: string, raw: string | null) => void
   readonly onFocusField: (fieldId: string) => void
   readonly onInspectPreviousRevision: () => void
   readonly onKeepDraftForColliding: () => void
@@ -1091,11 +1150,13 @@ interface WorkspaceStagePanelProps {
 
 function WorkspaceStagePanel({
   activeTab,
+  basePriceRawInput,
   conflictAdoptedFields,
   conflictCollidingFields,
   conflictComparisonLatest,
   draft,
   errorSummaryRef,
+  fixedAddOnRawInputs,
   headingRef,
   historicalSnapshot,
   isArchived,
@@ -1104,10 +1165,13 @@ function WorkspaceStagePanel({
   isPending,
   loadError,
   loadingRevision,
+  onBasePriceRawChange,
+  onClearFixedAddOnRaw,
   onCloseConflictComparison,
   onCloseHistorical,
   onCloseWorkspaceSync,
   onFillStarter,
+  onFixedAddOnRawChange,
   onFocusField,
   onInspectPreviousRevision,
   onKeepDraftForColliding,
@@ -1257,7 +1321,7 @@ function WorkspaceStagePanel({
         effectiveUiState === 'saved' ||
         Boolean(conflictComparisonLatest) ||
         Boolean(workspaceSyncNote) ||
-        Boolean(historicalSnapshot) ||
+        (Boolean(historicalSnapshot) && activeTab === 'editor') ||
         validationIssues.length > 0 ||
         Boolean(requestBanner) ? (
           <div
@@ -1267,6 +1331,7 @@ function WorkspaceStagePanel({
             )}
           >
             <EditorStatusBanners
+              activeTab={activeTab}
               conflictAdoptedFields={conflictAdoptedFields}
               conflictCollidingFields={conflictCollidingFields}
               conflictComparisonLatest={conflictComparisonLatest}
@@ -1290,6 +1355,7 @@ function WorkspaceStagePanel({
               onKeepDraftForColliding={onKeepDraftForColliding}
               onReloadConflict={onReloadConflict}
               onRetrySave={onRetrySave}
+              onReturnToEditor={() => onTabChange('editor')}
               onUseServerForColliding={onUseServerForColliding}
             />
           </div>
@@ -1310,12 +1376,17 @@ function WorkspaceStagePanel({
 
             <PricingAddOnsSection
               key={persistedService?.serviceId ?? 'new-service'}
+              basePriceRawInput={basePriceRawInput}
               currency={workspaceDefault.currency}
               disabled={isEditorLocked}
               draft={draft}
+              fixedAddOnRawInputs={fixedAddOnRawInputs}
               isNewService={!persistedService}
               issues={validationIssues}
               serverFieldErrors={requestBanner?.fieldErrors ?? {}}
+              onBasePriceRawChange={onBasePriceRawChange}
+              onClearFixedAddOnRaw={onClearFixedAddOnRaw}
+              onFixedAddOnRawChange={onFixedAddOnRawChange}
               onUpdateField={onUpdateField}
             />
 
@@ -1416,6 +1487,8 @@ function ServiceAuthoringWorkspaceInner({
   )
   const [conflictAdoptedFields, setConflictAdoptedFields] = useState<ServiceConflictFieldKey[]>([])
   const [hasHydrated, setHasHydrated] = useState(false)
+  const [basePriceRawInput, setBasePriceRawInput] = useState<string | null>(null)
+  const [fixedAddOnRawInputs, setFixedAddOnRawInputs] = useState<Record<string, string>>({})
 
   const [errorFocusTick, setErrorFocusTick] = useState(0)
   const [pendingFieldFocus, setPendingFieldFocus] = useState<{
@@ -1542,6 +1615,8 @@ function ServiceAuthoringWorkspaceInner({
       setConflictComparisonLatest(null)
       setConflictCollidingFields([])
       setConflictAdoptedFields([])
+      setBasePriceRawInput(null)
+      setFixedAddOnRawInputs({})
       setUiState('saved')
       announce(`Perubahan tersimpan sebagai revisi ${updated.serviceRevision}.`)
     } catch (error) {
@@ -1575,6 +1650,8 @@ function ServiceAuthoringWorkspaceInner({
       setSavedAtLabel(formatSavedTimeLabel())
       setConflictCollidingFields([])
       setConflictAdoptedFields([])
+      setBasePriceRawInput(null)
+      setFixedAddOnRawInputs({})
       setUiState('saved')
       announce(`Layanan ${created.name} berhasil dibuat pada revisi ${created.serviceRevision}.`)
     } catch (error) {
@@ -1672,6 +1749,8 @@ function ServiceAuthoringWorkspaceInner({
         setConflictComparisonLatest(null)
         setConflictCollidingFields([])
         setConflictAdoptedFields([])
+        setBasePriceRawInput(null)
+        setFixedAddOnRawInputs({})
         setRequestBanner(null)
         setUiState('pristine')
         announce(`Memuat revisi terbaru (${latest.serviceRevision}) dari server.`)
@@ -1686,12 +1765,19 @@ function ServiceAuthoringWorkspaceInner({
           form.reset(reconciled.mergedDraft)
           setConflictCollidingFields([...reconciled.collidingFields])
           setConflictAdoptedFields([...reconciled.adoptedServerFields])
+          if (reconciled.adoptedServerFields.includes('basePrice')) {
+            setBasePriceRawInput(null)
+          }
+          if (reconciled.adoptedServerFields.includes('addOnGroupsAndForm')) {
+            setFixedAddOnRawInputs({})
+          }
         } else {
           setConflictCollidingFields([])
           setConflictAdoptedFields([])
         }
         setConflictComparisonLatest(latest)
         setRequestBanner(null)
+        void setActiveTab('editor')
         setUiState('edited')
         announce(
           `Revisi server terbaru (${latest.serviceRevision}) dimuat ke kolom pembanding. Draf kamu tetap dipertahankan.`,
@@ -1750,6 +1836,8 @@ function ServiceAuthoringWorkspaceInner({
     setConflictComparisonLatest(null)
     setConflictCollidingFields([])
     setConflictAdoptedFields([])
+    setBasePriceRawInput(null)
+    setFixedAddOnRawInputs({})
     setHasHydrated(true)
   }, [defaultPolicyQuery.data, form, initialServiceId, servicesQuery.data])
 
@@ -1810,6 +1898,8 @@ function ServiceAuthoringWorkspaceInner({
     setConflictComparisonLatest(null)
     setConflictCollidingFields([])
     setConflictAdoptedFields([])
+    setBasePriceRawInput(null)
+    setFixedAddOnRawInputs({})
     setSavedAtLabel(null)
     setSavedNoOp(false)
     setUiState('pristine')
@@ -1832,6 +1922,8 @@ function ServiceAuthoringWorkspaceInner({
     setConflictComparisonLatest(null)
     setConflictCollidingFields([])
     setConflictAdoptedFields([])
+    setBasePriceRawInput(null)
+    setFixedAddOnRawInputs({})
     setSavedAtLabel(null)
     setSavedNoOp(false)
     void setActiveTab('editor')
@@ -1853,6 +1945,8 @@ function ServiceAuthoringWorkspaceInner({
     setPreviewSelections(getDefaultPublicPreviewSelections(projection.pricingBasis))
     setValidationIssues([])
     setRequestBanner(null)
+    setBasePriceRawInput(null)
+    setFixedAddOnRawInputs({})
     setUiState('edited')
     announce('Contoh paket layanan dimuat ke editor.')
   }
@@ -1952,11 +2046,40 @@ function ServiceAuthoringWorkspaceInner({
 
   function handleReloadConflict(mode: 'compare_keep_draft' | 'replace_with_latest') {
     if (!persistedService) return
+    if (mode === 'compare_keep_draft') {
+      void setActiveTab('editor')
+    }
     reloadConflictMutation.mutate({
       mode,
       originRecord: editingBaseRecordRef.current,
       serviceId: persistedService.serviceId,
       sessionAtStart: editSessionIdRef.current,
+    })
+  }
+
+  function handleFixedAddOnRawChange(addOnId: string, raw: string | null) {
+    setFixedAddOnRawInputs(prev => {
+      if (raw === null) {
+        if (!(addOnId in prev)) return prev
+        const { [addOnId]: _removed, ...rest } = prev
+        return rest
+      }
+      return { ...prev, [addOnId]: raw }
+    })
+  }
+
+  function handleClearFixedAddOnRaw(addOnIds: readonly string[]) {
+    if (addOnIds.length === 0) return
+    setFixedAddOnRawInputs(prev => {
+      let changed = false
+      const next = { ...prev }
+      for (const id of addOnIds) {
+        if (id in next) {
+          delete next[id]
+          changed = true
+        }
+      }
+      return changed ? next : prev
     })
   }
 
@@ -1978,6 +2101,12 @@ function ServiceAuthoringWorkspaceInner({
     )
     setFormBaseline(nextDraft)
     form.reset(nextDraft)
+    if (conflictCollidingFields.includes('basePrice')) {
+      setBasePriceRawInput(null)
+    }
+    if (conflictCollidingFields.includes('addOnGroupsAndForm')) {
+      setFixedAddOnRawInputs({})
+    }
     setConflictCollidingFields([])
     if (requestBanner?.code === 'unresolved_field_conflict') {
       setRequestBanner(null)
@@ -2039,11 +2168,13 @@ function ServiceAuthoringWorkspaceInner({
             >
               <WorkspaceStagePanel
                 activeTab={activeTab}
+                basePriceRawInput={basePriceRawInput}
                 conflictAdoptedFields={conflictAdoptedFields}
                 conflictCollidingFields={conflictCollidingFields}
                 conflictComparisonLatest={conflictComparisonLatest}
                 draft={draft}
                 errorSummaryRef={errorSummaryRef}
+                fixedAddOnRawInputs={fixedAddOnRawInputs}
                 headingRef={headingRef}
                 historicalSnapshot={historicalSnapshot}
                 isArchived={isArchived}
@@ -2063,6 +2194,8 @@ function ServiceAuthoringWorkspaceInner({
                 validationIssues={validationIssues}
                 workspaceDefault={workspaceDefault}
                 workspaceSyncNote={workspaceSyncNote}
+                onBasePriceRawChange={setBasePriceRawInput}
+                onClearFixedAddOnRaw={handleClearFixedAddOnRaw}
                 onCloseConflictComparison={() => {
                   setConflictComparisonLatest(null)
                   setConflictAdoptedFields([])
@@ -2070,6 +2203,7 @@ function ServiceAuthoringWorkspaceInner({
                 onCloseHistorical={() => setHistoricalSnapshot(null)}
                 onCloseWorkspaceSync={() => setWorkspaceSyncNote(null)}
                 onFillStarter={fillStarterTemplate}
+                onFixedAddOnRawChange={handleFixedAddOnRawChange}
                 onFocusField={focusFieldById}
                 onInspectPreviousRevision={handleInspectPreviousRevision}
                 onKeepDraftForColliding={handleKeepDraftForColliding}

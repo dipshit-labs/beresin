@@ -725,4 +725,115 @@ describe('HTTP v2 Service Authoring API client boundary validation and error nor
     delete missingSnapPricing.pricingBasis
     expect(isValidAuthorizedServiceRevisionSnapshot(missingSnapPricing)).toBe(false)
   })
+
+  it('returns an invalid estimate without throwing RangeError when base price overflows to Infinity', () => {
+    const infinitePrice = parseDigitsInput('9'.repeat(309))
+    expect(infinitePrice).toBe(Number.POSITIVE_INFINITY)
+    expect(Number.isFinite(infinitePrice)).toBe(false)
+
+    const validRecord = allCanonicalExamples.find(
+      e => e.name === 'Valid AuthorizedServiceAuthoringRecord',
+    )?.value as AuthorizedServiceAuthoringRecord
+    const wsDefault = allCanonicalExamples.find(e => e.name === 'Valid WorkspaceDefaultPolicy')
+      ?.value as WorkspaceDefaultPolicy
+    const draft = {
+      ...draftFromAuthorizedService(validRecord),
+      basePrice: { amount: infinitePrice, currency: wsDefault.currency },
+    }
+    const preview = projectPublicServicePreview(draft, wsDefault, {
+      serviceId: validRecord.serviceId,
+      serviceRevision: validRecord.serviceRevision,
+      workspaceIntakeOpen: true,
+    })
+    const estimate = computeProvisionalEstimate(preview.pricingBasis, {})
+    expect(estimate.valid).toBe(false)
+    expect(estimate.totalAmount).toBe(0)
+    expect(estimate.issues.length).toBeGreaterThan(0)
+  })
+
+  it('accepts unbounded add-on label, description, and guidance lengths matching OpenAPI and Go validate.go', () => {
+    const wsDefault = allCanonicalExamples.find(e => e.name === 'Valid WorkspaceDefaultPolicy')
+      ?.value as WorkspaceDefaultPolicy
+    const validRecord = allCanonicalExamples.find(
+      e => e.name === 'Valid AuthorizedServiceAuthoringRecord',
+    )?.value as AuthorizedServiceAuthoringRecord
+
+    const longAddOnRecord: AuthorizedServiceAuthoringRecord = {
+      ...validRecord,
+      pricingBasis: {
+        ...validRecord.pricingBasis,
+        agentGuidance: 'P'.repeat(4001),
+        addOnGroups: [
+          {
+            groupId: '50000000-0000-4000-8000-000000000088',
+            label: 'G'.repeat(121),
+            required: false,
+            selectionMode: 'single',
+            options: [
+              {
+                additionalTurnaround: { enabled: false },
+                addOnId: '60000000-0000-4000-8000-000000000088',
+                agentGuidance: 'A'.repeat(4001),
+                defaultQuantity: 1,
+                description: 'D'.repeat(301),
+                label: 'L'.repeat(121),
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 100000, currency: 'IDR' } },
+                visibility: 'client_selectable',
+              },
+            ],
+          },
+        ],
+      },
+    }
+
+    expect(isValidAuthorizedServiceAuthoringRecord(longAddOnRecord)).toBe(true)
+    expect(isValidWorkspaceServiceListResponse({ items: [longAddOnRecord] })).toBe(true)
+
+    // Unrelated name edit on a service with a 301-character add-on description must remain savable
+    const renamedDraft = {
+      ...draftFromAuthorizedService(longAddOnRecord),
+      name: 'Poster Revisi Nama Saja',
+    }
+    expect(validateServiceDraft(renamedDraft, wsDefault)).toEqual([])
+
+    // Blank label or invalid pricing is still rejected
+    const blankOptionLabel = structuredClone(longAddOnRecord)
+    ;(blankOptionLabel.pricingBasis.addOnGroups[0]!.options[0] as { label: string }).label = '   '
+    expect(isValidAuthorizedServiceAuthoringRecord(blankOptionLabel)).toBe(false)
+  })
+
+  it('escapes link-like and dynamic-field-like literal markup split across adjacent text nodes', () => {
+    const splitLinkNodes = [
+      makeTextNode('See '),
+      makeTextNode('[reference]'),
+      makeTextNode('(https://example.com) and '),
+      makeTextNode('[[field:'),
+      makeTextNode('serviceName]]'),
+    ]
+    const serialized = serializeInlineNodesToMarkup(splitLinkNodes)
+    const reparsed = parseMarkupToInlineNodes(`${serialized} tail`, 0, splitLinkNodes)
+    expect(reparsed).toEqual([
+      makeTextNode('See [reference](https://example.com) and [[field:serviceName]] tail'),
+    ])
+
+    // Split literal dynamic-field syntax inside a link label must also stay literal
+    const linkWithSplitLiteral = [
+      {
+        type: 'link' as const,
+        children: [makeTextNode('Ref [[field:'), makeTextNode('serviceName]]')],
+        rel: 'noopener noreferrer' as const,
+        target: '_blank' as const,
+        url: 'https://example.com/docs',
+        version: 1 as const,
+      },
+    ]
+    const linkMarkup = serializeInlineNodesToMarkup(linkWithSplitLiteral)
+    const reparsedLink = parseMarkupToInlineNodes(linkMarkup, 0, linkWithSplitLiteral)
+    expect(reparsedLink[0]).toMatchObject({
+      type: 'link',
+      children: [makeTextNode('Ref [[field:serviceName]]')],
+      url: 'https://example.com/docs',
+    })
+  })
 })

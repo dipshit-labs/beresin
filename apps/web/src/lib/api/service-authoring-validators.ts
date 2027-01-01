@@ -51,6 +51,10 @@ function isNonBlankString(value: unknown, maxCodePoints: number): value is strin
   )
 }
 
+function isNonBlankStringUnbounded(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
 export function isValidPolicyRule(rule: unknown, valueCheck: (val: unknown) => boolean): boolean {
   if (!isRecord(rule)) return false
   if (rule.mode === 'inherit') return Object.keys(rule).length === 1
@@ -178,7 +182,7 @@ function isValidAuthorizedAddOnOption(value: unknown): boolean {
   if (
     typeof value.addOnId !== 'string' ||
     value.addOnId.length === 0 ||
-    !isNonBlankString(value.label, 120) ||
+    !isNonBlankStringUnbounded(value.label) ||
     (value.visibility !== 'client_selectable' && value.visibility !== 'quote_only') ||
     !isValidPricingUnitRule(value.unitRule) ||
     value.defaultQuantity !== 1 ||
@@ -187,8 +191,8 @@ function isValidAuthorizedAddOnOption(value: unknown): boolean {
   ) {
     return false
   }
-  if (value.description !== undefined && !isNonBlankString(value.description, 300)) return false
-  if (value.agentGuidance !== undefined && !isNonBlankString(value.agentGuidance, 4000)) {
+  if (value.description !== undefined && !isNonBlankStringUnbounded(value.description)) return false
+  if (value.agentGuidance !== undefined && !isNonBlankStringUnbounded(value.agentGuidance)) {
     return false
   }
   if (value.linkedFormChoice !== undefined && !isValidLinkedFormChoiceRef(value.linkedFormChoice)) {
@@ -202,17 +206,18 @@ function isValidAuthorizedAddOnGroup(value: unknown): boolean {
   return (
     typeof value.groupId === 'string' &&
     value.groupId.length > 0 &&
-    isNonBlankString(value.label, 120) &&
+    isNonBlankStringUnbounded(value.label) &&
     typeof value.required === 'boolean' &&
     (value.selectionMode === 'single' || value.selectionMode === 'multiple') &&
     Array.isArray(value.options) &&
+    value.options.length > 0 &&
     value.options.every(isValidAuthorizedAddOnOption)
   )
 }
 
 export function isValidAuthorizedServicePricingBasis(value: unknown): boolean {
   if (!isRecord(value)) return false
-  if (value.agentGuidance !== undefined && !isNonBlankString(value.agentGuidance, 4000)) {
+  if (value.agentGuidance !== undefined && !isNonBlankStringUnbounded(value.agentGuidance)) {
     return false
   }
   if (value.effectivePolicyRef !== undefined && !isRecord(value.effectivePolicyRef)) {

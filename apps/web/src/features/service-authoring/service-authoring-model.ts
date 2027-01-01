@@ -314,7 +314,7 @@ function evaluateSelectedPublicOption(
   quantity: number,
   acc: EstimateAccumulator,
 ): void {
-  if (!Number.isInteger(quantity) || quantity < 1) {
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
     acc.issues.push(`Jumlah untuk "${option.label}" minimal 1.`)
     return
   }
@@ -338,6 +338,13 @@ function evaluateSelectedPublicOption(
 
   let lineDaysBig = 0n
   if (option.additionalTurnaround.enabled) {
+    if (
+      !Number.isSafeInteger(option.additionalTurnaround.workingDaysPerUnit) ||
+      option.additionalTurnaround.workingDaysPerUnit < 1
+    ) {
+      acc.issues.push(`Tambahan hari kerja "${option.label}" tidak valid.`)
+      return
+    }
     lineDaysBig = BigInt(option.additionalTurnaround.workingDaysPerUnit) * BigInt(quantity)
     if (lineDaysBig > MAX_SAFE_BIGINT || acc.extraDaysBig + lineDaysBig > MAX_SAFE_BIGINT) {
       acc.issues.push(`Tambahan hari kerja "${option.label}" melebihi batas aman.`)
@@ -390,23 +397,39 @@ export function computeProvisionalEstimate(
     lines: [],
   }
 
-  if (!Number.isSafeInteger(pricingBasis.basePrice.amount) || pricingBasis.basePrice.amount < 0) {
+  const basePriceValid =
+    Number.isSafeInteger(pricingBasis.basePrice.amount) && pricingBasis.basePrice.amount >= 0
+  const baseTurnaroundValid =
+    Number.isSafeInteger(pricingBasis.baseEstimatedTurnaroundWorkingDays) &&
+    pricingBasis.baseEstimatedTurnaroundWorkingDays >= 1
+
+  if (!basePriceValid) {
     acc.issues.push('Harga dasar perlu diisi dengan angka yang valid.')
   }
-  if (
-    !Number.isSafeInteger(pricingBasis.baseEstimatedTurnaroundWorkingDays) ||
-    pricingBasis.baseEstimatedTurnaroundWorkingDays < 1
-  ) {
+  if (!baseTurnaroundValid) {
     acc.issues.push('Estimasi pengerjaan awal minimal 1 hari kerja.')
+  }
+
+  if (!basePriceValid || !baseTurnaroundValid) {
+    return {
+      additionalWorkingDays: 0,
+      addOnsSubtotal: 0,
+      commitment: 'non_binding_estimate',
+      currency: pricingBasis.basePrice.currency,
+      issues: acc.issues,
+      lines: acc.lines,
+      totalAmount: 0,
+      totalWorkingDays: 0,
+      valid: false,
+    }
   }
 
   for (const group of pricingBasis.addOnGroups) {
     evaluatePublicGroupSelections(pricingBasis.basePrice.amount, group, selections, acc)
   }
 
-  const totalAmountBig = BigInt(Math.max(0, pricingBasis.basePrice.amount)) + acc.addOnsSubtotalBig
-  const totalDaysBig =
-    BigInt(Math.max(0, pricingBasis.baseEstimatedTurnaroundWorkingDays)) + acc.extraDaysBig
+  const totalAmountBig = BigInt(pricingBasis.basePrice.amount) + acc.addOnsSubtotalBig
+  const totalDaysBig = BigInt(pricingBasis.baseEstimatedTurnaroundWorkingDays) + acc.extraDaysBig
 
   if (totalAmountBig > MAX_SAFE_BIGINT || totalDaysBig > MAX_SAFE_BIGINT) {
     acc.issues.push('Total estimasi melebihi batas aman perhitungan.')
@@ -843,14 +866,6 @@ function validateAddOnOption(
       fieldId: `opt-label-${opt.addOnId}`,
       message: 'Isi nama opsi add-on.',
       pointer: `${ptrPrefix}/label`,
-    })
-  }
-  if (opt.description && exceedsCodePointLimit(opt.description, 300)) {
-    issues.push({
-      code: 'invalid_request',
-      fieldId: `opt-desc-${opt.addOnId}`,
-      message: `Deskripsi opsi "${opt.label || 'opsi'}" maksimal 300 karakter.`,
-      pointer: `${ptrPrefix}/description`,
     })
   }
   if (!Number.isSafeInteger(opt.maxQuantity) || opt.maxQuantity < 1) {

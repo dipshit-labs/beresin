@@ -28,11 +28,16 @@ import { createBlockUuid } from './lexical-terms'
 import { resolveUnitAmountBigInt, slugifyServiceName } from './service-authoring-model'
 
 export interface PricingAddOnsSectionProps {
+  readonly basePriceRawInput: string | null
   readonly currency: string
   readonly disabled?: boolean
   readonly draft: ServiceAuthoringDraft
+  readonly fixedAddOnRawInputs: Readonly<Record<string, string>>
   readonly isNewService: boolean
   readonly issues: readonly ValidationIssue[]
+  readonly onBasePriceRawChange: (raw: string | null) => void
+  readonly onClearFixedAddOnRaw: (addOnIds: readonly string[]) => void
+  readonly onFixedAddOnRawChange: (addOnId: string, raw: string | null) => void
   readonly onUpdateField: <K extends keyof ServiceAuthoringDraft>(
     field: K,
     value: ServiceAuthoringDraft[K],
@@ -82,6 +87,8 @@ function OptionUnitValueField({
   basePriceAmount,
   currency,
   disabled,
+  fixedRawInput,
+  onFixedRawChange,
   onUpdate,
   optValError,
   option,
@@ -89,12 +96,12 @@ function OptionUnitValueField({
   readonly basePriceAmount: number
   readonly currency: string
   readonly disabled: boolean
+  readonly fixedRawInput: string | undefined
   readonly option: AuthorizedAddOnOption
   readonly optValError: string | undefined
+  readonly onFixedRawChange: (raw: string | null) => void
   readonly onUpdate: (updater: (opt: AuthorizedAddOnOption) => AuthorizedAddOnOption) => void
 }) {
-  const [overflowRawInput, setOverflowRawInput] = useState<string | null>(null)
-
   const summaryHint =
     option.unitRule.kind === 'percentage'
       ? `${(option.unitRule.basisPoints / 100).toFixed(2)}% dari harga dasar, ${formatOptionResolvedSummary(basePriceAmount, currency, option)}`
@@ -105,8 +112,8 @@ function OptionUnitValueField({
       currency === 'IDR' ? `Nominal per unit (${currency})` : `Unit terkecil per unit (${currency})`
     const fixedAmount = option.unitRule.unitAmount.amount
     const fixedValue =
-      !Number.isSafeInteger(fixedAmount) && overflowRawInput !== null
-        ? overflowRawInput
+      !Number.isSafeInteger(fixedAmount) && fixedRawInput !== undefined
+        ? fixedRawInput
         : currency === 'IDR'
           ? formatIdrDigitsInput(fixedAmount)
           : String(fixedAmount)
@@ -125,7 +132,7 @@ function OptionUnitValueField({
           onChange={event => {
             const raw = event.target.value
             const parsed = parseDigitsInput(raw)
-            setOverflowRawInput(Number.isSafeInteger(parsed) ? null : raw.replace(/\D/g, ''))
+            onFixedRawChange(Number.isSafeInteger(parsed) ? null : raw.replace(/\D/g, ''))
             onUpdate(cur => ({
               ...cur,
               unitRule: {
@@ -234,8 +241,10 @@ function AddOnOptionEditorCard({
   basePriceAmount,
   currency,
   disabled,
+  fixedRawInput,
   groupIndex,
   issues,
+  onFixedRawChange,
   onMove,
   onRemove,
   onUpdate,
@@ -247,12 +256,14 @@ function AddOnOptionEditorCard({
   readonly basePriceAmount: number
   readonly currency: string
   readonly disabled: boolean
+  readonly fixedRawInput: string | undefined
   readonly groupIndex: number
   readonly issues: readonly ValidationIssue[]
   readonly option: AuthorizedAddOnOption
   readonly optionIndex: number
   readonly serverFieldErrors: Readonly<Record<string, string>>
   readonly totalOptions: number
+  readonly onFixedRawChange: (raw: string | null) => void
   readonly onMove: (delta: -1 | 1) => void
   readonly onRemove: () => void
   readonly onUpdate: (updater: (opt: AuthorizedAddOnOption) => AuthorizedAddOnOption) => void
@@ -451,8 +462,10 @@ function AddOnOptionEditorCard({
           basePriceAmount={basePriceAmount}
           currency={currency}
           disabled={disabled}
+          fixedRawInput={fixedRawInput}
           option={option}
           optValError={optValError}
+          onFixedRawChange={onFixedRawChange}
           onUpdate={onUpdate}
         />
 
@@ -511,21 +524,25 @@ function AddOnOptionEditorCard({
 }
 
 function BasicServiceCard({
+  basePriceRawInput,
   currency,
   disabled,
   draft,
   issues,
+  onBasePriceRawChange,
   onTouchSlug,
   onUpdateField,
   serverFieldErrors,
   slugTouched,
 }: {
+  readonly basePriceRawInput: string | null
   readonly currency: string
   readonly disabled: boolean
   readonly draft: ServiceAuthoringDraft
   readonly issues: readonly ValidationIssue[]
   readonly serverFieldErrors: Readonly<Record<string, string>>
   readonly slugTouched: boolean
+  readonly onBasePriceRawChange: (raw: string | null) => void
   readonly onTouchSlug: () => void
   readonly onUpdateField: <K extends keyof ServiceAuthoringDraft>(
     field: K,
@@ -547,15 +564,13 @@ function BasicServiceCard({
     'baseEstimatedTurnaroundWorkingDays',
   )
 
-  const [basePriceOverflowRaw, setBasePriceOverflowRaw] = useState<string | null>(null)
-
   const basePriceLabel =
     currency === 'IDR'
       ? `Harga dasar (${currency})`
       : `Harga dasar dalam unit terkecil (${currency})`
   const basePriceValue =
-    !Number.isSafeInteger(draft.basePrice.amount) && basePriceOverflowRaw !== null
-      ? basePriceOverflowRaw
+    !Number.isSafeInteger(draft.basePrice.amount) && basePriceRawInput !== null
+      ? basePriceRawInput
       : currency === 'IDR'
         ? formatIdrDigitsInput(draft.basePrice.amount)
         : String(draft.basePrice.amount)
@@ -648,7 +663,7 @@ function BasicServiceCard({
           onChange={event => {
             const raw = event.target.value
             const parsed = parseDigitsInput(raw)
-            setBasePriceOverflowRaw(Number.isSafeInteger(parsed) ? null : raw.replace(/\D/g, ''))
+            onBasePriceRawChange(Number.isSafeInteger(parsed) ? null : raw.replace(/\D/g, ''))
             onUpdateField('basePrice', {
               amount: parsed,
               currency: draft.basePrice.currency,
@@ -693,11 +708,16 @@ function BasicServiceCard({
 }
 
 export function PricingAddOnsSection({
+  basePriceRawInput,
   currency,
   disabled = false,
   draft,
+  fixedAddOnRawInputs,
   isNewService,
   issues,
+  onBasePriceRawChange,
+  onClearFixedAddOnRaw,
+  onFixedAddOnRawChange,
   onUpdateField,
   serverFieldErrors,
 }: PricingAddOnsSectionProps) {
@@ -775,7 +795,9 @@ export function PricingAddOnsSection({
 
   function confirmDeleteGroup() {
     if (!groupToDelete) return
-    const deletedIds = new Set(groupToDelete.options.map(opt => opt.addOnId))
+    const deletedList = groupToDelete.options.map(opt => opt.addOnId)
+    const deletedIds = new Set(deletedList)
+    onClearFixedAddOnRaw(deletedList)
     onUpdateField(
       'addOnGroups',
       draft.addOnGroups.filter(g => g.groupId !== groupToDelete.groupId),
@@ -821,6 +843,7 @@ export function PricingAddOnsSection({
     const group = draft.addOnGroups[groupIndex]
     const targetOpt = group?.options[optionIndex]
     if (!group || !targetOpt || group.options.length <= 1) return
+    onClearFixedAddOnRaw([targetOpt.addOnId])
     onUpdateField(
       'addOnGroups',
       draft.addOnGroups.map((g, idx) =>
@@ -861,12 +884,14 @@ export function PricingAddOnsSection({
   return (
     <>
       <BasicServiceCard
+        basePriceRawInput={basePriceRawInput}
         currency={currency}
         disabled={disabled}
         draft={draft}
         issues={issues}
         serverFieldErrors={serverFieldErrors}
         slugTouched={slugTouched}
+        onBasePriceRawChange={onBasePriceRawChange}
         onTouchSlug={() => setSlugTouched(true)}
         onUpdateField={onUpdateField}
       />
@@ -1032,12 +1057,14 @@ export function PricingAddOnsSection({
                         basePriceAmount={draft.basePrice.amount}
                         currency={currency}
                         disabled={disabled}
+                        fixedRawInput={fixedAddOnRawInputs[option.addOnId]}
                         groupIndex={groupIndex}
                         issues={issues}
                         option={option}
                         optionIndex={optionIndex}
                         serverFieldErrors={serverFieldErrors}
                         totalOptions={group.options.length}
+                        onFixedRawChange={raw => onFixedAddOnRawChange(option.addOnId, raw)}
                         onMove={delta => moveOption(groupIndex, optionIndex, delta)}
                         onRemove={() => removeOption(groupIndex, optionIndex)}
                         onUpdate={updater =>

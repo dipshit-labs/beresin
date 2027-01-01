@@ -5,7 +5,7 @@ import type {
   WorkspaceDefaultPolicy,
 } from '@/lib/api/service-authoring-v2'
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing'
 import { describe, expect, it, vi } from 'vitest'
@@ -831,22 +831,34 @@ describe('ServiceAuthoringWorkspace', () => {
   it('keeps initial editor blocked until both default policy and services queries settle', async () => {
     const wsDefault = buildFixtureWorkspaceDefault()
     const baseService = buildFixtureService(wsDefault)
+    let resolveDefaultPolicy!: (val: WorkspaceDefaultPolicy) => void
+    const defaultPolicyPromise = new Promise<WorkspaceDefaultPolicy>(resolve => {
+      resolveDefaultPolicy = resolve
+    })
     let resolveServices!: (val: { items: AuthorizedServiceAuthoringRecord[] }) => void
     const servicesPromise = new Promise<{ items: AuthorizedServiceAuthoringRecord[] }>(resolve => {
       resolveServices = resolve
     })
     const api = createFakeApi({
-      getWorkspaceDefaultPolicy: vi.fn(async () => wsDefault),
+      getWorkspaceDefaultPolicy: vi.fn(() => defaultPolicyPromise),
       listWorkspaceServices: vi.fn(() => servicesPromise),
     })
 
     renderWorkspace(api)
 
-    // Default policy resolved immediately, but services is still pending -> editor must stay blocked
-    expect(await screen.findByText(/Memuat konfigurasi layanan/i)).toBeInTheDocument()
+    // Explicitly settle defaultPolicyQuery while servicesQuery stays pending
+    await act(async () => {
+      resolveDefaultPolicy(wsDefault)
+      await defaultPolicyPromise
+    })
+
+    expect(screen.getByText(/Memuat konfigurasi layanan/i)).toBeInTheDocument()
     expect(screen.queryByLabelText(/Nama layanan/i)).not.toBeInTheDocument()
 
-    resolveServices({ items: [baseService] })
+    await act(async () => {
+      resolveServices({ items: [baseService] })
+      await servicesPromise
+    })
     expect(await screen.findByLabelText(/Nama layanan/i)).toHaveValue(baseService.name)
   })
 
@@ -891,11 +903,14 @@ describe('ServiceAuthoringWorkspace', () => {
     await user.clear(nameB)
     await user.type(nameB, 'Draft Service B Harus Aman')
 
-    // Now resolve Service A's reload — Service B's draft must NOT be overwritten!
+    // Resolve Service A's reload and wait until the sidebar reflects Service A's cache update
     resolveReloadA({ ...serviceA, name: 'Service A Server Rev 2', serviceRevision: 2 })
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Nama layanan/i)).toHaveValue('Draft Service B Harus Aman')
-    })
+    expect(
+      await screen.findByRole('button', { name: /Service A Server Rev 2/i }),
+    ).toBeInTheDocument()
+
+    // Synchronously verify Service B's draft was never overwritten by Service A's completion
+    expect(screen.getByLabelText(/Nama layanan/i)).toHaveValue('Draft Service B Harus Aman')
   })
 
   it('preserves concurrent server-only guidance update on 409 keep-draft retry without overwriting it', async () => {
@@ -952,5 +967,88 @@ describe('ServiceAuthoringWorkspace', () => {
       name: 'Poster Konser Tab 1',
       expectedServiceRevision: 2,
     })
+  })
+
+  it('preserves out-of-range raw digits in base price and fixed add-on across Editor -> Preview -> Editor and blocks save', async () => {
+    const updateMock = vi.fn()
+    const api = createFakeApi({ updateWorkspaceService: updateMock })
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    const basePriceInput = await screen.findByRole('textbox', { name: /Harga dasar/i })
+    const fixedOptionInputs = screen.getAllByRole('textbox', { name: /Nominal per unit/i })
+    const firstFixedInput = fixedOptionInputs[0]!
+
+    await user.clear(basePriceInput)
+    await user.type(basePriceInput, '9007199254740993')
+    await user.clear(firstFixedInput)
+    await user.type(firstFixedInput, '9007199254740993')
+
+    // Switch Editor -> Client preview -> Editor
+    await user.click(screen.getByRole('tab', { name: /Pratinjau klien/i }))
+    expect(await screen.findByText(/Mode pratinjau klien\./i)).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Editor layanan/i }))
+
+    expect(screen.getByRole('textbox', { name: /Harga dasar/i })).toHaveValue('9007199254740993')
+    expect(screen.getAllByRole('textbox', { name: /Nominal per unit/i })[0]).toHaveValue(
+      '9007199254740993',
+    )
+
+    // Saving must be rejected by safe-integer validation
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(updateMock).not.toHaveBeenCalled()
+  })
+
+  it('hides private conflict comparison details on Client preview while keeping generic feedback visible', async () => {
+    const wsDefault = buildFixtureWorkspaceDefault()
+    const baseService = buildFixtureService(wsDefault)
+    const secretGuidance = 'RAHASIA PANDUAN AGENT TAB 2'
+    const latestFromTab2: AuthorizedServiceAuthoringRecord = {
+      ...baseService,
+      serviceAgentGuidance: secretGuidance,
+      serviceRevision: 2,
+    }
+    const api = createFakeApi({
+      getWorkspaceService: vi.fn(async () => latestFromTab2),
+      updateWorkspaceService: vi.fn().mockRejectedValueOnce(
+        new ApiError({
+          code: 'service_revision_conflict',
+          detail: 'stale rev',
+          status: 409,
+          title: 'Conflict',
+        }),
+      ),
+    })
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    const nameInput = await screen.findByLabelText(/Nama layanan/i)
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Poster Konser Tab 1')
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    await screen.findByRole('alert')
+
+    await user.click(
+      screen.getByRole('button', { name: /Muat pembanding terbaru dan pertahankan draf kamu/i }),
+    )
+    expect(
+      await screen.findByText(/Pembanding terbaru dari server \(Revisi 2\)/i),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText(secretGuidance).length).toBeGreaterThanOrEqual(1)
+
+    // Switch to Client preview -> private conflict comparison and guidance must NOT appear in DOM
+    await user.click(screen.getByRole('tab', { name: /Pratinjau klien/i }))
+    expect(await screen.findByText(/Mode pratinjau klien\./i)).toBeInTheDocument()
+    expect(screen.queryByText(secretGuidance)).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Pembanding revisi server terbaru tersedia di tab Editor layanan/i),
+    ).toBeInTheDocument()
+
+    // Clicking "Kembali ke Editor layanan" restores the full comparison card in Editor
+    await user.click(screen.getByRole('button', { name: /Kembali ke Editor layanan/i }))
+    expect(
+      await screen.findByText(/Pembanding terbaru dari server \(Revisi 2\)/i),
+    ).toBeInTheDocument()
   })
 })

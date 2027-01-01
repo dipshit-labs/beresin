@@ -1135,10 +1135,10 @@ function escapeLiteralTextForMarkup(text: string, insideLinkLabel: boolean): str
   // Double any run of 2+ backslashes or any backslash directly before '[' (or ']' in link labels)
   // so unescaping '\\', '\[', and '\]' is 100% symmetric without adding noise to plain text.
   const backslashPattern = insideLinkLabel ? /\\+(?=[[\]])|\\{2,}/g : /\\+(?=\[)|\\{2,}/g
-  let out = text.replace(backslashPattern, match => match.replaceAll('\\', '\\\\'))
+  const out = text.replace(backslashPattern, match => match.replaceAll('\\', '\\\\'))
 
   if (insideLinkLabel) {
-    out = out.replaceAll(']', '\\]')
+    return out.replaceAll('[', '\\[').replaceAll(']', '\\]')
   }
 
   const hasLinkCloser = out.includes('](')
@@ -1170,24 +1170,52 @@ function serializeLinkUrlForMarkup(url: string): string {
   return url
 }
 
+function serializeLinkChildrenToMarkup(
+  children: readonly (LexicalTextNode | LexicalDynamicFieldNode)[],
+): string {
+  const parts: string[] = []
+  let textBuffer = ''
+  const flushText = () => {
+    if (!textBuffer) return
+    parts.push(escapeLiteralTextForMarkup(textBuffer, true))
+    textBuffer = ''
+  }
+  for (const child of children) {
+    if (child.type === 'text') {
+      textBuffer += child.text
+    } else {
+      flushText()
+      parts.push(`[[field:${child.field}]]`)
+    }
+  }
+  flushText()
+  return parts.join('')
+}
+
 export function serializeInlineNodesToMarkup(nodes: readonly LexicalInlineNode[]): string {
   const parts: string[] = []
+  let textBuffer = ''
+  const flushText = () => {
+    if (!textBuffer) return
+    parts.push(escapeLiteralTextForMarkup(textBuffer, false))
+    textBuffer = ''
+  }
   for (const node of nodes) {
     if (node.type === 'text') {
-      parts.push(escapeLiteralTextForMarkup(node.text, false))
+      textBuffer += node.text
     } else if (node.type === 'linebreak') {
+      flushText()
       parts.push('\n')
     } else if (node.type === 'dynamic-field') {
+      flushText()
       parts.push(`[[field:${node.field}]]`)
     } else if (node.type === 'link') {
-      const inner = node.children
-        .map(c =>
-          c.type === 'text' ? escapeLiteralTextForMarkup(c.text, true) : `[[field:${c.field}]]`,
-        )
-        .join('')
+      flushText()
+      const inner = serializeLinkChildrenToMarkup(node.children)
       parts.push(`[${inner}](${serializeLinkUrlForMarkup(node.url)})`)
     }
   }
+  flushText()
   return parts.join('')
 }
 
