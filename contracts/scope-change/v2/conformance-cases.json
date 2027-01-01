@@ -1,0 +1,1897 @@
+{
+  "description": "Paired valid and rejected fictional conformance cases for Scope Change and Change Offer Assistance (issue #203, parent #86). All identifiers, dates, amounts, and texts are fictional.",
+  "ids": {
+    "workspaceId": "10000000-0000-4000-8000-000000000001",
+    "otherWorkspaceId": "10000000-0000-4000-8000-000000000099",
+    "clientAccountId": "10000000-0000-4000-8000-000000000002",
+    "otherClientAccountId": "10000000-0000-4000-8000-000000000098",
+    "commissionId": "10000000-0000-4000-8000-000000000003",
+    "serviceId": "10000000-0000-4000-8000-000000000004",
+    "proposalVersionId": "10000000-0000-4000-8000-000000000005",
+    "agreementId": "10000000-0000-4000-8000-000000000006",
+    "projectId": "10000000-0000-4000-8000-000000000007",
+    "otherProjectId": "10000000-0000-4000-8000-000000000097",
+    "holdId": "10000000-0000-4000-8000-000000000008",
+    "milestoneId": "10000000-0000-4000-8000-000000000009",
+    "blockId": "10000000-0000-4000-8000-000000000010",
+    "workVersionId": "20000000-0000-4000-8000-000000000001",
+    "fileId": "20000000-0000-4000-8000-000000000002",
+    "commentFeedbackId": "20000000-0000-4000-8000-000000000003",
+    "reviewRequestId": "20000000-0000-4000-8000-000000000004",
+    "annotationFeedbackId": "20000000-0000-4000-8000-000000000005",
+    "internalNoteId": "20000000-0000-4000-8000-000000000006",
+    "commentBlockId": "20000000-0000-4000-8000-000000000007",
+    "commandId": "30000000-0000-4000-8000-000000000001",
+    "runId": "30000000-0000-4000-8000-000000000002",
+    "summaryRunId": "30000000-0000-4000-8000-000000000003",
+    "failedRunId": "30000000-0000-4000-8000-000000000004",
+    "eventStartedId": "30000000-0000-4000-8000-000000000010",
+    "eventCompletedId": "30000000-0000-4000-8000-000000000011",
+    "eventFailedId": "30000000-0000-4000-8000-000000000012",
+    "findingInScopeId": "40000000-0000-4000-8000-000000000001",
+    "findingOutOfScopeId": "40000000-0000-4000-8000-000000000002",
+    "findingUncertainId": "40000000-0000-4000-8000-000000000003",
+    "contradictionId": "40000000-0000-4000-8000-000000000004",
+    "quoteCalcId": "50000000-0000-4000-8000-000000000001",
+    "scheduleCalcId": "50000000-0000-4000-8000-000000000002",
+    "suggestionId": "60000000-0000-4000-8000-000000000001",
+    "scopeOnlySuggestionId": "60000000-0000-4000-8000-000000000002",
+    "staleSuggestionId": "60000000-0000-4000-8000-000000000003",
+    "changeOfferDeclinedId": "70000000-0000-4000-8000-000000000001",
+    "changeOfferAcceptedId": "70000000-0000-4000-8000-000000000002",
+    "changeOfferManualOnlyId": "70000000-0000-4000-8000-000000000003"
+  },
+  "valid": {
+    "projectIdentityBasis": {
+      "projectId": "10000000-0000-4000-8000-000000000007",
+      "agreementId": "10000000-0000-4000-8000-000000000006",
+      "commissionId": "10000000-0000-4000-8000-000000000003",
+      "workspaceId": "10000000-0000-4000-8000-000000000001",
+      "clientAccountId": "10000000-0000-4000-8000-000000000002",
+      "proposalVersion": {
+        "proposalVersionId": "10000000-0000-4000-8000-000000000005",
+        "version": 1
+      },
+      "status": "To Do",
+      "createdAt": "2027-01-02T09:00:00Z",
+      "agreementDates": {
+        "startDate": "2027-01-04",
+        "deliveryDate": "2027-01-12"
+      },
+      "convertedFromHoldId": "10000000-0000-4000-8000-000000000008",
+      "includedRevisionCount": 2,
+      "usedRevisions": 0,
+      "milestones": [
+        {
+          "id": "10000000-0000-4000-8000-000000000009",
+          "label": "Sketch",
+          "position": 0,
+          "status": "Pending"
+        }
+      ],
+      "currentTerms": {
+        "proposalVersionId": "10000000-0000-4000-8000-000000000005",
+        "commissionId": "10000000-0000-4000-8000-000000000003",
+        "serviceId": "10000000-0000-4000-8000-000000000004",
+        "serviceRevision": 2,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "10000000-0000-4000-8000-000000000004",
+          "revision": 2
+        },
+        "frozenAt": "2027-01-02T08:55:00Z",
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Personal use only; commercial redistribution requires a separate Change Offer.",
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "10000000-0000-4000-8000-000000000004",
+            "revision": 2
+          },
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Character Portrait",
+            "basePrice": "USD 500.00",
+            "estimatedTurnaroundWorkingDays": "5",
+            "includedRevisionCount": "2",
+            "publicDesignerName": "Ayu Studio"
+          },
+          "renderedPlainText": "One waist-up character portrait with simple flat background.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "10000000-0000-4000-8000-000000000010",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "One waist-up character portrait with simple flat background.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "offeredTotal": {
+          "currency": "USD",
+          "amount": 50000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 5,
+        "totalEstimatedTurnaroundWorkingDays": 5
+      },
+      "effectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 1
+      },
+      "projectRevision": 1
+    },
+    "clientProjectIdentityView": {
+      "projectId": "10000000-0000-4000-8000-000000000007",
+      "agreementId": "10000000-0000-4000-8000-000000000006",
+      "commissionId": "10000000-0000-4000-8000-000000000003",
+      "clientAccountId": "10000000-0000-4000-8000-000000000002",
+      "proposalVersion": {
+        "proposalVersionId": "10000000-0000-4000-8000-000000000005",
+        "version": 1
+      },
+      "status": "To Do",
+      "createdAt": "2027-01-02T09:00:00Z",
+      "agreementDates": {
+        "startDate": "2027-01-04",
+        "deliveryDate": "2027-01-12"
+      },
+      "includedRevisionCount": 2,
+      "usedRevisions": 0,
+      "milestones": [
+        {
+          "id": "10000000-0000-4000-8000-000000000009",
+          "label": "Sketch",
+          "position": 0,
+          "status": "Pending"
+        }
+      ],
+      "currentTermsSummary": {
+        "offeredTotal": {
+          "currency": "USD",
+          "amount": 50000
+        },
+        "scope": "One waist-up character portrait with simple flat background.",
+        "deliveryDate": "2027-01-12",
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Personal use only; commercial redistribution requires a separate Change Offer."
+      },
+      "effectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 1
+      },
+      "projectRevision": 1
+    },
+    "analyzeCommand": {
+      "schemaVersion": 2,
+      "commandId": "30000000-0000-4000-8000-000000000001",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "commissionId": "10000000-0000-4000-8000-000000000003",
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "mode": "ScopeChangeDetection",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "feedbackSources": [
+          {
+            "kind": "WorkVersionComment",
+            "feedbackId": "20000000-0000-4000-8000-000000000003",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "authorRole": "client"
+          },
+          {
+            "kind": "ReviewRequestDecision",
+            "reviewRequestId": "20000000-0000-4000-8000-000000000004",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "decision": "Changes Requested"
+          },
+          {
+            "kind": "PointAnnotationThread",
+            "feedbackId": "20000000-0000-4000-8000-000000000005",
+            "feedbackRevision": 2,
+            "file": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2,
+              "fileId": "20000000-0000-4000-8000-000000000002",
+              "fileRevision": 1
+            },
+            "region": {
+              "kind": "FileRegion",
+              "left": 0.25,
+              "top": 0.3,
+              "right": 0.6,
+              "bottom": 0.65
+            }
+          }
+        ],
+        "selectedInternalNoteRefs": [
+          {
+            "kind": "InternalNote",
+            "id": "20000000-0000-4000-8000-000000000006",
+            "revision": 1
+          }
+        ]
+      }
+    },
+    "evidenceReadRequest": {
+      "schemaVersion": 2,
+      "commandId": "30000000-0000-4000-8000-000000000001",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "commissionId": "10000000-0000-4000-8000-000000000003",
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "mode": "ScopeChangeDetection",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "feedbackSources": [
+          {
+            "kind": "WorkVersionComment",
+            "feedbackId": "20000000-0000-4000-8000-000000000003",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "authorRole": "client"
+          },
+          {
+            "kind": "ReviewRequestDecision",
+            "reviewRequestId": "20000000-0000-4000-8000-000000000004",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "decision": "Changes Requested"
+          },
+          {
+            "kind": "PointAnnotationThread",
+            "feedbackId": "20000000-0000-4000-8000-000000000005",
+            "feedbackRevision": 2,
+            "file": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2,
+              "fileId": "20000000-0000-4000-8000-000000000002",
+              "fileRevision": 1
+            },
+            "region": {
+              "kind": "FileRegion",
+              "left": 0.25,
+              "top": 0.3,
+              "right": 0.6,
+              "bottom": 0.65
+            }
+          }
+        ],
+        "selectedInternalNoteRefs": [
+          {
+            "kind": "InternalNote",
+            "id": "20000000-0000-4000-8000-000000000006",
+            "revision": 1
+          }
+        ]
+      },
+      "source": {
+        "kind": "WorkVersionComment",
+        "feedbackId": "20000000-0000-4000-8000-000000000003",
+        "feedbackRevision": 1,
+        "workVersion": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "workVersionId": "20000000-0000-4000-8000-000000000001",
+          "version": 2
+        },
+        "authorRole": "client"
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "20000000-0000-4000-8000-000000000007"
+      }
+    },
+    "evidenceReadResponse": {
+      "schemaVersion": 2,
+      "source": {
+        "kind": "WorkVersionComment",
+        "feedbackId": "20000000-0000-4000-8000-000000000003",
+        "feedbackRevision": 1,
+        "workVersion": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "workVersionId": "20000000-0000-4000-8000-000000000001",
+          "version": 2
+        },
+        "authorRole": "client"
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "20000000-0000-4000-8000-000000000007",
+        "quote": "Please shift the jacket color to navy and add a detailed city skyline background."
+      },
+      "content": {
+        "kind": "Passage",
+        "quote": "Please shift the jacket color to navy and add a detailed city skyline background."
+      }
+    },
+    "eventStarted": {
+      "schemaVersion": 2,
+      "eventId": "30000000-0000-4000-8000-000000000010",
+      "commandId": "30000000-0000-4000-8000-000000000001",
+      "occurredAt": "2027-01-06T10:00:00Z",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "commissionId": "10000000-0000-4000-8000-000000000003",
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "mode": "ScopeChangeDetection",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "feedbackSources": [
+          {
+            "kind": "WorkVersionComment",
+            "feedbackId": "20000000-0000-4000-8000-000000000003",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "authorRole": "client"
+          },
+          {
+            "kind": "ReviewRequestDecision",
+            "reviewRequestId": "20000000-0000-4000-8000-000000000004",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "decision": "Changes Requested"
+          },
+          {
+            "kind": "PointAnnotationThread",
+            "feedbackId": "20000000-0000-4000-8000-000000000005",
+            "feedbackRevision": 2,
+            "file": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2,
+              "fileId": "20000000-0000-4000-8000-000000000002",
+              "fileRevision": 1
+            },
+            "region": {
+              "kind": "FileRegion",
+              "left": 0.25,
+              "top": 0.3,
+              "right": 0.6,
+              "bottom": 0.65
+            }
+          }
+        ],
+        "selectedInternalNoteRefs": [
+          {
+            "kind": "InternalNote",
+            "id": "20000000-0000-4000-8000-000000000006",
+            "revision": 1
+          }
+        ]
+      },
+      "type": "ScopeAnalysisStarted",
+      "payload": {
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "mode": "ScopeChangeDetection"
+      }
+    },
+    "eventCompleted": {
+      "schemaVersion": 2,
+      "eventId": "30000000-0000-4000-8000-000000000011",
+      "commandId": "30000000-0000-4000-8000-000000000001",
+      "occurredAt": "2027-01-06T10:00:12Z",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "commissionId": "10000000-0000-4000-8000-000000000003",
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "mode": "ScopeChangeDetection",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "feedbackSources": [
+          {
+            "kind": "WorkVersionComment",
+            "feedbackId": "20000000-0000-4000-8000-000000000003",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "authorRole": "client"
+          },
+          {
+            "kind": "ReviewRequestDecision",
+            "reviewRequestId": "20000000-0000-4000-8000-000000000004",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "decision": "Changes Requested"
+          },
+          {
+            "kind": "PointAnnotationThread",
+            "feedbackId": "20000000-0000-4000-8000-000000000005",
+            "feedbackRevision": 2,
+            "file": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2,
+              "fileId": "20000000-0000-4000-8000-000000000002",
+              "fileRevision": 1
+            },
+            "region": {
+              "kind": "FileRegion",
+              "left": 0.25,
+              "top": 0.3,
+              "right": 0.6,
+              "bottom": 0.65
+            }
+          }
+        ],
+        "selectedInternalNoteRefs": [
+          {
+            "kind": "InternalNote",
+            "id": "20000000-0000-4000-8000-000000000006",
+            "revision": 1
+          }
+        ]
+      },
+      "type": "ScopeAnalysisCompleted",
+      "payload": {
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "mode": "ScopeChangeDetection",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "summaryText": "Client requested a routine jacket color edit (in scope), a detailed city skyline background (out of scope against termsRevision 2), and an ambiguous print-size note needing Designer review.",
+        "findings": [
+          {
+            "findingId": "40000000-0000-4000-8000-000000000001",
+            "classification": "InScope",
+            "statementKind": "ExplicitRequest",
+            "summary": "Shifting the jacket color to navy is a routine color edit covered by the included revisions.",
+            "citations": [
+              {
+                "kind": "FeedbackCitation",
+                "source": {
+                  "kind": "WorkVersionComment",
+                  "feedbackId": "20000000-0000-4000-8000-000000000003",
+                  "feedbackRevision": 1,
+                  "workVersion": {
+                    "projectId": "10000000-0000-4000-8000-000000000007",
+                    "workVersionId": "20000000-0000-4000-8000-000000000001",
+                    "version": 2
+                  },
+                  "authorRole": "client"
+                },
+                "locator": {
+                  "kind": "Block",
+                  "blockId": "20000000-0000-4000-8000-000000000007",
+                  "quote": "Please shift the jacket color to navy"
+                }
+              },
+              {
+                "kind": "TermsCitation",
+                "source": {
+                  "projectId": "10000000-0000-4000-8000-000000000007",
+                  "agreementId": "10000000-0000-4000-8000-000000000006",
+                  "termsRevision": 2
+                },
+                "role": "EffectiveCurrentTerms",
+                "pointer": "/scope",
+                "quotedValue": "One waist-up character portrait with simple flat background and color tweaks included."
+              }
+            ],
+            "designerDecisionNeeded": null,
+            "requiresHumanDecision": false
+          },
+          {
+            "findingId": "40000000-0000-4000-8000-000000000002",
+            "classification": "OutOfScope",
+            "statementKind": "ExplicitRequest",
+            "summary": "A detailed city skyline background expands beyond the flat background agreed in effective termsRevision 2 and original termsRevision 1.",
+            "citations": [
+              {
+                "kind": "FeedbackCitation",
+                "source": {
+                  "kind": "WorkVersionComment",
+                  "feedbackId": "20000000-0000-4000-8000-000000000003",
+                  "feedbackRevision": 1,
+                  "workVersion": {
+                    "projectId": "10000000-0000-4000-8000-000000000007",
+                    "workVersionId": "20000000-0000-4000-8000-000000000001",
+                    "version": 2
+                  },
+                  "authorRole": "client"
+                },
+                "locator": {
+                  "kind": "Block",
+                  "blockId": "20000000-0000-4000-8000-000000000007",
+                  "quote": "and add a detailed city skyline background."
+                }
+              },
+              {
+                "kind": "TermsCitation",
+                "source": {
+                  "projectId": "10000000-0000-4000-8000-000000000007",
+                  "agreementId": "10000000-0000-4000-8000-000000000006",
+                  "termsRevision": 2
+                },
+                "role": "EffectiveCurrentTerms",
+                "pointer": "/scope",
+                "quotedValue": "One waist-up character portrait with simple flat background and color tweaks included."
+              },
+              {
+                "kind": "TermsCitation",
+                "source": {
+                  "projectId": "10000000-0000-4000-8000-000000000007",
+                  "agreementId": "10000000-0000-4000-8000-000000000006",
+                  "termsRevision": 1
+                },
+                "role": "OriginalAgreement",
+                "pointer": "/scope",
+                "quotedValue": "One waist-up character portrait with simple flat background."
+              },
+              {
+                "kind": "CalculationCitation",
+                "source": {
+                  "kind": "QuoteCalculation",
+                  "id": "50000000-0000-4000-8000-000000000001"
+                },
+                "locator": {
+                  "kind": "CalculationLine",
+                  "pointer": "/totalAmount"
+                }
+              }
+            ],
+            "designerDecisionNeeded": "Confirm whether to price and send a Change Offer for the detailed skyline background.",
+            "requiresHumanDecision": true
+          },
+          {
+            "findingId": "40000000-0000-4000-8000-000000000003",
+            "classification": "Uncertain",
+            "statementKind": "UnresolvedFact",
+            "summary": "The pin annotation references cropping for poster printing, which may imply commercial usage rights not stated in the comment.",
+            "citations": [
+              {
+                "kind": "FeedbackCitation",
+                "source": {
+                  "kind": "PointAnnotationThread",
+                  "feedbackId": "20000000-0000-4000-8000-000000000005",
+                  "feedbackRevision": 2,
+                  "file": {
+                    "projectId": "10000000-0000-4000-8000-000000000007",
+                    "workVersionId": "20000000-0000-4000-8000-000000000001",
+                    "version": 2,
+                    "fileId": "20000000-0000-4000-8000-000000000002",
+                    "fileRevision": 1
+                  },
+                  "region": {
+                    "kind": "FileRegion",
+                    "left": 0.25,
+                    "top": 0.3,
+                    "right": 0.6,
+                    "bottom": 0.65
+                  }
+                },
+                "locator": {
+                  "kind": "FileRegion",
+                  "left": 0.25,
+                  "top": 0.3,
+                  "right": 0.6,
+                  "bottom": 0.65
+                }
+              }
+            ],
+            "designerDecisionNeeded": "Ask the Client whether poster printing is personal only or commercial use before changing terms.",
+            "requiresHumanDecision": true
+          }
+        ],
+        "contradictions": [
+          {
+            "contradictionId": "40000000-0000-4000-8000-000000000004",
+            "summary": "The Work Version Comment asks for a detailed city skyline, while the Point Annotation thread on the same image asks to keep the background minimal.",
+            "citations": [
+              {
+                "kind": "FeedbackCitation",
+                "source": {
+                  "kind": "WorkVersionComment",
+                  "feedbackId": "20000000-0000-4000-8000-000000000003",
+                  "feedbackRevision": 1,
+                  "workVersion": {
+                    "projectId": "10000000-0000-4000-8000-000000000007",
+                    "workVersionId": "20000000-0000-4000-8000-000000000001",
+                    "version": 2
+                  },
+                  "authorRole": "client"
+                },
+                "locator": {
+                  "kind": "Block",
+                  "blockId": "20000000-0000-4000-8000-000000000007",
+                  "quote": "and add a detailed city skyline background."
+                }
+              },
+              {
+                "kind": "FeedbackCitation",
+                "source": {
+                  "kind": "PointAnnotationThread",
+                  "feedbackId": "20000000-0000-4000-8000-000000000005",
+                  "feedbackRevision": 2,
+                  "file": {
+                    "projectId": "10000000-0000-4000-8000-000000000007",
+                    "workVersionId": "20000000-0000-4000-8000-000000000001",
+                    "version": 2,
+                    "fileId": "20000000-0000-4000-8000-000000000002",
+                    "fileRevision": 1
+                  },
+                  "region": {
+                    "kind": "FileRegion",
+                    "left": 0.25,
+                    "top": 0.3,
+                    "right": 0.6,
+                    "bottom": 0.65
+                  }
+                },
+                "locator": {
+                  "kind": "Block",
+                  "blockId": "20000000-0000-4000-8000-000000000007",
+                  "quote": "Actually keep the background clean behind the shoulders."
+                }
+              }
+            ],
+            "resolutionNeeded": "Confirm with the Client whether to deliver a flat background or add the skyline."
+          }
+        ],
+        "unknowns": [
+          {
+            "topic": "UsageRights",
+            "description": "Whether the referenced poster crop is for personal display or commercial printing."
+          }
+        ],
+        "suggestions": [
+          {
+            "suggestionId": "60000000-0000-4000-8000-000000000001",
+            "runId": "30000000-0000-4000-8000-000000000002",
+            "effectiveTermsBasis": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "agreementId": "10000000-0000-4000-8000-000000000006",
+              "termsRevision": 2
+            },
+            "projectRevision": 4,
+            "status": "PrivateDraft",
+            "title": "Add detailed city skyline background",
+            "rationale": "Grounded in Go quote and schedule checks against effective termsRevision 2.",
+            "proposedDiff": {
+              "amount": {
+                "currency": "USD",
+                "amount": 65000
+              },
+              "scope": "One waist-up character portrait with detailed city skyline background and color tweaks included.",
+              "deliveryDate": "2027-01-15"
+            },
+            "supportingFindingIds": ["40000000-0000-4000-8000-000000000002"],
+            "quoteRef": {
+              "kind": "QuoteCalculation",
+              "id": "50000000-0000-4000-8000-000000000001"
+            },
+            "scheduleRef": {
+              "kind": "ScheduleCalculation",
+              "id": "50000000-0000-4000-8000-000000000002"
+            },
+            "calculationAuthority": "go_deterministic_required",
+            "manualEditRevision": 0,
+            "createdAt": "2027-01-06T10:00:12Z",
+            "updatedAt": "2027-01-06T10:00:12Z"
+          },
+          {
+            "suggestionId": "60000000-0000-4000-8000-000000000002",
+            "runId": "30000000-0000-4000-8000-000000000002",
+            "effectiveTermsBasis": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "agreementId": "10000000-0000-4000-8000-000000000006",
+              "termsRevision": 2
+            },
+            "projectRevision": 4,
+            "status": "PrivateDraft",
+            "title": "Clarify skyline scope wording only",
+            "rationale": "Scope-only option that leaves price and delivery date to manual Designer review.",
+            "proposedDiff": {
+              "scope": "One waist-up character portrait with optional simplified silhouette skyline."
+            },
+            "supportingFindingIds": ["40000000-0000-4000-8000-000000000002"],
+            "calculationAuthority": "go_deterministic_required",
+            "manualEditRevision": 0,
+            "createdAt": "2027-01-06T10:00:12Z",
+            "updatedAt": "2027-01-06T10:00:12Z"
+          }
+        ],
+        "autonomousEffects": {
+          "termsChanged": false,
+          "revisionSpent": false,
+          "offerSent": false,
+          "projectCompleted": false,
+          "feedbackRejected": false
+        }
+      }
+    },
+    "feedbackSummaryResult": {
+      "runId": "30000000-0000-4000-8000-000000000003",
+      "mode": "FeedbackSummary",
+      "effectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "projectRevision": 4,
+      "summaryText": "Client requested a navy jacket edit and raised a question about poster cropping.",
+      "findings": [
+        {
+          "findingId": "40000000-0000-4000-8000-000000000001",
+          "classification": "InScope",
+          "statementKind": "ExplicitRequest",
+          "summary": "Shifting the jacket color to navy matches effective termsRevision 2.",
+          "citations": [
+            {
+              "kind": "FeedbackCitation",
+              "source": {
+                "kind": "ReviewRequestDecision",
+                "reviewRequestId": "20000000-0000-4000-8000-000000000004",
+                "feedbackRevision": 1,
+                "workVersion": {
+                  "projectId": "10000000-0000-4000-8000-000000000007",
+                  "workVersionId": "20000000-0000-4000-8000-000000000001",
+                  "version": 2
+                },
+                "decision": "Changes Requested"
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/decisionNote"
+              }
+            },
+            {
+              "kind": "TermsCitation",
+              "source": {
+                "projectId": "10000000-0000-4000-8000-000000000007",
+                "agreementId": "10000000-0000-4000-8000-000000000006",
+                "termsRevision": 2
+              },
+              "role": "EffectiveCurrentTerms",
+              "pointer": "/scope",
+              "quotedValue": "One waist-up character portrait with simple flat background and color tweaks included."
+            }
+          ],
+          "designerDecisionNeeded": null,
+          "requiresHumanDecision": false
+        }
+      ],
+      "contradictions": [],
+      "unknowns": [],
+      "suggestions": [],
+      "autonomousEffects": {
+        "termsChanged": false,
+        "revisionSpent": false,
+        "offerSent": false,
+        "projectCompleted": false,
+        "feedbackRejected": false
+      }
+    },
+    "staleSuggestion": {
+      "suggestionId": "60000000-0000-4000-8000-000000000003",
+      "runId": "30000000-0000-4000-8000-000000000002",
+      "effectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "projectRevision": 4,
+      "status": "Stale",
+      "title": "Add detailed city skyline background",
+      "rationale": "Earlier evidence stays readable, but Project terms moved to termsRevision 3 before handoff.",
+      "proposedDiff": {
+        "scope": "One waist-up character portrait with detailed city skyline background."
+      },
+      "supportingFindingIds": ["40000000-0000-4000-8000-000000000002"],
+      "calculationAuthority": "go_deterministic_required",
+      "manualEditRevision": 1,
+      "createdAt": "2027-01-06T10:00:12Z",
+      "updatedAt": "2027-01-06T10:05:00Z",
+      "staleReason": "terms_changed"
+    },
+    "eventFailedStale": {
+      "schemaVersion": 2,
+      "eventId": "30000000-0000-4000-8000-000000000012",
+      "commandId": "30000000-0000-4000-8000-000000000001",
+      "occurredAt": "2027-01-06T10:01:00Z",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "commissionId": "10000000-0000-4000-8000-000000000003",
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "mode": "ScopeChangeDetection",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "feedbackSources": [
+          {
+            "kind": "WorkVersionComment",
+            "feedbackId": "20000000-0000-4000-8000-000000000003",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "authorRole": "client"
+          }
+        ],
+        "selectedInternalNoteRefs": []
+      },
+      "type": "ScopeAnalysisFailed",
+      "payload": {
+        "code": "StaleInput",
+        "safeMessage": "The Project feedback or terms changed before analysis finished. You can refresh or continue manually.",
+        "retryable": false,
+        "manualWorkflowAvailable": true
+      }
+    },
+    "eventFailedProvider": {
+      "schemaVersion": 2,
+      "eventId": "30000000-0000-4000-8000-000000000013",
+      "commandId": "30000000-0000-4000-8000-000000000001",
+      "occurredAt": "2027-01-06T10:02:00Z",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "commissionId": "10000000-0000-4000-8000-000000000003",
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "mode": "ScopeChangeDetection",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "feedbackSources": [
+          {
+            "kind": "WorkVersionComment",
+            "feedbackId": "20000000-0000-4000-8000-000000000003",
+            "feedbackRevision": 1,
+            "workVersion": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "workVersionId": "20000000-0000-4000-8000-000000000001",
+              "version": 2
+            },
+            "authorRole": "client"
+          }
+        ],
+        "selectedInternalNoteRefs": []
+      },
+      "type": "ScopeAnalysisFailed",
+      "payload": {
+        "code": "ProviderUnavailable",
+        "safeMessage": "Analysis is temporarily unavailable. You can continue manually.",
+        "retryable": true,
+        "manualWorkflowAvailable": true
+      }
+    },
+    "editSuggestionRequest": {
+      "expectedManualEditRevision": 0,
+      "expectedProjectRevision": 4,
+      "expectedEffectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "proposedDiff": {
+        "amount": {
+          "currency": "USD",
+          "amount": 62000
+        },
+        "scope": "One waist-up character portrait with soft city skyline background and color tweaks included.",
+        "deliveryDate": "2027-01-16"
+      }
+    },
+    "discardSuggestionRequest": {
+      "expectedManualEditRevision": 1,
+      "expectedProjectRevision": 4,
+      "expectedEffectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      }
+    },
+    "manualHandoffRequest": {
+      "suggestionId": "60000000-0000-4000-8000-000000000001",
+      "expectedManualEditRevision": 1,
+      "expectedProjectRevision": 4,
+      "expectedEffectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "reviewedProposedDiff": {
+        "amount": {
+          "currency": "USD",
+          "amount": 62000
+        },
+        "scope": "One waist-up character portrait with soft city skyline background and color tweaks included.",
+        "deliveryDate": "2027-01-16"
+      }
+    },
+    "manualHandoffResult": {
+      "sourceSuggestionId": "60000000-0000-4000-8000-000000000001",
+      "baseTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "projectRevision": 4,
+      "prefilledTerms": {
+        "amount": {
+          "currency": "USD",
+          "amount": 62000
+        },
+        "scope": "One waist-up character portrait with soft city skyline background and color tweaks included.",
+        "deliveryDate": "2027-01-16"
+      },
+      "offerSent": false,
+      "requiresExplicitDesignerSend": true
+    },
+    "manualSendFromHandoff": {
+      "projectId": "10000000-0000-4000-8000-000000000007",
+      "expectedProjectRevision": 4,
+      "effectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "proposedTerms": {
+        "amount": {
+          "currency": "USD",
+          "amount": 62000
+        },
+        "scope": "One waist-up character portrait with soft city skyline background and color tweaks included.",
+        "deliveryDate": "2027-01-16"
+      },
+      "designerMessage": "Adding a soft city skyline adds USD 120 and shifts delivery to Jan 16.",
+      "sourceSuggestionId": "60000000-0000-4000-8000-000000000001"
+    },
+    "manualSendWithoutAi": {
+      "projectId": "10000000-0000-4000-8000-000000000007",
+      "expectedProjectRevision": 4,
+      "effectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "proposedTerms": {
+        "amount": {
+          "currency": "USD",
+          "amount": 60000
+        },
+        "deliveryDate": "2027-01-15"
+      },
+      "designerMessage": "Sent manually while analysis is unavailable."
+    },
+    "designerChangeOfferView": {
+      "changeOfferId": "70000000-0000-4000-8000-000000000002",
+      "projectId": "10000000-0000-4000-8000-000000000007",
+      "agreementId": "10000000-0000-4000-8000-000000000006",
+      "status": "Pending",
+      "baseTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "baseTermsSummary": {
+        "offeredTotal": {
+          "currency": "USD",
+          "amount": 50000
+        },
+        "scope": "One waist-up character portrait with simple flat background and color tweaks included.",
+        "deliveryDate": "2027-01-12",
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Personal use only; commercial redistribution requires a separate Change Offer."
+      },
+      "proposedTerms": {
+        "amount": {
+          "currency": "USD",
+          "amount": 62000
+        },
+        "scope": "One waist-up character portrait with soft city skyline background and color tweaks included.",
+        "deliveryDate": "2027-01-16"
+      },
+      "designerMessage": "Adding a soft city skyline adds USD 120 and shifts delivery to Jan 16.",
+      "sentAt": "2027-01-06T10:10:00Z",
+      "decidedAt": null,
+      "decidedByAccountId": null,
+      "resultingTermsBasis": null,
+      "sourceSuggestionId": "60000000-0000-4000-8000-000000000001"
+    },
+    "clientChangeOfferView": {
+      "changeOfferId": "70000000-0000-4000-8000-000000000002",
+      "projectId": "10000000-0000-4000-8000-000000000007",
+      "agreementId": "10000000-0000-4000-8000-000000000006",
+      "status": "Pending",
+      "baseTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "baseTermsSummary": {
+        "offeredTotal": {
+          "currency": "USD",
+          "amount": 50000
+        },
+        "scope": "One waist-up character portrait with simple flat background and color tweaks included.",
+        "deliveryDate": "2027-01-12",
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Personal use only; commercial redistribution requires a separate Change Offer."
+      },
+      "proposedTerms": {
+        "amount": {
+          "currency": "USD",
+          "amount": 62000
+        },
+        "scope": "One waist-up character portrait with soft city skyline background and color tweaks included.",
+        "deliveryDate": "2027-01-16"
+      },
+      "designerMessage": "Adding a soft city skyline adds USD 120 and shifts delivery to Jan 16.",
+      "sentAt": "2027-01-06T10:10:00Z",
+      "decidedAt": null,
+      "resultingTermsBasis": null
+    },
+    "clientDecisionDecline": {
+      "changeOfferId": "70000000-0000-4000-8000-000000000001",
+      "expectedProjectRevision": 5,
+      "expectedBaseTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "decision": "Decline"
+    },
+    "clientDecisionAccept": {
+      "changeOfferId": "70000000-0000-4000-8000-000000000002",
+      "expectedProjectRevision": 6,
+      "expectedBaseTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "decision": "Accept"
+    },
+    "decisionResultDeclined": {
+      "changeOffer": {
+        "changeOfferId": "70000000-0000-4000-8000-000000000001",
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "status": "Declined",
+        "baseTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "baseTermsSummary": {
+          "offeredTotal": {
+            "currency": "USD",
+            "amount": 50000
+          },
+          "scope": "One waist-up character portrait with simple flat background and color tweaks included.",
+          "deliveryDate": "2027-01-12",
+          "includedRevisionCount": 2,
+          "offeredUsageRights": "Personal use only; commercial redistribution requires a separate Change Offer."
+        },
+        "proposedTerms": {
+          "amount": {
+            "currency": "USD",
+            "amount": 75000
+          }
+        },
+        "designerMessage": "Full skyline quote.",
+        "sentAt": "2027-01-06T10:08:00Z",
+        "decidedAt": "2027-01-06T10:09:00Z",
+        "resultingTermsBasis": null
+      },
+      "projectRevision": 6,
+      "currentTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "originalAgreementTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 1
+      },
+      "effectiveAgreementDates": {
+        "startDate": "2027-01-04",
+        "deliveryDate": "2027-01-12"
+      },
+      "appliedTermsDelta": false
+    },
+    "decisionResultAccepted": {
+      "changeOffer": {
+        "changeOfferId": "70000000-0000-4000-8000-000000000002",
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "status": "Accepted",
+        "baseTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "baseTermsSummary": {
+          "offeredTotal": {
+            "currency": "USD",
+            "amount": 50000
+          },
+          "scope": "One waist-up character portrait with simple flat background and color tweaks included.",
+          "deliveryDate": "2027-01-12",
+          "includedRevisionCount": 2,
+          "offeredUsageRights": "Personal use only; commercial redistribution requires a separate Change Offer."
+        },
+        "proposedTerms": {
+          "amount": {
+            "currency": "USD",
+            "amount": 62000
+          },
+          "scope": "One waist-up character portrait with soft city skyline background and color tweaks included.",
+          "deliveryDate": "2027-01-16"
+        },
+        "designerMessage": "Adding a soft city skyline adds USD 120 and shifts delivery to Jan 16.",
+        "sentAt": "2027-01-06T10:10:00Z",
+        "decidedAt": "2027-01-06T10:15:00Z",
+        "resultingTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 3
+        }
+      },
+      "projectRevision": 7,
+      "currentTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 3
+      },
+      "originalAgreementTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 1
+      },
+      "effectiveAgreementDates": {
+        "startDate": "2027-01-04",
+        "deliveryDate": "2027-01-16"
+      },
+      "appliedTermsDelta": true
+    },
+    "problemCases": [
+      {
+        "type": "about:blank",
+        "title": "Scope access denied",
+        "status": 403,
+        "code": "scope_access_denied",
+        "detail": "Requested evidence is outside the authorized Project scope."
+      },
+      {
+        "type": "about:blank",
+        "title": "Stale effective terms basis",
+        "status": 409,
+        "code": "stale_basis",
+        "detail": "The Project effective terms changed before this action completed."
+      },
+      {
+        "type": "about:blank",
+        "title": "Stale feedback evidence",
+        "status": 409,
+        "code": "stale_feedback_evidence",
+        "detail": "Referenced feedback changed after the assessment started."
+      },
+      {
+        "type": "about:blank",
+        "title": "Calculation required",
+        "status": 422,
+        "code": "calculation_required",
+        "detail": "Suggested price or date changes require Go calculation references.",
+        "errors": [
+          {
+            "pointer": "/proposedDiff/amount",
+            "message": "quoteRef is required"
+          }
+        ]
+      }
+    ]
+  },
+  "rejected": [
+    {
+      "name": "clientProjectIdentityView leaks workspaceId",
+      "def": "ClientProjectIdentityView",
+      "mutate": {
+        "base": "clientProjectIdentityView",
+        "set": {
+          "workspaceId": "10000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "clientProjectIdentityView leaks convertedFromHoldId",
+      "def": "ClientProjectIdentityView",
+      "mutate": {
+        "base": "clientProjectIdentityView",
+        "set": {
+          "convertedFromHoldId": "10000000-0000-4000-8000-000000000008"
+        }
+      }
+    },
+    {
+      "name": "clientProjectIdentityView leaks internalNotes",
+      "def": "ClientProjectIdentityView",
+      "mutate": {
+        "base": "clientProjectIdentityView",
+        "set": {
+          "internalNotes": ["Private note"]
+        }
+      }
+    },
+    {
+      "name": "clientChangeOfferView leaks sourceSuggestionId",
+      "def": "ClientChangeOfferView",
+      "mutate": {
+        "base": "clientChangeOfferView",
+        "set": {
+          "sourceSuggestionId": "60000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "clientChangeOfferView leaks citations",
+      "def": "ClientChangeOfferView",
+      "mutate": {
+        "base": "clientChangeOfferView",
+        "set": {
+          "citations": []
+        }
+      }
+    },
+    {
+      "name": "clientChangeOfferView leaks workspaceId",
+      "def": "ClientChangeOfferView",
+      "mutate": {
+        "base": "clientChangeOfferView",
+        "set": {
+          "workspaceId": "10000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "manualSendFromHandoff leaks citations",
+      "def": "ManualChangeOfferSendRequest",
+      "mutate": {
+        "base": "manualSendFromHandoff",
+        "set": {
+          "citations": []
+        }
+      }
+    },
+    {
+      "name": "manualSendFromHandoff leaks selectedInternalNoteRefs",
+      "def": "ManualChangeOfferSendRequest",
+      "mutate": {
+        "base": "manualSendFromHandoff",
+        "set": {
+          "selectedInternalNoteRefs": []
+        }
+      }
+    },
+    {
+      "name": "manualSendFromHandoff leaks privateDraft",
+      "def": "ManualChangeOfferSendRequest",
+      "mutate": {
+        "base": "manualSendFromHandoff",
+        "set": {
+          "privateDraft": true
+        }
+      }
+    },
+    {
+      "name": "manualHandoffResult sets offerSent true",
+      "def": "ManualChangeOfferHandoffResult",
+      "mutate": {
+        "base": "manualHandoffResult",
+        "set": {
+          "offerSent": true
+        }
+      }
+    },
+    {
+      "name": "editSuggestionRequest attempts empty patch",
+      "def": "EditPrivateSuggestionRequest",
+      "payload": {
+        "expectedManualEditRevision": 0,
+        "expectedProjectRevision": 4,
+        "expectedEffectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        }
+      }
+    },
+    {
+      "name": "editSuggestionRequest attempts to set Sent status",
+      "def": "EditPrivateSuggestionRequest",
+      "mutate": {
+        "base": "editSuggestionRequest",
+        "set": {
+          "status": "Sent"
+        }
+      }
+    },
+    {
+      "name": "workVersionRef rejects zero version",
+      "def": "WorkVersionRef",
+      "payload": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "workVersionId": "20000000-0000-4000-8000-000000000001",
+        "version": 0
+      }
+    },
+    {
+      "name": "workVersionFileRef rejects missing fileRevision",
+      "def": "WorkVersionFileRef",
+      "payload": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "workVersionId": "20000000-0000-4000-8000-000000000001",
+        "version": 2,
+        "fileId": "20000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "name": "effectiveTermsBasisRef rejects zero termsRevision",
+      "def": "EffectiveTermsBasisRef",
+      "payload": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 0
+      }
+    },
+    {
+      "name": "inScope finding missing TermsCitation",
+      "def": "ScopeFinding",
+      "payload": {
+        "findingId": "40000000-0000-4000-8000-000000000001",
+        "classification": "InScope",
+        "statementKind": "ExplicitRequest",
+        "summary": "Shifting jacket color is in scope.",
+        "citations": [
+          {
+            "kind": "FeedbackCitation",
+            "source": {
+              "kind": "WorkVersionComment",
+              "feedbackId": "20000000-0000-4000-8000-000000000003",
+              "feedbackRevision": 1,
+              "workVersion": {
+                "projectId": "10000000-0000-4000-8000-000000000007",
+                "workVersionId": "20000000-0000-4000-8000-000000000001",
+                "version": 2
+              },
+              "authorRole": "client"
+            },
+            "locator": {
+              "kind": "Block",
+              "blockId": "20000000-0000-4000-8000-000000000007",
+              "quote": "Please shift the jacket color to navy"
+            }
+          }
+        ],
+        "designerDecisionNeeded": null,
+        "requiresHumanDecision": false
+      }
+    },
+    {
+      "name": "outOfScope finding missing FeedbackCitation",
+      "def": "ScopeFinding",
+      "payload": {
+        "findingId": "40000000-0000-4000-8000-000000000002",
+        "classification": "OutOfScope",
+        "statementKind": "ExplicitRequest",
+        "summary": "City skyline is out of scope.",
+        "citations": [
+          {
+            "kind": "TermsCitation",
+            "source": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "agreementId": "10000000-0000-4000-8000-000000000006",
+              "termsRevision": 2
+            },
+            "role": "EffectiveCurrentTerms",
+            "pointer": "/scope",
+            "quotedValue": "Simple flat background."
+          }
+        ],
+        "designerDecisionNeeded": null,
+        "requiresHumanDecision": false
+      }
+    },
+    {
+      "name": "uncertain finding with requiresHumanDecision false",
+      "def": "ScopeFinding",
+      "payload": {
+        "findingId": "40000000-0000-4000-8000-000000000003",
+        "classification": "Uncertain",
+        "statementKind": "PossibleInterpretation",
+        "summary": "Possible poster print usage implication.",
+        "citations": [
+          {
+            "kind": "TermsCitation",
+            "source": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "agreementId": "10000000-0000-4000-8000-000000000006",
+              "termsRevision": 2
+            },
+            "role": "EffectiveCurrentTerms",
+            "pointer": "/offeredUsageRights",
+            "quotedValue": "Personal use only."
+          }
+        ],
+        "designerDecisionNeeded": "Clarify print intent.",
+        "requiresHumanDecision": false
+      }
+    },
+    {
+      "name": "unresolvedFact finding with null designerDecisionNeeded",
+      "def": "ScopeFinding",
+      "payload": {
+        "findingId": "40000000-0000-4000-8000-000000000003",
+        "classification": "InScope",
+        "statementKind": "UnresolvedFact",
+        "summary": "Print dimension unknown.",
+        "citations": [
+          {
+            "kind": "FeedbackCitation",
+            "source": {
+              "kind": "WorkVersionComment",
+              "feedbackId": "20000000-0000-4000-8000-000000000003",
+              "feedbackRevision": 1,
+              "workVersion": {
+                "projectId": "10000000-0000-4000-8000-000000000007",
+                "workVersionId": "20000000-0000-4000-8000-000000000001",
+                "version": 2
+              },
+              "authorRole": "client"
+            },
+            "locator": {
+              "kind": "Block",
+              "blockId": "20000000-0000-4000-8000-000000000007",
+              "quote": "Please clarify the print dimensions."
+            }
+          },
+          {
+            "kind": "TermsCitation",
+            "source": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "agreementId": "10000000-0000-4000-8000-000000000006",
+              "termsRevision": 2
+            },
+            "role": "EffectiveCurrentTerms",
+            "pointer": "/scope",
+            "quotedValue": "One waist-up character portrait."
+          }
+        ],
+        "designerDecisionNeeded": null,
+        "requiresHumanDecision": true
+      }
+    },
+    {
+      "name": "feedbackCitation uses FileRegion on WorkVersionComment",
+      "def": "FeedbackCitation",
+      "payload": {
+        "kind": "FeedbackCitation",
+        "source": {
+          "kind": "WorkVersionComment",
+          "feedbackId": "20000000-0000-4000-8000-000000000003",
+          "feedbackRevision": 1,
+          "workVersion": {
+            "projectId": "10000000-0000-4000-8000-000000000007",
+            "workVersionId": "20000000-0000-4000-8000-000000000001",
+            "version": 2
+          },
+          "authorRole": "client"
+        },
+        "locator": {
+          "kind": "FileRegion",
+          "left": 0.1,
+          "top": 0.1,
+          "right": 0.5,
+          "bottom": 0.5
+        }
+      }
+    },
+    {
+      "name": "pointAnnotationThread region exceeds normalized bounds",
+      "def": "PointAnnotationThreadRef",
+      "payload": {
+        "kind": "PointAnnotationThread",
+        "feedbackId": "20000000-0000-4000-8000-000000000005",
+        "feedbackRevision": 2,
+        "file": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "workVersionId": "20000000-0000-4000-8000-000000000001",
+          "version": 2,
+          "fileId": "20000000-0000-4000-8000-000000000002",
+          "fileRevision": 1
+        },
+        "region": {
+          "kind": "FileRegion",
+          "left": 0.25,
+          "top": 0.3,
+          "right": 1.2,
+          "bottom": 0.65
+        }
+      }
+    },
+    {
+      "name": "suggestion invents amount without quoteRef",
+      "def": "PrivateChangeOfferSuggestion",
+      "payload": {
+        "suggestionId": "60000000-0000-4000-8000-000000000001",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "status": "PrivateDraft",
+        "title": "Invented fee",
+        "rationale": "Should be rejected without Go QuoteCalculationRef.",
+        "proposedDiff": {
+          "amount": {
+            "currency": "USD",
+            "amount": 99000
+          }
+        },
+        "supportingFindingIds": ["40000000-0000-4000-8000-000000000002"],
+        "calculationAuthority": "go_deterministic_required",
+        "manualEditRevision": 0,
+        "createdAt": "2027-01-06T10:00:12Z",
+        "updatedAt": "2027-01-06T10:00:12Z"
+      }
+    },
+    {
+      "name": "suggestion promises deliveryDate without scheduleRef",
+      "def": "PrivateChangeOfferSuggestion",
+      "payload": {
+        "suggestionId": "60000000-0000-4000-8000-000000000001",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "effectiveTermsBasis": {
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "termsRevision": 2
+        },
+        "projectRevision": 4,
+        "status": "PrivateDraft",
+        "title": "Invented date",
+        "rationale": "Should be rejected without Go ScheduleCalculationRef.",
+        "proposedDiff": {
+          "deliveryDate": "2027-01-13"
+        },
+        "supportingFindingIds": ["40000000-0000-4000-8000-000000000002"],
+        "calculationAuthority": "go_deterministic_required",
+        "manualEditRevision": 0,
+        "createdAt": "2027-01-06T10:00:12Z",
+        "updatedAt": "2027-01-06T10:00:12Z"
+      }
+    },
+    {
+      "name": "stale suggestion missing staleReason",
+      "def": "PrivateChangeOfferSuggestion",
+      "mutate": {
+        "base": "staleSuggestion",
+        "omit": ["staleReason"]
+      }
+    },
+    {
+      "name": "privateDraft suggestion carrying staleReason",
+      "def": "PrivateChangeOfferSuggestion",
+      "mutate": {
+        "base": "staleSuggestion",
+        "set": {
+          "status": "PrivateDraft"
+        }
+      }
+    },
+    {
+      "name": "feedbackSummary emits Change Offer suggestion",
+      "def": "ScopeAnalysisResult",
+      "mutate": {
+        "base": "feedbackSummaryResult",
+        "set": {
+          "suggestions": [
+            {
+              "suggestionId": "60000000-0000-4000-8000-000000000002",
+              "runId": "30000000-0000-4000-8000-000000000003",
+              "effectiveTermsBasis": {
+                "projectId": "10000000-0000-4000-8000-000000000007",
+                "agreementId": "10000000-0000-4000-8000-000000000006",
+                "termsRevision": 2
+              },
+              "projectRevision": 4,
+              "status": "PrivateDraft",
+              "title": "Unexpected suggestion in summary",
+              "rationale": "FeedbackSummary must not propose Change Offers.",
+              "proposedDiff": {
+                "scope": "Unexpected"
+              },
+              "supportingFindingIds": ["40000000-0000-4000-8000-000000000001"],
+              "calculationAuthority": "go_deterministic_required",
+              "manualEditRevision": 0,
+              "createdAt": "2027-01-06T10:00:12Z",
+              "updatedAt": "2027-01-06T10:00:12Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "autonomousEffects reports termsChanged true",
+      "def": "AutonomousEffectsFlag",
+      "payload": {
+        "termsChanged": true,
+        "revisionSpent": false,
+        "offerSent": false,
+        "projectCompleted": false,
+        "feedbackRejected": false
+      }
+    },
+    {
+      "name": "failed event marks StaleInput retryable",
+      "def": "ScopeAnalysisFailedEvent",
+      "payload": {
+        "schemaVersion": 2,
+        "eventId": "30000000-0000-4000-8000-000000000012",
+        "commandId": "30000000-0000-4000-8000-000000000001",
+        "occurredAt": "2027-01-06T10:01:00Z",
+        "input": {
+          "workspaceId": "10000000-0000-4000-8000-000000000001",
+          "commissionId": "10000000-0000-4000-8000-000000000003",
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "runId": "30000000-0000-4000-8000-000000000002",
+          "mode": "ScopeChangeDetection",
+          "effectiveTermsBasis": {
+            "projectId": "10000000-0000-4000-8000-000000000007",
+            "agreementId": "10000000-0000-4000-8000-000000000006",
+            "termsRevision": 2
+          },
+          "projectRevision": 4,
+          "feedbackSources": [
+            {
+              "kind": "WorkVersionComment",
+              "feedbackId": "20000000-0000-4000-8000-000000000003",
+              "feedbackRevision": 1,
+              "workVersion": {
+                "projectId": "10000000-0000-4000-8000-000000000007",
+                "workVersionId": "20000000-0000-4000-8000-000000000001",
+                "version": 2
+              },
+              "authorRole": "client"
+            }
+          ],
+          "selectedInternalNoteRefs": []
+        },
+        "type": "ScopeAnalysisFailed",
+        "payload": {
+          "code": "StaleInput",
+          "safeMessage": "The Project changed.",
+          "retryable": true,
+          "manualWorkflowAvailable": true
+        }
+      }
+    },
+    {
+      "name": "failed event disables manual workflow",
+      "def": "ScopeAnalysisFailedEvent",
+      "payload": {
+        "schemaVersion": 2,
+        "eventId": "30000000-0000-4000-8000-000000000013",
+        "commandId": "30000000-0000-4000-8000-000000000001",
+        "occurredAt": "2027-01-06T10:02:00Z",
+        "input": {
+          "workspaceId": "10000000-0000-4000-8000-000000000001",
+          "commissionId": "10000000-0000-4000-8000-000000000003",
+          "projectId": "10000000-0000-4000-8000-000000000007",
+          "agreementId": "10000000-0000-4000-8000-000000000006",
+          "runId": "30000000-0000-4000-8000-000000000002",
+          "mode": "ScopeChangeDetection",
+          "effectiveTermsBasis": {
+            "projectId": "10000000-0000-4000-8000-000000000007",
+            "agreementId": "10000000-0000-4000-8000-000000000006",
+            "termsRevision": 2
+          },
+          "projectRevision": 4,
+          "feedbackSources": [
+            {
+              "kind": "WorkVersionComment",
+              "feedbackId": "20000000-0000-4000-8000-000000000003",
+              "feedbackRevision": 1,
+              "workVersion": {
+                "projectId": "10000000-0000-4000-8000-000000000007",
+                "workVersionId": "20000000-0000-4000-8000-000000000001",
+                "version": 2
+              },
+              "authorRole": "client"
+            }
+          ],
+          "selectedInternalNoteRefs": []
+        },
+        "type": "ScopeAnalysisFailed",
+        "payload": {
+          "code": "HardSafetyBlock",
+          "safeMessage": "Safety check failed.",
+          "retryable": false,
+          "manualWorkflowAvailable": false
+        }
+      }
+    },
+    {
+      "name": "decisionResultAccepted reports appliedTermsDelta false",
+      "def": "ChangeOfferDecisionResult",
+      "mutate": {
+        "base": "decisionResultAccepted",
+        "set": {
+          "appliedTermsDelta": false
+        }
+      }
+    },
+    {
+      "name": "decisionResultDeclined reports appliedTermsDelta true",
+      "def": "ChangeOfferDecisionResult",
+      "mutate": {
+        "base": "decisionResultDeclined",
+        "set": {
+          "appliedTermsDelta": true
+        }
+      }
+    },
+    {
+      "name": "contradiction has fewer than two citations",
+      "def": "Contradiction",
+      "payload": {
+        "contradictionId": "40000000-0000-4000-8000-000000000004",
+        "summary": "Only one citation cannot show a contradiction.",
+        "citations": [
+          {
+            "kind": "TermsCitation",
+            "source": {
+              "projectId": "10000000-0000-4000-8000-000000000007",
+              "agreementId": "10000000-0000-4000-8000-000000000006",
+              "termsRevision": 2
+            },
+            "role": "EffectiveCurrentTerms",
+            "pointer": "/scope",
+            "quotedValue": "Simple flat background."
+          }
+        ],
+        "resolutionNeeded": "Confirm with Client."
+      }
+    }
+  ],
+  "semanticCases": {
+    "crossProjectFeedbackSource": {
+      "projectId": "10000000-0000-4000-8000-000000000007",
+      "foreignProjectId": "10000000-0000-4000-8000-000000000097",
+      "expectedProblem": {
+        "status": 403,
+        "code": "scope_access_denied"
+      }
+    },
+    "staleTermsHandoff": {
+      "currentEffectiveTermsBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 3
+      },
+      "submittedExpectedBasis": {
+        "projectId": "10000000-0000-4000-8000-000000000007",
+        "agreementId": "10000000-0000-4000-8000-000000000006",
+        "termsRevision": 2
+      },
+      "expectedProblem": {
+        "status": 409,
+        "code": "stale_basis"
+      }
+    },
+    "staleFeedbackEvidence": {
+      "boundFeedbackRevision": 1,
+      "currentFeedbackRevision": 2,
+      "expectedProblem": {
+        "status": 409,
+        "code": "stale_feedback_evidence"
+      }
+    },
+    "manualEditConflict": {
+      "currentManualEditRevision": 2,
+      "submittedExpectedManualEditRevision": 1,
+      "expectedProblem": {
+        "status": 409,
+        "code": "manual_edit_conflict"
+      }
+    }
+  }
+}
