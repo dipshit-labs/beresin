@@ -828,6 +828,260 @@
         "action": "mark_read",
         "expectedAfter": { "read": true, "resolutionStatus": "open" }
       }
+    },
+    "sharedSnapshotRecovery": {
+      "snapshotSequence": 25,
+      "cursorExpiredProblem": {
+        "type": "https://beresin.example/problems/cursor-expired",
+        "title": "Cursor expired",
+        "status": 410,
+        "code": "cursor_expired",
+        "detail": "The supplied cursor is older than the 7-day replay window. Reload from snapshotCursor.",
+        "resyncRequired": true,
+        "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA",
+        "retentionWindowDays": 7
+      },
+      "notificationsPage1": {
+        "schemaVersion": 2,
+        "roleScope": "client",
+        "groups": [
+          {
+            "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+            "commissionId": "66666666-6666-4666-8666-666666666666",
+            "projectId": "77777777-7777-4777-8777-777777777777",
+            "roleScope": "client",
+            "threadTitle": "Ilustrasi Poster Acara",
+            "latestEventAt": "2027-01-01T11:00:00Z",
+            "unreadCount": 0,
+            "openActionCount": 0,
+            "items": [
+              {
+                "schemaVersion": 2,
+                "notificationId": "a0000000-0000-4000-8000-000000000010",
+                "accountId": "33333333-3333-4333-8333-333333333333",
+                "roleScope": "client",
+                "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+                "commissionId": "66666666-6666-4666-8666-666666666666",
+                "projectId": "77777777-7777-4777-8777-777777777777",
+                "classification": "activity",
+                "eventId": "90000000-0000-4000-8000-000000000022",
+                "eventType": "project.milestone_updated",
+                "sequence": 22,
+                "occurredAt": "2027-01-01T11:00:00Z",
+                "updatedAt": "2027-01-01T11:00:00Z",
+                "summary": "Milestone updated.",
+                "target": {
+                  "kind": "milestone",
+                  "id": "88888888-8888-4888-8888-888888888811"
+                },
+                "destination": {
+                  "path": "/commissions/66666666-6666-4666-8666-666666666666#milestones",
+                  "commissionId": "66666666-6666-4666-8666-666666666666",
+                  "projectId": "77777777-7777-4777-8777-777777777777",
+                  "targetKind": "milestone",
+                  "targetId": "88888888-8888-4888-8888-888888888811"
+                },
+                "read": true,
+                "readAt": "2027-01-01T11:01:00Z",
+                "coalescedCount": 1
+              }
+            ]
+          }
+        ],
+        "totalUnreadCount": 1,
+        "totalOpenActionCount": 1,
+        "nextCursor": "Y2xpZW50OnNuYXA6MjU6YWZ0ZXI6QQ",
+        "hasMore": true,
+        "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA"
+      },
+      "notificationsPage2": {
+        "schemaVersion": 2,
+        "roleScope": "client",
+        "groups": [
+          {
+            "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+            "commissionId": "66666666-6666-4666-8666-666666666667",
+            "roleScope": "client",
+            "threadTitle": "Katalog Musim Panas",
+            "latestEventAt": "2027-01-01T09:10:00Z",
+            "unreadCount": 1,
+            "openActionCount": 1,
+            "highestUnreadClass": "action",
+            "items": [
+              {
+                "schemaVersion": 2,
+                "notificationId": "a0000000-0000-4000-8000-000000000011",
+                "accountId": "33333333-3333-4333-8333-333333333333",
+                "roleScope": "client",
+                "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+                "commissionId": "66666666-6666-4666-8666-666666666667",
+                "classification": "action",
+                "eventId": "90000000-0000-4000-8000-000000000005",
+                "eventType": "proposal.sent",
+                "sequence": 5,
+                "occurredAt": "2027-01-01T09:00:00Z",
+                "updatedAt": "2027-01-01T09:00:00Z",
+                "summary": "Proposal v2 is ready for your decision.",
+                "target": {
+                  "kind": "proposal_version",
+                  "id": "88888888-8888-4888-8888-888888888805",
+                  "revision": 2
+                },
+                "destination": {
+                  "path": "/commissions/66666666-6666-4666-8666-666666666667#proposal",
+                  "commissionId": "66666666-6666-4666-8666-666666666667",
+                  "targetKind": "proposal_version",
+                  "targetId": "88888888-8888-4888-8888-888888888805"
+                },
+                "read": false,
+                "resolution": {
+                  "status": "open"
+                },
+                "coalescedCount": 1
+              },
+              {
+                "schemaVersion": 2,
+                "notificationId": "a0000000-0000-4000-8000-000000000012",
+                "accountId": "33333333-3333-4333-8333-333333333333",
+                "roleScope": "client",
+                "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+                "commissionId": "66666666-6666-4666-8666-666666666667",
+                "classification": "activity",
+                "eventId": "90000000-0000-4000-8000-000000000010",
+                "eventType": "clarification.bypassed",
+                "sequence": 10,
+                "occurredAt": "2027-01-01T09:10:00Z",
+                "updatedAt": "2027-01-01T09:10:00Z",
+                "summary": "Clarification step bypassed.",
+                "target": {
+                  "kind": "clarification",
+                  "id": "88888888-8888-4888-8888-888888888803"
+                },
+                "destination": {
+                  "path": "/commissions/66666666-6666-4666-8666-666666666667#clarification",
+                  "commissionId": "66666666-6666-4666-8666-666666666667",
+                  "targetKind": "clarification",
+                  "targetId": "88888888-8888-4888-8888-888888888803"
+                },
+                "read": true,
+                "readAt": "2027-01-01T09:12:00Z",
+                "coalescedCount": 1
+              }
+            ]
+          }
+        ],
+        "totalUnreadCount": 1,
+        "totalOpenActionCount": 1,
+        "hasMore": false,
+        "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA"
+      },
+      "timelineSnapshot": {
+        "schemaVersion": 2,
+        "roleScope": "client",
+        "commissionId": "66666666-6666-4666-8666-666666666667",
+        "events": [
+          {
+            "schemaVersion": 2,
+            "eventId": "90000000-0000-4000-8000-000000000005",
+            "sequence": 5,
+            "cursor": "Y2xpZW50OnNlcTo1OnNuYXBzaG90",
+            "roleScope": "client",
+            "commissionId": "66666666-6666-4666-8666-666666666667",
+            "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+            "eventType": "proposal.sent",
+            "occurredAt": "2027-01-01T09:00:00Z",
+            "actor": {
+              "role": "designer",
+              "displayName": "Budi Prints"
+            },
+            "target": {
+              "kind": "proposal_version",
+              "id": "88888888-8888-4888-8888-888888888805",
+              "revision": 2
+            },
+            "destination": {
+              "path": "/commissions/66666666-6666-4666-8666-666666666667#proposal",
+              "commissionId": "66666666-6666-4666-8666-666666666667",
+              "targetKind": "proposal_version",
+              "targetId": "88888888-8888-4888-8888-888888888805"
+            },
+            "summary": "Proposal v2 is ready for your decision.",
+            "conflictProtection": "preserve_unsaved_input",
+            "resolution": {
+              "status": "open"
+            }
+          },
+          {
+            "schemaVersion": 2,
+            "eventId": "90000000-0000-4000-8000-000000000010",
+            "sequence": 10,
+            "cursor": "Y2xpZW50OnNlcToxMDpzbmFwc2hvdA",
+            "roleScope": "client",
+            "commissionId": "66666666-6666-4666-8666-666666666667",
+            "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+            "eventType": "clarification.bypassed",
+            "occurredAt": "2027-01-01T09:10:00Z",
+            "actor": {
+              "role": "designer",
+              "displayName": "Budi Prints"
+            },
+            "target": {
+              "kind": "clarification",
+              "id": "88888888-8888-4888-8888-888888888803"
+            },
+            "destination": {
+              "path": "/commissions/66666666-6666-4666-8666-666666666667#clarification",
+              "commissionId": "66666666-6666-4666-8666-666666666667",
+              "targetKind": "clarification",
+              "targetId": "88888888-8888-4888-8888-888888888803"
+            },
+            "summary": "Clarification step bypassed.",
+            "conflictProtection": "reconcile_only"
+          }
+        ],
+        "hasMore": false,
+        "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA",
+        "authoritativeRevision": 2
+      },
+      "streamReplayAfterSnapshot": {
+        "schemaVersion": 2,
+        "roleScope": "client",
+        "commissionId": "66666666-6666-4666-8666-666666666667",
+        "events": [
+          {
+            "schemaVersion": 2,
+            "eventId": "90000000-0000-4000-8000-000000000026",
+            "sequence": 26,
+            "cursor": "Y2xpZW50OnNlcToyNjpzaWduZWQ",
+            "roleScope": "client",
+            "commissionId": "66666666-6666-4666-8666-666666666667",
+            "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+            "eventType": "work_version.published",
+            "occurredAt": "2027-01-01T11:05:00Z",
+            "actor": {
+              "role": "designer",
+              "displayName": "Budi Prints"
+            },
+            "target": {
+              "kind": "work_version",
+              "id": "88888888-8888-4888-8888-888888888812",
+              "revision": 1
+            },
+            "destination": {
+              "path": "/commissions/66666666-6666-4666-8666-666666666667#work-version",
+              "commissionId": "66666666-6666-4666-8666-666666666667",
+              "targetKind": "work_version",
+              "targetId": "88888888-8888-4888-8888-888888888812"
+            },
+            "summary": "Work version 1 published.",
+            "conflictProtection": "reconcile_only"
+          }
+        ],
+        "nextCursor": "Y2xpZW50OnNlcToyNjpzaWduZWQ",
+        "hasMore": false,
+        "authoritativeRevision": 3,
+        "resyncRequired": false
+      }
     }
   },
   "rejected": [

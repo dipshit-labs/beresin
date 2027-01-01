@@ -355,72 +355,96 @@ test('8. Shared server-pinned snapshot recovery and nested roleScope checks hold
     }),
     false,
   )
+  const designerGroup = {
+    ...clientGroup,
+    highestUnreadClass: 'activity',
+    openActionCount: 0,
+    roleScope: 'designer',
+    items: clientGroup.items.map(item => {
+      const normalized = {
+        ...item,
+        classification: 'activity',
+        roleScope: 'designer',
+        workspaceId: conformance.fixtures.designerWorkspaceId,
+        destination: {
+          ...item.destination,
+          path: `/workspace/projects/${item.projectId ?? conformance.fixtures.projectId}#final-delivery`,
+          projectId: item.projectId ?? conformance.fixtures.projectId,
+        },
+      }
+      delete normalized.resolution
+      return normalized
+    }),
+  }
+  assertValid('NotificationThreadGroup', designerGroup)
+  assertThreadGroupAggregates(designerGroup)
   assert.equal(
     getValidator('NotificationsListResponse')({
       ...accepted.notificationsListResponse,
-      groups: [
-        {
-          ...clientGroup,
-          roleScope: 'designer',
-          items: clientGroup.items.map(item => ({
-            ...item,
-            roleScope: 'designer',
-            workspaceId: conformance.fixtures.designerWorkspaceId,
-            destination: {
-              ...item.destination,
-              path: `/workspace/projects/${item.projectId ?? conformance.fixtures.projectId}#final-delivery`,
-              projectId: item.projectId ?? conformance.fixtures.projectId,
-            },
-          })),
-        },
-      ],
+      groups: [designerGroup],
     }),
     false,
   )
 
-  // Shared server-pinned recovery snapshot when seq 26 commits between notifications and timeline reads.
-  const log = [
-    { group: 'B', kind: 'open_action', sequence: 5 },
-    { group: 'B', kind: 'activity', sequence: 10 },
-    { group: 'A', kind: 'activity', sequence: 22 },
-  ]
-  const snapshotSequence = 25
-  const readNotificationsPage = (snapSeq, afterGroup) => {
-    const atSnap = log.filter(e => e.sequence <= snapSeq)
-    const ordered = [...new Set(atSnap.map(e => e.group))].sort((a, b) => {
-      const latestA = Math.max(...atSnap.filter(e => e.group === a).map(e => e.sequence))
-      const latestB = Math.max(...atSnap.filter(e => e.group === b).map(e => e.sequence))
-      return latestB - latestA
-    })
-    const idx = afterGroup ? ordered.indexOf(afterGroup) + 1 : 0
-    const group = ordered[idx]
-    return {
-      group,
-      hasOpenAction: atSnap.some(e => e.group === group && e.kind === 'open_action'),
-      nextAfterGroup: idx + 1 < ordered.length ? group : null,
+  // Published shared server-pinned recovery fixtures.
+  const {
+    cursorExpiredProblem,
+    notificationsPage1,
+    notificationsPage2,
+    snapshotSequence,
+    streamReplayAfterSnapshot,
+    timelineSnapshot,
+  } = accepted.sharedSnapshotRecovery
+  assertValid('CursorExpiredProblem', cursorExpiredProblem)
+  assertValid('NotificationsListResponse', notificationsPage1)
+  assertValid('NotificationsListResponse', notificationsPage2)
+  assertValid('TimelineResponse', timelineSnapshot)
+  assertValid('EventCatchUpResponse', streamReplayAfterSnapshot)
+
+  assert.equal(notificationsPage1.snapshotCursor, cursorExpiredProblem.snapshotCursor)
+  assert.equal(notificationsPage2.snapshotCursor, cursorExpiredProblem.snapshotCursor)
+  assert.equal(timelineSnapshot.snapshotCursor, cursorExpiredProblem.snapshotCursor)
+
+  const page1Threads = notificationsPage1.groups.map(group => group.threadKey)
+  const page2Threads = notificationsPage2.groups.map(group => group.threadKey)
+  assert.equal(notificationsPage1.hasMore, true)
+  assert.ok(notificationsPage1.nextCursor)
+  assert.equal(notificationsPage2.hasMore, false)
+  assert.equal(new Set([...page1Threads, ...page2Threads]).size, 2)
+
+  for (const page of [notificationsPage1, notificationsPage2]) {
+    for (const group of page.groups) {
+      assertThreadGroupAggregates(group)
+      for (const item of group.items) {
+        assert.ok(item.sequence <= snapshotSequence)
+      }
     }
   }
-  const page1 = readNotificationsPage(snapshotSequence, null)
-  assert.equal(page1.group, 'A')
-  assert.equal(page1.nextAfterGroup, 'A')
-
-  // Commit seq 26 in group B between notifications page 1/2 and the timeline read.
-  log.push({ group: 'B', kind: 'activity', sequence: 26 })
-
-  const page2 = readNotificationsPage(snapshotSequence, page1.nextAfterGroup)
-  assert.equal(page2.group, 'B')
-  assert.equal(page2.hasOpenAction, true)
-  assert.equal(page2.nextAfterGroup, null)
-
-  const timelineSnapshot = log.filter(e => e.sequence <= snapshotSequence)
-  assert.equal(
-    timelineSnapshot.some(e => e.sequence === 26),
-    false,
+  const groupB = notificationsPage2.groups[0]
+  assert.equal(groupB.commissionId, timelineSnapshot.commissionId)
+  assert.ok(
+    groupB.items.some(
+      item =>
+        item.classification === 'action' &&
+        item.resolution?.status === 'open' &&
+        item.sequence === 5,
+    ),
   )
 
-  const replay = log.filter(e => e.sequence > snapshotSequence)
+  for (const event of timelineSnapshot.events) {
+    assertEventSemantics(event)
+    assert.ok(event.sequence <= snapshotSequence)
+  }
+  checkCatchUpOrder(timelineSnapshot.events)
+
+  for (const event of streamReplayAfterSnapshot.events) {
+    assertEventSemantics(event)
+    assert.equal(event.commissionId, timelineSnapshot.commissionId)
+    assert.ok(event.sequence > snapshotSequence)
+  }
+  checkCatchUpOrder(streamReplayAfterSnapshot.events)
   assert.deepStrictEqual(
-    replay.map(e => e.sequence),
+    streamReplayAfterSnapshot.events.map(event => event.sequence),
     [26],
   )
 })
