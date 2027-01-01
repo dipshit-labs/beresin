@@ -470,110 +470,12 @@
       }
     },
     "ProjectIdentityBasis": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "projectId",
-        "agreementId",
-        "commissionId",
-        "workspaceId",
-        "clientAccountId",
-        "proposalVersion",
-        "status",
-        "createdAt",
-        "agreementDates",
-        "convertedFromHoldId",
-        "includedRevisionCount",
-        "usedRevisions",
-        "milestones",
-        "currentTerms"
-      ],
-      "description": "Server and Designer initial Project identity basis handed off atomically from #195 Proposal acceptance.",
-      "properties": {
-        "projectId": {
-          "$ref": "#/$defs/Id"
-        },
-        "agreementId": {
-          "$ref": "#/$defs/Id"
-        },
-        "commissionId": {
-          "$ref": "#/$defs/Id"
-        },
-        "workspaceId": {
-          "$ref": "#/$defs/Id"
-        },
-        "clientAccountId": {
-          "$ref": "#/$defs/Id"
-        },
-        "proposalVersion": {
-          "$ref": "#/$defs/ProposalVersionRef"
-        },
-        "status": {
-          "type": "string",
-          "const": "To Do"
-        },
-        "createdAt": {
-          "$ref": "#/$defs/Instant"
-        },
-        "agreementDates": {
-          "$ref": "#/$defs/NullableAgreementDateRange"
-        },
-        "convertedFromHoldId": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Id"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "includedRevisionCount": {
-          "$ref": "#/$defs/IncludedRevisionCount"
-        },
-        "usedRevisions": {
-          "type": "integer",
-          "const": 0
-        },
-        "milestones": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/InitialMilestone"
-          }
-        },
-        "currentTerms": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/FrozenProposalTermsSnapshot"
-            },
-            {
-              "$ref": "#/$defs/LegacyClientTermsProjection"
-            }
-          ]
-        }
-      },
-      "if": {
-        "properties": {
-          "agreementDates": {
-            "type": "null"
-          }
-        },
-        "required": ["agreementDates"]
-      },
-      "then": {
-        "properties": {
-          "convertedFromHoldId": {
-            "type": "null"
-          }
-        }
-      },
-      "else": {
-        "properties": {
-          "convertedFromHoldId": {
-            "$ref": "#/$defs/Id"
-          }
-        }
-      }
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/ProjectIdentityBasis",
+      "description": "Strict v2 server and Designer initial Project identity basis handed off atomically from #195 Proposal acceptance."
+    },
+    "LegacyProjectIdentityBasis": {
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/LegacyProjectIdentityBasis",
+      "description": "Designer read variant for historical v1 Project handoffs whose Commission may lack a v2 clientAccountId binding or Hold link."
     },
     "ClientTermsSnapshot": {
       "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/ClientTermsProjection",

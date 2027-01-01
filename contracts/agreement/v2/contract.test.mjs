@@ -341,23 +341,48 @@ function authorize(actor, commission, operation) {
   return check ? check() : { code: 'invalid_request', httpStatus: 400 }
 }
 
+function hasActionableHold(commission, versionId, version, nowMs) {
+  return (
+    !version.dated ||
+    (commission.hold !== null &&
+      commission.hold.proposalVersionId === versionId &&
+      commission.hold.status === 'Active' &&
+      Date.parse(commission.hold.expiresAt) > nowMs)
+  )
+}
+
 function evaluateRead(entry, commission) {
   if (entry.operation === 'read_client_commission') {
     const nowMs = Date.parse(entry.now)
     assert.ok(Number.isFinite(nowMs), `Missing explicit clock 'now' for ${entry.name}`)
-    const actionable =
+    const actionableEntry =
       commission.status === 'Open'
         ? (Object.entries(commission.versions).find(
             ([, v]) => v.status === 'Valid' && nowMs < Date.parse(v.expiresAt),
-          )?.[0] ?? null)
+          ) ?? null)
         : null
+    const actionable = actionableEntry?.[0] ?? null
+    const canAccept = actionableEntry
+      ? hasActionableHold(commission, actionableEntry[0], actionableEntry[1], nowMs)
+      : false
+    const availableActions = {
+      actionableProposalVersionId: actionable,
+      canAcceptProposal: canAccept,
+      canDeclineProposal: actionable !== null,
+      canRequestChanges: actionable !== null,
+    }
+    assertValid(
+      'ClientAvailableActions',
+      availableActions,
+      `availableActions for read case ${entry.name}`,
+    )
     const extra =
       commission.legacyOrigin === 'v1_explicit_cutover'
         ? {
             legacyOrigin: commission.legacyOrigin,
             preservedProposalVersionIds: Object.keys(commission.versions),
           }
-        : { actionableProposalVersionId: actionable }
+        : { actionableProposalVersionId: actionable, availableActions }
     return { httpStatus: 200, projection: 'client', ...extra }
   }
   if (entry.operation === 'read_designer_commission') {
@@ -423,12 +448,7 @@ function applyDecision(entry, commission, version, nowMs) {
     }
   }
 
-  const holdInvalid =
-    version.dated &&
-    (!commission.hold ||
-      commission.hold.proposalVersionId !== entry.target.proposalVersionId ||
-      commission.hold.status !== 'Active' ||
-      Date.parse(commission.hold.expiresAt) <= nowMs)
+  const holdInvalid = !hasActionableHold(commission, entry.target.proposalVersionId, version, nowMs)
   if (holdInvalid) {
     return {
       agreementCount: commission.agreementCount,
@@ -797,6 +817,37 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
   assertInvalid('ClientTermsProjection', clientTermsWithoutOffer, 'client terms missing offerTerms')
 
   assertValid('LegacyClientTermsProjection', fixtures.legacyClientTermsV1, 'v1 legacy client terms')
+  const itemizedClientTerms = {
+    ...fixtures.clientTermsDatedV2,
+    offerTerms: {
+      ...fixtures.clientTermsDatedV2.offerTerms,
+      lineItemDetailVisibility: 'itemized',
+    },
+    visibleLineItems: [
+      {
+        additionalWorkingDays: 1,
+        kind: 'add_on',
+        label: 'Extra color variation',
+        lineAmount: { amount: 250000, currency: 'IDR' },
+        quantity: 1,
+      },
+    ],
+  }
+  assertValid('ClientTermsProjection', itemizedClientTerms, 'itemized client terms with line items')
+  const { visibleLineItems: _omittedLineItems, ...itemizedWithoutLineItems } = itemizedClientTerms
+  assertInvalid(
+    'ClientTermsProjection',
+    itemizedWithoutLineItems,
+    'itemized client terms missing visibleLineItems',
+  )
+  assertInvalid(
+    'ClientTermsProjection',
+    {
+      ...fixtures.clientTermsDatedV2,
+      visibleLineItems: itemizedClientTerms.visibleLineItems,
+    },
+    'total_only client terms with visibleLineItems',
+  )
   assertInvalid(
     'LegacyClientTermsProjection',
     { ...fixtures.legacyClientTermsV1, serviceRevision: 1 },
@@ -914,6 +965,16 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
     },
     'inconsistent availableActions',
   )
+  assertValid(
+    'ClientAvailableActions',
+    {
+      actionableProposalVersionId: ids.proposalVersionV2,
+      canAcceptProposal: false,
+      canDeclineProposal: true,
+      canRequestChanges: true,
+    },
+    'dated offer missing active hold allows decline and change request without accept',
+  )
   const legacyClientProposalView = {
     agreementDates: null,
     expiresAt: '2026-12-25T09:00:00Z',
@@ -989,32 +1050,116 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
     legacyDesignerProposalView,
     'legacy v1 designer proposal view',
   )
-  assertValid('PrivateCommissionDesignerView', {
+  const isolatedProposalId = '30000000-0000-4000-8000-000000000504'
+  const isolatedProposalVersionId = '30000000-0000-4000-8000-000000000606'
+  const isolatedAgreementId = '30000000-0000-4000-8000-000000000803'
+  const isolatedProjectId = '30000000-0000-4000-8000-000000000903'
+  const isolatedProposalRef = {
+    commissionId: ids.commissionLegacyIsolated,
+    kind: 'ProposalVersion',
+    proposalId: isolatedProposalId,
+    proposalVersionId: isolatedProposalVersionId,
+    version: 1,
+  }
+  const isolatedTerms = {
+    ...fixtures.legacyClientTermsV1,
+    commissionId: ids.commissionLegacyIsolated,
+    proposalVersionId: isolatedProposalVersionId,
+  }
+  const isolatedDesignerProposalView = {
+    agreementDates: null,
+    expiresAt: '2026-12-25T09:00:00Z',
+    hold: null,
+    ref: isolatedProposalRef,
+    sentAt: '2026-12-22T09:00:00Z',
+    status: 'Accepted',
+    terms: isolatedTerms,
+  }
+  const isolatedAgreement = {
+    acceptedAt: '2026-12-23T09:00:00Z',
+    agreementDates: null,
+    agreementId: isolatedAgreementId,
+    clientAccountId: null,
+    commissionId: ids.commissionLegacyIsolated,
+    convertedFromHoldId: null,
+    proposalId: isolatedProposalId,
+    proposalVersionId: isolatedProposalVersionId,
+    terms: isolatedTerms,
+    version: 1,
+    workspaceId: ids.workspaceA,
+  }
+  const isolatedProject = {
+    agreementDates: null,
+    agreementId: isolatedAgreementId,
+    clientAccountId: null,
+    commissionId: ids.commissionLegacyIsolated,
+    convertedFromHoldId: null,
+    createdAt: '2026-12-23T09:00:00Z',
+    currentTerms: isolatedTerms,
+    includedRevisionCount: 1,
+    milestones: fixtures.initialMilestonesUndated,
+    projectId: isolatedProjectId,
+    proposalVersion: isolatedProposalRef,
+    status: 'To Do',
+    usedRevisions: 0,
+    workspaceId: ids.workspaceA,
+  }
+  const isolatedDesignerCommission = {
     activeView: 'designer',
+    agreement: isolatedAgreement,
     clientAccountId: null,
     commissionId: ids.commissionLegacyIsolated,
     createdAt: '2026-12-20T09:00:00Z',
     files: [],
     hold: null,
-    latestProposalVersion: legacyDesignerProposalView,
+    latestProposalVersion: isolatedDesignerProposalView,
     legacyAccess: { clientBound: false, guestTokenAccepted: false, origin: 'v1_isolated_legacy' },
-    proposalHistory: [legacyDesignerProposalView],
+    project: isolatedProject,
+    proposalHistory: [isolatedDesignerProposalView],
     stableUrl: `/workspace/inbox/${ids.commissionLegacyIsolated}`,
     status: 'Agreed',
     updatedAt: '2026-12-23T09:00:00Z',
     workspaceId: ids.workspaceA,
-    agreement: {
-      ...legacyClientAgreement,
-      convertedFromHoldId: null,
-      workspaceId: ids.workspaceA,
-    },
-    project: {
-      ...legacyClientProject,
-      clientAccountId: ids.clientAccount,
-      convertedFromHoldId: null,
-      workspaceId: ids.workspaceA,
-    },
-  })
+  }
+  assertValid(
+    'PrivateCommissionDesignerView',
+    isolatedDesignerCommission,
+    'isolated legacy designer commission with unbound v1 agreement and project',
+  )
+  assert.equal(
+    isolatedDesignerCommission.latestProposalVersion.ref.commissionId,
+    ids.commissionLegacyIsolated,
+  )
+  assert.equal(
+    isolatedDesignerCommission.latestProposalVersion.terms.commissionId,
+    ids.commissionLegacyIsolated,
+  )
+  assert.equal(isolatedDesignerCommission.agreement.commissionId, ids.commissionLegacyIsolated)
+  assert.equal(isolatedDesignerCommission.project.commissionId, ids.commissionLegacyIsolated)
+  assert.equal(
+    isolatedDesignerCommission.project.proposalVersion.commissionId,
+    ids.commissionLegacyIsolated,
+  )
+  assertInvalid(
+    'AgreementRecord',
+    isolatedAgreement,
+    'standard v2 AgreementRecord rejects unbound legacy clientAccountId',
+  )
+  assertInvalid(
+    'ProjectIdentityBasis',
+    isolatedProject,
+    'standard v2 ProjectIdentityBasis rejects unbound legacy clientAccountId',
+  )
+  assertInvalid(
+    'AgreementRecord',
+    { ...isolatedAgreement, clientAccountId: ids.clientAccount },
+    'standard v2 AgreementRecord rejects legacy terms',
+  )
+  assertInvalid(
+    'ProjectIdentityBasis',
+    { ...isolatedProject, clientAccountId: ids.clientAccount },
+    'standard v2 ProjectIdentityBasis rejects legacy terms',
+  )
 })
 
 test('PrivateFileMetadata, PrivateFileDownloadGrant, and Problem enforce security invariants', () => {
