@@ -1,0 +1,1454 @@
+{
+  "fixtures": {
+    "designerAccountId": "11111111-1111-4111-8111-111111111111",
+    "designerWorkspaceId": "22222222-2222-4222-8222-222222222222",
+    "clientAccountId": "33333333-3333-4333-8333-333333333333",
+    "otherDesignerWorkspaceId": "44444444-4444-4444-8444-444444444444",
+    "unrelatedAccountId": "55555555-5555-4555-8555-555555555555",
+    "commissionId": "66666666-6666-4666-8666-666666666666",
+    "otherCommissionId": "66666666-6666-4666-8666-666666666667",
+    "projectId": "77777777-7777-4777-8777-777777777777",
+    "briefId": "88888888-8888-4888-8888-888888888801",
+    "runId": "88888888-8888-4888-8888-888888888802",
+    "clarificationId": "88888888-8888-4888-8888-888888888803",
+    "proposalV1Id": "88888888-8888-4888-8888-888888888804",
+    "proposalV2Id": "88888888-8888-4888-8888-888888888805",
+    "agreementId": "88888888-8888-4888-8888-888888888806",
+    "reviewR1Id": "88888888-8888-4888-8888-888888888807",
+    "reviewR2Id": "88888888-8888-4888-8888-888888888808",
+    "deliveryD1Id": "88888888-8888-4888-8888-888888888809",
+    "deliveryD2Id": "88888888-8888-4888-8888-888888888810",
+    "milestoneId": "88888888-8888-4888-8888-888888888811",
+    "workVersionId": "88888888-8888-4888-8888-888888888812"
+  },
+  "forbiddenPayloadKeys": [
+    "rawPrompt",
+    "hiddenReasoning",
+    "internalNote",
+    "privateCitations",
+    "hiddenQuoteDetail",
+    "rawProviderError",
+    "guardrailFeedback",
+    "stackTrace",
+    "sessionToken",
+    "serviceInternalCost",
+    "email"
+  ],
+  "roleVisibilityMatrix": [
+    {
+      "eventType": "brief.submitted",
+      "category": "intake",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "brief",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "analysis.started",
+      "category": "analysis",
+      "actorRoles": ["system"],
+      "designerVisible": true,
+      "clientVisible": false,
+      "designerClass": "activity",
+      "clientClass": null,
+      "targetKind": "analysis_run",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "analysis.completed",
+      "category": "analysis",
+      "actorRoles": ["system"],
+      "designerVisible": true,
+      "clientVisible": false,
+      "designerClass": "activity",
+      "clientClass": null,
+      "targetKind": "analysis_run",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "analysis.failed",
+      "category": "analysis",
+      "actorRoles": ["system"],
+      "designerVisible": true,
+      "clientVisible": false,
+      "designerClass": "attention",
+      "clientClass": null,
+      "targetKind": "analysis_run",
+      "resolutionTriggers": ["analysis.started", "proposal.sent", "commission.closed"]
+    },
+    {
+      "eventType": "clarification.sent",
+      "category": "clarification",
+      "actorRoles": ["designer", "system"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "action",
+      "targetKind": "clarification",
+      "resolutionTriggers": ["clarification.replied", "clarification.bypassed", "commission.closed"]
+    },
+    {
+      "eventType": "clarification.replied",
+      "category": "clarification",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "clarification",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "clarification.bypassed",
+      "category": "clarification",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "clarification",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "proposal.sent",
+      "category": "proposal",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "action",
+      "targetKind": "proposal_version",
+      "resolutionTriggers": [
+        "proposal.accepted",
+        "proposal.declined",
+        "proposal.changes_requested",
+        "proposal.superseded",
+        "proposal.expired",
+        "commission.closed"
+      ]
+    },
+    {
+      "eventType": "proposal.superseded",
+      "category": "proposal",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "proposal_version",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "proposal.expired",
+      "category": "proposal",
+      "actorRoles": ["system"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "proposal_version",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "proposal.declined",
+      "category": "proposal",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "proposal_version",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "proposal.changes_requested",
+      "category": "proposal",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "proposal_version",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "proposal.accepted",
+      "category": "proposal",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "agreement",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "commission.closed",
+      "category": "commission",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "commission",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "project.milestone_updated",
+      "category": "project",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "milestone",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "work_version.published",
+      "category": "project",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "work_version",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "work_version.comment_added",
+      "category": "project",
+      "actorRoles": ["designer", "client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "work_version_comment",
+      "resolutionTriggers": [],
+      "optionalDependency": "M14 #82"
+    },
+    {
+      "eventType": "point_annotation.changed",
+      "category": "project",
+      "actorRoles": ["designer", "client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "point_annotation",
+      "resolutionTriggers": [],
+      "optionalDependency": "M14 #82"
+    },
+    {
+      "eventType": "review.requested",
+      "category": "review",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "action",
+      "targetKind": "review_request",
+      "resolutionTriggers": ["review.approved", "review.changes_requested", "review.replaced"]
+    },
+    {
+      "eventType": "review.replaced",
+      "category": "review",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "review_request",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "review.approved",
+      "category": "review",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "review_request",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "review.changes_requested",
+      "category": "review",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "review_request",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "change_offer.sent",
+      "category": "change_offer",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "action",
+      "targetKind": "change_offer",
+      "resolutionTriggers": [
+        "change_offer.accepted",
+        "change_offer.declined",
+        "change_offer.expired",
+        "change_offer.superseded"
+      ]
+    },
+    {
+      "eventType": "change_offer.superseded",
+      "category": "change_offer",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "change_offer",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "change_offer.expired",
+      "category": "change_offer",
+      "actorRoles": ["system"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "change_offer",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "change_offer.declined",
+      "category": "change_offer",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "change_offer",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "change_offer.accepted",
+      "category": "change_offer",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "change_offer",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "final_delivery.submitted",
+      "category": "final_delivery",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "action",
+      "targetKind": "final_delivery",
+      "resolutionTriggers": [
+        "final_delivery.returned",
+        "final_delivery.accepted",
+        "final_delivery.superseded"
+      ]
+    },
+    {
+      "eventType": "final_delivery.superseded",
+      "category": "final_delivery",
+      "actorRoles": ["designer"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "activity",
+      "clientClass": "activity",
+      "targetKind": "final_delivery",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "final_delivery.returned",
+      "category": "final_delivery",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "final_delivery",
+      "resolutionTriggers": []
+    },
+    {
+      "eventType": "final_delivery.accepted",
+      "category": "final_delivery",
+      "actorRoles": ["client"],
+      "designerVisible": true,
+      "clientVisible": true,
+      "designerClass": "attention",
+      "clientClass": "activity",
+      "targetKind": "final_delivery",
+      "resolutionTriggers": []
+    }
+  ],
+  "accepted": {
+    "designerAnalysisFailedEvent": {
+      "schemaVersion": 2,
+      "eventId": "90000000-0000-4000-8000-000000000010",
+      "sequence": 10,
+      "cursor": "ZGVzaWduZXI6c2VxOjEwOnNpZ25lZA",
+      "roleScope": "designer",
+      "workspaceId": "22222222-2222-4222-8222-222222222222",
+      "commissionId": "66666666-6666-4666-8666-666666666666",
+      "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+      "eventType": "analysis.failed",
+      "occurredAt": "2027-01-01T08:05:00Z",
+      "actor": {
+        "role": "system",
+        "displayName": "Beresin"
+      },
+      "target": {
+        "kind": "analysis_run",
+        "id": "88888888-8888-4888-8888-888888888802"
+      },
+      "destination": {
+        "path": "/workspace/inbox/66666666-6666-4666-8666-666666666666#analysis-run",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "targetKind": "analysis_run",
+        "targetId": "88888888-8888-4888-8888-888888888802"
+      },
+      "summary": "Analysis is temporarily unavailable. You can continue reviewing manually.",
+      "conflictProtection": "preserve_unsaved_input",
+      "detail": {
+        "failureCode": "ProviderUnavailable"
+      },
+      "resolution": {
+        "status": "open"
+      }
+    },
+    "clientCatchUpResponse": {
+      "schemaVersion": 2,
+      "roleScope": "client",
+      "commissionId": "66666666-6666-4666-8666-666666666666",
+      "events": [
+        {
+          "schemaVersion": 2,
+          "eventId": "90000000-0000-4000-8000-000000000011",
+          "sequence": 11,
+          "cursor": "Y2xpZW50OnNlcToxMTpzaWduZWQ",
+          "roleScope": "client",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+          "eventType": "clarification.sent",
+          "occurredAt": "2027-01-01T08:10:00Z",
+          "actor": {
+            "role": "designer",
+            "displayName": "Nadia Studio"
+          },
+          "target": {
+            "kind": "clarification",
+            "id": "88888888-8888-4888-8888-888888888803",
+            "revision": 1
+          },
+          "destination": {
+            "path": "/commissions/66666666-6666-4666-8666-666666666666#clarification",
+            "commissionId": "66666666-6666-4666-8666-666666666666",
+            "targetKind": "clarification",
+            "targetId": "88888888-8888-4888-8888-888888888803"
+          },
+          "summary": "Nadia Studio asked clarifying questions about your brief.",
+          "conflictProtection": "preserve_unsaved_input",
+          "resolution": {
+            "status": "open"
+          }
+        },
+        {
+          "schemaVersion": 2,
+          "eventId": "90000000-0000-4000-8000-000000000012",
+          "sequence": 12,
+          "cursor": "Y2xpZW50OnNlcToxMjpzaWduZWQ",
+          "roleScope": "client",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+          "eventType": "proposal.sent",
+          "occurredAt": "2027-01-01T08:15:00Z",
+          "actor": {
+            "role": "designer",
+            "displayName": "Nadia Studio"
+          },
+          "target": {
+            "kind": "proposal_version",
+            "id": "88888888-8888-4888-8888-888888888804",
+            "revision": 1
+          },
+          "destination": {
+            "path": "/commissions/66666666-6666-4666-8666-666666666666#proposal",
+            "commissionId": "66666666-6666-4666-8666-666666666666",
+            "targetKind": "proposal_version",
+            "targetId": "88888888-8888-4888-8888-888888888804"
+          },
+          "summary": "Proposal v1 is ready for your decision.",
+          "conflictProtection": "preserve_unsaved_input",
+          "resolution": {
+            "status": "open"
+          }
+        }
+      ],
+      "nextCursor": "Y2xpZW50OnNlcToxMjpzaWduZWQ",
+      "hasMore": false,
+      "authoritativeRevision": 4,
+      "resyncRequired": false
+    },
+    "dualRoleClientEvent": {
+      "schemaVersion": 2,
+      "eventId": "90000000-0000-4000-8000-000000000050",
+      "sequence": 1,
+      "cursor": "Y2xpZW50OnNlcToxOm90aGVyY29tbQ",
+      "roleScope": "client",
+      "commissionId": "66666666-6666-4666-8666-666666666667",
+      "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+      "eventType": "proposal.sent",
+      "occurredAt": "2027-01-01T09:00:00Z",
+      "actor": {
+        "role": "designer",
+        "displayName": "Budi Prints"
+      },
+      "target": {
+        "kind": "proposal_version",
+        "id": "88888888-8888-4888-8888-888888888805",
+        "revision": 1
+      },
+      "destination": {
+        "path": "/commissions/66666666-6666-4666-8666-666666666667#proposal",
+        "commissionId": "66666666-6666-4666-8666-666666666667",
+        "targetKind": "proposal_version",
+        "targetId": "88888888-8888-4888-8888-888888888805"
+      },
+      "summary": "Budi Prints sent Proposal v1 for your review.",
+      "conflictProtection": "preserve_unsaved_input",
+      "resolution": {
+        "status": "open"
+      }
+    },
+    "designerProjectTimelineEvent": {
+      "schemaVersion": 2,
+      "eventId": "90000000-0000-4000-8000-000000000021",
+      "sequence": 21,
+      "cursor": "ZGVzaWduZXI6c2VxOjIxOnNpZ25lZA",
+      "roleScope": "designer",
+      "workspaceId": "22222222-2222-4222-8222-222222222222",
+      "commissionId": "66666666-6666-4666-8666-666666666666",
+      "projectId": "77777777-7777-4777-8777-777777777777",
+      "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+      "eventType": "review.changes_requested",
+      "occurredAt": "2027-01-01T10:00:00Z",
+      "actor": {
+        "role": "client",
+        "displayName": "Raka"
+      },
+      "target": {
+        "kind": "review_request",
+        "id": "88888888-8888-4888-8888-888888888808",
+        "revision": 2
+      },
+      "destination": {
+        "path": "/workspace/projects/77777777-7777-4777-8777-777777777777#review-request",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "projectId": "77777777-7777-4777-8777-777777777777",
+        "targetKind": "review_request",
+        "targetId": "88888888-8888-4888-8888-888888888808"
+      },
+      "summary": "Raka requested changes on Review Request r2. One revision was used.",
+      "conflictProtection": "reconcile_only",
+      "detail": {
+        "revisionConsumed": true,
+        "decisionNote": "Please shift the title slightly higher."
+      }
+    },
+    "notificationsListResponse": {
+      "schemaVersion": 2,
+      "roleScope": "client",
+      "groups": [
+        {
+          "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "projectId": "77777777-7777-4777-8777-777777777777",
+          "roleScope": "client",
+          "threadTitle": "Ilustrasi Poster Acara",
+          "latestEventAt": "2027-01-01T11:00:00Z",
+          "unreadCount": 1,
+          "openActionCount": 1,
+          "highestUnreadClass": "action",
+          "items": [
+            {
+              "schemaVersion": 2,
+              "notificationId": "a0000000-0000-4000-8000-000000000001",
+              "accountId": "33333333-3333-4333-8333-333333333333",
+              "roleScope": "client",
+              "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+              "commissionId": "66666666-6666-4666-8666-666666666666",
+              "classification": "action",
+              "eventId": "90000000-0000-4000-8000-000000000012",
+              "eventType": "proposal.sent",
+              "sequence": 12,
+              "occurredAt": "2027-01-01T08:15:00Z",
+              "updatedAt": "2027-01-01T08:25:00Z",
+              "summary": "Proposal v1 was accepted.",
+              "target": {
+                "kind": "proposal_version",
+                "id": "88888888-8888-4888-8888-888888888804",
+                "revision": 1
+              },
+              "destination": {
+                "path": "/commissions/66666666-6666-4666-8666-666666666666#proposal",
+                "commissionId": "66666666-6666-4666-8666-666666666666",
+                "targetKind": "proposal_version",
+                "targetId": "88888888-8888-4888-8888-888888888804"
+              },
+              "read": true,
+              "readAt": "2027-01-01T08:20:00Z",
+              "resolution": {
+                "status": "resolved",
+                "outcome": "accepted",
+                "resolvedAt": "2027-01-01T08:25:00Z",
+                "resolvedByEventId": "90000000-0000-4000-8000-000000000013"
+              },
+              "coalescedCount": 1
+            },
+            {
+              "schemaVersion": 2,
+              "notificationId": "a0000000-0000-4000-8000-000000000002",
+              "accountId": "33333333-3333-4333-8333-333333333333",
+              "roleScope": "client",
+              "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+              "commissionId": "66666666-6666-4666-8666-666666666666",
+              "projectId": "77777777-7777-4777-8777-777777777777",
+              "classification": "activity",
+              "eventId": "90000000-0000-4000-8000-000000000018",
+              "eventType": "project.milestone_updated",
+              "sequence": 18,
+              "occurredAt": "2027-01-01T09:30:00Z",
+              "updatedAt": "2027-01-01T09:40:00Z",
+              "summary": "2 milestones updated.",
+              "target": {
+                "kind": "milestone",
+                "id": "88888888-8888-4888-8888-888888888811"
+              },
+              "destination": {
+                "path": "/commissions/66666666-6666-4666-8666-666666666666#milestones",
+                "commissionId": "66666666-6666-4666-8666-666666666666",
+                "projectId": "77777777-7777-4777-8777-777777777777",
+                "targetKind": "milestone",
+                "targetId": "88888888-8888-4888-8888-888888888811"
+              },
+              "read": true,
+              "readAt": "2027-01-01T09:45:00Z",
+              "coalescedCount": 2
+            },
+            {
+              "schemaVersion": 2,
+              "notificationId": "a0000000-0000-4000-8000-000000000003",
+              "accountId": "33333333-3333-4333-8333-333333333333",
+              "roleScope": "client",
+              "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+              "commissionId": "66666666-6666-4666-8666-666666666666",
+              "projectId": "77777777-7777-4777-8777-777777777777",
+              "classification": "action",
+              "eventId": "90000000-0000-4000-8000-000000000025",
+              "eventType": "final_delivery.submitted",
+              "sequence": 25,
+              "occurredAt": "2027-01-01T11:00:00Z",
+              "updatedAt": "2027-01-01T11:00:00Z",
+              "summary": "Final Delivery d2 is ready for acceptance.",
+              "target": {
+                "kind": "final_delivery",
+                "id": "88888888-8888-4888-8888-888888888810",
+                "revision": 2
+              },
+              "destination": {
+                "path": "/commissions/66666666-6666-4666-8666-666666666666#final-delivery",
+                "commissionId": "66666666-6666-4666-8666-666666666666",
+                "projectId": "77777777-7777-4777-8777-777777777777",
+                "targetKind": "final_delivery",
+                "targetId": "88888888-8888-4888-8888-888888888810"
+              },
+              "read": false,
+              "resolution": {
+                "status": "open"
+              },
+              "coalescedCount": 1
+            }
+          ]
+        }
+      ],
+      "totalUnreadCount": 1,
+      "totalOpenActionCount": 1,
+      "hasMore": false,
+      "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA"
+    },
+    "markNotificationReadRequest": {
+      "roleScope": "client",
+      "markAs": "read"
+    },
+    "markThreadReadRequest": {
+      "roleScope": "designer",
+      "workspaceId": "22222222-2222-4222-8222-222222222222",
+      "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+      "upToSequence": 21
+    },
+    "markAllReadRequest": {
+      "roleScope": "client",
+      "upToSequence": 25
+    },
+    "markReadResponse": {
+      "schemaVersion": 2,
+      "roleScope": "client",
+      "affectedCount": 1,
+      "totalUnreadCount": 0,
+      "updatedAt": "2027-01-01T11:02:00Z"
+    },
+    "timelineSnapshotResponse": {
+      "schemaVersion": 2,
+      "roleScope": "client",
+      "commissionId": "66666666-6666-4666-8666-666666666666",
+      "projectId": "77777777-7777-4777-8777-777777777777",
+      "events": [],
+      "hasMore": false,
+      "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA",
+      "authoritativeRevision": 12
+    },
+    "cursorExpiredProblem": {
+      "type": "https://beresin.example/problems/cursor-expired",
+      "title": "Cursor expired",
+      "status": 410,
+      "code": "cursor_expired",
+      "detail": "The supplied cursor is older than the 7-day replay window. Reload from snapshotCursor.",
+      "resyncRequired": true,
+      "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA",
+      "retentionWindowDays": 7
+    },
+    "deniedRecipientProblem": {
+      "type": "https://beresin.example/problems/not-found",
+      "title": "Not found",
+      "status": 404,
+      "code": "not_found"
+    },
+    "unauthorizedProblem": {
+      "type": "https://beresin.example/problems/unauthorized",
+      "title": "Unauthorized",
+      "status": 401,
+      "code": "unauthorized"
+    },
+    "scopeMismatchProblem": {
+      "type": "https://beresin.example/problems/scope-mismatch",
+      "title": "Scope mismatch",
+      "status": 403,
+      "code": "scope_mismatch"
+    },
+    "streamFrames": [
+      {
+        "frame": "heartbeat",
+        "data": {
+          "serverTime": "2027-01-01T11:00:25Z",
+          "nextHeartbeatSeconds": 25
+        }
+      },
+      {
+        "frame": "resync_required",
+        "data": {
+          "reason": "cursor_expired",
+          "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA",
+          "retentionWindowDays": 7
+        }
+      },
+      {
+        "frame": "scope_invalidated",
+        "data": {
+          "reason": "signed_out",
+          "clearCachedState": true
+        }
+      },
+      {
+        "frame": "scope_invalidated",
+        "data": {
+          "reason": "role_switched",
+          "clearCachedState": true
+        }
+      }
+    ],
+    "replayAndResolutionScenarios": {
+      "duplicateDelivery": {
+        "initialSeenEventIds": ["90000000-0000-4000-8000-000000000012"],
+        "incomingEventId": "90000000-0000-4000-8000-000000000012",
+        "expectedTimelineLengthDelta": 0,
+        "expectedUnreadCountDelta": 0
+      },
+      "replayAfterResolution": [
+        {
+          "name": "proposal.sent v1 replayed after proposal.accepted v1",
+          "replayedEventType": "proposal.sent",
+          "targetId": "88888888-8888-4888-8888-888888888804",
+          "currentStatus": "resolved",
+          "currentOutcome": "accepted",
+          "newerOpenTargetId": "88888888-8888-4888-8888-888888888805",
+          "expectedStatusAfterReplay": "resolved",
+          "expectedOutcomeAfterReplay": "accepted",
+          "expectedMustNotAffectNewerTarget": true
+        },
+        {
+          "name": "review.requested r1 replayed after review.replaced by r2",
+          "replayedEventType": "review.requested",
+          "targetId": "88888888-8888-4888-8888-888888888807",
+          "currentStatus": "resolved",
+          "currentOutcome": "replaced",
+          "newerOpenTargetId": "88888888-8888-4888-8888-888888888808",
+          "expectedStatusAfterReplay": "resolved",
+          "expectedOutcomeAfterReplay": "replaced",
+          "expectedMustNotAffectNewerTarget": true
+        },
+        {
+          "name": "final_delivery.submitted d1 replayed after final_delivery.returned d1",
+          "replayedEventType": "final_delivery.submitted",
+          "targetId": "88888888-8888-4888-8888-888888888809",
+          "currentStatus": "resolved",
+          "currentOutcome": "returned",
+          "newerOpenTargetId": "88888888-8888-4888-8888-888888888810",
+          "expectedStatusAfterReplay": "resolved",
+          "expectedOutcomeAfterReplay": "returned",
+          "expectedMustNotAffectNewerTarget": true
+        }
+      ],
+      "markReadKeepsActionOpen": {
+        "classification": "action",
+        "before": { "read": false, "resolutionStatus": "open" },
+        "action": "mark_read",
+        "expectedAfter": { "read": true, "resolutionStatus": "open" }
+      }
+    },
+    "sharedSnapshotRecovery": {
+      "snapshotSequence": 25,
+      "cursorExpiredProblem": {
+        "type": "https://beresin.example/problems/cursor-expired",
+        "title": "Cursor expired",
+        "status": 410,
+        "code": "cursor_expired",
+        "detail": "The supplied cursor is older than the 7-day replay window. Reload from snapshotCursor.",
+        "resyncRequired": true,
+        "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA",
+        "retentionWindowDays": 7
+      },
+      "notificationsPage1": {
+        "schemaVersion": 2,
+        "roleScope": "client",
+        "groups": [
+          {
+            "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+            "commissionId": "66666666-6666-4666-8666-666666666666",
+            "projectId": "77777777-7777-4777-8777-777777777777",
+            "roleScope": "client",
+            "threadTitle": "Ilustrasi Poster Acara",
+            "latestEventAt": "2027-01-01T11:00:00Z",
+            "unreadCount": 0,
+            "openActionCount": 0,
+            "items": [
+              {
+                "schemaVersion": 2,
+                "notificationId": "a0000000-0000-4000-8000-000000000010",
+                "accountId": "33333333-3333-4333-8333-333333333333",
+                "roleScope": "client",
+                "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+                "commissionId": "66666666-6666-4666-8666-666666666666",
+                "projectId": "77777777-7777-4777-8777-777777777777",
+                "classification": "activity",
+                "eventId": "90000000-0000-4000-8000-000000000022",
+                "eventType": "project.milestone_updated",
+                "sequence": 22,
+                "occurredAt": "2027-01-01T11:00:00Z",
+                "updatedAt": "2027-01-01T11:00:00Z",
+                "summary": "Milestone updated.",
+                "target": {
+                  "kind": "milestone",
+                  "id": "88888888-8888-4888-8888-888888888811"
+                },
+                "destination": {
+                  "path": "/commissions/66666666-6666-4666-8666-666666666666#milestones",
+                  "commissionId": "66666666-6666-4666-8666-666666666666",
+                  "projectId": "77777777-7777-4777-8777-777777777777",
+                  "targetKind": "milestone",
+                  "targetId": "88888888-8888-4888-8888-888888888811"
+                },
+                "read": true,
+                "readAt": "2027-01-01T11:01:00Z",
+                "coalescedCount": 1
+              }
+            ]
+          }
+        ],
+        "totalUnreadCount": 1,
+        "totalOpenActionCount": 1,
+        "nextCursor": "Y2xpZW50OnNuYXA6MjU6YWZ0ZXI6QQ",
+        "hasMore": true,
+        "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA"
+      },
+      "notificationsPage2": {
+        "schemaVersion": 2,
+        "roleScope": "client",
+        "groups": [
+          {
+            "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+            "commissionId": "66666666-6666-4666-8666-666666666667",
+            "roleScope": "client",
+            "threadTitle": "Katalog Musim Panas",
+            "latestEventAt": "2027-01-01T09:10:00Z",
+            "unreadCount": 1,
+            "openActionCount": 1,
+            "highestUnreadClass": "action",
+            "items": [
+              {
+                "schemaVersion": 2,
+                "notificationId": "a0000000-0000-4000-8000-000000000011",
+                "accountId": "33333333-3333-4333-8333-333333333333",
+                "roleScope": "client",
+                "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+                "commissionId": "66666666-6666-4666-8666-666666666667",
+                "classification": "action",
+                "eventId": "90000000-0000-4000-8000-000000000005",
+                "eventType": "proposal.sent",
+                "sequence": 5,
+                "occurredAt": "2027-01-01T09:00:00Z",
+                "updatedAt": "2027-01-01T09:00:00Z",
+                "summary": "Proposal v2 is ready for your decision.",
+                "target": {
+                  "kind": "proposal_version",
+                  "id": "88888888-8888-4888-8888-888888888805",
+                  "revision": 2
+                },
+                "destination": {
+                  "path": "/commissions/66666666-6666-4666-8666-666666666667#proposal",
+                  "commissionId": "66666666-6666-4666-8666-666666666667",
+                  "targetKind": "proposal_version",
+                  "targetId": "88888888-8888-4888-8888-888888888805"
+                },
+                "read": false,
+                "resolution": {
+                  "status": "open"
+                },
+                "coalescedCount": 1
+              },
+              {
+                "schemaVersion": 2,
+                "notificationId": "a0000000-0000-4000-8000-000000000012",
+                "accountId": "33333333-3333-4333-8333-333333333333",
+                "roleScope": "client",
+                "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+                "commissionId": "66666666-6666-4666-8666-666666666667",
+                "classification": "activity",
+                "eventId": "90000000-0000-4000-8000-000000000010",
+                "eventType": "clarification.bypassed",
+                "sequence": 10,
+                "occurredAt": "2027-01-01T09:10:00Z",
+                "updatedAt": "2027-01-01T09:10:00Z",
+                "summary": "Clarification step bypassed.",
+                "target": {
+                  "kind": "clarification",
+                  "id": "88888888-8888-4888-8888-888888888803"
+                },
+                "destination": {
+                  "path": "/commissions/66666666-6666-4666-8666-666666666667#clarification",
+                  "commissionId": "66666666-6666-4666-8666-666666666667",
+                  "targetKind": "clarification",
+                  "targetId": "88888888-8888-4888-8888-888888888803"
+                },
+                "read": true,
+                "readAt": "2027-01-01T09:12:00Z",
+                "coalescedCount": 1
+              }
+            ]
+          }
+        ],
+        "totalUnreadCount": 1,
+        "totalOpenActionCount": 1,
+        "hasMore": false,
+        "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA"
+      },
+      "timelineSnapshot": {
+        "schemaVersion": 2,
+        "roleScope": "client",
+        "commissionId": "66666666-6666-4666-8666-666666666667",
+        "events": [
+          {
+            "schemaVersion": 2,
+            "eventId": "90000000-0000-4000-8000-000000000005",
+            "sequence": 5,
+            "cursor": "Y2xpZW50OnNlcTo1OnNuYXBzaG90",
+            "roleScope": "client",
+            "commissionId": "66666666-6666-4666-8666-666666666667",
+            "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+            "eventType": "proposal.sent",
+            "occurredAt": "2027-01-01T09:00:00Z",
+            "actor": {
+              "role": "designer",
+              "displayName": "Budi Prints"
+            },
+            "target": {
+              "kind": "proposal_version",
+              "id": "88888888-8888-4888-8888-888888888805",
+              "revision": 2
+            },
+            "destination": {
+              "path": "/commissions/66666666-6666-4666-8666-666666666667#proposal",
+              "commissionId": "66666666-6666-4666-8666-666666666667",
+              "targetKind": "proposal_version",
+              "targetId": "88888888-8888-4888-8888-888888888805"
+            },
+            "summary": "Proposal v2 is ready for your decision.",
+            "conflictProtection": "preserve_unsaved_input",
+            "resolution": {
+              "status": "open"
+            }
+          },
+          {
+            "schemaVersion": 2,
+            "eventId": "90000000-0000-4000-8000-000000000010",
+            "sequence": 10,
+            "cursor": "Y2xpZW50OnNlcToxMDpzbmFwc2hvdA",
+            "roleScope": "client",
+            "commissionId": "66666666-6666-4666-8666-666666666667",
+            "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+            "eventType": "clarification.bypassed",
+            "occurredAt": "2027-01-01T09:10:00Z",
+            "actor": {
+              "role": "designer",
+              "displayName": "Budi Prints"
+            },
+            "target": {
+              "kind": "clarification",
+              "id": "88888888-8888-4888-8888-888888888803"
+            },
+            "destination": {
+              "path": "/commissions/66666666-6666-4666-8666-666666666667#clarification",
+              "commissionId": "66666666-6666-4666-8666-666666666667",
+              "targetKind": "clarification",
+              "targetId": "88888888-8888-4888-8888-888888888803"
+            },
+            "summary": "Clarification step bypassed.",
+            "conflictProtection": "reconcile_only"
+          }
+        ],
+        "hasMore": false,
+        "snapshotCursor": "Y2xpZW50OnNlcToyNTpzbmFwc2hvdA",
+        "authoritativeRevision": 2
+      },
+      "streamReplayAfterSnapshot": {
+        "schemaVersion": 2,
+        "roleScope": "client",
+        "commissionId": "66666666-6666-4666-8666-666666666667",
+        "events": [
+          {
+            "schemaVersion": 2,
+            "eventId": "90000000-0000-4000-8000-000000000026",
+            "sequence": 26,
+            "cursor": "Y2xpZW50OnNlcToyNjpzaWduZWQ",
+            "roleScope": "client",
+            "commissionId": "66666666-6666-4666-8666-666666666667",
+            "threadKey": "commission:66666666-6666-4666-8666-666666666667",
+            "eventType": "work_version.published",
+            "occurredAt": "2027-01-01T11:05:00Z",
+            "actor": {
+              "role": "designer",
+              "displayName": "Budi Prints"
+            },
+            "target": {
+              "kind": "work_version",
+              "id": "88888888-8888-4888-8888-888888888812",
+              "revision": 1
+            },
+            "destination": {
+              "path": "/commissions/66666666-6666-4666-8666-666666666667#work-version",
+              "commissionId": "66666666-6666-4666-8666-666666666667",
+              "targetKind": "work_version",
+              "targetId": "88888888-8888-4888-8888-888888888812"
+            },
+            "summary": "Work version 1 published.",
+            "conflictProtection": "reconcile_only"
+          }
+        ],
+        "nextCursor": "Y2xpZW50OnNlcToyNjpzaWduZWQ",
+        "hasMore": false,
+        "authoritativeRevision": 3,
+        "resyncRequired": false
+      }
+    }
+  },
+  "rejected": [
+    {
+      "label": "client receives designer-only analysis.failed event",
+      "schema": "TimelineEvent",
+      "payload": {
+        "schemaVersion": 2,
+        "eventId": "90000000-0000-4000-8000-000000000090",
+        "sequence": 1,
+        "cursor": "Y2xpZW50OnNlcToxOnJlamVjdA",
+        "roleScope": "client",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "eventType": "analysis.failed",
+        "occurredAt": "2027-01-01T08:05:00Z",
+        "actor": { "role": "system", "displayName": "Beresin" },
+        "target": { "kind": "analysis_run", "id": "88888888-8888-4888-8888-888888888802" },
+        "destination": {
+          "path": "/commissions/66666666-6666-4666-8666-666666666666",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "targetKind": "analysis_run"
+        },
+        "summary": "Analysis failed.",
+        "conflictProtection": "preserve_unsaved_input",
+        "detail": { "failureCode": "ProviderUnavailable" }
+      }
+    },
+    {
+      "label": "client receives workspace destination path",
+      "schema": "TimelineEvent",
+      "payload": {
+        "schemaVersion": 2,
+        "eventId": "90000000-0000-4000-8000-000000000091",
+        "sequence": 2,
+        "cursor": "Y2xpZW50OnNlcToyOnJlamVjdA",
+        "roleScope": "client",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "eventType": "proposal.sent",
+        "occurredAt": "2027-01-01T08:15:00Z",
+        "actor": { "role": "designer", "displayName": "Nadia Studio" },
+        "target": { "kind": "proposal_version", "id": "88888888-8888-4888-8888-888888888804" },
+        "destination": {
+          "path": "/workspace/inbox/66666666-6666-4666-8666-666666666666#proposal",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "targetKind": "proposal_version"
+        },
+        "summary": "Proposal sent.",
+        "conflictProtection": "preserve_unsaved_input"
+      }
+    },
+    {
+      "label": "client event leaks workspaceId",
+      "schema": "TimelineEvent",
+      "payload": {
+        "schemaVersion": 2,
+        "eventId": "90000000-0000-4000-8000-000000000092",
+        "sequence": 3,
+        "cursor": "Y2xpZW50OnNlcTozOnJlamVjdA",
+        "roleScope": "client",
+        "workspaceId": "22222222-2222-4222-8222-222222222222",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "eventType": "proposal.sent",
+        "occurredAt": "2027-01-01T08:15:00Z",
+        "actor": { "role": "designer", "displayName": "Nadia Studio" },
+        "target": { "kind": "proposal_version", "id": "88888888-8888-4888-8888-888888888804" },
+        "destination": {
+          "path": "/commissions/66666666-6666-4666-8666-666666666666",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "targetKind": "proposal_version"
+        },
+        "summary": "Proposal sent.",
+        "conflictProtection": "preserve_unsaved_input"
+      }
+    },
+    {
+      "label": "designer event missing workspaceId",
+      "schema": "TimelineEvent",
+      "payload": {
+        "schemaVersion": 2,
+        "eventId": "90000000-0000-4000-8000-000000000093",
+        "sequence": 4,
+        "cursor": "ZGVzaWduZXI6c2VxOjQ6cmVqZWN0",
+        "roleScope": "designer",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "eventType": "brief.submitted",
+        "occurredAt": "2027-01-01T08:00:00Z",
+        "actor": { "role": "client", "displayName": "Raka" },
+        "target": { "kind": "brief", "id": "88888888-8888-4888-8888-888888888801" },
+        "destination": {
+          "path": "/workspace/inbox/66666666-6666-4666-8666-666666666666",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "targetKind": "brief"
+        },
+        "summary": "New brief received.",
+        "conflictProtection": "reconcile_only"
+      }
+    },
+    {
+      "label": "analysis.failed missing required failureCode",
+      "schema": "TimelineEvent",
+      "payload": {
+        "schemaVersion": 2,
+        "eventId": "90000000-0000-4000-8000-000000000094",
+        "sequence": 5,
+        "cursor": "ZGVzaWduZXI6c2VxOjU6cmVqZWN0",
+        "roleScope": "designer",
+        "workspaceId": "22222222-2222-4222-8222-222222222222",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "eventType": "analysis.failed",
+        "occurredAt": "2027-01-01T08:05:00Z",
+        "actor": { "role": "system", "displayName": "Beresin" },
+        "target": { "kind": "analysis_run", "id": "88888888-8888-4888-8888-888888888802" },
+        "destination": {
+          "path": "/workspace/inbox/66666666-6666-4666-8666-666666666666",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "targetKind": "analysis_run"
+        },
+        "summary": "Analysis failed.",
+        "conflictProtection": "preserve_unsaved_input"
+      }
+    },
+    {
+      "label": "event detail leaks private prompt and raw provider error",
+      "schema": "EventDetail",
+      "payload": {
+        "failureCode": "ProviderUnavailable",
+        "rawPrompt": "system: secret prompt",
+        "rawProviderError": "upstream 500 stack trace"
+      }
+    },
+    {
+      "label": "actor summary leaks email",
+      "schema": "ActorSummary",
+      "payload": {
+        "role": "client",
+        "displayName": "Raka",
+        "email": "raka@example.test"
+      }
+    },
+    {
+      "label": "external destination URL rejected",
+      "schema": "Destination",
+      "payload": {
+        "path": "https://evil.example/commissions/66666666-6666-4666-8666-666666666666",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "targetKind": "commission"
+      }
+    },
+    {
+      "label": "query token destination rejected",
+      "schema": "Destination",
+      "payload": {
+        "path": "/commissions/66666666-6666-4666-8666-666666666666?token=secret",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "targetKind": "commission"
+      }
+    },
+    {
+      "label": "project destination missing projectId",
+      "schema": "Destination",
+      "payload": {
+        "path": "/workspace/projects/77777777-7777-4777-8777-777777777777#review-request",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "targetKind": "review_request"
+      }
+    },
+    {
+      "label": "read notification missing readAt",
+      "schema": "NotificationItem",
+      "payload": {
+        "schemaVersion": 2,
+        "notificationId": "a0000000-0000-4000-8000-000000000099",
+        "accountId": "33333333-3333-4333-8333-333333333333",
+        "roleScope": "client",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "classification": "activity",
+        "eventId": "90000000-0000-4000-8000-000000000018",
+        "eventType": "project.milestone_updated",
+        "sequence": 18,
+        "occurredAt": "2027-01-01T09:30:00Z",
+        "updatedAt": "2027-01-01T09:30:00Z",
+        "summary": "Milestone updated.",
+        "target": { "kind": "milestone", "id": "88888888-8888-4888-8888-888888888811" },
+        "destination": {
+          "path": "/commissions/66666666-6666-4666-8666-666666666666#milestones",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "targetKind": "milestone"
+        },
+        "read": true,
+        "coalescedCount": 1
+      }
+    },
+    {
+      "label": "action notification missing resolution",
+      "schema": "NotificationItem",
+      "payload": {
+        "schemaVersion": 2,
+        "notificationId": "a0000000-0000-4000-8000-000000000098",
+        "accountId": "33333333-3333-4333-8333-333333333333",
+        "roleScope": "client",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "classification": "action",
+        "eventId": "90000000-0000-4000-8000-000000000012",
+        "eventType": "proposal.sent",
+        "sequence": 12,
+        "occurredAt": "2027-01-01T08:15:00Z",
+        "updatedAt": "2027-01-01T08:15:00Z",
+        "summary": "Proposal v1 is ready.",
+        "target": { "kind": "proposal_version", "id": "88888888-8888-4888-8888-888888888804" },
+        "destination": {
+          "path": "/commissions/66666666-6666-4666-8666-666666666666#proposal",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "targetKind": "proposal_version"
+        },
+        "read": false,
+        "coalescedCount": 1
+      }
+    },
+    {
+      "label": "action notification coalesced count greater than 1 rejected",
+      "schema": "NotificationItem",
+      "payload": {
+        "schemaVersion": 2,
+        "notificationId": "a0000000-0000-4000-8000-000000000097",
+        "accountId": "33333333-3333-4333-8333-333333333333",
+        "roleScope": "client",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "classification": "action",
+        "eventId": "90000000-0000-4000-8000-000000000012",
+        "eventType": "proposal.sent",
+        "sequence": 12,
+        "occurredAt": "2027-01-01T08:15:00Z",
+        "updatedAt": "2027-01-01T08:15:00Z",
+        "summary": "2 proposals ready.",
+        "target": { "kind": "proposal_version", "id": "88888888-8888-4888-8888-888888888804" },
+        "destination": {
+          "path": "/commissions/66666666-6666-4666-8666-666666666666#proposal",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "targetKind": "proposal_version"
+        },
+        "read": false,
+        "resolution": { "status": "open" },
+        "coalescedCount": 2
+      }
+    },
+    {
+      "label": "markAs unread rejected",
+      "schema": "MarkNotificationReadRequest",
+      "payload": {
+        "roleScope": "client",
+        "markAs": "unread"
+      }
+    },
+    {
+      "label": "scope_invalidated with clearCachedState false rejected",
+      "schema": "StreamFrame",
+      "payload": {
+        "frame": "scope_invalidated",
+        "data": {
+          "reason": "signed_out",
+          "clearCachedState": false
+        }
+      }
+    },
+    {
+      "label": "cursor_expired problem missing snapshotCursor rejected",
+      "schema": "CursorExpiredProblem",
+      "payload": {
+        "type": "https://beresin.example/problems/cursor-expired",
+        "title": "Cursor expired",
+        "status": 410,
+        "code": "cursor_expired",
+        "resyncRequired": true,
+        "retentionWindowDays": 7
+      }
+    },
+    {
+      "label": "incomplete cursor_expired problem rejected by NotificationProblem",
+      "schema": "NotificationProblem",
+      "payload": {
+        "type": "about:blank",
+        "title": "Expired",
+        "status": 410,
+        "code": "cursor_expired"
+      }
+    },
+    {
+      "label": "client final_delivery.submitted downgraded to coalesced activity rejected",
+      "schema": "NotificationItem",
+      "payload": {
+        "schemaVersion": 2,
+        "notificationId": "a0000000-0000-4000-8000-000000000096",
+        "accountId": "33333333-3333-4333-8333-333333333333",
+        "roleScope": "client",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "projectId": "77777777-7777-4777-8777-777777777777",
+        "classification": "activity",
+        "eventId": "90000000-0000-4000-8000-000000000025",
+        "eventType": "final_delivery.submitted",
+        "sequence": 25,
+        "occurredAt": "2027-01-01T11:00:00Z",
+        "updatedAt": "2027-01-01T11:00:00Z",
+        "summary": "2 final deliveries submitted.",
+        "target": {
+          "kind": "final_delivery",
+          "id": "88888888-8888-4888-8888-888888888810",
+          "revision": 2
+        },
+        "destination": {
+          "path": "/commissions/66666666-6666-4666-8666-666666666666#final-delivery",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "projectId": "77777777-7777-4777-8777-777777777777",
+          "targetKind": "final_delivery",
+          "targetId": "88888888-8888-4888-8888-888888888810"
+        },
+        "read": false,
+        "coalescedCount": 2
+      }
+    },
+    {
+      "label": "thread group unreadCount 0 with highestUnreadClass rejected",
+      "schema": "NotificationThreadGroup",
+      "payload": {
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "roleScope": "client",
+        "threadTitle": "Ilustrasi Poster Acara",
+        "latestEventAt": "2027-01-01T11:00:00Z",
+        "unreadCount": 0,
+        "openActionCount": 0,
+        "highestUnreadClass": "activity",
+        "items": [
+          {
+            "schemaVersion": 2,
+            "notificationId": "a0000000-0000-4000-8000-000000000002",
+            "accountId": "33333333-3333-4333-8333-333333333333",
+            "roleScope": "client",
+            "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+            "commissionId": "66666666-6666-4666-8666-666666666666",
+            "classification": "activity",
+            "eventId": "90000000-0000-4000-8000-000000000018",
+            "eventType": "project.milestone_updated",
+            "sequence": 18,
+            "occurredAt": "2027-01-01T09:30:00Z",
+            "updatedAt": "2027-01-01T09:40:00Z",
+            "summary": "Milestone updated.",
+            "target": { "kind": "milestone", "id": "88888888-8888-4888-8888-888888888811" },
+            "destination": {
+              "path": "/commissions/66666666-6666-4666-8666-666666666666#milestones",
+              "commissionId": "66666666-6666-4666-8666-666666666666",
+              "targetKind": "milestone"
+            },
+            "read": true,
+            "readAt": "2027-01-01T09:45:00Z",
+            "coalescedCount": 1
+          }
+        ]
+      }
+    }
+  ]
+}
