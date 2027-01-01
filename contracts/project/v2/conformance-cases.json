@@ -1,0 +1,1291 @@
+{
+  "description": "Paired accepted and rejected fictional conformance cases for GitHub issue #198 under Module #80 (Project lifecycle, review, manual Change Offers, and Final Delivery).",
+  "ids": {
+    "workspaceId": "10000000-0000-4000-8000-000000000198",
+    "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+    "foreignAccountId": "10000000-0000-4000-8000-00000000f999",
+    "commissionId": "20000000-0000-4000-8000-000000000198",
+    "serviceId": "30000000-0000-4000-8000-000000000198",
+    "proposalId": "40000000-0000-4000-8000-000000000198",
+    "proposalVersionId": "41000000-0000-4000-8000-000000000198",
+    "holdId": "50000000-0000-4000-8000-000000000198",
+    "agreementId": "60000000-0000-4000-8000-000000000198",
+    "projectId": "70000000-0000-4000-8000-000000000198",
+    "milestone1Id": "71000000-0000-4000-8000-000000000001",
+    "milestone2Id": "71000000-0000-4000-8000-000000000002",
+    "milestone3Id": "71000000-0000-4000-8000-000000000003",
+    "workVersion1Id": "72000000-0000-4000-8000-000000000001",
+    "workVersion2Id": "72000000-0000-4000-8000-000000000002",
+    "workVersion3Id": "72000000-0000-4000-8000-000000000003",
+    "file1Id": "73000000-0000-4000-8000-000000000001",
+    "file2Id": "73000000-0000-4000-8000-000000000002",
+    "file3Id": "73000000-0000-4000-8000-000000000003",
+    "file4Id": "73000000-0000-4000-8000-000000000004",
+    "comment1Id": "74000000-0000-4000-8000-000000000001",
+    "comment2Id": "74000000-0000-4000-8000-000000000002",
+    "review1Id": "75000000-0000-4000-8000-000000000001",
+    "review2Id": "75000000-0000-4000-8000-000000000002",
+    "review3Id": "75000000-0000-4000-8000-000000000003",
+    "review4Id": "75000000-0000-4000-8000-000000000004",
+    "quoteCalcId": "60000000-0000-4000-8000-000000000777",
+    "changeOffer1Id": "76000000-0000-4000-8000-000000000001",
+    "changeOffer2Id": "76000000-0000-4000-8000-000000000002",
+    "delivery1Id": "77000000-0000-4000-8000-000000000001",
+    "delivery2Id": "77000000-0000-4000-8000-000000000002",
+    "feedback1Id": "78000000-0000-4000-8000-000000000001",
+    "blockId": "81000000-0000-4000-8000-000000000198"
+  },
+  "shared": {
+    "proposalVersionRef": {
+      "kind": "ProposalVersion",
+      "proposalId": "40000000-0000-4000-8000-000000000198",
+      "proposalVersionId": "41000000-0000-4000-8000-000000000198",
+      "commissionId": "20000000-0000-4000-8000-000000000198",
+      "version": 2
+    },
+    "frozenTerms": {
+      "proposalVersionId": "41000000-0000-4000-8000-000000000198",
+      "commissionId": "20000000-0000-4000-8000-000000000198",
+      "serviceId": "30000000-0000-4000-8000-000000000198",
+      "serviceRevision": 2,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "30000000-0000-4000-8000-000000000198",
+        "revision": 2
+      },
+      "frozenAt": "2027-01-05T03:00:00Z",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial print and social distribution by the commissioning Client.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000198",
+          "revision": 2
+        },
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Event Poster Series",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Sora Visual"
+        },
+        "renderedPlainText": "Includes 2 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "81000000-0000-4000-8000-000000000198",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "2"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1800000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "totalEstimatedTurnaroundWorkingDays": 7,
+      "offerTerms": {
+        "scope": "Three event posters in A2 print format.",
+        "deliverables": ["3 print-ready CMYK PDFs", "3 social media exports"],
+        "milestones": [
+          { "label": "Concept sketches", "sortOrder": 1 },
+          { "label": "Color pass", "sortOrder": 2 },
+          { "label": "Print-ready export", "sortOrder": 3 }
+        ],
+        "includedRevisionCount": 2,
+        "extraRevisionPrice": { "currency": "IDR", "amount": 250000 },
+        "offeredUsageRights": "Editorial print and social distribution by the commissioning Client.",
+        "usageRightsTerms": "Attribution to Sora Visual in event credits; no resale or sublicensing.",
+        "usageRightsDisclosure": {
+          "differsFromIntendedUse": false,
+          "intendedUse": "Editorial print and social distribution by the commissioning Client.",
+          "offeredUsageRights": "Editorial print and social distribution by the commissioning Client.",
+          "clientNotice": null,
+          "requiresSeparateClientCheckbox": false
+        },
+        "schedule": {
+          "kind": "dated",
+          "startDate": "2027-01-11",
+          "deliveryDate": "2027-01-19",
+          "estimatedTurnaroundWorkingDays": 7
+        },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 72
+      }
+    },
+    "clientTerms": {
+      "proposalVersionId": "41000000-0000-4000-8000-000000000198",
+      "commissionId": "20000000-0000-4000-8000-000000000198",
+      "serviceId": "30000000-0000-4000-8000-000000000198",
+      "serviceRevision": 2,
+      "frozenAt": "2027-01-05T03:00:00Z",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial print and social distribution by the commissioning Client.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Event Poster Series",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Sora Visual"
+        },
+        "renderedPlainText": "Includes 2 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "81000000-0000-4000-8000-000000000198",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "2"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1800000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "totalEstimatedTurnaroundWorkingDays": 7,
+      "offerTerms": {
+        "scope": "Three event posters in A2 print format.",
+        "deliverables": ["3 print-ready CMYK PDFs", "3 social media exports"],
+        "milestones": [
+          { "label": "Concept sketches", "sortOrder": 1 },
+          { "label": "Color pass", "sortOrder": 2 },
+          { "label": "Print-ready export", "sortOrder": 3 }
+        ],
+        "includedRevisionCount": 2,
+        "extraRevisionPrice": { "currency": "IDR", "amount": 250000 },
+        "offeredUsageRights": "Editorial print and social distribution by the commissioning Client.",
+        "usageRightsTerms": "Attribution to Sora Visual in event credits; no resale or sublicensing.",
+        "usageRightsDisclosure": {
+          "differsFromIntendedUse": false,
+          "intendedUse": "Editorial print and social distribution by the commissioning Client.",
+          "offeredUsageRights": "Editorial print and social distribution by the commissioning Client.",
+          "clientNotice": null,
+          "requiresSeparateClientCheckbox": false
+        },
+        "schedule": {
+          "kind": "dated",
+          "startDate": "2027-01-11",
+          "deliveryDate": "2027-01-19",
+          "estimatedTurnaroundWorkingDays": 7
+        },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 72
+      }
+    }
+  },
+  "schemaCases": [
+    {
+      "name": "accept dated ProjectIdentityBasis from #195",
+      "schema": "ProjectIdentityBasis",
+      "valid": true,
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "workspaceId": "10000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "status": "To Do",
+        "createdAt": "2027-01-05T03:05:00Z",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+        "convertedFromHoldId": "50000000-0000-4000-8000-000000000198",
+        "includedRevisionCount": 2,
+        "usedRevisions": 0,
+        "milestones": [
+          {
+            "id": "71000000-0000-4000-8000-000000000001",
+            "label": "Concept sketches",
+            "position": 0,
+            "status": "Pending"
+          },
+          {
+            "id": "71000000-0000-4000-8000-000000000002",
+            "label": "Color pass",
+            "position": 1,
+            "status": "Pending"
+          },
+          {
+            "id": "71000000-0000-4000-8000-000000000003",
+            "label": "Print-ready export",
+            "position": 2,
+            "status": "Pending"
+          }
+        ],
+        "currentTerms": { "$refShared": "frozenTerms" }
+      }
+    },
+    {
+      "name": "accept undated ProjectIdentityBasis with null Hold",
+      "schema": "ProjectIdentityBasis",
+      "valid": true,
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "workspaceId": "10000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "status": "To Do",
+        "createdAt": "2027-01-05T03:05:00Z",
+        "agreementDates": null,
+        "convertedFromHoldId": null,
+        "includedRevisionCount": 2,
+        "usedRevisions": 0,
+        "milestones": [],
+        "currentTerms": { "$refShared": "frozenTerms" }
+      }
+    },
+    {
+      "name": "reject undated ProjectIdentityBasis carrying a convertedFromHoldId",
+      "schema": "ProjectIdentityBasis",
+      "valid": false,
+      "expectKeyword": "type",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "workspaceId": "10000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "status": "To Do",
+        "createdAt": "2027-01-05T03:05:00Z",
+        "agreementDates": null,
+        "convertedFromHoldId": "50000000-0000-4000-8000-000000000198",
+        "includedRevisionCount": 2,
+        "usedRevisions": 0,
+        "milestones": [],
+        "currentTerms": { "$refShared": "frozenTerms" }
+      }
+    },
+    {
+      "name": "reject dated ProjectIdentityBasis with null convertedFromHoldId",
+      "schema": "ProjectIdentityBasis",
+      "valid": false,
+      "expectKeyword": "type",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "workspaceId": "10000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "status": "To Do",
+        "createdAt": "2027-01-05T03:05:00Z",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+        "convertedFromHoldId": null,
+        "includedRevisionCount": 2,
+        "usedRevisions": 0,
+        "milestones": [],
+        "currentTerms": { "$refShared": "frozenTerms" }
+      }
+    },
+    {
+      "name": "reject ProjectIdentityBasis starting in non-zero usedRevisions",
+      "schema": "ProjectIdentityBasis",
+      "valid": false,
+      "expectKeyword": "const",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "workspaceId": "10000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "status": "To Do",
+        "createdAt": "2027-01-05T03:05:00Z",
+        "agreementDates": null,
+        "convertedFromHoldId": null,
+        "includedRevisionCount": 2,
+        "usedRevisions": 1,
+        "milestones": [],
+        "currentTerms": { "$refShared": "frozenTerms" }
+      }
+    },
+    {
+      "name": "reject ProjectIdentityBasis with non-Pending initial milestone",
+      "schema": "ProjectIdentityBasis",
+      "valid": false,
+      "expectKeyword": "const",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "workspaceId": "10000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "status": "To Do",
+        "createdAt": "2027-01-05T03:05:00Z",
+        "agreementDates": null,
+        "convertedFromHoldId": null,
+        "includedRevisionCount": 2,
+        "usedRevisions": 0,
+        "milestones": [
+          {
+            "id": "71000000-0000-4000-8000-000000000001",
+            "label": "Concept sketches",
+            "position": 0,
+            "status": "Done"
+          }
+        ],
+        "currentTerms": { "$refShared": "frozenTerms" }
+      }
+    },
+    {
+      "name": "accept WorkVersionRef",
+      "schema": "WorkVersionRef",
+      "valid": true,
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "workVersionId": "72000000-0000-4000-8000-000000000001",
+        "version": 1
+      }
+    },
+    {
+      "name": "reject WorkVersionRef with zero version",
+      "schema": "WorkVersionRef",
+      "valid": false,
+      "expectKeyword": "minimum",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "workVersionId": "72000000-0000-4000-8000-000000000001",
+        "version": 0
+      }
+    },
+    {
+      "name": "accept ProjectTermsRef",
+      "schema": "ProjectTermsRef",
+      "valid": true,
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "termsRevision": 1
+      }
+    },
+    {
+      "name": "reject ProjectTermsRef with non-UUID agreementId",
+      "schema": "ProjectTermsRef",
+      "valid": false,
+      "expectKeyword": "format",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "agr-1",
+        "termsRevision": 1
+      }
+    },
+    {
+      "name": "accept ProjectImageRef",
+      "schema": "ProjectImageRef",
+      "valid": true,
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "workVersionId": "72000000-0000-4000-8000-000000000001",
+        "version": 1,
+        "fileId": "73000000-0000-4000-8000-000000000001",
+        "fileRevision": 1
+      }
+    },
+    {
+      "name": "reject ProjectImageRef with zero fileRevision",
+      "schema": "ProjectImageRef",
+      "valid": false,
+      "expectKeyword": "minimum",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "workVersionId": "72000000-0000-4000-8000-000000000001",
+        "version": 1,
+        "fileId": "73000000-0000-4000-8000-000000000001",
+        "fileRevision": 0
+      }
+    },
+    {
+      "name": "accept FeedbackRef",
+      "schema": "FeedbackRef",
+      "valid": true,
+      "value": {
+        "feedbackId": "78000000-0000-4000-8000-000000000001",
+        "feedbackRevision": 1
+      }
+    },
+    {
+      "name": "reject FeedbackRef with negative feedbackRevision",
+      "schema": "FeedbackRef",
+      "valid": false,
+      "expectKeyword": "minimum",
+      "value": {
+        "feedbackId": "78000000-0000-4000-8000-000000000001",
+        "feedbackRevision": -1
+      }
+    },
+    {
+      "name": "reject UpdateProjectStatusRequest attempting Completed",
+      "schema": "UpdateProjectStatusRequest",
+      "valid": false,
+      "expectKeyword": "enum",
+      "value": {
+        "status": "Completed"
+      }
+    },
+    {
+      "name": "reject UpdateProjectStatusRequest smuggling agreementDates",
+      "schema": "UpdateProjectStatusRequest",
+      "valid": false,
+      "expectKeyword": "additionalProperties",
+      "value": {
+        "status": "In Progress",
+        "agreementDates": { "startDate": "2027-01-12", "deliveryDate": "2027-01-25" }
+      }
+    },
+    {
+      "name": "accept UpdateProjectStatusRequest to In Progress",
+      "schema": "UpdateProjectStatusRequest",
+      "valid": true,
+      "value": {
+        "status": "In Progress",
+        "expectedProjectRevision": 2
+      }
+    },
+    {
+      "name": "accept ReorderMilestonesRequest",
+      "schema": "ReorderMilestonesRequest",
+      "valid": true,
+      "value": {
+        "milestoneIds": [
+          "71000000-0000-4000-8000-000000000002",
+          "71000000-0000-4000-8000-000000000001",
+          "71000000-0000-4000-8000-000000000003"
+        ],
+        "expectedProjectRevision": 3
+      }
+    },
+    {
+      "name": "reject ReorderMilestonesRequest with duplicate milestoneId",
+      "schema": "ReorderMilestonesRequest",
+      "valid": false,
+      "expectKeyword": "uniqueItems",
+      "value": {
+        "milestoneIds": [
+          "71000000-0000-4000-8000-000000000001",
+          "71000000-0000-4000-8000-000000000001"
+        ]
+      }
+    },
+    {
+      "name": "accept ReserveProjectUploadRequest",
+      "schema": "ReserveProjectUploadRequest",
+      "valid": true,
+      "value": {
+        "fileName": "poster-final-1.png",
+        "contentType": "image/png",
+        "sizeBytes": 1482000
+      }
+    },
+    {
+      "name": "reject ReserveProjectUploadRequest with disallowed svg contentType",
+      "schema": "ReserveProjectUploadRequest",
+      "valid": false,
+      "expectKeyword": "enum",
+      "value": {
+        "fileName": "vector.svg",
+        "contentType": "image/svg+xml",
+        "sizeBytes": 1024
+      }
+    },
+    {
+      "name": "reject ReserveProjectUploadRequest exceeding 10MB",
+      "schema": "ReserveProjectUploadRequest",
+      "valid": false,
+      "expectKeyword": "maximum",
+      "value": {
+        "fileName": "huge.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 10000001
+      }
+    },
+    {
+      "name": "reject ProjectFile leaking storageKey",
+      "schema": "ProjectFile",
+      "valid": false,
+      "expectKeyword": "additionalProperties",
+      "value": {
+        "fileId": "73000000-0000-4000-8000-000000000001",
+        "fileRevision": 1,
+        "fileName": "concept-v1.png",
+        "contentType": "image/png",
+        "sizeBytes": 412800,
+        "storageKey": "private/projects/secret/concept-v1.png"
+      }
+    },
+    {
+      "name": "reject CreateWorkVersionRequest with empty payload",
+      "schema": "CreateWorkVersionRequest",
+      "valid": false,
+      "expectKeyword": "anyOf",
+      "value": {}
+    },
+    {
+      "name": "accept note-only WorkVersion with empty files",
+      "schema": "WorkVersion",
+      "valid": true,
+      "value": {
+        "workVersionId": "72000000-0000-4000-8000-000000000003",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 3,
+        "createdAt": "2027-01-08T02:00:00Z",
+        "note": "Applied sponsor and contrast updates.",
+        "files": [],
+        "comments": [],
+        "reviews": []
+      }
+    },
+    {
+      "name": "accept file-only WorkVersion without note",
+      "schema": "WorkVersion",
+      "valid": true,
+      "value": {
+        "workVersionId": "72000000-0000-4000-8000-000000000001",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 1,
+        "createdAt": "2027-01-06T02:00:00Z",
+        "files": [
+          {
+            "fileId": "73000000-0000-4000-8000-000000000001",
+            "fileRevision": 1,
+            "fileName": "concept-v1.png",
+            "contentType": "image/png",
+            "sizeBytes": 412800
+          }
+        ],
+        "comments": [],
+        "reviews": []
+      }
+    },
+    {
+      "name": "reject WorkVersion with neither note nor files",
+      "schema": "WorkVersion",
+      "valid": false,
+      "expectKeyword": "anyOf",
+      "value": {
+        "workVersionId": "72000000-0000-4000-8000-000000000003",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 3,
+        "createdAt": "2027-01-08T02:00:00Z",
+        "files": [],
+        "comments": [],
+        "reviews": []
+      }
+    },
+    {
+      "name": "reject CreateWorkVersionRequest with six files",
+      "schema": "CreateWorkVersionRequest",
+      "valid": false,
+      "expectKeyword": "maxItems",
+      "value": {
+        "fileIds": [
+          "73000000-0000-4000-8000-000000000001",
+          "73000000-0000-4000-8000-000000000002",
+          "73000000-0000-4000-8000-000000000003",
+          "73000000-0000-4000-8000-000000000004",
+          "73000000-0000-4000-8000-000000000005",
+          "73000000-0000-4000-8000-000000000006"
+        ]
+      }
+    },
+    {
+      "name": "accept ReplaceReviewRequest",
+      "schema": "ReplaceReviewRequest",
+      "valid": true,
+      "value": {
+        "targetWorkVersionId": "72000000-0000-4000-8000-000000000002",
+        "targetVersion": 2,
+        "reason": "Updated typography and palette before formal review.",
+        "expectedProjectRevision": 5
+      }
+    },
+    {
+      "name": "accept Replaced ReviewRequest with consumesRevision false",
+      "schema": "ReviewRequest",
+      "valid": true,
+      "value": {
+        "reviewRequestId": "75000000-0000-4000-8000-000000000001",
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "workVersionId": "72000000-0000-4000-8000-000000000001",
+          "version": 1
+        },
+        "status": "Replaced",
+        "requestedAt": "2027-01-06T03:00:00Z",
+        "replacedAt": "2027-01-06T07:00:00Z",
+        "replacedByReviewRequestId": "75000000-0000-4000-8000-000000000002",
+        "consumesRevision": false
+      }
+    },
+    {
+      "name": "reject Replaced ReviewRequest claiming consumesRevision true",
+      "schema": "ReviewRequest",
+      "valid": false,
+      "expectKeyword": "const",
+      "value": {
+        "reviewRequestId": "75000000-0000-4000-8000-000000000001",
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "workVersionId": "72000000-0000-4000-8000-000000000001",
+          "version": 1
+        },
+        "status": "Replaced",
+        "requestedAt": "2027-01-06T03:00:00Z",
+        "replacedAt": "2027-01-06T07:00:00Z",
+        "replacedByReviewRequestId": "75000000-0000-4000-8000-000000000002",
+        "consumesRevision": true
+      }
+    },
+    {
+      "name": "reject Approved ReviewRequest claiming consumesRevision true",
+      "schema": "ReviewRequest",
+      "valid": false,
+      "expectKeyword": "const",
+      "value": {
+        "reviewRequestId": "75000000-0000-4000-8000-000000000004",
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "workVersionId": "72000000-0000-4000-8000-000000000003",
+          "version": 3
+        },
+        "status": "Approved",
+        "requestedAt": "2027-01-08T03:00:00Z",
+        "decidedAt": "2027-01-08T05:00:00Z",
+        "decisionNote": "Ready for final delivery.",
+        "consumesRevision": true
+      }
+    },
+    {
+      "name": "reject Changes Requested ReviewRequest missing decisionNote",
+      "schema": "ReviewRequest",
+      "valid": false,
+      "expectKeyword": "required",
+      "value": {
+        "reviewRequestId": "75000000-0000-4000-8000-000000000002",
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "workVersionId": "72000000-0000-4000-8000-000000000002",
+          "version": 2
+        },
+        "status": "Changes Requested",
+        "requestedAt": "2027-01-06T07:00:00Z",
+        "decidedAt": "2027-01-06T09:00:00Z",
+        "consumesRevision": true
+      }
+    },
+    {
+      "name": "accept manual SendChangeOfferRequest with QuoteCalculationRef",
+      "schema": "SendChangeOfferRequest",
+      "valid": true,
+      "value": {
+        "baseTermsRevision": 1,
+        "proposedTerms": {
+          "offeredTotal": { "currency": "IDR", "amount": 2250000 },
+          "scope": "Add venue wayfinding banner layout to the poster series.",
+          "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-22" },
+          "quoteRef": { "kind": "QuoteCalculation", "id": "60000000-0000-4000-8000-000000000777" }
+        },
+        "note": "Manual scope expansion requested by Client."
+      }
+    },
+    {
+      "name": "reject SendChangeOfferRequest with empty proposedTerms",
+      "schema": "SendChangeOfferRequest",
+      "valid": false,
+      "expectKeyword": "minProperties",
+      "value": {
+        "baseTermsRevision": 1,
+        "proposedTerms": {}
+      }
+    },
+    {
+      "name": "reject Accepted ChangeOffer missing appliedTermsRevision",
+      "schema": "ChangeOffer",
+      "valid": false,
+      "expectKeyword": "required",
+      "value": {
+        "changeOfferId": "76000000-0000-4000-8000-000000000002",
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "changeOfferId": "76000000-0000-4000-8000-000000000002",
+          "baseTermsRevision": 1
+        },
+        "status": "Accepted",
+        "proposedTerms": {
+          "scope": "Add banner layout."
+        },
+        "sentAt": "2027-01-07T02:00:00Z",
+        "decidedAt": "2027-01-07T04:00:00Z"
+      }
+    },
+    {
+      "name": "accept Returned FinalDelivery",
+      "schema": "FinalDelivery",
+      "valid": true,
+      "value": {
+        "deliveryId": "77000000-0000-4000-8000-000000000001",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "deliveryNumber": 1,
+        "status": "Returned",
+        "files": [
+          {
+            "fileId": "73000000-0000-4000-8000-000000000003",
+            "fileRevision": 1,
+            "fileName": "poster-final-1.png",
+            "contentType": "image/png",
+            "sizeBytes": 1482000
+          }
+        ],
+        "note": "First final submission.",
+        "submittedAt": "2027-01-19T02:00:00Z",
+        "returnedAt": "2027-01-19T05:00:00Z",
+        "returnNote": "Please include the CMYK bleed PDF export."
+      }
+    },
+    {
+      "name": "reject Returned FinalDelivery carrying acceptedAt",
+      "schema": "FinalDelivery",
+      "valid": false,
+      "expectKeyword": "not",
+      "value": {
+        "deliveryId": "77000000-0000-4000-8000-000000000001",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "deliveryNumber": 1,
+        "status": "Returned",
+        "files": [
+          {
+            "fileId": "73000000-0000-4000-8000-000000000003",
+            "fileRevision": 1,
+            "fileName": "poster-final-1.png",
+            "contentType": "image/png",
+            "sizeBytes": 1482000
+          }
+        ],
+        "submittedAt": "2027-01-19T02:00:00Z",
+        "returnedAt": "2027-01-19T05:00:00Z",
+        "returnNote": "Missing CMYK PDF.",
+        "acceptedAt": "2027-01-19T06:00:00Z"
+      }
+    },
+    {
+      "name": "accept ClientAgreementSnapshot without private fields",
+      "schema": "ClientAgreementSnapshot",
+      "valid": true,
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "agreedAt": "2027-01-05T03:05:00Z",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+        "scope": "Three event posters in A2 print format.",
+        "terms": { "$refShared": "clientTerms" }
+      }
+    },
+    {
+      "name": "reject ClientAgreementSnapshot leaking workspaceId",
+      "schema": "ClientAgreementSnapshot",
+      "valid": false,
+      "expectKeyword": "additionalProperties",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "workspaceId": "10000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "agreedAt": "2027-01-05T03:05:00Z",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+        "scope": "Three event posters in A2 print format.",
+        "terms": { "$refShared": "clientTerms" }
+      }
+    },
+    {
+      "name": "reject ClientTermsSnapshot leaking effectivePolicyRef",
+      "schema": "ClientTermsSnapshot",
+      "valid": false,
+      "expectKeyword": "additionalProperties",
+      "value": {
+        "$refShared": "frozenTerms"
+      }
+    },
+    {
+      "name": "accept TermsHistoryEntry for agreement revision 1",
+      "schema": "TermsHistoryEntry",
+      "valid": true,
+      "value": {
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "agreementId": "60000000-0000-4000-8000-000000000198",
+          "termsRevision": 1
+        },
+        "source": "agreement",
+        "changeOfferId": null,
+        "recordedAt": "2027-01-05T03:05:00Z",
+        "offeredTotal": { "currency": "IDR", "amount": 1800000 },
+        "scope": "Three event posters in A2 print format.",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial print and social distribution by the commissioning Client."
+      }
+    },
+    {
+      "name": "reject TermsHistoryEntry with change_offer at termsRevision 1",
+      "schema": "TermsHistoryEntry",
+      "valid": false,
+      "expectKeyword": "minimum",
+      "value": {
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "agreementId": "60000000-0000-4000-8000-000000000198",
+          "termsRevision": 1
+        },
+        "source": "change_offer",
+        "changeOfferId": "76000000-0000-4000-8000-000000000002",
+        "recordedAt": "2027-01-07T04:00:00Z",
+        "offeredTotal": { "currency": "IDR", "amount": 2250000 },
+        "scope": "Add venue wayfinding banner layout to the poster series.",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-22" },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial print and social distribution by the commissioning Client."
+      }
+    },
+    {
+      "name": "accept ProjectTracker with dated and undated Projects",
+      "schema": "ProjectTracker",
+      "valid": true,
+      "value": {
+        "projects": [
+          {
+            "projectId": "70000000-0000-4000-8000-000000000198",
+            "commissionId": "20000000-0000-4000-8000-000000000198",
+            "agreementId": "60000000-0000-4000-8000-000000000198",
+            "serviceTitle": "Event Poster Series",
+            "clientName": "Bima Pratama",
+            "status": "In Progress",
+            "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+            "projectRevision": 4,
+            "hasPendingReview": true,
+            "hasPendingChangeOffer": false,
+            "hasPendingFinalDelivery": false
+          },
+          {
+            "projectId": "70000000-0000-4000-8000-000000000199",
+            "commissionId": "20000000-0000-4000-8000-000000000199",
+            "agreementId": "60000000-0000-4000-8000-000000000199",
+            "serviceTitle": "Logo Refresh",
+            "clientName": "Citra Wijaya",
+            "status": "To Do",
+            "agreementDates": null,
+            "projectRevision": 1,
+            "hasPendingReview": false,
+            "hasPendingChangeOffer": false,
+            "hasPendingFinalDelivery": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "accept ProjectProblem for stale_terms_revision",
+      "schema": "ProjectProblem",
+      "valid": true,
+      "value": {
+        "type": "https://beresin.example/problems/stale-terms-revision",
+        "title": "Stale terms revision",
+        "status": 409,
+        "code": "stale_terms_revision",
+        "detail": "The Change Offer targets an outdated terms revision."
+      }
+    },
+    {
+      "name": "reject ProjectProblem with unknown code",
+      "schema": "ProjectProblem",
+      "valid": false,
+      "expectKeyword": "enum",
+      "value": {
+        "type": "https://beresin.example/problems/mystery",
+        "title": "Unknown",
+        "status": 409,
+        "code": "invented_code"
+      }
+    }
+  ],
+  "journey": {
+    "description": "Complete fictional Sora Visual to Bima Pratama path verifying review replacement, revision limit warning, manual Change Offer decline/accept, Final Delivery return/resubmit/accept, and immutable original Agreement.",
+    "designerAgreement": {
+      "projectId": "70000000-0000-4000-8000-000000000198",
+      "agreementId": "60000000-0000-4000-8000-000000000198",
+      "commissionId": "20000000-0000-4000-8000-000000000198",
+      "workspaceId": "10000000-0000-4000-8000-000000000198",
+      "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+      "proposalVersion": { "$refShared": "proposalVersionRef" },
+      "agreedAt": "2027-01-05T03:05:00Z",
+      "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+      "scope": "Three event posters in A2 print format.",
+      "terms": { "$refShared": "frozenTerms" }
+    },
+    "reorderedMilestones": [
+      {
+        "id": "71000000-0000-4000-8000-000000000002",
+        "label": "Color pass",
+        "position": 0,
+        "status": "In Progress"
+      },
+      {
+        "id": "71000000-0000-4000-8000-000000000001",
+        "label": "Concept sketches",
+        "position": 1,
+        "status": "Done"
+      },
+      {
+        "id": "71000000-0000-4000-8000-000000000003",
+        "label": "Print-ready export",
+        "position": 2,
+        "status": "Done"
+      }
+    ],
+    "workVersions": [
+      {
+        "workVersionId": "72000000-0000-4000-8000-000000000001",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 1,
+        "createdAt": "2027-01-06T02:00:00Z",
+        "note": "Initial rough layouts.",
+        "files": [
+          {
+            "fileId": "73000000-0000-4000-8000-000000000001",
+            "fileRevision": 1,
+            "fileName": "concept-v1.png",
+            "contentType": "image/png",
+            "sizeBytes": 412800
+          }
+        ],
+        "comments": [
+          {
+            "commentId": "74000000-0000-4000-8000-000000000001",
+            "ref": {
+              "projectId": "70000000-0000-4000-8000-000000000198",
+              "workVersionId": "72000000-0000-4000-8000-000000000001",
+              "version": 1
+            },
+            "authorRole": "client",
+            "body": "Strong hierarchy on poster 1.",
+            "createdAt": "2027-01-06T03:30:00Z"
+          }
+        ],
+        "reviews": [
+          {
+            "reviewRequestId": "75000000-0000-4000-8000-000000000001",
+            "ref": {
+              "projectId": "70000000-0000-4000-8000-000000000198",
+              "workVersionId": "72000000-0000-4000-8000-000000000001",
+              "version": 1
+            },
+            "status": "Replaced",
+            "requestedAt": "2027-01-06T03:00:00Z",
+            "replacedAt": "2027-01-06T07:00:00Z",
+            "replacedByReviewRequestId": "75000000-0000-4000-8000-000000000002",
+            "consumesRevision": false
+          }
+        ]
+      },
+      {
+        "workVersionId": "72000000-0000-4000-8000-000000000002",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 2,
+        "createdAt": "2027-01-06T06:00:00Z",
+        "note": "Uploaded before closing review 1; review 1 remained Pending until explicit replace.",
+        "files": [
+          {
+            "fileId": "73000000-0000-4000-8000-000000000002",
+            "fileRevision": 1,
+            "fileName": "concept-v2.png",
+            "contentType": "image/png",
+            "sizeBytes": 524120
+          }
+        ],
+        "comments": [],
+        "reviews": [
+          {
+            "reviewRequestId": "75000000-0000-4000-8000-000000000002",
+            "ref": {
+              "projectId": "70000000-0000-4000-8000-000000000198",
+              "workVersionId": "72000000-0000-4000-8000-000000000002",
+              "version": 2
+            },
+            "status": "Changes Requested",
+            "requestedAt": "2027-01-06T07:00:00Z",
+            "decidedAt": "2027-01-06T09:00:00Z",
+            "decisionNote": "Increase title contrast on poster 2.",
+            "consumesRevision": true
+          },
+          {
+            "reviewRequestId": "75000000-0000-4000-8000-000000000003",
+            "ref": {
+              "projectId": "70000000-0000-4000-8000-000000000198",
+              "workVersionId": "72000000-0000-4000-8000-000000000002",
+              "version": 2
+            },
+            "status": "Changes Requested",
+            "requestedAt": "2027-01-07T01:00:00Z",
+            "decidedAt": "2027-01-07T02:00:00Z",
+            "decisionNote": "Adjust footer sponsor logos.",
+            "consumesRevision": true
+          }
+        ]
+      },
+      {
+        "workVersionId": "72000000-0000-4000-8000-000000000003",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 3,
+        "createdAt": "2027-01-08T02:00:00Z",
+        "note": "Applied sponsor and contrast updates.",
+        "files": [],
+        "comments": [],
+        "reviews": [
+          {
+            "reviewRequestId": "75000000-0000-4000-8000-000000000004",
+            "ref": {
+              "projectId": "70000000-0000-4000-8000-000000000198",
+              "workVersionId": "72000000-0000-4000-8000-000000000003",
+              "version": 3
+            },
+            "status": "Approved",
+            "requestedAt": "2027-01-08T03:00:00Z",
+            "decidedAt": "2027-01-08T05:00:00Z",
+            "decisionNote": "Approved for final delivery export.",
+            "consumesRevision": false
+          }
+        ]
+      }
+    ],
+    "changeOffers": [
+      {
+        "changeOfferId": "76000000-0000-4000-8000-000000000001",
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "changeOfferId": "76000000-0000-4000-8000-000000000001",
+          "baseTermsRevision": 1
+        },
+        "status": "Declined",
+        "proposedTerms": {
+          "offeredTotal": { "currency": "IDR", "amount": 2500000 },
+          "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-25" }
+        },
+        "note": "Optional tote bag merchandise variant.",
+        "sentAt": "2027-01-07T02:30:00Z",
+        "decidedAt": "2027-01-07T03:00:00Z"
+      },
+      {
+        "changeOfferId": "76000000-0000-4000-8000-000000000002",
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "changeOfferId": "76000000-0000-4000-8000-000000000002",
+          "baseTermsRevision": 1
+        },
+        "status": "Accepted",
+        "proposedTerms": {
+          "offeredTotal": { "currency": "IDR", "amount": 2250000 },
+          "scope": "Three event posters in A2 print format plus one venue wayfinding banner.",
+          "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-22" },
+          "quoteRef": { "kind": "QuoteCalculation", "id": "60000000-0000-4000-8000-000000000777" }
+        },
+        "note": "Manual scope expansion without AI inference.",
+        "sentAt": "2027-01-07T03:30:00Z",
+        "decidedAt": "2027-01-07T04:00:00Z",
+        "appliedTermsRevision": 2
+      }
+    ],
+    "termsHistory": [
+      {
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "agreementId": "60000000-0000-4000-8000-000000000198",
+          "termsRevision": 1
+        },
+        "source": "agreement",
+        "changeOfferId": null,
+        "recordedAt": "2027-01-05T03:05:00Z",
+        "offeredTotal": { "currency": "IDR", "amount": 1800000 },
+        "scope": "Three event posters in A2 print format.",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial print and social distribution by the commissioning Client."
+      },
+      {
+        "ref": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "agreementId": "60000000-0000-4000-8000-000000000198",
+          "termsRevision": 2
+        },
+        "source": "change_offer",
+        "changeOfferId": "76000000-0000-4000-8000-000000000002",
+        "recordedAt": "2027-01-07T04:00:00Z",
+        "offeredTotal": { "currency": "IDR", "amount": 2250000 },
+        "scope": "Three event posters in A2 print format plus one venue wayfinding banner.",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-22" },
+        "includedRevisionCount": 2,
+        "offeredUsageRights": "Editorial print and social distribution by the commissioning Client."
+      }
+    ],
+    "finalDeliveryHistory": [
+      {
+        "deliveryId": "77000000-0000-4000-8000-000000000001",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "deliveryNumber": 1,
+        "status": "Returned",
+        "files": [
+          {
+            "fileId": "73000000-0000-4000-8000-000000000003",
+            "fileRevision": 1,
+            "fileName": "poster-final-1.png",
+            "contentType": "image/png",
+            "sizeBytes": 1482000
+          }
+        ],
+        "note": "Initial final package.",
+        "submittedAt": "2027-01-21T02:00:00Z",
+        "returnedAt": "2027-01-21T05:00:00Z",
+        "returnNote": "Include the CMYK print bleed PDF."
+      },
+      {
+        "deliveryId": "77000000-0000-4000-8000-000000000002",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "deliveryNumber": 2,
+        "status": "Accepted",
+        "files": [
+          {
+            "fileId": "73000000-0000-4000-8000-000000000003",
+            "fileRevision": 1,
+            "fileName": "poster-final-1.png",
+            "contentType": "image/png",
+            "sizeBytes": 1482000
+          },
+          {
+            "fileId": "73000000-0000-4000-8000-000000000004",
+            "fileRevision": 1,
+            "fileName": "poster-final-2.pdf",
+            "contentType": "application/pdf",
+            "sizeBytes": 2948100
+          }
+        ],
+        "note": "Added CMYK bleed PDF export.",
+        "submittedAt": "2027-01-22T01:00:00Z",
+        "acceptedAt": "2027-01-22T04:00:00Z"
+      }
+    ],
+    "finalAcceptance": {
+      "project": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "status": "Completed",
+        "createdAt": "2027-01-05T03:05:00Z",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-22" },
+        "scope": "Three event posters in A2 print format plus one venue wayfinding banner.",
+        "termsRevision": 2,
+        "termsRef": {
+          "projectId": "70000000-0000-4000-8000-000000000198",
+          "agreementId": "60000000-0000-4000-8000-000000000198",
+          "termsRevision": 2
+        },
+        "currentTerms": { "$refShared": "clientTermsUpdated" },
+        "termsHistory": { "$refJourney": "termsHistory" },
+        "includedRevisionCount": 2,
+        "usedRevisions": 2,
+        "revisionLimitReached": true,
+        "projectRevision": 14,
+        "milestones": { "$refJourney": "reorderedMilestones" },
+        "workVersions": { "$refJourney": "workVersions" },
+        "changeOffers": { "$refJourney": "changeOffers" },
+        "finalDelivery": { "$refJourney": "finalDelivery2" },
+        "finalDeliveryHistory": { "$refJourney": "finalDeliveryHistory" }
+      },
+      "commissionStatus": "Completed"
+    }
+  }
+}
