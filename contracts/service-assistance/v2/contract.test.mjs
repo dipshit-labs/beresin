@@ -317,10 +317,10 @@ function collectRenderedContainerTexts(node, out = []) {
 
 function copiesPrivateGuidance(suggestion, snippets) {
   if (!PUBLIC_TARGET_FIELDS.has(suggestion.targetField)) return false
-  const strings =
-    suggestion.targetField === 'termsDocument'
-      ? collectRenderedContainerTexts(suggestion.proposedValue.root)
-      : collectStrings(suggestion.proposedValue)
+  const strings = collectStrings(suggestion.proposedValue)
+  if (suggestion.targetField === 'termsDocument') {
+    collectRenderedContainerTexts(suggestion.proposedValue.root, strings)
+  }
   return snippets.some(snippet => strings.some(text => text.includes(snippet)))
 }
 function hasFieldCurrencyMismatch(targetField, value, currency) {
@@ -501,15 +501,13 @@ function checkApplyPreconditions(applyRequest, suggestionResult, state) {
   return null
 }
 
-function resolveEffectiveReviewedValues(applyRequest, suggestionMap) {
-  const effective = new Map()
+function resolveEffectiveReviewedValues(applyRequest, suggestionMap, currentDraft = {}) {
+  const effective = new Map(Object.entries(currentDraft))
   for (const entry of applyRequest.decisions) {
     if (entry.decision === 'accept') {
       effective.set(entry.targetField, suggestionMap.get(entry.suggestionId).proposedValue)
     } else if (entry.decision === 'edit') {
       effective.set(entry.targetField, entry.editedValue)
-    } else if (entry.decision === 'discard') {
-      effective.delete(entry.targetField)
     }
   }
   for (const [field, value] of Object.entries(applyRequest.manualOverrides ?? {})) {
@@ -533,7 +531,7 @@ function evaluateApply(applyRequest, suggestionResult, state) {
   const unresolvedError = findUnresolvedApplyError(suggestionResult, decisionOutcome.resolvedFields)
   if (unresolvedError) return unresolvedError
 
-  const effective = resolveEffectiveReviewedValues(applyRequest, suggestionMap)
+  const effective = resolveEffectiveReviewedValues(applyRequest, suggestionMap, state.currentDraft)
   const linkError = validateAddOnAndFormLinks(
     effective.get('addOnGroups'),
     effective.get('requestFormConfig'),
@@ -912,6 +910,34 @@ test('rejects approval flags, publish/intake flags, private guidance targets, co
   ]
   assert.equal(getDefValidator('ServiceSetupSuggestionResult')(splitGuidanceTerms), true)
   assert.equal(evaluateSuggestionResult(splitGuidanceTerms).code, 'private_guidance_copy_forbidden')
+
+  const linkTitleGuidanceTerms = structuredClone(base)
+  linkTitleGuidanceTerms.suggestions[termsIdx].proposedValue.root.children[0].children = [
+    {
+      type: 'link',
+      rel: 'noopener noreferrer',
+      target: '_blank',
+      title: env.privatePolicyGuidance,
+      url: 'https://example.com/terms',
+      version: 1,
+      children: [
+        {
+          type: 'text',
+          detail: 0,
+          format: 0,
+          mode: 'normal',
+          style: '',
+          text: 'Terms details',
+          version: 1,
+        },
+      ],
+    },
+  ]
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(linkTitleGuidanceTerms), true)
+  assert.equal(
+    evaluateSuggestionResult(linkTitleGuidanceTerms).code,
+    'private_guidance_copy_forbidden',
+  )
 })
 test('blocks direct accept of conflict, unresolved items, stale manual edits, and implicit publish/intake on apply', () => {
   const suggestionResult = fixtures.accepted.suggestionResult
@@ -996,6 +1022,33 @@ test('blocks direct accept of conflict, unresolved items, stale manual edits, an
   assert.equal(getDefValidator('ApplyServiceSetupRequest')(removedLinkedAddOn), true)
   assert.equal(
     evaluateApply(removedLinkedAddOn, suggestionResult, makeState()).code,
+    'invalid_linked_form_choice',
+  )
+
+  const discardFormKeepExisting = structuredClone(baseApply)
+  const formDecisionIdx = discardFormKeepExisting.decisions.findIndex(
+    d => d.targetField === 'requestFormConfig',
+  )
+  const formDecision = discardFormKeepExisting.decisions[formDecisionIdx]
+  discardFormKeepExisting.decisions[formDecisionIdx] = {
+    decision: 'discard',
+    suggestionId: formDecision.suggestionId,
+    targetField: formDecision.targetField,
+  }
+  assert.equal(getDefValidator('ApplyServiceSetupRequest')(discardFormKeepExisting), true)
+  const existingForm = suggestionResult.suggestions.find(
+    s => s.targetField === 'requestFormConfig',
+  ).proposedValue
+  assert.equal(
+    evaluateApply(
+      discardFormKeepExisting,
+      suggestionResult,
+      makeState({ currentDraft: { requestFormConfig: existingForm } }),
+    ).ok,
+    true,
+  )
+  assert.equal(
+    evaluateApply(discardFormKeepExisting, suggestionResult, makeState()).code,
     'invalid_linked_form_choice',
   )
   const staleEdit = evaluateApply(
