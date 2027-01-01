@@ -32,21 +32,21 @@ All responses send `Cache-Control: no-store` and `Vary: Cookie` on authenticated
 - Unrelated verified Accounts receive non-disclosing `404 not_found` on Commission reads, file downloads, and mutations. Unattached files and cross-Commission file IDs also return `404 not_found`, even for an otherwise authorized caller.
 - The Workspace Designer cannot accept, decline, or request changes on a Commission they own. Wrong-role decision attempts by the Workspace owner return `403 client_role_required`.
 - Switching `activeView` between `client` and `designer` never widens access. A dual-role Account that owns Workspace A and is the Client on a Commission in Workspace B cannot open Workspace B's Commission in the Designer view (`404 not_found`) and cannot decide a Commission in Workspace A belonging to another Client (`403 client_role_required`).
-- Client projections (`PrivateCommissionClientView`, `ClientProposalVersionView`, `ClientAgreementView`, `ClientInitialProjectView`, `ClientTermsProjection`, `ClientProposalAcceptanceResult`) omit `workspaceId`, `hold`, `holdId`, `convertedFromHoldId`, `capacity`, `capacitySoftLimit`, `workSchedule`, `externalWork`, `internalNotes`, `draft`, `draftRevision`, `analysisRuns`, `agentGuidance`, `privatePolicyGuidance`, `effectivePolicyRef`, `sourcePolicyRef`, `fieldSources`, `termsDocument`, `claimToken`, and `storageKey`.
+- Client projections (`PrivateCommissionClientView`, `ClientProposalVersionView`, `ClientAgreementView`, `ClientInitialProjectView`, `ClientTermsProjection`, `LegacyClientTermsProjection`, `ClientProposalAcceptanceResult`) omit `workspaceId`, `hold`, `holdId`, `convertedFromHoldId`, `capacity`, `capacitySoftLimit`, `workSchedule`, `externalWork`, `internalNotes`, `draft`, `draftRevision`, `analysisRuns`, `agentGuidance`, `privatePolicyGuidance`, `effectivePolicyRef`, `sourcePolicyRef`, `fieldSources`, `termsDocument`, `claimToken`, and `storageKey`.
 
 ## Isolated legacy access and preserved history
 
 - v2 endpoints never accept legacy v1 Guest session cookies or magic-link URLs (`guestTokenAccepted: false`, returning `401 unauthorized` if no valid v2 Account session is present).
 - Legacy v1 Guest-session Commissions stay isolated under `legacyAccess.origin: "v1_isolated_legacy"` with `clientBound: false`. Matching email addresses never claim or bind an isolated legacy record.
 - The owning Workspace Designer can read historical v1 records in their Workspace without granting Client authority.
-- A verified Client Account can read a historical v1 Commission only after an explicit Lead-approved cutover binding (`legacyAccess.origin: "v1_explicit_cutover"`). Preserved Proposal history, declines, Agreement, and initial Project remain readable after binding.
+- A verified Client Account can read a historical v1 Commission only after an explicit Lead-approved cutover binding (`legacyAccess.origin: "v1_explicit_cutover"`). Preserved Proposal history, declines, Agreement, and initial Project remain readable after binding, using `LegacyClientTermsProjection` for v1 Proposal Version rows so fields absent in v1 remain `null` instead of being fabricated.
 
 ## Atomic Proposal decisions and concurrency
 
 All decision operations run in one PostgreSQL transaction serialized on the Commission row lock, Proposal Version row lock, Hold row lock (when dated), and database clock `now`.
 
 1. Path `{commissionId}` and `{proposalVersionId}` must equal `body.proposalVersion.commissionId` and `body.proposalVersion.proposalVersionId`, otherwise return `400 invalid_request`.
-2. Re-verify owning verified Client Account authority on the locked Commission.
+2. Re-verify owning verified Client Account authority on the locked Commission, then lock the requested Proposal Version and compare the complete `body.proposalVersion` reference (`kind`, `commissionId`, `proposalVersionId`, `proposalId`, and `version`) against the locked Proposal Version. Return `400 invalid_request` if any field differs.
 3. Lazy-expire any `Valid` Proposal Version where `expiresAt <= now`, marking it `Expired` and releasing its `Active` Hold before rejecting with `409 proposal_version_expired`. Exact equality (`now === expiresAt`) is expired.
 4. For `accept`, if the exact requested `proposalVersionId` is already `Accepted` and the Commission is `Agreed`, return the exact stored `Agreement` and initial `Project` (`200`) with zero duplicate writes. A different (losing or superseded) `proposalVersionId` on an `Agreed` Commission returns `409 commission_not_open` and never replays the winner.
 5. Reject `Superseded`, `Expired`, and `Declined` versions with `409` without redirecting to a replacement version. Off-platform chats and PDFs never create an Agreement.
@@ -72,19 +72,19 @@ M10.2 and later Project contracts consume:
 
 ## Error codes
 
-| Status | Code                              | When returned                                                                                                |
-| ------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 400    | `invalid_request`                 | Malformed body, unknown fields, or path and body `ProposalVersionRef` mismatch                               |
-| 401    | `unauthorized`                    | Missing or invalid v2 Account session, or legacy Guest cookie only                                           |
-| 403    | `email_verification_required`     | Authenticated Account email is not verified                                                                  |
-| 403    | `client_role_required`            | Owning Workspace Designer calls a Client decision endpoint without Client ownership                          |
-| 404    | `not_found`                       | Unknown Commission, unrelated Account, role-switch scope mismatch, unattached file, or cross-Commission file |
-| 409    | `commission_not_open`             | Decision on non-`Open` Commission (including losing version on an `Agreed` Commission)                       |
-| 409    | `proposal_version_superseded`     | Decision on a replaced Proposal Version (no redirect)                                                        |
-| 409    | `proposal_version_expired`        | Decision when status is `Expired` or `now >= expiresAt` (lazy expiry committed)                              |
-| 409    | `proposal_version_declined`       | Decision on a previously declined or `RequestChanges` version                                                |
-| 409    | `proposal_version_not_actionable` | Dated acceptance whose matching `Active` Hold is missing or expired (rolled back)                            |
-| 501    | `out_of_scope_project_write`      | Contract boundary marker for subsequent Project writes excluded from M10.1                                   |
+| Status | Code                              | When returned                                                                                                                                                                                 |
+| ------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `invalid_request`                 | Malformed body, unknown fields, path and body mismatch, or body `ProposalVersionRef` mismatch against the locked Proposal Version                                                             |
+| 401    | `unauthorized`                    | Missing or invalid v2 Account session, or legacy Guest cookie only                                                                                                                            |
+| 403    | `email_verification_required`     | Authenticated Account email is not verified                                                                                                                                                   |
+| 403    | `client_role_required`            | Owning Workspace Designer calls a Client decision endpoint without Client ownership                                                                                                           |
+| 404    | `not_found`                       | Unknown Commission, unrelated Account, role-switch scope mismatch, unattached file, or cross-Commission file                                                                                  |
+| 409    | `commission_not_open`             | Decision on non-`Open` Commission (including losing version on an `Agreed` Commission)                                                                                                        |
+| 409    | `proposal_version_superseded`     | Decision on a replaced Proposal Version (no redirect)                                                                                                                                         |
+| 409    | `proposal_version_expired`        | Decision when status is `Expired`, or when a `Valid` (actionable) version has `now >= expiresAt` (lazy expiry committed). Replaying an already `Accepted` version returns `200` after expiry. |
+| 409    | `proposal_version_declined`       | Decision on a previously declined or `RequestChanges` version                                                                                                                                 |
+| 409    | `proposal_version_not_actionable` | Dated acceptance whose matching `Active` Hold is missing or expired (rolled back)                                                                                                             |
+| 501    | `out_of_scope_project_write`      | Contract boundary marker for subsequent Project writes excluded from M10.1                                                                                                                    |
 
 ## Proposals for Lead review
 

@@ -281,6 +281,28 @@
       }
     },
     {
+      "name": "reject dated ProjectIdentityBasis with null convertedFromHoldId",
+      "schema": "ProjectIdentityBasis",
+      "valid": false,
+      "expectKeyword": "type",
+      "value": {
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "agreementId": "60000000-0000-4000-8000-000000000198",
+        "commissionId": "20000000-0000-4000-8000-000000000198",
+        "workspaceId": "10000000-0000-4000-8000-000000000198",
+        "clientAccountId": "10000000-0000-4000-8000-00000000c101",
+        "proposalVersion": { "$refShared": "proposalVersionRef" },
+        "status": "To Do",
+        "createdAt": "2027-01-05T03:05:00Z",
+        "agreementDates": { "startDate": "2027-01-11", "deliveryDate": "2027-01-19" },
+        "convertedFromHoldId": null,
+        "includedRevisionCount": 2,
+        "usedRevisions": 0,
+        "milestones": [],
+        "currentTerms": { "$refShared": "frozenTerms" }
+      }
+    },
+    {
       "name": "reject ProjectIdentityBasis starting in non-zero usedRevisions",
       "schema": "ProjectIdentityBasis",
       "valid": false,
@@ -522,6 +544,58 @@
       "valid": false,
       "expectKeyword": "anyOf",
       "value": {}
+    },
+    {
+      "name": "accept note-only WorkVersion with empty files",
+      "schema": "WorkVersion",
+      "valid": true,
+      "value": {
+        "workVersionId": "72000000-0000-4000-8000-000000000003",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 3,
+        "createdAt": "2027-01-08T02:00:00Z",
+        "note": "Applied sponsor and contrast updates.",
+        "files": [],
+        "comments": [],
+        "reviews": []
+      }
+    },
+    {
+      "name": "accept file-only WorkVersion without note",
+      "schema": "WorkVersion",
+      "valid": true,
+      "value": {
+        "workVersionId": "72000000-0000-4000-8000-000000000001",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 1,
+        "createdAt": "2027-01-06T02:00:00Z",
+        "files": [
+          {
+            "fileId": "73000000-0000-4000-8000-000000000001",
+            "fileRevision": 1,
+            "fileName": "concept-v1.png",
+            "contentType": "image/png",
+            "sizeBytes": 412800
+          }
+        ],
+        "comments": [],
+        "reviews": []
+      }
+    },
+    {
+      "name": "reject WorkVersion with neither note nor files",
+      "schema": "WorkVersion",
+      "valid": false,
+      "expectKeyword": "anyOf",
+      "value": {
+        "workVersionId": "72000000-0000-4000-8000-000000000003",
+        "projectId": "70000000-0000-4000-8000-000000000198",
+        "version": 3,
+        "createdAt": "2027-01-08T02:00:00Z",
+        "files": [],
+        "comments": [],
+        "reviews": []
+      }
     },
     {
       "name": "reject CreateWorkVersionRequest with six files",

@@ -547,12 +547,20 @@
           "agreementDates": {
             "type": "null"
           }
-        }
+        },
+        "required": ["agreementDates"]
       },
       "then": {
         "properties": {
           "convertedFromHoldId": {
             "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "convertedFromHoldId": {
+            "$ref": "#/$defs/Id"
           }
         }
       }
@@ -1066,6 +1074,27 @@
     "WorkVersion": {
       "type": "object",
       "additionalProperties": false,
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["note"],
+          "properties": {
+            "note": {
+              "$ref": "#/$defs/NonBlankText"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["files"],
+          "properties": {
+            "files": {
+              "type": "array",
+              "minItems": 1
+            }
+          }
+        }
+      ],
       "required": [
         "workVersionId",
         "projectId",
