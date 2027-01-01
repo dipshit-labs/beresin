@@ -8,7 +8,8 @@ import { loadE2EConfig } from './helpers/config'
  *
  * Precondition: Go API with M04.5 (#153) `/api/v2/workspace/default-policy` and
  * `/api/v2/workspace/services` endpoints running with migrated PostgreSQL, plus `E2E_ACCOUNT_EMAIL`
- * and `E2E_ACCOUNT_PASSWORD` for an existing Designer account.
+ * and `E2E_ACCOUNT_PASSWORD` for an existing Designer account whose Workspace has at least one
+ * persisted v2 Service (seeded via `apps/api/cmd/web-e2e-seed` in CI).
  */
 test.describe('M04.6 Designer Service editor and Client preview (Go #153 + PostgreSQL)', () => {
   test('saves versioned service edits, reloads from PostgreSQL, preserves overrides on Workspace default change, and handles stale revision conflict', async ({
@@ -44,20 +45,22 @@ test.describe('M04.6 Designer Service editor and Client preview (Go #153 + Postg
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
     // 2. Edit Base Price and verify save + reload from PostgreSQL
-    const basePriceInput = page.getByLabel(/Harga dasar/i)
+    const basePriceInput = page.getByRole('textbox', { name: /Harga dasar/i })
     await basePriceInput.fill('650000')
     await page.getByRole('button', { name: /Simpan perubahan|Simpan layanan/i }).click()
-    await expect(page.getByRole('status').getByText(/Tersimpan/i)).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: /Tersimpan \(/i })).toBeVisible()
 
     await page.reload()
-    await expect(page.getByLabel(/Harga dasar/i)).toHaveValue('650.000')
+    await expect(page.getByRole('textbox', { name: /Harga dasar/i })).toHaveValue('650.000')
 
     // 3. Edit Workspace default policy and verify service-level overrides remain intact
     await page.getByRole('button', { name: /Ubah bawaan ruang kerja/i }).click()
     const defaultRevisionsInput = page.getByLabel(/Jumlah revisi bawaan/i)
     await defaultRevisionsInput.fill('3')
     await page.getByRole('button', { name: /Simpan bawaan ruang kerja/i }).click()
-    await expect(page.getByText(/Aturan bawaan ruang kerja diperbarui/i)).toBeVisible()
+    await expect(
+      page.getByRole('main').getByText(/Aturan bawaan ruang kerja diperbarui/i),
+    ).toBeVisible()
 
     // 4. Switch to dedicated Client preview and assert zero private leaks
     await page.getByRole('tab', { name: /Pratinjau klien/i }).click()
@@ -73,7 +76,9 @@ test.describe('M04.6 Designer Service editor and Client preview (Go #153 + Postg
       await secondPage.goto('/studio/services')
       await secondPage.getByLabel(/Nama layanan/i).fill('Poster Konser Revisi Tab 2')
       await secondPage.getByRole('button', { name: /Simpan perubahan/i }).click()
-      await expect(secondPage.getByRole('status').getByText(/Tersimpan/i)).toBeVisible()
+      await expect(
+        secondPage.getByRole('status').filter({ hasText: /Tersimpan \(/i }),
+      ).toBeVisible()
     } finally {
       await secondContext.close()
     }
@@ -82,7 +87,9 @@ test.describe('M04.6 Designer Service editor and Client preview (Go #153 + Postg
     await page.getByRole('tab', { name: /Editor layanan/i }).click()
     await page.getByLabel(/Nama layanan/i).fill('Draft Tab 1 Yang Harus Aman')
     await page.getByRole('button', { name: /Simpan perubahan/i }).click()
-    await expect(page.getByRole('alert').getByText(/Revisi layanan sudah berubah/i)).toBeVisible()
+    await expect(
+      page.getByRole('alert').filter({ hasText: /Revisi layanan sudah berubah/i }),
+    ).toBeVisible()
     await expect(page.getByLabel(/Nama layanan/i)).toHaveValue('Draft Tab 1 Yang Harus Aman')
   })
 })
