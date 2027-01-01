@@ -479,14 +479,18 @@ export function LexicalTermsEditor({
       })
       return
     }
-    if (trimmedUrl.includes(')') || !isValidSafeHttpsUrl(trimmedUrl)) {
+    if (!isValidSafeHttpsUrl(trimmedUrl)) {
       setLinkError({
         field: 'url',
-        message: 'Gunakan tautan https:// yang valid tanpa spasi, tanda ")", atau kredensial.',
+        message: 'Gunakan tautan https:// yang valid tanpa spasi atau kredensial.',
       })
       return
     }
-    appendToActiveTarget(`[${trimmedLabel}](${trimmedUrl})`)
+    const formattedUrl =
+      trimmedUrl.includes(')') || trimmedUrl.includes('<') || trimmedUrl.includes('>')
+        ? `<${trimmedUrl.replace(/([\\>])/g, '\\$1')}>`
+        : trimmedUrl
+    appendToActiveTarget(`[${trimmedLabel}](${formattedUrl})`)
     setLinkError(null)
     setLinkLabel('')
     setLinkUrl('https://')
@@ -533,17 +537,40 @@ export function LexicalTermsEditor({
 
   function handleQuickFix(mode: 'remove' | 'replace') {
     const nextBlocks = blockDrafts.map((draft, idx) => {
+      const existingBlock = document.root.children[idx]
       if (draft.kind === 'bullet' || draft.kind === 'number') {
+        if (existingBlock?.type === 'list') {
+          let listChanged = false
+          const nextItems = draft.items.map((item, itemIdx) => {
+            const existingItem = existingBlock.children[itemIdx]
+            if (!containsForbiddenExpression(item.text) && existingItem) {
+              return existingItem
+            }
+            listChanged = true
+            const nextValue = existingItem?.value ?? existingBlock.start + itemIdx
+            return buildListItemFromDraft(
+              { ...item, text: cleanText(item.text, mode) },
+              nextValue,
+              draft.textFormat,
+              existingItem,
+            )
+          })
+          if (!listChanged) return existingBlock
+          return {
+            ...existingBlock,
+            children: nextItems,
+          }
+        }
         const cleanedItems = draft.items.map(item => ({
           ...item,
-          text: cleanText(item.text, mode),
+          text: containsForbiddenExpression(item.text) ? cleanText(item.text, mode) : item.text,
         }))
-        return buildBlockFromDraft({ ...draft, items: cleanedItems }, document.root.children[idx])
+        return buildBlockFromDraft({ ...draft, items: cleanedItems }, existingBlock)
       }
-      return buildBlockFromDraft(
-        { ...draft, text: cleanText(draft.text, mode) },
-        document.root.children[idx],
-      )
+      if (existingBlock && !containsForbiddenExpression(draft.text)) {
+        return existingBlock
+      }
+      return buildBlockFromDraft({ ...draft, text: cleanText(draft.text, mode) }, existingBlock)
     })
     emitBlocks(nextBlocks)
   }

@@ -93,6 +93,8 @@ function OptionUnitValueField({
   readonly optValError: string | undefined
   readonly onUpdate: (updater: (opt: AuthorizedAddOnOption) => AuthorizedAddOnOption) => void
 }) {
+  const [overflowRawInput, setOverflowRawInput] = useState<string | null>(null)
+
   const summaryHint =
     option.unitRule.kind === 'percentage'
       ? `${(option.unitRule.basisPoints / 100).toFixed(2)}% dari harga dasar, ${formatOptionResolvedSummary(basePriceAmount, currency, option)}`
@@ -101,10 +103,13 @@ function OptionUnitValueField({
   if (option.unitRule.kind === 'fixed') {
     const fixedLabel =
       currency === 'IDR' ? `Nominal per unit (${currency})` : `Unit terkecil per unit (${currency})`
+    const fixedAmount = option.unitRule.unitAmount.amount
     const fixedValue =
-      currency === 'IDR'
-        ? formatIdrDigitsInput(option.unitRule.unitAmount.amount)
-        : String(option.unitRule.unitAmount.amount)
+      !Number.isSafeInteger(fixedAmount) && overflowRawInput !== null
+        ? overflowRawInput
+        : currency === 'IDR'
+          ? formatIdrDigitsInput(fixedAmount)
+          : String(fixedAmount)
 
     return (
       <div className="space-y-1">
@@ -117,15 +122,18 @@ function OptionUnitValueField({
           label={fixedLabel}
           type="text"
           value={fixedValue}
-          onChange={event =>
+          onChange={event => {
+            const raw = event.target.value
+            const parsed = parseDigitsInput(raw)
+            setOverflowRawInput(Number.isSafeInteger(parsed) ? null : raw.replace(/\D/g, ''))
             onUpdate(cur => ({
               ...cur,
               unitRule: {
                 kind: 'fixed',
-                unitAmount: { amount: parseDigitsInput(event.target.value), currency },
+                unitAmount: { amount: parsed, currency },
               },
             }))
-          }
+          }}
         />
         <p className="text-ink-muted text-xs leading-relaxed tabular-nums">{summaryHint}</p>
       </div>
@@ -402,7 +410,6 @@ function AddOnOptionEditorCard({
             disabled={disabled}
             id={`opt-desc-${option.addOnId}`}
             label="Deskripsi singkat opsi (opsional)"
-            maxLength={300}
             placeholder="Jelaskan apa yang klien dapatkan bila memilih opsi ini."
             type="text"
             value={option.description ?? ''}
@@ -540,14 +547,18 @@ function BasicServiceCard({
     'baseEstimatedTurnaroundWorkingDays',
   )
 
+  const [basePriceOverflowRaw, setBasePriceOverflowRaw] = useState<string | null>(null)
+
   const basePriceLabel =
     currency === 'IDR'
       ? `Harga dasar (${currency})`
       : `Harga dasar dalam unit terkecil (${currency})`
   const basePriceValue =
-    currency === 'IDR'
-      ? formatIdrDigitsInput(draft.basePrice.amount)
-      : String(draft.basePrice.amount)
+    !Number.isSafeInteger(draft.basePrice.amount) && basePriceOverflowRaw !== null
+      ? basePriceOverflowRaw
+      : currency === 'IDR'
+        ? formatIdrDigitsInput(draft.basePrice.amount)
+        : String(draft.basePrice.amount)
 
   return (
     <Card aria-labelledby="sec-dasar-title" id="sec-dasar">
@@ -576,7 +587,6 @@ function BasicServiceCard({
             error={nameError}
             id="field-service-name"
             label="Nama layanan"
-            maxLength={120}
             placeholder="Poster Konser A3, 300 DPI"
             type="text"
             value={draft.name}
@@ -616,7 +626,6 @@ function BasicServiceCard({
             error={summaryError}
             id="field-service-summary"
             label="Ringkasan singkat layanan"
-            maxLength={500}
             placeholder="Ilustrasi utama dan tata letak tipografi poster siap cetak A3 300 DPI."
             rows={2}
             value={draft.summary}
@@ -636,12 +645,15 @@ function BasicServiceCard({
           prefix={<span className="font-semibold">{currency === 'IDR' ? 'Rp' : currency}</span>}
           type="text"
           value={basePriceValue}
-          onChange={event =>
+          onChange={event => {
+            const raw = event.target.value
+            const parsed = parseDigitsInput(raw)
+            setBasePriceOverflowRaw(Number.isSafeInteger(parsed) ? null : raw.replace(/\D/g, ''))
             onUpdateField('basePrice', {
-              amount: parseDigitsInput(event.target.value),
+              amount: parsed,
               currency: draft.basePrice.currency,
             })
-          }
+          }}
         />
 
         <TextInput
@@ -1088,7 +1100,6 @@ export function PricingAddOnsSection({
           disabled={disabled}
           hint="Asisten hanya boleh menandai saran berdasarkan ketentuan. Biaya baru masuk ke Quote hanya setelah kamu konfirmasi sendiri untuk proyek tersebut."
           id="field-service-agent-guidance"
-          maxLength={4000}
           placeholder="Contoh: Pastikan spesifikasi cetak dan tenggat cetak dikonfirmasi sebelum menyusun Quote."
           rows={3}
           value={draft.serviceAgentGuidance ?? ''}

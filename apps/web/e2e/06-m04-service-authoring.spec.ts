@@ -53,7 +53,7 @@ test.describe('M04.6 Designer Service editor and Client preview (Go #153 + Postg
     await page.reload()
     await expect(page.getByRole('textbox', { name: /Harga dasar/i })).toHaveValue('650.000')
 
-    // 3. Edit Workspace default policy and verify service-level overrides remain intact
+    // 3. Edit Workspace default policy and verify inherited revision updates while override stays intact
     await page.getByRole('button', { name: /Ubah bawaan ruang kerja/i }).click()
     const defaultRevisionsInput = page.getByLabel(/Jumlah revisi bawaan/i)
     await defaultRevisionsInput.fill('3')
@@ -62,11 +62,28 @@ test.describe('M04.6 Designer Service editor and Client preview (Go #153 + Postg
       page.getByRole('main').getByText(/Aturan bawaan ruang kerja diperbarui/i),
     ).toBeVisible()
 
-    // 4. Switch to dedicated Client preview and assert zero private leaks
+    await page.reload()
+    await expect(page.getByText(/3 kali revisi/i)).toBeVisible()
+    await expect(page.getByLabel(/Hak pakai khusus layanan ini/i)).toHaveValue('Personal use only.')
+
+    // 4. Switch to dedicated Client preview and assert policy values + zero private leaks
     await page.getByRole('tab', { name: /Pratinjau klien/i }).click()
     const previewPanel = page.getByRole('tabpanel')
     await expect(previewPanel.getByText(/Mode pratinjau klien/i)).toBeVisible()
-    await expect(previewPanel).not.toContainText('quote_only')
+    await expect(previewPanel).toContainText('Personal use only.')
+    await expect(previewPanel).toContainText('3')
+    for (const forbidden of [
+      'quote_only',
+      'Paid advertising license',
+      'Private adjustments',
+      'Offer only when the Client states paid advertising use.',
+      'Ask about print size before quoting.',
+      'Confirm rush requests.',
+      '50000000-0000-4000-8000-000000000002',
+      '60000000-0000-4000-8000-000000000003',
+    ]) {
+      await expect(previewPanel).not.toContainText(forbidden)
+    }
 
     // 5. Simulate concurrent edit from a second authenticated context to trigger 409 conflict
     const storageState = await context.storageState()

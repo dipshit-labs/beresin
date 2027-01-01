@@ -932,6 +932,19 @@ export function resolveLexicalTermsPreview(
       },
     }
   }
+  if (
+    !Number.isSafeInteger(options.source.basePrice.amount) ||
+    options.source.basePrice.amount < 0
+  ) {
+    return {
+      ok: false,
+      error: {
+        code: 'invalid_terms_document',
+        message: 'Harga dasar harus berupa bilangan bulat non-negatif yang valid.',
+        pointer: '/root',
+      },
+    }
+  }
 
   const resolvedFieldValues = computeResolvedFieldValues(options.source)
   const resolvedBlocks: ResolvedLexicalBlockNode[] = []
@@ -1108,26 +1121,90 @@ export function createStarterLexicalDocument(): LexicalTermsDocument {
 }
 
 const TOKEN_REGEX = /\[\[field:(\w+)\]\]/g
-const COMBINED_MARKUP_REGEX =
-  /\[((?:[^[\]]|\[\[field:\w+\]\])+)\]\(([^)\s]+)\)|\[\[field:(\w+)\]\]/g
+const TOKEN_START_REGEX = /^\[\[field:\w+\]\]/
+
+function isEscapedAt(text: string, index: number): boolean {
+  let backslashes = 0
+  for (let i = index - 1; i >= 0 && text[i] === '\\'; i--) {
+    backslashes++
+  }
+  return backslashes % 2 === 1
+}
+
+function escapeLiteralTextForMarkup(text: string, insideLinkLabel: boolean): string {
+  // Double any run of 2+ backslashes or any backslash directly before '[' (or ']' in link labels)
+  // so unescaping '\\', '\[', and '\]' is 100% symmetric without adding noise to plain text.
+  const backslashPattern = insideLinkLabel ? /\\+(?=[[\]])|\\{2,}/g : /\\+(?=\[)|\\{2,}/g
+  let out = text.replace(backslashPattern, match => match.replaceAll('\\', '\\\\'))
+
+  if (insideLinkLabel) {
+    out = out.replaceAll(']', '\\]')
+  }
+
+  const hasLinkCloser = out.includes('](')
+  if (!hasLinkCloser && !out.includes('[[field:')) {
+    return out
+  }
+
+  let escaped = ''
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i]
+    if (
+      ch === '[' &&
+      !isEscapedAt(out, i) &&
+      (hasLinkCloser || TOKEN_START_REGEX.test(out.slice(i)))
+    ) {
+      escaped += '\\['
+    } else {
+      escaped += ch
+    }
+  }
+  return escaped
+}
+
+function serializeLinkUrlForMarkup(url: string): string {
+  if (url.includes(')') || url.includes('<') || url.includes('>') || /\s/.test(url)) {
+    const escapedUrl = url.replace(/([\\>])/g, '\\$1')
+    return `<${escapedUrl}>`
+  }
+  return url
+}
 
 export function serializeInlineNodesToMarkup(nodes: readonly LexicalInlineNode[]): string {
   const parts: string[] = []
   for (const node of nodes) {
     if (node.type === 'text') {
-      parts.push(node.text)
+      parts.push(escapeLiteralTextForMarkup(node.text, false))
     } else if (node.type === 'linebreak') {
       parts.push('\n')
     } else if (node.type === 'dynamic-field') {
       parts.push(`[[field:${node.field}]]`)
     } else if (node.type === 'link') {
       const inner = node.children
-        .map(c => (c.type === 'text' ? c.text : `[[field:${c.field}]]`))
+        .map(c =>
+          c.type === 'text' ? escapeLiteralTextForMarkup(c.text, true) : `[[field:${c.field}]]`,
+        )
         .join('')
-      parts.push(`[${inner}](${node.url})`)
+      parts.push(`[${inner}](${serializeLinkUrlForMarkup(node.url)})`)
     }
   }
   return parts.join('')
+}
+
+function splitTextIntoContractNodes(
+  text: string,
+  textFormat: TextFormatBitmask,
+): LexicalTextNode[] {
+  if (!text) return []
+  const codePoints = Array.from(text)
+  if (codePoints.length <= MAX_TEXT_CODE_POINTS) {
+    return [makeTextNode(text, textFormat)]
+  }
+  const nodes: LexicalTextNode[] = []
+  for (let i = 0; i < codePoints.length; i += MAX_TEXT_CODE_POINTS) {
+    nodes.push(makeTextNode(codePoints.slice(i, i + MAX_TEXT_CODE_POINTS).join(''), textFormat))
+  }
+  return nodes
 }
 
 function parseLinkLabelChildren(
@@ -1135,18 +1212,40 @@ function parseLinkLabelChildren(
   textFormat: TextFormatBitmask,
 ): (LexicalTextNode | LexicalDynamicFieldNode)[] {
   const children: (LexicalTextNode | LexicalDynamicFieldNode)[] = []
-  let subLast = 0
-  for (const subMatch of linkLabel.matchAll(TOKEN_REGEX)) {
-    const subIdx = subMatch.index ?? 0
-    if (subIdx > subLast) {
-      children.push(makeTextNode(linkLabel.slice(subLast, subIdx), textFormat))
+  let literalBuf = ''
+  let i = 0
+
+  const flushLiteral = () => {
+    if (!literalBuf) return
+    children.push(...splitTextIntoContractNodes(literalBuf, textFormat))
+    literalBuf = ''
+  }
+
+  while (i < linkLabel.length) {
+    const ch = linkLabel[i]
+    if (ch === '\\' && i + 1 < linkLabel.length) {
+      const next = linkLabel[i + 1]
+      if (next === '\\' || next === '[' || next === ']') {
+        literalBuf += next
+        i += 2
+        continue
+      }
     }
-    children.push(makeDynamicFieldNode(subMatch[1] as DynamicFieldKey))
-    subLast = subIdx + subMatch[0].length
+    if (ch === '[') {
+      const tokenMatch = TOKEN_START_REGEX.exec(linkLabel.slice(i))
+      if (tokenMatch) {
+        flushLiteral()
+        const key = tokenMatch[0].slice(8, -2)
+        children.push(makeDynamicFieldNode(key as DynamicFieldKey))
+        i += tokenMatch[0].length
+        continue
+      }
+    }
+    literalBuf += ch
+    i++
   }
-  if (subLast < linkLabel.length) {
-    children.push(makeTextNode(linkLabel.slice(subLast), textFormat))
-  }
+
+  flushLiteral()
   return children
 }
 
@@ -1175,28 +1274,144 @@ function buildParsedLinkNode(
   }
 }
 
+interface ParsedLinkMatch {
+  readonly endIndex: number
+  readonly label: string
+  readonly url: string
+}
+
+function findLinkLabelEnd(line: string, start: number): number {
+  let i = start + 1
+  while (i < line.length) {
+    const ch = line[i]
+    if (
+      ch === '\\' &&
+      i + 1 < line.length &&
+      (line[i + 1] === '\\' || line[i + 1] === '[' || line[i + 1] === ']')
+    ) {
+      i += 2
+      continue
+    }
+    if (ch === '[') {
+      const tokenMatch = TOKEN_START_REGEX.exec(line.slice(i))
+      if (!tokenMatch) return -1
+      i += tokenMatch[0].length
+      continue
+    }
+    if (ch === ']') return i
+    i++
+  }
+  return -1
+}
+
+function parseAngleBracketUrl(
+  line: string,
+  urlStart: number,
+): { readonly endIndex: number; readonly url: string } | null {
+  let url = ''
+  let j = urlStart + 1
+  while (j < line.length) {
+    const ch = line[j]
+    if (ch === '\\' && j + 1 < line.length && (line[j + 1] === '\\' || line[j + 1] === '>')) {
+      url += line[j + 1]
+      j += 2
+      continue
+    }
+    if (ch === '>') {
+      return line[j + 1] === ')' && url.length > 0 ? { endIndex: j + 2, url } : null
+    }
+    url += ch
+    j++
+  }
+  return null
+}
+
+function parseBalancedParenUrl(
+  line: string,
+  urlStart: number,
+): { readonly endIndex: number; readonly url: string } | null {
+  let depth = 0
+  for (let j = urlStart; j < line.length; j++) {
+    const ch = line[j]
+    if (ch === undefined || /\s/.test(ch)) return null
+    if (ch === '(') {
+      depth++
+    } else if (ch === ')') {
+      if (depth === 0) {
+        const url = line.slice(urlStart, j)
+        return url.length > 0 ? { endIndex: j + 1, url } : null
+      }
+      depth--
+    }
+  }
+  return null
+}
+
+function tryParseLinkAt(line: string, start: number): ParsedLinkMatch | null {
+  if (line[start] !== '[') return null
+  const labelEnd = findLinkLabelEnd(line, start)
+  if (labelEnd <= start + 1 || line[labelEnd + 1] !== '(') return null
+
+  const label = line.slice(start + 1, labelEnd)
+  const urlStart = labelEnd + 2
+  if (urlStart >= line.length) return null
+
+  const urlRes =
+    line[urlStart] === '<'
+      ? parseAngleBracketUrl(line, urlStart)
+      : parseBalancedParenUrl(line, urlStart)
+  return urlRes ? { endIndex: urlRes.endIndex, label, url: urlRes.url } : null
+}
+
 function parseLineToInlineNodes(
   line: string,
   textFormat: TextFormatBitmask,
   existingLinksByUrl?: Map<string, PreservedLinkMeta[]>,
 ): LexicalInlineNode[] {
   const nodes: LexicalInlineNode[] = []
-  let lastIndex = 0
-  for (const match of line.matchAll(COMBINED_MARKUP_REGEX)) {
-    const matchIndex = match.index ?? 0
-    if (matchIndex > lastIndex) {
-      nodes.push(makeTextNode(line.slice(lastIndex, matchIndex), textFormat))
-    }
-    if (match[1] !== undefined && match[2] !== undefined) {
-      nodes.push(buildParsedLinkNode(match[1], match[2], textFormat, existingLinksByUrl))
-    } else if (match[3] !== undefined) {
-      nodes.push(makeDynamicFieldNode(match[3] as DynamicFieldKey))
-    }
-    lastIndex = matchIndex + match[0].length
+  let literalBuf = ''
+  let i = 0
+
+  const flushLiteral = () => {
+    if (!literalBuf) return
+    nodes.push(...splitTextIntoContractNodes(literalBuf, textFormat))
+    literalBuf = ''
   }
-  if (lastIndex < line.length) {
-    nodes.push(makeTextNode(line.slice(lastIndex), textFormat))
+
+  while (i < line.length) {
+    const ch = line[i]
+    if (ch === '\\' && i + 1 < line.length) {
+      const next = line[i + 1]
+      if (next === '\\' || next === '[') {
+        literalBuf += next
+        i += 2
+        continue
+      }
+    }
+    if (ch === '[') {
+      const tokenMatch = TOKEN_START_REGEX.exec(line.slice(i))
+      if (tokenMatch) {
+        flushLiteral()
+        const key = tokenMatch[0].slice(8, -2)
+        nodes.push(makeDynamicFieldNode(key as DynamicFieldKey))
+        i += tokenMatch[0].length
+        continue
+      }
+      const linkMatch = tryParseLinkAt(line, i)
+      if (linkMatch) {
+        flushLiteral()
+        nodes.push(
+          buildParsedLinkNode(linkMatch.label, linkMatch.url, textFormat, existingLinksByUrl),
+        )
+        i = linkMatch.endIndex
+        continue
+      }
+    }
+    literalBuf += ch
+    i++
   }
+
+  flushLiteral()
   return nodes
 }
 
@@ -1236,8 +1451,8 @@ export function parseMarkupToInlineNodes(
 }
 
 function replaceUnknownFieldTokens(text: string, replacement: string): string {
-  return text.replace(TOKEN_REGEX, (full, key: string) =>
-    ALLOWED_DYNAMIC_FIELD_SET.has(key) ? full : replacement,
+  return text.replace(TOKEN_REGEX, (full, key: string, offset: number) =>
+    isEscapedAt(text, offset) || ALLOWED_DYNAMIC_FIELD_SET.has(key) ? full : replacement,
   )
 }
 
@@ -1254,7 +1469,8 @@ function replaceExpressionPatterns(text: string, replacement: string): string {
 export function containsForbiddenExpression(text: string): boolean {
   if (FORBIDDEN_EXPRESSION_PATTERN.test(text)) return true
   for (const match of text.matchAll(TOKEN_REGEX)) {
-    if (match[1] && !ALLOWED_DYNAMIC_FIELD_SET.has(match[1])) {
+    const matchIndex = match.index ?? 0
+    if (match[1] && !isEscapedAt(text, matchIndex) && !ALLOWED_DYNAMIC_FIELD_SET.has(match[1])) {
       return true
     }
   }

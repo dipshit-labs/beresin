@@ -215,20 +215,24 @@ const idIntegerFormatter = new Intl.NumberFormat('id-ID')
  */
 export function formatUiMoney(money: Money): string {
   if (money.currency === 'IDR') {
-    const safeAmount = Number.isSafeInteger(money.amount) ? money.amount : 0
+    const safeAmount = Number.isSafeInteger(money.amount) && money.amount >= 0 ? money.amount : 0
     return `Rp${idIntegerFormatter.format(safeAmount)}`
   }
-  if (isSupportedIsoCurrency(money.currency)) {
+  if (
+    isSupportedIsoCurrency(money.currency) &&
+    Number.isSafeInteger(money.amount) &&
+    money.amount >= 0
+  ) {
     return formatCanonicalIsoMoney(money)
   }
   return `${money.currency} ${money.amount}`
 }
 
 export function formatIdrDigitsInput(amount: number): string {
-  if (!Number.isFinite(amount) || amount < 0) {
+  if (!Number.isSafeInteger(amount) || amount < 0) {
     return ''
   }
-  return idIntegerFormatter.format(Math.trunc(amount))
+  return idIntegerFormatter.format(amount)
 }
 
 export function parseDigitsInput(raw: string): number {
@@ -237,5 +241,5 @@ export function parseDigitsInput(raw: string): number {
     return 0
   }
   const parsed = Number.parseInt(digits, 10)
-  return Number.isSafeInteger(parsed) ? parsed : Number.MAX_SAFE_INTEGER
+  return Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY
 }

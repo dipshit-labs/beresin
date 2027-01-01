@@ -34,7 +34,7 @@ import {
   isValidWorkspaceServiceListResponse,
 } from '@/lib/api/service-authoring-validators'
 
-import { formatCanonicalIsoMoney, isSupportedIsoCurrency } from './iso-4217'
+import { formatCanonicalIsoMoney, isSupportedIsoCurrency, parseDigitsInput } from './iso-4217'
 import {
   makeDynamicFieldNode,
   makeParagraphBlock,
@@ -49,6 +49,8 @@ import {
   computeProvisionalEstimate,
   draftFromAuthorizedService,
   projectPublicServicePreview,
+  reconcileServiceDraftWithLatest,
+  reconcileWorkspaceDefaultDraftWithLatest,
   resolveUnitAmountBigInt,
   validateServiceDraft,
 } from './service-authoring-model'
@@ -541,5 +543,186 @@ describe('HTTP v2 Service Authoring API client boundary validation and error nor
     await expect(
       client.getPublicServiceDetail('nadia-studio', 'poster-konser'),
     ).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+
+  it('rejects out-of-range digit input instead of clamping to MAX_SAFE_INTEGER', () => {
+    const overflow = parseDigitsInput('9007199254740992')
+    expect(Number.isSafeInteger(overflow)).toBe(false)
+    expect(overflow).not.toBe(Number.MAX_SAFE_INTEGER)
+
+    const wsDefault = allCanonicalExamples.find(e => e.name === 'Valid WorkspaceDefaultPolicy')
+      ?.value as WorkspaceDefaultPolicy
+    const validRecord = allCanonicalExamples.find(
+      e => e.name === 'Valid AuthorizedServiceAuthoringRecord',
+    )?.value as AuthorizedServiceAuthoringRecord
+    const draft = draftFromAuthorizedService(validRecord)
+    const issues = validateServiceDraft(
+      { ...draft, basePrice: { amount: overflow, currency: draft.basePrice.currency } },
+      wsDefault,
+    )
+    expect(issues.some(i => i.pointer === '/basePrice/amount')).toBe(true)
+  })
+
+  it('preserves link URLs with closing parentheses, literal markup text, and splits >2000 code-point nodes', () => {
+    const parenUrl = 'https://example.com/license(v2)'
+    const originalNodes = [
+      makeTextNode('Literal [[field:serviceName]] and [reference](https://example.com) plus '),
+      {
+        type: 'link' as const,
+        children: [makeTextNode('Read License')],
+        rel: 'noreferrer' as const,
+        target: null,
+        title: 'v2 license',
+        url: parenUrl,
+        version: 1 as const,
+      },
+    ]
+    const serialized = serializeInlineNodesToMarkup(originalNodes)
+    const reparsed = parseMarkupToInlineNodes(`${serialized} edited`, 0, originalNodes)
+
+    expect(reparsed[0]).toMatchObject({
+      type: 'text',
+      text: 'Literal [[field:serviceName]] and [reference](https://example.com) plus ',
+    })
+    expect(reparsed[1]).toMatchObject({
+      type: 'link',
+      rel: 'noreferrer',
+      target: null,
+      title: 'v2 license',
+      url: parenUrl,
+    })
+    expect(reparsed[2]).toMatchObject({ type: 'text', text: ' edited' })
+
+    // Two adjacent 1,100-code-point text nodes + 1 appended char -> split into <= 2,000 code-point nodes
+    const longNodes = [makeTextNode('a'.repeat(1100)), makeTextNode('b'.repeat(1100))]
+    const longMarkup = `${serializeInlineNodesToMarkup(longNodes)}c`
+    const splitNodes = parseMarkupToInlineNodes(longMarkup, 0, longNodes)
+    expect(splitNodes.length).toBe(2)
+    expect(splitNodes[0]?.type === 'text' ? Array.from(splitNodes[0].text).length : 0).toBe(2000)
+    expect(splitNodes[1]?.type === 'text' ? Array.from(splitNodes[1].text).length : 0).toBe(201)
+    const longDoc: LexicalTermsDocument = {
+      editor: 'lexical',
+      schemaVersion: 1,
+      root: {
+        type: 'root',
+        children: [makeParagraphBlock(splitNodes)],
+        direction: 'ltr',
+        format: '',
+        indent: 0,
+        version: 1,
+      },
+    }
+    expect(validateLexicalTermsDocument(longDoc)).toBeNull()
+  })
+
+  it('accepts backend-valid large catalog percentage values during authoring validation', () => {
+    const wsDefault = allCanonicalExamples.find(e => e.name === 'Valid WorkspaceDefaultPolicy')
+      ?.value as WorkspaceDefaultPolicy
+    const validRecord = allCanonicalExamples.find(
+      e => e.name === 'Valid AuthorizedServiceAuthoringRecord',
+    )?.value as AuthorizedServiceAuthoringRecord
+    const draft = draftFromAuthorizedService(validRecord)
+    const hugeBaseDraft = {
+      ...draft,
+      basePrice: { amount: 1_000_000_000_000, currency: wsDefault.currency },
+      addOnGroups: [
+        {
+          groupId: '50000000-0000-4000-8000-000000000099',
+          label: 'Private group',
+          required: false,
+          selectionMode: 'single' as const,
+          options: [
+            {
+              additionalTurnaround: { enabled: false as const },
+              addOnId: '60000000-0000-4000-8000-000000000099',
+              defaultQuantity: 1 as const,
+              label: 'Huge quote only',
+              maxQuantity: 1,
+              unitRule: { basisPoints: 10_000, kind: 'percentage' as const },
+              visibility: 'quote_only' as const,
+            },
+          ],
+        },
+      ],
+    }
+    const issues = validateServiceDraft(hugeBaseDraft, wsDefault)
+    expect(issues.some(i => i.code === 'pricing_calculation_overflow')).toBe(false)
+    expect(issues).toEqual([])
+  })
+
+  it('reconciles 409 conflicts by preserving untouched server changes and flagging overlapping edits', () => {
+    const wsDefault = allCanonicalExamples.find(e => e.name === 'Valid WorkspaceDefaultPolicy')
+      ?.value as WorkspaceDefaultPolicy
+    const validRecord = allCanonicalExamples.find(
+      e => e.name === 'Valid AuthorizedServiceAuthoringRecord',
+    )?.value as AuthorizedServiceAuthoringRecord
+
+    const latestRecord: AuthorizedServiceAuthoringRecord = {
+      ...validRecord,
+      serviceAgentGuidance: 'Updated server guidance from Tab 2',
+      serviceRevision: validRecord.serviceRevision + 1,
+    }
+    const localDraft = {
+      ...draftFromAuthorizedService(validRecord),
+      name: 'Edited Name from Tab 1',
+    }
+    const reconciled = reconcileServiceDraftWithLatest(validRecord, latestRecord, localDraft)
+    expect(reconciled.collidingFields).toEqual([])
+    expect(reconciled.adoptedServerFields).toContain('serviceAgentGuidance')
+    expect(reconciled.mergedDraft.name).toBe('Edited Name from Tab 1')
+    expect(reconciled.mergedDraft.serviceAgentGuidance).toBe('Updated server guidance from Tab 2')
+
+    const retryPatch = buildUpdateWorkspaceServicePatch(latestRecord, reconciled.mergedDraft)
+    expect(retryPatch).toEqual({
+      name: 'Edited Name from Tab 1',
+      expectedServiceRevision: latestRecord.serviceRevision,
+    })
+
+    // Workspace default reconciliation preserves concurrent privatePolicyGuidance & termsDocument
+    const latestWs: WorkspaceDefaultPolicy = {
+      ...wsDefault,
+      policyRevision: wsDefault.policyRevision + 1,
+      privatePolicyGuidance: 'Server updated rush policy',
+    }
+    const wsReconciled = reconcileWorkspaceDefaultDraftWithLatest(wsDefault, latestWs, {
+      includedRevisionCount: wsDefault.includedRevisionCount,
+      offeredUsageRights: wsDefault.offeredUsageRights,
+      privatePolicyGuidance: wsDefault.privatePolicyGuidance ?? '',
+      publicDesignerName: 'Local Designer Rename',
+      termsDocument: wsDefault.termsDocument,
+    })
+    expect(wsReconciled.collidingFields).toEqual([])
+    expect(wsReconciled.adoptedServerFields).toContain('privatePolicyGuidance')
+    expect(wsReconciled.mergedDraft.privatePolicyGuidance).toBe('Server updated rush policy')
+    expect(wsReconciled.mergedDraft.publicDesignerName).toBe('Local Designer Rename')
+  })
+
+  it('rejects malformed AuthorizedServiceAuthoringRecord and AuthorizedServiceRevisionSnapshot payloads', () => {
+    const validRecord = allCanonicalExamples.find(
+      e => e.name === 'Valid AuthorizedServiceAuthoringRecord',
+    )?.value as Record<string, unknown>
+    expect(isValidAuthorizedServiceAuthoringRecord(validRecord)).toBe(true)
+
+    const missingName = { ...validRecord }
+    delete missingName.name
+    expect(isValidAuthorizedServiceAuthoringRecord(missingName)).toBe(false)
+
+    const missingAddOnGroups = {
+      ...validRecord,
+      pricingBasis: {
+        ...(validRecord.pricingBasis as Record<string, unknown>),
+      },
+    }
+    delete (missingAddOnGroups.pricingBasis as Record<string, unknown>).addOnGroups
+    expect(isValidAuthorizedServiceAuthoringRecord(missingAddOnGroups)).toBe(false)
+
+    const validSnap = allCanonicalExamples.find(
+      e => e.name === 'Valid AuthorizedServiceRevisionSnapshot for historical revision 1',
+    )?.value as Record<string, unknown>
+    expect(isValidAuthorizedServiceRevisionSnapshot(validSnap)).toBe(true)
+
+    const missingSnapPricing = { ...validSnap }
+    delete missingSnapPricing.pricingBasis
+    expect(isValidAuthorizedServiceRevisionSnapshot(missingSnapPricing)).toBe(false)
   })
 })

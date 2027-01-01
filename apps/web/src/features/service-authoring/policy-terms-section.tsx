@@ -53,7 +53,10 @@ function PolicyModeButtons({ disabled, mode, onInherit, onOverride }: PolicyMode
         disabled={disabled}
         size="sm"
         variant="outline"
-        onClick={onInherit}
+        onClick={() => {
+          if (mode === 'inherit') return
+          onInherit()
+        }}
         className={cn(
           mode === 'inherit' &&
             'border-brand-primary bg-brand-primary-soft text-brand-primary hover:bg-brand-primary-soft',
@@ -66,7 +69,10 @@ function PolicyModeButtons({ disabled, mode, onInherit, onOverride }: PolicyMode
         disabled={disabled}
         size="sm"
         variant="outline"
-        onClick={onOverride}
+        onClick={() => {
+          if (mode === 'override') return
+          onOverride()
+        }}
         className={cn(
           mode === 'override' &&
             'border-brand-primary bg-brand-primary-soft text-brand-primary hover:bg-brand-primary-soft',
@@ -330,7 +336,6 @@ function UsageRightsRuleBody({
       error={error}
       id="field-policy-usage-rights"
       label="Hak pakai khusus layanan ini"
-      maxLength={500}
       placeholder="Publikasi digital dan cetak poster hingga 500 lembar untuk 1 acara musik."
       rows={2}
       value={rule.value}
@@ -366,7 +371,6 @@ function PrivateGuidanceRuleBody({
       error={error}
       id="field-policy-private-guidance"
       label="Panduan privat khusus layanan"
-      maxLength={4000}
       placeholder="Kosongkan untuk menghapus panduan privat pada layanan ini."
       rows={2}
       value={rule.value ?? ''}
@@ -426,15 +430,19 @@ export function PolicyTermsSection({
           disabled={disabled}
           mode={policyConfiguration.includedRevisionCount.mode}
           title="Jumlah revisi termasuk"
-          onInherit={() => onUpdatePolicy({ includedRevisionCount: { mode: 'inherit' } })}
-          onOverride={() =>
+          onInherit={() => {
+            if (policyConfiguration.includedRevisionCount.mode === 'inherit') return
+            onUpdatePolicy({ includedRevisionCount: { mode: 'inherit' } })
+          }}
+          onOverride={() => {
+            if (policyConfiguration.includedRevisionCount.mode === 'override') return
             onUpdatePolicy({
               includedRevisionCount: {
                 mode: 'override',
                 value: workspaceDefault.includedRevisionCount,
               },
             })
-          }
+          }}
         >
           <RevisionCountRuleBody
             disabled={disabled}
@@ -452,12 +460,16 @@ export function PolicyTermsSection({
           disabled={disabled}
           mode={policyConfiguration.offeredUsageRights.mode}
           title="Hak pakai yang ditawarkan"
-          onInherit={() => onUpdatePolicy({ offeredUsageRights: { mode: 'inherit' } })}
-          onOverride={() =>
+          onInherit={() => {
+            if (policyConfiguration.offeredUsageRights.mode === 'inherit') return
+            onUpdatePolicy({ offeredUsageRights: { mode: 'inherit' } })
+          }}
+          onOverride={() => {
+            if (policyConfiguration.offeredUsageRights.mode === 'override') return
             onUpdatePolicy({
               offeredUsageRights: { mode: 'override', value: workspaceDefault.offeredUsageRights },
             })
-          }
+          }}
         >
           <UsageRightsRuleBody
             disabled={disabled}
@@ -473,15 +485,19 @@ export function PolicyTermsSection({
           disabled={disabled}
           mode={policyConfiguration.termsDocument.mode}
           title="Dokumen ketentuan layanan"
-          onInherit={() => onUpdatePolicy({ termsDocument: { mode: 'inherit' } })}
-          onOverride={() =>
+          onInherit={() => {
+            if (policyConfiguration.termsDocument.mode === 'inherit') return
+            onUpdatePolicy({ termsDocument: { mode: 'inherit' } })
+          }}
+          onOverride={() => {
+            if (policyConfiguration.termsDocument.mode === 'override') return
             onUpdatePolicy({
               termsDocument: {
                 mode: 'override',
                 value: structuredClone(workspaceDefault.termsDocument),
               },
             })
-          }
+          }}
         >
           {policyConfiguration.termsDocument.mode === 'inherit' ? (
             <div className="border-border-subtle bg-surface-card rounded-xl border p-3.5">
@@ -515,15 +531,19 @@ export function PolicyTermsSection({
           icon={<Lock aria-hidden="true" className="text-ink-secondary size-3.5" />}
           mode={policyConfiguration.privatePolicyGuidance.mode}
           title="Panduan privat aturan (khusus pemilik dan Agent)"
-          onInherit={() => onUpdatePolicy({ privatePolicyGuidance: { mode: 'inherit' } })}
-          onOverride={() =>
+          onInherit={() => {
+            if (policyConfiguration.privatePolicyGuidance.mode === 'inherit') return
+            onUpdatePolicy({ privatePolicyGuidance: { mode: 'inherit' } })
+          }}
+          onOverride={() => {
+            if (policyConfiguration.privatePolicyGuidance.mode === 'override') return
             onUpdatePolicy({
               privatePolicyGuidance: {
                 mode: 'override',
                 value: workspaceDefault.privatePolicyGuidance,
               },
             })
-          }
+          }}
         >
           <PrivateGuidanceRuleBody
             disabled={disabled}

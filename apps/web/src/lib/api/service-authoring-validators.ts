@@ -141,6 +141,94 @@ export function isValidMoney(value: unknown): boolean {
   )
 }
 
+function isValidPricingUnitRule(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (value.kind === 'fixed') {
+    return isValidMoney(value.unitAmount) && !('basisPoints' in value)
+  }
+  if (value.kind === 'percentage') {
+    return isNonNegativeSafeInt(value.basisPoints) && !('unitAmount' in value)
+  }
+  return false
+}
+
+function isValidAdditionalTurnaroundRule(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (value.enabled === false) {
+    return !('workingDaysPerUnit' in value)
+  }
+  if (value.enabled === true) {
+    return isPositiveSafeInt(value.workingDaysPerUnit)
+  }
+  return false
+}
+
+function isValidLinkedFormChoiceRef(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.fieldId === 'string' &&
+    value.fieldId.length > 0 &&
+    typeof value.optionId === 'string' &&
+    value.optionId.length > 0
+  )
+}
+
+function isValidAuthorizedAddOnOption(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (
+    typeof value.addOnId !== 'string' ||
+    value.addOnId.length === 0 ||
+    !isNonBlankString(value.label, 120) ||
+    (value.visibility !== 'client_selectable' && value.visibility !== 'quote_only') ||
+    !isValidPricingUnitRule(value.unitRule) ||
+    value.defaultQuantity !== 1 ||
+    !isPositiveSafeInt(value.maxQuantity) ||
+    !isValidAdditionalTurnaroundRule(value.additionalTurnaround)
+  ) {
+    return false
+  }
+  if (value.description !== undefined && !isNonBlankString(value.description, 300)) return false
+  if (value.agentGuidance !== undefined && !isNonBlankString(value.agentGuidance, 4000)) {
+    return false
+  }
+  if (value.linkedFormChoice !== undefined && !isValidLinkedFormChoiceRef(value.linkedFormChoice)) {
+    return false
+  }
+  return true
+}
+
+function isValidAuthorizedAddOnGroup(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.groupId === 'string' &&
+    value.groupId.length > 0 &&
+    isNonBlankString(value.label, 120) &&
+    typeof value.required === 'boolean' &&
+    (value.selectionMode === 'single' || value.selectionMode === 'multiple') &&
+    Array.isArray(value.options) &&
+    value.options.every(isValidAuthorizedAddOnOption)
+  )
+}
+
+export function isValidAuthorizedServicePricingBasis(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (value.agentGuidance !== undefined && !isNonBlankString(value.agentGuidance, 4000)) {
+    return false
+  }
+  if (value.effectivePolicyRef !== undefined && !isRecord(value.effectivePolicyRef)) {
+    return false
+  }
+  return (
+    typeof value.serviceId === 'string' &&
+    value.serviceId.length > 0 &&
+    isPositiveSafeInt(value.serviceRevision) &&
+    isValidMoney(value.basePrice) &&
+    isPositiveSafeInt(value.baseEstimatedTurnaroundWorkingDays) &&
+    Array.isArray(value.addOnGroups) &&
+    value.addOnGroups.every(isValidAuthorizedAddOnGroup)
+  )
+}
+
 export function isValidPublicAddOnGroups(groups: unknown): boolean {
   if (!Array.isArray(groups)) return false
   return groups.every(group => {
@@ -256,10 +344,20 @@ export function isValidAuthorizedServiceAuthoringRecord(
   return (
     isRecord(value) &&
     typeof value.serviceId === 'string' &&
+    value.serviceId.length > 0 &&
     typeof value.workspaceId === 'string' &&
+    value.workspaceId.length > 0 &&
     isPositiveSafeInt(value.serviceRevision) &&
-    isRecord(value.pricingBasis) &&
-    isValidMoney(value.pricingBasis.basePrice) &&
+    isNonBlankString(value.slug, 80) &&
+    isNonBlankString(value.name, 120) &&
+    isNonBlankString(value.summary, 500) &&
+    typeof value.serviceIntakeOpen === 'boolean' &&
+    typeof value.workspaceIntakeOpen === 'boolean' &&
+    (value.archivedAt === null || typeof value.archivedAt === 'string') &&
+    (value.serviceAgentGuidance === null || isNonBlankString(value.serviceAgentGuidance, 4000)) &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string' &&
+    isValidAuthorizedServicePricingBasis(value.pricingBasis) &&
     isValidServicePolicyConfiguration(value.policyConfiguration) &&
     isValidAuthorizedEffectivePolicy(value.effectivePolicy) &&
     isValidPublicRequestFormConfiguration(value.requestForm)
@@ -272,10 +370,19 @@ export function isValidAuthorizedServiceRevisionSnapshot(
   return (
     isRecord(value) &&
     typeof value.serviceId === 'string' &&
+    value.serviceId.length > 0 &&
     typeof value.workspaceId === 'string' &&
+    value.workspaceId.length > 0 &&
     isPositiveSafeInt(value.serviceRevision) &&
     typeof value.isLatestRevision === 'boolean' &&
     isPositiveSafeInt(value.latestServiceRevision) &&
+    isNonBlankString(value.slug, 80) &&
+    isNonBlankString(value.name, 120) &&
+    isNonBlankString(value.summary, 500) &&
+    typeof value.serviceIntakeOpen === 'boolean' &&
+    (value.serviceAgentGuidance === null || isNonBlankString(value.serviceAgentGuidance, 4000)) &&
+    typeof value.recordedAt === 'string' &&
+    isValidAuthorizedServicePricingBasis(value.pricingBasis) &&
     isValidServicePolicyConfiguration(value.policyConfiguration) &&
     isValidAuthorizedEffectivePolicy(value.effectivePolicy) &&
     isValidPublicRequestFormConfiguration(value.requestForm)

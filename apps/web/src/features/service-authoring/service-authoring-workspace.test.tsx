@@ -677,4 +677,280 @@ describe('ServiceAuthoringWorkspace', () => {
       expect(copy).not.toMatch(/[\u00B7\u2022\u2014\u2013]/)
     }
   })
+
+  it('keeps clicking already-active override mode a no-op so custom policy overrides are never reset', async () => {
+    const wsDefault = buildFixtureWorkspaceDefault()
+    const baseService = buildFixtureService(wsDefault)
+    const api = createFakeApi({
+      listWorkspaceServices: vi.fn(async () => ({ items: [baseService] })),
+    })
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    const usageRightsField = await screen.findByLabelText(/Hak pakai khusus layanan ini/i)
+    const originalOverride = (usageRightsField as HTMLTextAreaElement).value
+    expect(originalOverride).not.toBe(wsDefault.offeredUsageRights)
+
+    // Click already-active "Atur khusus layanan" buttons — custom values must remain intact
+    const overrideButtons = screen.getAllByRole('button', { name: /Atur khusus layanan/i })
+    for (const btn of overrideButtons) {
+      if (btn.getAttribute('aria-pressed') === 'true') {
+        await user.click(btn)
+      }
+    }
+    expect(screen.getByLabelText(/Hak pakai khusus layanan ini/i)).toHaveValue(originalOverride)
+  })
+
+  it('surfaces save validation errors when saving from Client preview tab', async () => {
+    const api = createFakeApi()
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    const nameInput = await screen.findByLabelText(/Nama layanan/i)
+    await user.clear(nameInput)
+
+    await user.click(screen.getByRole('tab', { name: /Pratinjau klien/i }))
+    expect(await screen.findByText(/Mode pratinjau klien\./i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    const validationAlert = await screen.findByRole('alert')
+    expect(
+      within(validationAlert).getByText(/Isi nama layanan agar klien tahu paket yang ditawarkan/i),
+    ).toBeInTheDocument()
+  })
+
+  it('preserves error-free blocks verbatim when applying terms quick-fix to another block', async () => {
+    const wsDefault = buildFixtureWorkspaceDefault()
+    const baseService = buildFixtureService(wsDefault)
+    const richErrorFreeBlock = {
+      type: 'paragraph' as const,
+      blockId: '80000000-0000-4000-8000-000000000101',
+      direction: 'ltr' as const,
+      format: '' as const,
+      indent: 0,
+      version: 1 as const,
+      children: [
+        {
+          type: 'text' as const,
+          detail: 0 as const,
+          format: 0 as const,
+          mode: 'normal' as const,
+          style: '' as const,
+          text: 'Keep ',
+          version: 1 as const,
+        },
+        {
+          type: 'text' as const,
+          detail: 0 as const,
+          format: 1 as const,
+          mode: 'normal' as const,
+          style: '' as const,
+          text: 'bold',
+          version: 1 as const,
+        },
+        { type: 'linebreak' as const, version: 1 as const },
+        { type: 'linebreak' as const, version: 1 as const },
+        {
+          type: 'text' as const,
+          detail: 0 as const,
+          format: 0 as const,
+          mode: 'normal' as const,
+          style: '' as const,
+          text: 'tail',
+          version: 1 as const,
+        },
+      ],
+    }
+    const badBlock = {
+      type: 'paragraph' as const,
+      blockId: '80000000-0000-4000-8000-000000000102',
+      direction: 'ltr' as const,
+      format: '' as const,
+      indent: 0,
+      version: 1 as const,
+      children: [
+        {
+          type: 'text' as const,
+          detail: 0 as const,
+          format: 0 as const,
+          mode: 'normal' as const,
+          style: '' as const,
+          text: 'Ada {{bad}} di sini.',
+          version: 1 as const,
+        },
+      ],
+    }
+    const customService: AuthorizedServiceAuthoringRecord = {
+      ...baseService,
+      policyConfiguration: {
+        ...baseService.policyConfiguration,
+        termsDocument: {
+          mode: 'override',
+          value: {
+            editor: 'lexical',
+            schemaVersion: 1,
+            root: {
+              type: 'root',
+              children: [richErrorFreeBlock, badBlock],
+              direction: 'ltr',
+              format: '',
+              indent: 0,
+              version: 1,
+            },
+          },
+        },
+      },
+    }
+
+    const updateMock = vi.fn(async (_id, patch) => ({
+      ...customService,
+      policyConfiguration: patch.policyConfiguration ?? customService.policyConfiguration,
+      serviceRevision: 2,
+    }))
+    const api = createFakeApi({
+      listWorkspaceServices: vi.fn(async () => ({ items: [customService] })),
+      updateWorkspaceService: updateMock,
+    })
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    const removeBtn = await screen.findByRole('button', {
+      name: /Hapus ekspresi tidak didukung/i,
+    })
+    await user.click(removeBtn)
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1))
+    const sentTerms = updateMock.mock.calls[0]?.[1]?.policyConfiguration?.termsDocument
+    expect(sentTerms).toMatchObject({ mode: 'override' })
+    expect(
+      sentTerms && sentTerms.mode === 'override' ? sentTerms.value.root.children[0] : null,
+    ).toEqual(richErrorFreeBlock)
+  })
+
+  it('keeps initial editor blocked until both default policy and services queries settle', async () => {
+    const wsDefault = buildFixtureWorkspaceDefault()
+    const baseService = buildFixtureService(wsDefault)
+    let resolveServices!: (val: { items: AuthorizedServiceAuthoringRecord[] }) => void
+    const servicesPromise = new Promise<{ items: AuthorizedServiceAuthoringRecord[] }>(resolve => {
+      resolveServices = resolve
+    })
+    const api = createFakeApi({
+      getWorkspaceDefaultPolicy: vi.fn(async () => wsDefault),
+      listWorkspaceServices: vi.fn(() => servicesPromise),
+    })
+
+    renderWorkspace(api)
+
+    // Default policy resolved immediately, but services is still pending -> editor must stay blocked
+    expect(await screen.findByText(/Memuat konfigurasi layanan/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Nama layanan/i)).not.toBeInTheDocument()
+
+    resolveServices({ items: [baseService] })
+    expect(await screen.findByLabelText(/Nama layanan/i)).toHaveValue(baseService.name)
+  })
+
+  it('ignores stale conflict reload completion after switching to another Service', async () => {
+    const wsDefault = buildFixtureWorkspaceDefault()
+    const serviceA = buildFixtureService(wsDefault)
+    const serviceB: AuthorizedServiceAuthoringRecord = {
+      ...serviceA,
+      name: 'Ilustrasi Buku Anak',
+      serviceId: '30000000-0000-4000-8000-00000000000b',
+      slug: 'ilustrasi-buku-anak',
+    }
+    let resolveReloadA!: (val: AuthorizedServiceAuthoringRecord) => void
+    const reloadAPromise = new Promise<AuthorizedServiceAuthoringRecord>(resolve => {
+      resolveReloadA = resolve
+    })
+    const api = createFakeApi({
+      getWorkspaceService: vi.fn(() => reloadAPromise),
+      listWorkspaceServices: vi.fn(async () => ({ items: [serviceA, serviceB] })),
+      updateWorkspaceService: vi.fn().mockRejectedValueOnce(
+        new ApiError({
+          code: 'service_revision_conflict',
+          detail: 'stale rev',
+          status: 409,
+          title: 'Conflict',
+        }),
+      ),
+    })
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    const nameInput = await screen.findByLabelText(/Nama layanan/i)
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Service A Draft')
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    await screen.findByRole('alert')
+
+    // Start replace_with_latest for Service A, then immediately switch to Service B and edit it
+    await user.click(screen.getByRole('button', { name: /Ganti editor dengan revisi terbaru/i }))
+    await user.click(screen.getByRole('button', { name: /Ilustrasi Buku Anak/i }))
+    const nameB = screen.getByLabelText(/Nama layanan/i)
+    await user.clear(nameB)
+    await user.type(nameB, 'Draft Service B Harus Aman')
+
+    // Now resolve Service A's reload — Service B's draft must NOT be overwritten!
+    resolveReloadA({ ...serviceA, name: 'Service A Server Rev 2', serviceRevision: 2 })
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Nama layanan/i)).toHaveValue('Draft Service B Harus Aman')
+    })
+  })
+
+  it('preserves concurrent server-only guidance update on 409 keep-draft retry without overwriting it', async () => {
+    const wsDefault = buildFixtureWorkspaceDefault()
+    const baseService = buildFixtureService(wsDefault)
+    const latestFromTab2: AuthorizedServiceAuthoringRecord = {
+      ...baseService,
+      serviceAgentGuidance: 'Panduan terbaru dari Tab 2',
+      serviceRevision: 2,
+    }
+    const updateMock = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError({
+          code: 'service_revision_conflict',
+          detail: 'stale rev',
+          status: 409,
+          title: 'Conflict',
+        }),
+      )
+      .mockResolvedValueOnce({
+        ...latestFromTab2,
+        name: 'Poster Konser Tab 1',
+        serviceRevision: 3,
+      })
+
+    const api = createFakeApi({
+      getWorkspaceService: vi.fn(async () => latestFromTab2),
+      updateWorkspaceService: updateMock,
+    })
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    const nameInput = await screen.findByLabelText(/Nama layanan/i)
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Poster Konser Tab 1')
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    await screen.findByRole('alert')
+
+    await user.click(
+      screen.getByRole('button', { name: /Muat pembanding terbaru dan pertahankan draf kamu/i }),
+    )
+    await screen.findByText(/Pembanding terbaru dari server \(Revisi 2\)/i)
+    // Untouched server guidance was adopted into the form while local name edit stays intact
+    expect(screen.getByLabelText(/Nama layanan/i)).toHaveValue('Poster Konser Tab 1')
+    expect(screen.getByLabelText(/Panduan privat Commission Agent untuk layanan ini/i)).toHaveValue(
+      'Panduan terbaru dari Tab 2',
+    )
+
+    // Retry save: PATCH must send ONLY expectedServiceRevision: 2 and name, NOT stale serviceAgentGuidance
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2))
+    expect(updateMock.mock.calls[1]?.[1]).toEqual({
+      name: 'Poster Konser Tab 1',
+      expectedServiceRevision: 2,
+    })
+  })
 })

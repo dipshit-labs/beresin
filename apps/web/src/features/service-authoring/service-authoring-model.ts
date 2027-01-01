@@ -814,16 +814,6 @@ function validateOptionUnitRule(
       message: `Persentase (bps) opsi "${opt.label || 'opsi'}" tidak valid.`,
       pointer: `${ptrPrefix}/unitRule/basisPoints`,
     })
-    return
-  }
-  const check = resolveUnitAmountBigInt(basePriceAmount, opt)
-  if (!check.ok) {
-    issues.push({
-      code: 'pricing_calculation_overflow',
-      fieldId: `opt-val-${opt.addOnId}`,
-      message: `${opt.label || 'Opsi'}, ${check.reason}`,
-      pointer: `${ptrPrefix}/unitRule/basisPoints`,
-    })
   }
 }
 
@@ -853,6 +843,14 @@ function validateAddOnOption(
       fieldId: `opt-label-${opt.addOnId}`,
       message: 'Isi nama opsi add-on.',
       pointer: `${ptrPrefix}/label`,
+    })
+  }
+  if (opt.description && exceedsCodePointLimit(opt.description, 300)) {
+    issues.push({
+      code: 'invalid_request',
+      fieldId: `opt-desc-${opt.addOnId}`,
+      message: `Deskripsi opsi "${opt.label || 'opsi'}" maksimal 300 karakter.`,
+      pointer: `${ptrPrefix}/description`,
     })
   }
   if (!Number.isSafeInteger(opt.maxQuantity) || opt.maxQuantity < 1) {
@@ -1107,10 +1105,8 @@ export function buildUpdateWorkspaceServicePatch(
     patch.baseEstimatedTurnaroundWorkingDays = draft.baseEstimatedTurnaroundWorkingDays
   }
 
-  const addOnsChanged =
-    JSON.stringify(draft.addOnGroups) !== JSON.stringify(persisted.pricingBasis.addOnGroups)
-  const formChanged =
-    JSON.stringify(draft.requestFormConfig.fields) !== JSON.stringify(persisted.requestForm.fields)
+  const addOnsChanged = !jsonEqual(draft.addOnGroups, persisted.pricingBasis.addOnGroups)
+  const formChanged = !jsonEqual(draft.requestFormConfig.fields, persisted.requestForm.fields)
   if (addOnsChanged) {
     patch.addOnGroups = structuredClone(draft.addOnGroups)
   }
@@ -1120,7 +1116,7 @@ export function buildUpdateWorkspaceServicePatch(
       schemaVersion: 2,
     }
   }
-  if (JSON.stringify(draft.policyConfiguration) !== JSON.stringify(persisted.policyConfiguration)) {
+  if (!jsonEqual(draft.policyConfiguration, persisted.policyConfiguration)) {
     patch.policyConfiguration = structuredClone(draft.policyConfiguration)
   }
 
@@ -1161,7 +1157,7 @@ export function buildWorkspaceDefaultPolicyPatch(
   if (draft.offeredUsageRights.trim() !== persisted.offeredUsageRights) {
     patch.offeredUsageRights = draft.offeredUsageRights.trim()
   }
-  if (JSON.stringify(draft.termsDocument) !== JSON.stringify(persisted.termsDocument)) {
+  if (!jsonEqual(draft.termsDocument, persisted.termsDocument)) {
     patch.termsDocument = structuredClone(draft.termsDocument)
   }
   const guidance =
@@ -1177,5 +1173,365 @@ export function buildWorkspaceDefaultPolicyPatch(
   return {
     expectedPolicyRevision: persisted.policyRevision,
     ...(patch as Omit<WorkspaceDefaultPolicyPatch, 'expectedPolicyRevision'>),
+  }
+}
+
+export type ServiceConflictFieldKey =
+  | 'name'
+  | 'slug'
+  | 'summary'
+  | 'serviceIntakeOpen'
+  | 'basePrice'
+  | 'baseEstimatedTurnaroundWorkingDays'
+  | 'addOnGroupsAndForm'
+  | 'policyConfiguration.includedRevisionCount'
+  | 'policyConfiguration.offeredUsageRights'
+  | 'policyConfiguration.termsDocument'
+  | 'policyConfiguration.privatePolicyGuidance'
+  | 'serviceAgentGuidance'
+
+export interface ServiceConflictReconciliationResult {
+  readonly adoptedServerFields: readonly ServiceConflictFieldKey[]
+  readonly collidingFields: readonly ServiceConflictFieldKey[]
+  readonly mergedDraft: ServiceAuthoringDraft
+}
+
+function normalizeOptionalGuidance(value: string | null): string | null {
+  if (value === null) return null
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function reconcileAtomicField<T>(
+  originVal: T,
+  latestVal: T,
+  currentVal: T,
+  isEqual: (a: T, b: T) => boolean,
+): { readonly kind: 'adopted' | 'colliding' | 'kept'; readonly value: T } {
+  const localChanged = !isEqual(currentVal, originVal)
+  const serverChanged = !isEqual(latestVal, originVal)
+  if (!localChanged && serverChanged) {
+    return { kind: 'adopted', value: latestVal }
+  }
+  if (localChanged && serverChanged && !isEqual(currentVal, latestVal)) {
+    return { kind: 'colliding', value: currentVal }
+  }
+  return { kind: 'kept', value: currentVal }
+}
+
+function jsonEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== typeof b || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((item, idx) => jsonEqual(item, b[idx]))
+  }
+  if (typeof a === 'object' && typeof b === 'object') {
+    const recA = a as Record<string, unknown>
+    const recB = b as Record<string, unknown>
+    const keysA = Object.keys(recA).filter(k => recA[k] !== undefined)
+    const keysB = Object.keys(recB).filter(k => recB[k] !== undefined)
+    if (keysA.length !== keysB.length) return false
+    return keysA.every(k => Object.hasOwn(recB, k) && jsonEqual(recA[k], recB[k]))
+  }
+  return false
+}
+
+/**
+ * Performs 3-way field-level reconciliation when the Designer chooses "keep draft" after a 409
+ * `service_revision_conflict`. Untouched fields adopt concurrent server updates so retrying Save
+ * never silently clobbers another tab's edits; overlapping edits on the same field are reported as
+ * explicit collisions.
+ */
+export function reconcileServiceDraftWithLatest(
+  origin: AuthorizedServiceAuthoringRecord,
+  latest: AuthorizedServiceAuthoringRecord,
+  currentDraft: ServiceAuthoringDraft,
+): ServiceConflictReconciliationResult {
+  const adoptedServerFields: ServiceConflictFieldKey[] = []
+  const collidingFields: ServiceConflictFieldKey[] = []
+  const originDraft = draftFromAuthorizedService(origin)
+  const latestDraft = draftFromAuthorizedService(latest)
+
+  const recordOutcome = (key: ServiceConflictFieldKey, kind: 'adopted' | 'colliding' | 'kept') => {
+    if (kind === 'adopted') adoptedServerFields.push(key)
+    else if (kind === 'colliding') collidingFields.push(key)
+  }
+
+  const nameRes = reconcileAtomicField(
+    originDraft.name,
+    latestDraft.name,
+    currentDraft.name,
+    (a, b) => a.trim() === b.trim(),
+  )
+  recordOutcome('name', nameRes.kind)
+
+  const slugRes = reconcileAtomicField(
+    originDraft.slug,
+    latestDraft.slug,
+    currentDraft.slug,
+    (a, b) => a.trim() === b.trim(),
+  )
+  recordOutcome('slug', slugRes.kind)
+
+  const summaryRes = reconcileAtomicField(
+    originDraft.summary,
+    latestDraft.summary,
+    currentDraft.summary,
+    (a, b) => a.trim() === b.trim(),
+  )
+  recordOutcome('summary', summaryRes.kind)
+
+  const intakeRes = reconcileAtomicField(
+    originDraft.serviceIntakeOpen,
+    latestDraft.serviceIntakeOpen,
+    currentDraft.serviceIntakeOpen,
+    (a, b) => a === b,
+  )
+  recordOutcome('serviceIntakeOpen', intakeRes.kind)
+
+  const basePriceRes = reconcileAtomicField(
+    originDraft.basePrice,
+    latestDraft.basePrice,
+    currentDraft.basePrice,
+    (a, b) => a.amount === b.amount && a.currency === b.currency,
+  )
+  recordOutcome('basePrice', basePriceRes.kind)
+
+  const turnaroundRes = reconcileAtomicField(
+    originDraft.baseEstimatedTurnaroundWorkingDays,
+    latestDraft.baseEstimatedTurnaroundWorkingDays,
+    currentDraft.baseEstimatedTurnaroundWorkingDays,
+    (a, b) => a === b,
+  )
+  recordOutcome('baseEstimatedTurnaroundWorkingDays', turnaroundRes.kind)
+
+  const addOnUnitRes = reconcileAtomicField(
+    { addOnGroups: originDraft.addOnGroups, requestFormConfig: originDraft.requestFormConfig },
+    { addOnGroups: latestDraft.addOnGroups, requestFormConfig: latestDraft.requestFormConfig },
+    { addOnGroups: currentDraft.addOnGroups, requestFormConfig: currentDraft.requestFormConfig },
+    jsonEqual,
+  )
+  recordOutcome('addOnGroupsAndForm', addOnUnitRes.kind)
+
+  const revPolicyRes = reconcileAtomicField(
+    originDraft.policyConfiguration.includedRevisionCount,
+    latestDraft.policyConfiguration.includedRevisionCount,
+    currentDraft.policyConfiguration.includedRevisionCount,
+    jsonEqual,
+  )
+  recordOutcome('policyConfiguration.includedRevisionCount', revPolicyRes.kind)
+
+  const rightsPolicyRes = reconcileAtomicField(
+    originDraft.policyConfiguration.offeredUsageRights,
+    latestDraft.policyConfiguration.offeredUsageRights,
+    currentDraft.policyConfiguration.offeredUsageRights,
+    jsonEqual,
+  )
+  recordOutcome('policyConfiguration.offeredUsageRights', rightsPolicyRes.kind)
+
+  const termsPolicyRes = reconcileAtomicField(
+    originDraft.policyConfiguration.termsDocument,
+    latestDraft.policyConfiguration.termsDocument,
+    currentDraft.policyConfiguration.termsDocument,
+    jsonEqual,
+  )
+  recordOutcome('policyConfiguration.termsDocument', termsPolicyRes.kind)
+
+  const privatePolicyRes = reconcileAtomicField(
+    originDraft.policyConfiguration.privatePolicyGuidance,
+    latestDraft.policyConfiguration.privatePolicyGuidance,
+    currentDraft.policyConfiguration.privatePolicyGuidance,
+    jsonEqual,
+  )
+  recordOutcome('policyConfiguration.privatePolicyGuidance', privatePolicyRes.kind)
+
+  const agentGuidanceRes = reconcileAtomicField(
+    originDraft.serviceAgentGuidance,
+    latestDraft.serviceAgentGuidance,
+    currentDraft.serviceAgentGuidance,
+    (a, b) => normalizeOptionalGuidance(a) === normalizeOptionalGuidance(b),
+  )
+  recordOutcome('serviceAgentGuidance', agentGuidanceRes.kind)
+
+  return {
+    adoptedServerFields,
+    collidingFields,
+    mergedDraft: {
+      name: nameRes.value,
+      addOnGroups: structuredClone(addOnUnitRes.value.addOnGroups),
+      baseEstimatedTurnaroundWorkingDays: turnaroundRes.value,
+      basePrice: { ...basePriceRes.value },
+      requestFormConfig: structuredClone(addOnUnitRes.value.requestFormConfig),
+      serviceAgentGuidance: agentGuidanceRes.value,
+      serviceIntakeOpen: intakeRes.value,
+      slug: slugRes.value,
+      summary: summaryRes.value,
+      policyConfiguration: {
+        includedRevisionCount: structuredClone(revPolicyRes.value),
+        offeredUsageRights: structuredClone(rightsPolicyRes.value),
+        privatePolicyGuidance: structuredClone(privatePolicyRes.value),
+        termsDocument: structuredClone(termsPolicyRes.value),
+      },
+    },
+  }
+}
+
+export function applyServerFieldsToServiceDraft(
+  draft: ServiceAuthoringDraft,
+  latest: AuthorizedServiceAuthoringRecord,
+  fields: readonly ServiceConflictFieldKey[],
+): ServiceAuthoringDraft {
+  const latestDraft = draftFromAuthorizedService(latest)
+  const fieldSet = new Set(fields)
+  return {
+    name: fieldSet.has('name') ? latestDraft.name : draft.name,
+    basePrice: fieldSet.has('basePrice') ? { ...latestDraft.basePrice } : draft.basePrice,
+    slug: fieldSet.has('slug') ? latestDraft.slug : draft.slug,
+    summary: fieldSet.has('summary') ? latestDraft.summary : draft.summary,
+    addOnGroups: fieldSet.has('addOnGroupsAndForm')
+      ? structuredClone(latestDraft.addOnGroups)
+      : draft.addOnGroups,
+    baseEstimatedTurnaroundWorkingDays: fieldSet.has('baseEstimatedTurnaroundWorkingDays')
+      ? latestDraft.baseEstimatedTurnaroundWorkingDays
+      : draft.baseEstimatedTurnaroundWorkingDays,
+    policyConfiguration: {
+      includedRevisionCount: fieldSet.has('policyConfiguration.includedRevisionCount')
+        ? structuredClone(latestDraft.policyConfiguration.includedRevisionCount)
+        : draft.policyConfiguration.includedRevisionCount,
+      offeredUsageRights: fieldSet.has('policyConfiguration.offeredUsageRights')
+        ? structuredClone(latestDraft.policyConfiguration.offeredUsageRights)
+        : draft.policyConfiguration.offeredUsageRights,
+      privatePolicyGuidance: fieldSet.has('policyConfiguration.privatePolicyGuidance')
+        ? structuredClone(latestDraft.policyConfiguration.privatePolicyGuidance)
+        : draft.policyConfiguration.privatePolicyGuidance,
+      termsDocument: fieldSet.has('policyConfiguration.termsDocument')
+        ? structuredClone(latestDraft.policyConfiguration.termsDocument)
+        : draft.policyConfiguration.termsDocument,
+    },
+    requestFormConfig: fieldSet.has('addOnGroupsAndForm')
+      ? structuredClone(latestDraft.requestFormConfig)
+      : draft.requestFormConfig,
+    serviceAgentGuidance: fieldSet.has('serviceAgentGuidance')
+      ? latestDraft.serviceAgentGuidance
+      : draft.serviceAgentGuidance,
+    serviceIntakeOpen: fieldSet.has('serviceIntakeOpen')
+      ? latestDraft.serviceIntakeOpen
+      : draft.serviceIntakeOpen,
+  }
+}
+
+export interface WorkspaceDefaultDraftValues {
+  readonly includedRevisionCount: number
+  readonly offeredUsageRights: string
+  readonly privatePolicyGuidance: string
+  readonly publicDesignerName: string
+  readonly termsDocument: LexicalTermsDocument
+}
+
+export type WorkspaceDefaultConflictFieldKey =
+  | 'publicDesignerName'
+  | 'includedRevisionCount'
+  | 'offeredUsageRights'
+  | 'termsDocument'
+  | 'privatePolicyGuidance'
+
+export interface WorkspaceDefaultConflictReconciliationResult {
+  readonly adoptedServerFields: readonly WorkspaceDefaultConflictFieldKey[]
+  readonly collidingFields: readonly WorkspaceDefaultConflictFieldKey[]
+  readonly mergedDraft: WorkspaceDefaultDraftValues
+}
+
+export function reconcileWorkspaceDefaultDraftWithLatest(
+  origin: WorkspaceDefaultPolicy,
+  latest: WorkspaceDefaultPolicy,
+  currentDraft: WorkspaceDefaultDraftValues,
+): WorkspaceDefaultConflictReconciliationResult {
+  const adoptedServerFields: WorkspaceDefaultConflictFieldKey[] = []
+  const collidingFields: WorkspaceDefaultConflictFieldKey[] = []
+
+  const recordOutcome = (
+    key: WorkspaceDefaultConflictFieldKey,
+    kind: 'adopted' | 'colliding' | 'kept',
+  ) => {
+    if (kind === 'adopted') adoptedServerFields.push(key)
+    else if (kind === 'colliding') collidingFields.push(key)
+  }
+
+  const nameRes = reconcileAtomicField(
+    origin.publicDesignerName,
+    latest.publicDesignerName,
+    currentDraft.publicDesignerName,
+    (a, b) => a.trim() === b.trim(),
+  )
+  recordOutcome('publicDesignerName', nameRes.kind)
+
+  const revRes = reconcileAtomicField(
+    origin.includedRevisionCount,
+    latest.includedRevisionCount,
+    currentDraft.includedRevisionCount,
+    (a, b) => a === b,
+  )
+  recordOutcome('includedRevisionCount', revRes.kind)
+
+  const rightsRes = reconcileAtomicField(
+    origin.offeredUsageRights,
+    latest.offeredUsageRights,
+    currentDraft.offeredUsageRights,
+    (a, b) => a.trim() === b.trim(),
+  )
+  recordOutcome('offeredUsageRights', rightsRes.kind)
+
+  const termsRes = reconcileAtomicField(
+    origin.termsDocument,
+    latest.termsDocument,
+    currentDraft.termsDocument,
+    jsonEqual,
+  )
+  recordOutcome('termsDocument', termsRes.kind)
+
+  const guidanceRes = reconcileAtomicField(
+    origin.privatePolicyGuidance ?? '',
+    latest.privatePolicyGuidance ?? '',
+    currentDraft.privatePolicyGuidance,
+    (a, b) => a.trim() === b.trim(),
+  )
+  recordOutcome('privatePolicyGuidance', guidanceRes.kind)
+
+  return {
+    adoptedServerFields,
+    collidingFields,
+    mergedDraft: {
+      includedRevisionCount: revRes.value,
+      offeredUsageRights: rightsRes.value,
+      privatePolicyGuidance: guidanceRes.value,
+      publicDesignerName: nameRes.value,
+      termsDocument: structuredClone(termsRes.value),
+    },
+  }
+}
+
+export function applyServerFieldsToWorkspaceDefaultDraft(
+  draft: WorkspaceDefaultDraftValues,
+  latest: WorkspaceDefaultPolicy,
+  fields: readonly WorkspaceDefaultConflictFieldKey[],
+): WorkspaceDefaultDraftValues {
+  const fieldSet = new Set(fields)
+  return {
+    includedRevisionCount: fieldSet.has('includedRevisionCount')
+      ? latest.includedRevisionCount
+      : draft.includedRevisionCount,
+    offeredUsageRights: fieldSet.has('offeredUsageRights')
+      ? latest.offeredUsageRights
+      : draft.offeredUsageRights,
+    privatePolicyGuidance: fieldSet.has('privatePolicyGuidance')
+      ? (latest.privatePolicyGuidance ?? '')
+      : draft.privatePolicyGuidance,
+    publicDesignerName: fieldSet.has('publicDesignerName')
+      ? latest.publicDesignerName
+      : draft.publicDesignerName,
+    termsDocument: fieldSet.has('termsDocument')
+      ? structuredClone(latest.termsDocument)
+      : draft.termsDocument,
   }
 }

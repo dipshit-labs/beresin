@@ -5,6 +5,7 @@ import type { RefObject } from 'react'
 import type {
   ProvisionalEstimateResult,
   ServiceAuthoringDraft,
+  ServiceConflictFieldKey,
   ValidationIssue,
 } from './service-authoring-model'
 import type {
@@ -69,6 +70,7 @@ import { serviceEditorMessages } from './messages/editor.id'
 import { PolicyTermsSection } from './policy-terms-section'
 import { PricingAddOnsSection } from './pricing-addons-section'
 import {
+  applyServerFieldsToServiceDraft,
   buildCreateWorkspaceServicePayload,
   buildUpdateWorkspaceServicePatch,
   computeProvisionalEstimate,
@@ -77,6 +79,7 @@ import {
   draftFromAuthorizedService,
   getDefaultPublicPreviewSelections,
   projectPublicServicePreview,
+  reconcileServiceDraftWithLatest,
   resolveEffectivePolicyDraft,
   validateServiceDraft,
 } from './service-authoring-model'
@@ -240,12 +243,35 @@ function QuickEstimateBar({
   )
 }
 
+const SERVICE_CONFLICT_FIELD_LABELS: Readonly<Record<ServiceConflictFieldKey, string>> = {
+  name: 'Nama layanan',
+  addOnGroupsAndForm: 'Grup pilihan add-on dan formulir terkait',
+  baseEstimatedTurnaroundWorkingDays: 'Estimasi pengerjaan awal',
+  basePrice: 'Harga dasar',
+  'policyConfiguration.includedRevisionCount': 'Jumlah revisi termasuk',
+  'policyConfiguration.offeredUsageRights': 'Hak pakai yang ditawarkan',
+  'policyConfiguration.privatePolicyGuidance': 'Panduan privat aturan',
+  'policyConfiguration.termsDocument': 'Dokumen ketentuan layanan',
+  serviceAgentGuidance: 'Panduan privat layanan',
+  serviceIntakeOpen: 'Status buka brief layanan',
+  slug: 'Slug tautan layanan',
+  summary: 'Ringkasan layanan',
+}
+
 function ConflictComparisonCard({
+  adoptedFields,
+  collidingFields,
   latest,
   onClose,
+  onKeepDraftForColliding,
+  onUseServerForColliding,
 }: {
+  readonly adoptedFields: readonly ServiceConflictFieldKey[]
+  readonly collidingFields: readonly ServiceConflictFieldKey[]
   readonly latest: AuthorizedServiceAuthoringRecord
   readonly onClose: () => void
+  readonly onKeepDraftForColliding: () => void
+  readonly onUseServerForColliding: () => void
 }) {
   const tActions = useTranslations('serviceEditor.actions')
   const tComp = useTranslations('serviceEditor.comparison')
@@ -260,9 +286,11 @@ function ConflictComparisonCard({
         <p className="text-ink-primary font-semibold">
           {tComp('title', { revision: latest.serviceRevision })}
         </p>
-        <Button size="sm" variant="outline" onClick={onClose}>
-          {tActions('closeComparison')}
-        </Button>
+        {collidingFields.length === 0 ? (
+          <Button size="sm" variant="outline" onClick={onClose}>
+            {tActions('closeComparison')}
+          </Button>
+        ) : null}
       </div>
       <dl className="text-ink-secondary grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
         <div>
@@ -309,10 +337,38 @@ function ConflictComparisonCard({
             {latest.effectivePolicy.offeredUsageRights}
           </dd>
         </div>
+        <div className="sm:col-span-2">
+          <dt className="text-ink-muted text-[11px]">{tComp('agentGuidanceLabel')}</dt>
+          <dd className="text-ink-secondary text-pretty">
+            {latest.serviceAgentGuidance ?? tComp('agentGuidanceEmpty')}
+          </dd>
+        </div>
       </dl>
-      <p className="text-ink-muted text-pretty">
-        {tComp('draftSafeNote', { revision: latest.serviceRevision })}
-      </p>
+      {adoptedFields.length > 0 ? (
+        <p className="text-ink-secondary text-pretty">{tComp('adoptedNote')}</p>
+      ) : null}
+      {collidingFields.length > 0 ? (
+        <div className="border-feedback-warning-border bg-feedback-warning-bg text-feedback-warning-fg space-y-2 rounded-lg border p-2.5">
+          <p className="font-semibold">{tComp('collidingHeading')}</p>
+          <ul className="list-disc space-y-0.5 pl-4">
+            {collidingFields.map(fieldKey => (
+              <li key={fieldKey}>{SERVICE_CONFLICT_FIELD_LABELS[fieldKey]}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button size="sm" variant="outline" onClick={onKeepDraftForColliding}>
+              {tComp('keepDraftChoice')}
+            </Button>
+            <Button size="sm" variant="outline" onClick={onUseServerForColliding}>
+              {tComp('useServerChoice')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-ink-muted text-pretty">
+          {tComp('draftSafeNote', { revision: latest.serviceRevision })}
+        </p>
+      )}
     </Card>
   )
 }
@@ -438,6 +494,8 @@ function RequestBannerAlert({
 }
 
 interface EditorStatusBannersProps {
+  readonly conflictAdoptedFields: readonly ServiceConflictFieldKey[]
+  readonly conflictCollidingFields: readonly ServiceConflictFieldKey[]
   readonly conflictComparisonLatest: AuthorizedServiceAuthoringRecord | null
   readonly errorSummaryRef: RefObject<HTMLDivElement | null>
   readonly historicalSnapshot: AuthorizedServiceRevisionSnapshot | null
@@ -448,8 +506,10 @@ interface EditorStatusBannersProps {
   readonly onCloseWorkspaceSync: () => void
   readonly onFocusField: (fieldId: string) => void
   readonly onInspectPreviousRevision: () => void
+  readonly onKeepDraftForColliding: () => void
   readonly onReloadConflict: (mode: 'compare_keep_draft' | 'replace_with_latest') => void
   readonly onRetrySave: () => void
+  readonly onUseServerForColliding: () => void
   readonly persistedService: AuthorizedServiceAuthoringRecord | null
   readonly requestBanner: RequestBannerState | null
   readonly savedAtLabel: string | null
@@ -461,6 +521,8 @@ interface EditorStatusBannersProps {
 }
 
 function EditorStatusBanners({
+  conflictAdoptedFields,
+  conflictCollidingFields,
   conflictComparisonLatest,
   errorSummaryRef,
   historicalSnapshot,
@@ -471,8 +533,10 @@ function EditorStatusBanners({
   onCloseWorkspaceSync,
   onFocusField,
   onInspectPreviousRevision,
+  onKeepDraftForColliding,
   onReloadConflict,
   onRetrySave,
+  onUseServerForColliding,
   persistedService,
   requestBanner,
   savedAtLabel,
@@ -530,8 +594,12 @@ function EditorStatusBanners({
 
       {conflictComparisonLatest ? (
         <ConflictComparisonCard
+          adoptedFields={conflictAdoptedFields}
+          collidingFields={conflictCollidingFields}
           latest={conflictComparisonLatest}
           onClose={onCloseConflictComparison}
+          onKeepDraftForColliding={onKeepDraftForColliding}
+          onUseServerForColliding={onUseServerForColliding}
         />
       ) : null}
 
@@ -974,6 +1042,8 @@ function buildInitialWorkspaceState(
 
 interface WorkspaceStagePanelProps {
   readonly activeTab: 'editor' | 'preview'
+  readonly conflictAdoptedFields: readonly ServiceConflictFieldKey[]
+  readonly conflictCollidingFields: readonly ServiceConflictFieldKey[]
   readonly conflictComparisonLatest: AuthorizedServiceAuthoringRecord | null
   readonly draft: ServiceAuthoringDraft
   readonly errorSummaryRef: RefObject<HTMLDivElement | null>
@@ -991,6 +1061,7 @@ interface WorkspaceStagePanelProps {
   readonly onFillStarter: () => void
   readonly onFocusField: (fieldId: string) => void
   readonly onInspectPreviousRevision: () => void
+  readonly onKeepDraftForColliding: () => void
   readonly onOpenWorkspaceDefaultDialog: () => void
   readonly onReloadConflict: (mode: 'compare_keep_draft' | 'replace_with_latest') => void
   readonly onRetryLoad: () => void
@@ -1002,6 +1073,7 @@ interface WorkspaceStagePanelProps {
     value: ServiceAuthoringDraft[K],
   ) => void
   readonly onUpdatePolicy: (patch: Partial<ServiceAuthoringDraft['policyConfiguration']>) => void
+  readonly onUseServerForColliding: () => void
   readonly persistedService: AuthorizedServiceAuthoringRecord | null
   readonly previewSelections: Readonly<Record<string, number>>
   readonly requestBanner: RequestBannerState | null
@@ -1019,6 +1091,8 @@ interface WorkspaceStagePanelProps {
 
 function WorkspaceStagePanel({
   activeTab,
+  conflictAdoptedFields,
+  conflictCollidingFields,
   conflictComparisonLatest,
   draft,
   errorSummaryRef,
@@ -1036,6 +1110,7 @@ function WorkspaceStagePanel({
   onFillStarter,
   onFocusField,
   onInspectPreviousRevision,
+  onKeepDraftForColliding,
   onOpenWorkspaceDefaultDialog,
   onReloadConflict,
   onRetryLoad,
@@ -1044,6 +1119,7 @@ function WorkspaceStagePanel({
   onTabChange,
   onUpdateField,
   onUpdatePolicy,
+  onUseServerForColliding,
   persistedService,
   previewSelections,
   requestBanner,
@@ -1176,16 +1252,23 @@ function WorkspaceStagePanel({
           </TabsList>
         </div>
 
-        <TabsContent value="editor">
-          <div className="mx-auto w-full max-w-[820px] space-y-4">
-            {uiState !== 'empty' ? (
-              <QuickEstimateBar
-                estimate={quickEstimate}
-                onOpenPreview={() => onTabChange('preview')}
-              />
-            ) : null}
-
+        {sessionExpiredActive ||
+        effectiveUiState === 'pending' ||
+        effectiveUiState === 'saved' ||
+        Boolean(conflictComparisonLatest) ||
+        Boolean(workspaceSyncNote) ||
+        Boolean(historicalSnapshot) ||
+        validationIssues.length > 0 ||
+        Boolean(requestBanner) ? (
+          <div
+            className={cn(
+              'mx-auto w-full space-y-4',
+              activeTab === 'editor' ? 'max-w-[820px]' : 'max-w-[1160px]',
+            )}
+          >
             <EditorStatusBanners
+              conflictAdoptedFields={conflictAdoptedFields}
+              conflictCollidingFields={conflictCollidingFields}
               conflictComparisonLatest={conflictComparisonLatest}
               errorSummaryRef={errorSummaryRef}
               historicalSnapshot={historicalSnapshot}
@@ -1204,9 +1287,22 @@ function WorkspaceStagePanel({
               onCloseWorkspaceSync={onCloseWorkspaceSync}
               onFocusField={onFocusField}
               onInspectPreviousRevision={onInspectPreviousRevision}
+              onKeepDraftForColliding={onKeepDraftForColliding}
               onReloadConflict={onReloadConflict}
               onRetrySave={onRetrySave}
+              onUseServerForColliding={onUseServerForColliding}
             />
+          </div>
+        ) : null}
+
+        <TabsContent value="editor">
+          <div className="mx-auto w-full max-w-[820px] space-y-4">
+            {uiState !== 'empty' ? (
+              <QuickEstimateBar
+                estimate={quickEstimate}
+                onOpenPreview={() => onTabChange('preview')}
+              />
+            ) : null}
 
             {uiState === 'empty' ? (
               <EmptyServiceGuide onFillStarter={onFillStarter} onStartBlank={onStartBlank} />
@@ -1262,6 +1358,7 @@ function ServiceAuthoringWorkspaceInner({
   initialServiceId,
 }: ServiceAuthoringWorkspaceProps) {
   const tBanners = useTranslations('serviceEditor.banners')
+  const tComp = useTranslations('serviceEditor.comparison')
   const tHeader = useTranslations('serviceEditor.header')
   const tSync = useTranslations('serviceEditor.workspaceSync')
 
@@ -1314,6 +1411,11 @@ function ServiceAuthoringWorkspaceInner({
     useState<AuthorizedServiceRevisionSnapshot | null>(null)
   const [conflictComparisonLatest, setConflictComparisonLatest] =
     useState<AuthorizedServiceAuthoringRecord | null>(null)
+  const [conflictCollidingFields, setConflictCollidingFields] = useState<ServiceConflictFieldKey[]>(
+    [],
+  )
+  const [conflictAdoptedFields, setConflictAdoptedFields] = useState<ServiceConflictFieldKey[]>([])
+  const [hasHydrated, setHasHydrated] = useState(false)
 
   const [errorFocusTick, setErrorFocusTick] = useState(0)
   const [pendingFieldFocus, setPendingFieldFocus] = useState<{
@@ -1324,6 +1426,14 @@ function ServiceAuthoringWorkspaceInner({
   const errorSummaryRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const hydratedRef = useRef(false)
+  const editSessionIdRef = useRef(0)
+  const uiStateRef = useRef<EditorUiState>(uiState)
+  const selectedServiceIdRef = useRef<string | null>(selectedServiceId)
+  const editingBaseRecordRef = useRef<AuthorizedServiceAuthoringRecord | null>(editingBaseRecord)
+
+  uiStateRef.current = uiState
+  selectedServiceIdRef.current = selectedServiceId
+  editingBaseRecordRef.current = editingBaseRecord
 
   const announce = useCallback((message: string) => {
     setLiveStatusMessage('')
@@ -1394,9 +1504,88 @@ function ServiceAuthoringWorkspaceInner({
     }) => api.updateWorkspaceService(serviceId, patch, { idempotencyKey }),
   })
 
+  async function submitUpdateService(
+    target: AuthorizedServiceAuthoringRecord,
+    value: ServiceAuthoringDraft,
+    sessionAtStart: number,
+    resetForm: (next: ServiceAuthoringDraft) => void,
+  ) {
+    const patch = buildUpdateWorkspaceServicePatch(target, value)
+    if (!patch) {
+      setUiState('saved')
+      setSavedAtLabel(null)
+      setSavedNoOp(true)
+      announce('Semua perubahan sudah tersimpan.')
+      return
+    }
+    setUiState('pending')
+    setSavedNoOp(false)
+    announce('Menyimpan perubahan layanan...')
+    try {
+      const updated = await updateServiceMutation.mutateAsync({
+        idempotencyKey: createBlockUuid(),
+        patch,
+        serviceId: target.serviceId,
+      })
+      queryClient.setQueryData<WorkspaceServiceListResponse>(servicesQueryKey, prev => ({
+        items: (prev?.items ?? []).map(item =>
+          item.serviceId === updated.serviceId ? updated : item,
+        ),
+      }))
+      if (editSessionIdRef.current !== sessionAtStart) return
+      setEditingBaseRecord(updated)
+      const nextDraft = draftFromAuthorizedService(updated)
+      setFormBaseline(nextDraft)
+      resetForm(nextDraft)
+      setSavedAtLabel(formatSavedTimeLabel())
+      setHistoricalSnapshot(null)
+      setConflictComparisonLatest(null)
+      setConflictCollidingFields([])
+      setConflictAdoptedFields([])
+      setUiState('saved')
+      announce(`Perubahan tersimpan sebagai revisi ${updated.serviceRevision}.`)
+    } catch (error) {
+      if (editSessionIdRef.current !== sessionAtStart) return
+      applySaveFailure(error)
+    }
+  }
+
+  async function submitCreateService(
+    value: ServiceAuthoringDraft,
+    sessionAtStart: number,
+    resetForm: (next: ServiceAuthoringDraft) => void,
+  ) {
+    setUiState('pending')
+    setSavedNoOp(false)
+    announce('Membuat layanan baru...')
+    try {
+      const created = await createServiceMutation.mutateAsync({
+        idempotencyKey: createBlockUuid(),
+        payload: buildCreateWorkspaceServicePayload(value),
+      })
+      queryClient.setQueryData<WorkspaceServiceListResponse>(servicesQueryKey, prev => ({
+        items: [created, ...(prev?.items ?? [])],
+      }))
+      if (editSessionIdRef.current !== sessionAtStart) return
+      setSelectedServiceId(created.serviceId)
+      setEditingBaseRecord(created)
+      const nextDraft = draftFromAuthorizedService(created)
+      setFormBaseline(nextDraft)
+      resetForm(nextDraft)
+      setSavedAtLabel(formatSavedTimeLabel())
+      setConflictCollidingFields([])
+      setConflictAdoptedFields([])
+      setUiState('saved')
+      announce(`Layanan ${created.name} berhasil dibuat pada revisi ${created.serviceRevision}.`)
+    } catch (error) {
+      if (editSessionIdRef.current !== sessionAtStart) return
+      applySaveFailure(error)
+    }
+  }
+
   const form = useForm({
     defaultValues: formBaseline,
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ formApi, value }) => {
       if (!workspaceDefault) return
       if (persistedService?.archivedAt) {
         setRequestBanner({
@@ -1407,6 +1596,20 @@ function ServiceAuthoringWorkspaceInner({
           title: tBanners('archivedTitle'),
         })
         setUiState('request_error')
+        setErrorFocusTick(tick => tick + 1)
+        return
+      }
+
+      if (conflictCollidingFields.length > 0) {
+        setRequestBanner({
+          code: 'unresolved_field_conflict',
+          fieldErrors: {},
+          isConflict: false,
+          message: tComp('collidingRequiredError'),
+          title: tComp('collidingRequiredTitle'),
+        })
+        setUiState('request_error')
+        announce(tComp('collidingRequiredTitle'))
         setErrorFocusTick(tick => tick + 1)
         return
       }
@@ -1424,97 +1627,69 @@ function ServiceAuthoringWorkspaceInner({
       setValidationIssues([])
       setRequestBanner(null)
 
+      const sessionAtStart = editSessionIdRef.current
       if (persistedService) {
-        const patch = buildUpdateWorkspaceServicePatch(persistedService, value)
-        if (!patch) {
-          setUiState('saved')
-          setSavedAtLabel(null)
-          setSavedNoOp(true)
-          announce('Semua perubahan sudah tersimpan.')
-          return
-        }
-        setUiState('pending')
-        setSavedNoOp(false)
-        announce('Menyimpan perubahan layanan...')
-        try {
-          const updated = await updateServiceMutation.mutateAsync({
-            idempotencyKey: createBlockUuid(),
-            patch,
-            serviceId: persistedService.serviceId,
-          })
-          queryClient.setQueryData<WorkspaceServiceListResponse>(servicesQueryKey, prev => ({
-            items: (prev?.items ?? []).map(item =>
-              item.serviceId === updated.serviceId ? updated : item,
-            ),
-          }))
-          setEditingBaseRecord(updated)
-          const nextDraft = draftFromAuthorizedService(updated)
-          setFormBaseline(nextDraft)
-          form.reset(nextDraft)
-          setSavedAtLabel(formatSavedTimeLabel())
-          setHistoricalSnapshot(null)
-          setConflictComparisonLatest(null)
-          setUiState('saved')
-          announce(`Perubahan tersimpan sebagai revisi ${updated.serviceRevision}.`)
-        } catch (error) {
-          applySaveFailure(error)
-        }
+        await submitUpdateService(persistedService, value, sessionAtStart, next =>
+          formApi.reset(next),
+        )
         return
       }
-
-      setUiState('pending')
-      setSavedNoOp(false)
-      announce('Membuat layanan baru...')
-      try {
-        const created = await createServiceMutation.mutateAsync({
-          idempotencyKey: createBlockUuid(),
-          payload: buildCreateWorkspaceServicePayload(value),
-        })
-        queryClient.setQueryData<WorkspaceServiceListResponse>(servicesQueryKey, prev => ({
-          items: [created, ...(prev?.items ?? [])],
-        }))
-        setSelectedServiceId(created.serviceId)
-        setEditingBaseRecord(created)
-        const nextDraft = draftFromAuthorizedService(created)
-        setFormBaseline(nextDraft)
-        form.reset(nextDraft)
-        setSavedAtLabel(formatSavedTimeLabel())
-        setUiState('saved')
-        announce(`Layanan ${created.name} berhasil dibuat pada revisi ${created.serviceRevision}.`)
-      } catch (error) {
-        applySaveFailure(error)
-      }
+      await submitCreateService(value, sessionAtStart, next => formApi.reset(next))
     },
   })
 
   const reloadConflictMutation = useMutation({
-    onError: applySaveFailure,
     mutationFn: async ({
       mode,
+      originRecord,
       serviceId,
+      sessionAtStart,
     }: {
       readonly mode: 'compare_keep_draft' | 'replace_with_latest'
+      readonly originRecord: AuthorizedServiceAuthoringRecord | null
       readonly serviceId: string
+      readonly sessionAtStart: number
     }) => {
       const latest = await api.getWorkspaceService(serviceId)
-      return { latest, mode }
+      return { latest, mode, originRecord, sessionAtStart }
     },
-    onSuccess: ({ latest, mode }) => {
+    onError: (error, variables) => {
+      if (editSessionIdRef.current !== variables.sessionAtStart) return
+      applySaveFailure(error)
+    },
+    onSuccess: ({ latest, mode, originRecord, sessionAtStart }) => {
       queryClient.setQueryData<WorkspaceServiceListResponse>(servicesQueryKey, prev => ({
         items: (prev?.items ?? []).map(item =>
           item.serviceId === latest.serviceId ? latest : item,
         ),
       }))
+      if (editSessionIdRef.current !== sessionAtStart) return
       setEditingBaseRecord(latest)
       if (mode === 'replace_with_latest') {
         const nextDraft = draftFromAuthorizedService(latest)
         setFormBaseline(nextDraft)
         form.reset(nextDraft)
         setConflictComparisonLatest(null)
+        setConflictCollidingFields([])
+        setConflictAdoptedFields([])
         setRequestBanner(null)
         setUiState('pristine')
         announce(`Memuat revisi terbaru (${latest.serviceRevision}) dari server.`)
       } else {
+        if (originRecord) {
+          const reconciled = reconcileServiceDraftWithLatest(
+            originRecord,
+            latest,
+            form.state.values,
+          )
+          setFormBaseline(reconciled.mergedDraft)
+          form.reset(reconciled.mergedDraft)
+          setConflictCollidingFields([...reconciled.collidingFields])
+          setConflictAdoptedFields([...reconciled.adoptedServerFields])
+        } else {
+          setConflictCollidingFields([])
+          setConflictAdoptedFields([])
+        }
         setConflictComparisonLatest(latest)
         setRequestBanner(null)
         setUiState('edited')
@@ -1526,15 +1701,24 @@ function ServiceAuthoringWorkspaceInner({
   })
 
   const inspectRevisionMutation = useMutation({
-    onError: applySaveFailure,
-    mutationFn: ({
+    mutationFn: async ({
       serviceId,
       serviceRevision,
+      sessionAtStart,
     }: {
       readonly serviceId: string
       readonly serviceRevision: number
-    }) => api.getWorkspaceServiceRevision(serviceId, serviceRevision),
-    onSuccess: snap => {
+      readonly sessionAtStart: number
+    }) => {
+      const snap = await api.getWorkspaceServiceRevision(serviceId, serviceRevision)
+      return { sessionAtStart, snap }
+    },
+    onError: (error, variables) => {
+      if (editSessionIdRef.current !== variables.sessionAtStart) return
+      applySaveFailure(error)
+    },
+    onSuccess: ({ sessionAtStart, snap }) => {
+      if (editSessionIdRef.current !== sessionAtStart) return
       setHistoricalSnapshot(snap)
       announce(`Menampilkan arsip revisi ${snap.serviceRevision}.`)
     },
@@ -1544,6 +1728,7 @@ function ServiceAuthoringWorkspaceInner({
   useEffect(() => {
     if (hydratedRef.current || !defaultPolicyQuery.data || !servicesQuery.data) return
     hydratedRef.current = true
+    editSessionIdRef.current += 1
     setCachedWorkspaceDefault(defaultPolicyQuery.data)
     const initial = buildInitialWorkspaceState(
       defaultPolicyQuery.data,
@@ -1563,6 +1748,9 @@ function ServiceAuthoringWorkspaceInner({
     setRequestBanner(null)
     setHistoricalSnapshot(null)
     setConflictComparisonLatest(null)
+    setConflictCollidingFields([])
+    setConflictAdoptedFields([])
+    setHasHydrated(true)
   }, [defaultPolicyQuery.data, form, initialServiceId, servicesQuery.data])
 
   // Post-commit focus recovery for validation / request error summary
@@ -1597,12 +1785,14 @@ function ServiceAuthoringWorkspaceInner({
 
   function retryInitialLoad() {
     hydratedRef.current = false
+    setHasHydrated(false)
     void defaultPolicyQuery.refetch()
     void servicesQuery.refetch()
   }
 
   function selectExistingService(service: AuthorizedServiceAuthoringRecord) {
     if (!workspaceDefault) return
+    editSessionIdRef.current += 1
     setSelectedServiceId(service.serviceId)
     setEditingBaseRecord(service)
     const nextDraft = draftFromAuthorizedService(service)
@@ -1618,6 +1808,8 @@ function ServiceAuthoringWorkspaceInner({
     setRequestBanner(null)
     setHistoricalSnapshot(null)
     setConflictComparisonLatest(null)
+    setConflictCollidingFields([])
+    setConflictAdoptedFields([])
     setSavedAtLabel(null)
     setSavedNoOp(false)
     setUiState('pristine')
@@ -1627,6 +1819,7 @@ function ServiceAuthoringWorkspaceInner({
 
   function startNewEmptyService() {
     if (!workspaceDefault) return
+    editSessionIdRef.current += 1
     const emptyDraft = createEmptyServiceDraft(workspaceDefault.currency)
     setSelectedServiceId(null)
     setEditingBaseRecord(null)
@@ -1637,6 +1830,8 @@ function ServiceAuthoringWorkspaceInner({
     setRequestBanner(null)
     setHistoricalSnapshot(null)
     setConflictComparisonLatest(null)
+    setConflictCollidingFields([])
+    setConflictAdoptedFields([])
     setSavedAtLabel(null)
     setSavedNoOp(false)
     void setActiveTab('editor')
@@ -1698,15 +1893,29 @@ function ServiceAuthoringWorkspaceInner({
       setWorkspaceSyncNote(
         tSync('updatedWithInheriting', { revision: result.workspaceDefaultPolicy.policyRevision }),
       )
+      const sessionAtStart = editSessionIdRef.current
+      const preRefreshBase = editingBaseRecordRef.current
       try {
         const refreshed = await api.listWorkspaceServices()
         queryClient.setQueryData<WorkspaceServiceListResponse>(servicesQueryKey, refreshed)
-        // Advance the active baseline only when the editor is pristine/saved so unsaved edits
-        // never silently rebase past a concurrent Service revision change.
-        if (selectedServiceId && (uiState === 'pristine' || uiState === 'saved')) {
-          const updatedActive = refreshed.items.find(s => s.serviceId === selectedServiceId)
+        // Recheck live session and dirty state after await; update baseline AND form atomically
+        // only when still pristine so concurrent Service changes are never silently reverted.
+        const currentSelectedId = selectedServiceIdRef.current
+        const currentUiState = uiStateRef.current
+        const isStillPristine =
+          editSessionIdRef.current === sessionAtStart &&
+          Boolean(currentSelectedId) &&
+          (currentUiState === 'pristine' || currentUiState === 'saved') &&
+          preRefreshBase !== null &&
+          preRefreshBase.serviceId === currentSelectedId &&
+          buildUpdateWorkspaceServicePatch(preRefreshBase, form.state.values) === null
+        if (isStillPristine && currentSelectedId) {
+          const updatedActive = refreshed.items.find(s => s.serviceId === currentSelectedId)
           if (updatedActive) {
             setEditingBaseRecord(updatedActive)
+            const nextDraft = draftFromAuthorizedService(updatedActive)
+            setFormBaseline(nextDraft)
+            form.reset(nextDraft)
           }
         }
       } catch {
@@ -1720,11 +1929,12 @@ function ServiceAuthoringWorkspaceInner({
     announce('Aturan bawaan ruang kerja diperbarui.')
   }
 
-  const isLoading = !workspaceDefault && (defaultPolicyQuery.isLoading || servicesQuery.isLoading)
+  const isInitialReady = hasHydrated && Boolean(workspaceDefault)
+  const isLoading = !isInitialReady && (defaultPolicyQuery.isLoading || servicesQuery.isLoading)
   const queryError = defaultPolicyQuery.error ?? servicesQuery.error
   // Never unmount an already-hydrated editor on mid-edit 401 session expiry so unsaved edits stay intact
   const loadError =
-    queryError && !workspaceDefault ? normalizeServiceAuthoringError(queryError) : null
+    !isInitialReady && queryError ? normalizeServiceAuthoringError(queryError) : null
 
   const isPending = createServiceMutation.isPending || updateServiceMutation.isPending
   const loadingRevision = reloadConflictMutation.isPending || inspectRevisionMutation.isPending
@@ -1736,6 +1946,7 @@ function ServiceAuthoringWorkspaceInner({
     inspectRevisionMutation.mutate({
       serviceId: persistedService.serviceId,
       serviceRevision: persistedService.serviceRevision - 1,
+      sessionAtStart: editSessionIdRef.current,
     })
   }
 
@@ -1743,8 +1954,36 @@ function ServiceAuthoringWorkspaceInner({
     if (!persistedService) return
     reloadConflictMutation.mutate({
       mode,
+      originRecord: editingBaseRecordRef.current,
       serviceId: persistedService.serviceId,
+      sessionAtStart: editSessionIdRef.current,
     })
+  }
+
+  function handleKeepDraftForColliding() {
+    setConflictCollidingFields([])
+    if (requestBanner?.code === 'unresolved_field_conflict') {
+      setRequestBanner(null)
+    }
+    setUiState('edited')
+    announce('Draf kamu dipilih untuk bidang yang bentrok. Tekan Simpan perubahan untuk mengirim.')
+  }
+
+  function handleUseServerForColliding() {
+    if (!conflictComparisonLatest || conflictCollidingFields.length === 0) return
+    const nextDraft = applyServerFieldsToServiceDraft(
+      form.state.values,
+      conflictComparisonLatest,
+      conflictCollidingFields,
+    )
+    setFormBaseline(nextDraft)
+    form.reset(nextDraft)
+    setConflictCollidingFields([])
+    if (requestBanner?.code === 'unresolved_field_conflict') {
+      setRequestBanner(null)
+    }
+    setUiState('edited')
+    announce('Nilai server terbaru diterapkan untuk bidang yang bentrok.')
   }
 
   function handleStartBlank() {
@@ -1800,6 +2039,8 @@ function ServiceAuthoringWorkspaceInner({
             >
               <WorkspaceStagePanel
                 activeTab={activeTab}
+                conflictAdoptedFields={conflictAdoptedFields}
+                conflictCollidingFields={conflictCollidingFields}
                 conflictComparisonLatest={conflictComparisonLatest}
                 draft={draft}
                 errorSummaryRef={errorSummaryRef}
@@ -1822,12 +2063,16 @@ function ServiceAuthoringWorkspaceInner({
                 validationIssues={validationIssues}
                 workspaceDefault={workspaceDefault}
                 workspaceSyncNote={workspaceSyncNote}
-                onCloseConflictComparison={() => setConflictComparisonLatest(null)}
+                onCloseConflictComparison={() => {
+                  setConflictComparisonLatest(null)
+                  setConflictAdoptedFields([])
+                }}
                 onCloseHistorical={() => setHistoricalSnapshot(null)}
                 onCloseWorkspaceSync={() => setWorkspaceSyncNote(null)}
                 onFillStarter={fillStarterTemplate}
                 onFocusField={focusFieldById}
                 onInspectPreviousRevision={handleInspectPreviousRevision}
+                onKeepDraftForColliding={handleKeepDraftForColliding}
                 onOpenWorkspaceDefaultDialog={() => setWorkspaceDefaultDialogOpen(true)}
                 onReloadConflict={handleReloadConflict}
                 onRetryLoad={retryInitialLoad}
@@ -1836,6 +2081,7 @@ function ServiceAuthoringWorkspaceInner({
                 onTabChange={tab => void setActiveTab(tab)}
                 onUpdateField={handleFieldUpdate}
                 onUpdatePolicy={handlePolicyPatch}
+                onUseServerForColliding={handleUseServerForColliding}
               />
             </main>
           </div>

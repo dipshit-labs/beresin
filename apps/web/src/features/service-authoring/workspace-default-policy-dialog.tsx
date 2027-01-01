@@ -1,5 +1,6 @@
 'use client'
 
+import type { WorkspaceDefaultConflictFieldKey } from './service-authoring-model'
 import type {
   LexicalTermsDocument,
   ServiceAuthoringApiClient,
@@ -22,7 +23,11 @@ import {
   validateLexicalTermsDocument,
 } from './lexical-terms'
 import { LexicalTermsEditor } from './lexical-terms-editor'
-import { buildWorkspaceDefaultPolicyPatch } from './service-authoring-model'
+import {
+  applyServerFieldsToWorkspaceDefaultDraft,
+  buildWorkspaceDefaultPolicyPatch,
+  reconcileWorkspaceDefaultDraftWithLatest,
+} from './service-authoring-model'
 
 export interface WorkspaceDefaultPolicyDialogProps {
   readonly api: ServiceAuthoringApiClient
@@ -116,12 +121,30 @@ function validateWorkspaceDefaultInputs(input: DefaultPolicyFormValues): DialogE
   return null
 }
 
+const WORKSPACE_DEFAULT_CONFLICT_LABELS: Readonly<
+  Record<WorkspaceDefaultConflictFieldKey, string>
+> = {
+  includedRevisionCount: 'Jumlah revisi bawaan',
+  offeredUsageRights: 'Hak pakai bawaan ruang kerja',
+  privatePolicyGuidance: 'Panduan privat aturan bawaan',
+  publicDesignerName: 'Nama publik desainer',
+  termsDocument: 'Dokumen ketentuan bawaan ruang kerja',
+}
+
 function LatestServerComparisonBox({
+  adoptedFields,
+  collidingFields,
   latest,
   onDismiss,
+  onKeepDraftForColliding,
+  onUseServerForColliding,
 }: {
+  readonly adoptedFields: readonly WorkspaceDefaultConflictFieldKey[]
+  readonly collidingFields: readonly WorkspaceDefaultConflictFieldKey[]
   readonly latest: WorkspaceDefaultPolicy
   readonly onDismiss: () => void
+  readonly onKeepDraftForColliding: () => void
+  readonly onUseServerForColliding: () => void
 }) {
   return (
     <div
@@ -132,9 +155,11 @@ function LatestServerComparisonBox({
         <p className="text-ink-primary font-semibold">
           Pembanding terbaru dari server (Revisi {latest.policyRevision})
         </p>
-        <Button size="sm" variant="outline" onClick={onDismiss}>
-          Tutup pembanding
-        </Button>
+        {collidingFields.length === 0 ? (
+          <Button size="sm" variant="outline" onClick={onDismiss}>
+            Tutup pembanding
+          </Button>
+        ) : null}
       </div>
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
@@ -152,10 +177,41 @@ function LatestServerComparisonBox({
         <p className="text-ink-muted text-[11px]">Hak pakai terbaru</p>
         <p className="text-pretty">{latest.offeredUsageRights}</p>
       </div>
-      <p className="text-ink-muted text-pretty">
-        Draf kamu tetap dipertahankan di formulir di bawah. Tekan Simpan lagi jika ingin menyimpan
-        perubahanmu di atas revisi {latest.policyRevision}.
-      </p>
+      <div>
+        <p className="text-ink-muted text-[11px]">Panduan privat terbaru</p>
+        <p className="text-pretty">{latest.privatePolicyGuidance ?? 'Kosong'}</p>
+      </div>
+      {adoptedFields.length > 0 ? (
+        <p className="text-ink-secondary text-pretty">
+          Perubahan server pada bidang lain sudah diselaraskan otomatis ke formulir agar tidak
+          tertimpa saat menyimpan ulang.
+        </p>
+      ) : null}
+      {collidingFields.length > 0 ? (
+        <div className="border-feedback-warning-border bg-feedback-warning-bg text-feedback-warning-fg space-y-2 rounded-lg border p-2.5">
+          <p className="font-semibold">
+            Bidang berikut berubah di kedua sisi. Pilih cara penyelesaian sebelum menyimpan ulang:
+          </p>
+          <ul className="list-disc space-y-0.5 pl-4">
+            {collidingFields.map(fieldKey => (
+              <li key={fieldKey}>{WORKSPACE_DEFAULT_CONFLICT_LABELS[fieldKey]}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button size="sm" variant="outline" onClick={onKeepDraftForColliding}>
+              Pertahankan draf saya untuk bidang bentrok
+            </Button>
+            <Button size="sm" variant="outline" onClick={onUseServerForColliding}>
+              Pakai versi server untuk bidang bentrok
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-ink-muted text-pretty">
+          Draf kamu tetap dipertahankan di formulir di bawah. Tekan Simpan lagi jika ingin menyimpan
+          perubahanmu di atas revisi {latest.policyRevision}.
+        </p>
+      )}
     </div>
   )
 }
@@ -173,9 +229,13 @@ export function WorkspaceDefaultPolicyDialog({
   const [errorBanner, setErrorBanner] = useState<DialogErrorState | null>(null)
   const [serverDefault, setServerDefault] = useState<WorkspaceDefaultPolicy>(workspaceDefault)
   const [comparisonLatest, setComparisonLatest] = useState<WorkspaceDefaultPolicy | null>(null)
+  const [collidingFields, setCollidingFields] = useState<WorkspaceDefaultConflictFieldKey[]>([])
+  const [adoptedFields, setAdoptedFields] = useState<WorkspaceDefaultConflictFieldKey[]>([])
   const [errorFocusTick, setErrorFocusTick] = useState(0)
 
   const errorAlertRef = useRef<HTMLDivElement>(null)
+  const serverDefaultRef = useRef<WorkspaceDefaultPolicy>(serverDefault)
+  serverDefaultRef.current = serverDefault
 
   useEffect(() => {
     if (errorFocusTick > 0) {
@@ -196,6 +256,18 @@ export function WorkspaceDefaultPolicyDialog({
   const form = useForm({
     defaultValues: formBaseline,
     onSubmit: async ({ value }) => {
+      if (collidingFields.length > 0) {
+        setErrorBanner({
+          fieldErrors: {},
+          isConflict: false,
+          title: 'Konfirmasi bidang yang bentrok terlebih dahulu',
+          message:
+            'Pilih apakah ingin memakai versi server atau mempertahankan drafmu pada bidang yang bentrok sebelum menyimpan ulang.',
+        })
+        setErrorFocusTick(tick => tick + 1)
+        return
+      }
+
       const validationErr = validateWorkspaceDefaultInputs(value)
       if (validationErr) {
         setErrorBanner(validationErr)
@@ -228,6 +300,8 @@ export function WorkspaceDefaultPolicyDialog({
         setFormBaseline(nextBaseline)
         form.reset(nextBaseline)
         setComparisonLatest(null)
+        setCollidingFields([])
+        setAdoptedFields([])
         onUpdated(result)
         onClose()
       } catch (error) {
@@ -245,8 +319,9 @@ export function WorkspaceDefaultPolicyDialog({
 
   const reloadMutation = useMutation({
     mutationFn: async (mode: 'compare_keep_draft' | 'replace_with_latest') => {
+      const originDefault = serverDefaultRef.current
       const latest = await api.getWorkspaceDefaultPolicy()
-      return { latest, mode }
+      return { latest, mode, originDefault }
     },
     onError: error => {
       const normalized = normalizeServiceAuthoringError(error)
@@ -258,14 +333,25 @@ export function WorkspaceDefaultPolicyDialog({
       })
       setErrorFocusTick(tick => tick + 1)
     },
-    onSuccess: ({ latest, mode }) => {
+    onSuccess: ({ latest, mode, originDefault }) => {
       setServerDefault(latest)
       if (mode === 'replace_with_latest') {
         const nextBaseline = toDefaultPolicyFormValues(latest)
         setFormBaseline(nextBaseline)
         form.reset(nextBaseline)
         setComparisonLatest(null)
+        setCollidingFields([])
+        setAdoptedFields([])
       } else {
+        const reconciled = reconcileWorkspaceDefaultDraftWithLatest(
+          originDefault,
+          latest,
+          form.state.values,
+        )
+        setFormBaseline(reconciled.mergedDraft)
+        form.reset(reconciled.mergedDraft)
+        setCollidingFields([...reconciled.collidingFields])
+        setAdoptedFields([...reconciled.adoptedServerFields])
         setComparisonLatest(latest)
       }
       setErrorBanner(null)
@@ -307,8 +393,28 @@ export function WorkspaceDefaultPolicyDialog({
     >
       {comparisonLatest ? (
         <LatestServerComparisonBox
+          adoptedFields={adoptedFields}
+          collidingFields={collidingFields}
           latest={comparisonLatest}
-          onDismiss={() => setComparisonLatest(null)}
+          onDismiss={() => {
+            setComparisonLatest(null)
+            setAdoptedFields([])
+          }}
+          onKeepDraftForColliding={() => {
+            setCollidingFields([])
+            setErrorBanner(null)
+          }}
+          onUseServerForColliding={() => {
+            const nextDraft = applyServerFieldsToWorkspaceDefaultDraft(
+              form.state.values,
+              comparisonLatest,
+              collidingFields,
+            )
+            setFormBaseline(nextDraft)
+            form.reset(nextDraft)
+            setCollidingFields([])
+            setErrorBanner(null)
+          }}
         />
       ) : null}
 
@@ -355,7 +461,6 @@ export function WorkspaceDefaultPolicyDialog({
                 error={errorBanner?.fieldErrors.publicDesignerName}
                 id="ws-default-designer-name"
                 label="Nama publik desainer"
-                maxLength={120}
                 type="text"
                 value={field.state.value}
                 onChange={event => field.handleChange(event.target.value)}
@@ -393,7 +498,6 @@ export function WorkspaceDefaultPolicyDialog({
               error={errorBanner?.fieldErrors.offeredUsageRights}
               id="ws-default-usage-rights"
               label="Hak pakai bawaan ruang kerja"
-              maxLength={500}
               rows={2}
               value={field.state.value}
               onChange={event => field.handleChange(event.target.value)}
@@ -426,7 +530,6 @@ export function WorkspaceDefaultPolicyDialog({
               error={errorBanner?.fieldErrors.privatePolicyGuidance}
               id="ws-default-private-guidance"
               label="Panduan privat aturan bawaan (kosongkan untuk hapus)"
-              maxLength={4000}
               rows={2}
               value={field.state.value}
               onChange={event => field.handleChange(event.target.value)}

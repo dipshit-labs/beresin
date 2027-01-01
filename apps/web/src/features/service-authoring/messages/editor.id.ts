@@ -47,8 +47,12 @@ export const serviceEditorMessages = {
     },
     comparison: {
       addOnGroupsLabel: 'Grup pilihan',
+      agentGuidanceEmpty: 'Kosong',
+      agentGuidanceLabel: 'Panduan privat layanan',
       basePriceLabel: 'Harga dasar',
+      collidingRequiredTitle: 'Konfirmasi bidang yang bentrok terlebih dahulu',
       includedRevisionsLabel: 'Revisi termasuk',
+      keepDraftChoice: 'Pertahankan draf saya untuk bidang bentrok',
       latestNameLabel: 'Nama terbaru',
       slugLabel: 'Slug',
       summaryLabel: 'Ringkasan',
@@ -56,6 +60,13 @@ export const serviceEditorMessages = {
       turnaroundLabel: 'Estimasi awal',
       turnaroundValue: '{days} hari kerja',
       usageRightsLabel: 'Hak pakai',
+      useServerChoice: 'Pakai versi server untuk bidang bentrok',
+      adoptedNote:
+        'Perubahan server pada bidang lain sudah diselaraskan otomatis ke formulir agar tidak tertimpa saat menyimpan ulang.',
+      collidingHeading:
+        'Bidang berikut berubah di kedua sisi. Pilih cara penyelesaian sebelum menyimpan ulang:',
+      collidingRequiredError:
+        'Pilih apakah ingin memakai versi server atau mempertahankan drafmu pada bidang yang bentrok sebelum menyimpan ulang.',
       draftSafeNote:
         'Draf kamu tetap dipertahankan di editor. Tekan Simpan perubahan lagi untuk menyimpan perubahanmu di atas revisi {revision}.',
     },
