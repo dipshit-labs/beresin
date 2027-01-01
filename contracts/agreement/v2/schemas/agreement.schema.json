@@ -241,6 +241,12 @@
         }
       ]
     },
+    "LegacyIncludedRevisionCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "description": "v1 DraftTerms includedRevisions range (nonnegative 32-bit integer) for historical records."
+    },
     "LegacyClientTermsProjection": {
       "type": "object",
       "additionalProperties": false,
@@ -309,9 +315,7 @@
           }
         },
         "includedRevisionCount": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 2147483647
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
         },
         "extraRevisionPrice": {
           "oneOf": [
@@ -734,6 +738,29 @@
         }
       }
     },
+    "LegacyInitialMilestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "position", "status"],
+      "description": "Historical v1 Project milestone allowing nonblank labels longer than the v2 200-character limit.",
+      "properties": {
+        "id": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "position": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "status": {
+          "type": "string",
+          "const": "Pending"
+        }
+      }
+    },
     "ProjectIdentityBasis": {
       "type": "object",
       "additionalProperties": false,
@@ -880,7 +907,7 @@
           ]
         },
         "includedRevisionCount": {
-          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
         },
         "usedRevisions": {
           "type": "integer",
@@ -889,7 +916,7 @@
         "milestones": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/InitialMilestone"
+            "$ref": "#/$defs/LegacyInitialMilestone"
           }
         },
         "currentTerms": {
@@ -938,7 +965,7 @@
           "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
         },
         "includedRevisionCount": {
-          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
         },
         "usedRevisions": {
           "type": "integer",
@@ -947,7 +974,7 @@
         "milestones": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/InitialMilestone"
+            "$ref": "#/$defs/LegacyInitialMilestone"
           }
         },
         "currentTerms": {
@@ -955,6 +982,36 @@
             { "$ref": "#/$defs/ClientTermsProjection" },
             { "$ref": "#/$defs/LegacyClientTermsProjection" }
           ]
+        }
+      },
+      "if": {
+        "required": ["currentTerms"],
+        "properties": {
+          "currentTerms": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "LegacyV1ClientTerms" } }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "includedRevisionCount": { "$ref": "#/$defs/LegacyIncludedRevisionCount" },
+          "milestones": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/LegacyInitialMilestone" }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "includedRevisionCount": {
+            "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+          },
+          "milestones": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/InitialMilestone" }
+          }
         }
       }
     },

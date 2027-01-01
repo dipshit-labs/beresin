@@ -1160,6 +1160,76 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
     { ...isolatedProject, clientAccountId: ids.clientAccount },
     'standard v2 ProjectIdentityBasis rejects legacy terms',
   )
+  const longLegacyLabel = 'm'.repeat(201)
+  const longLegacyMilestones = [{ ...fixtures.initialMilestonesUndated[0], label: longLegacyLabel }]
+  const maxLegacyTerms = {
+    ...isolatedTerms,
+    includedRevisionCount: 1000,
+    milestoneLabels: [longLegacyLabel],
+  }
+  assertValid(
+    'LegacyProjectIdentityBasis',
+    {
+      ...isolatedProject,
+      currentTerms: maxLegacyTerms,
+      includedRevisionCount: 1000,
+      milestones: longLegacyMilestones,
+    },
+    'legacy project preserves v1 includedRevisionCount > 999 and label > 200 chars',
+  )
+  assertValid(
+    'LegacyProjectIdentityBasis',
+    {
+      ...isolatedProject,
+      currentTerms: { ...isolatedTerms, includedRevisionCount: 2147483647 },
+      includedRevisionCount: 2147483647,
+    },
+    'legacy project accepts max int32 includedRevisionCount',
+  )
+  assertInvalid(
+    'LegacyProjectIdentityBasis',
+    { ...isolatedProject, includedRevisionCount: 2147483648 },
+    'legacy project rejects includedRevisionCount above int32 max',
+  )
+  assertInvalid(
+    'LegacyProjectIdentityBasis',
+    { ...isolatedProject, milestones: [{ ...fixtures.initialMilestonesUndated[0], label: '   ' }] },
+    'legacy project rejects blank milestone label',
+  )
+  assertInvalid(
+    'ProjectIdentityBasis',
+    { ...validProjectUndated, includedRevisionCount: 1000 },
+    'v2 project keeps includedRevisionCount max 999',
+  )
+  assertInvalid(
+    'ProjectIdentityBasis',
+    { ...validProjectUndated, milestones: longLegacyMilestones },
+    'v2 project keeps milestone label maxLength 200',
+  )
+  assertValid(
+    'ClientInitialProjectView',
+    {
+      ...legacyClientProject,
+      includedRevisionCount: 1000,
+      milestones: longLegacyMilestones,
+      currentTerms: {
+        ...fixtures.legacyClientTermsV1,
+        includedRevisionCount: 1000,
+        milestoneLabels: [longLegacyLabel],
+      },
+    },
+    'cutover legacy ClientInitialProjectView preserves v1 revision count and milestone label',
+  )
+  assertInvalid(
+    'ClientInitialProjectView',
+    { ...validClientProjectDated, includedRevisionCount: 1000 },
+    'v2 ClientInitialProjectView keeps includedRevisionCount max 999',
+  )
+  assertInvalid(
+    'ClientInitialProjectView',
+    { ...validClientProjectDated, milestones: longLegacyMilestones },
+    'v2 ClientInitialProjectView keeps milestone label maxLength 200',
+  )
 })
 
 test('PrivateFileMetadata, PrivateFileDownloadGrant, and Problem enforce security invariants', () => {
