@@ -522,13 +522,37 @@
               "revision": 2
             },
             "sequence": 3,
+            "title": "[Beresin] Koma Bakery logo refinements",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-01T14:00:00+07:00",
+              "endsAt": "2027-02-01T16:00:00+07:00"
+            },
+            "intervalIndex": 1,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-20T03:15:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000101.p2@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000101",
+            "entryKind": "project_work",
+            "entryRevision": 4,
+            "sourceRef": {
+              "kind": "Project",
+              "id": "22000000-0000-4000-8000-000000000101",
+              "revision": 2
+            },
+            "sequence": 3,
             "title": "[Beresin] Koma Bakery final polish",
             "interval": {
               "kind": "all_day",
               "startDate": "2027-02-04",
               "endDate": "2027-02-04"
             },
-            "intervalIndex": 1,
+            "intervalIndex": 2,
             "timeZone": "Asia/Jakarta",
             "status": "confirmed",
             "transparency": "opaque",
@@ -1325,11 +1349,11 @@
             "eventKind": "calendar_entry",
             "entryId": "21000000-0000-4000-8000-000000000301",
             "entryKind": "unavailable_time",
-            "entryRevision": 2,
+            "entryRevision": 3,
             "sourceRef": {
               "kind": "CalendarException",
               "id": "25000000-0000-4000-8000-000000000301",
-              "revision": 2
+              "revision": 3
             },
             "sequence": 1,
             "title": "[Beresin] Weekly clinic block",
