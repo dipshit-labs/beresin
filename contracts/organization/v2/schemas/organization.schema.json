@@ -602,6 +602,15 @@
               "comparisonRef": {
                 "type": "object",
                 "properties": { "contract": { "const": "proposal_comparison_m09" } }
+              },
+              "comparedAgainst": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": { "kind": { "const": "ProposalVersion" } }
+                  },
+                  { "type": "null" }
+                ]
               }
             }
           },
@@ -610,6 +619,15 @@
               "comparisonRef": {
                 "type": "object",
                 "properties": { "contract": { "const": "work_version_comparison_m14" } }
+              },
+              "comparedAgainst": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": { "kind": { "const": "WorkVersion" } }
+                  },
+                  { "type": "null" }
+                ]
               }
             }
           }
