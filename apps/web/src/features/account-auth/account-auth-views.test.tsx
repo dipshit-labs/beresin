@@ -9,12 +9,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { accountAuthMessages } from '@/features/account/messages/auth.id'
 import { ApiError } from '@/lib/api'
-import { CoreAppProviders, createAppQueryClient, createSessionScopedKey } from '@/providers'
+import {
+  CoreAppProviders,
+  createAppQueryClient,
+  createSessionScopedKey,
+  useSessionBoundary,
+} from '@/providers'
 
 import { AccountEntryView } from './account-entry-view'
 import { ClientDashboardView } from './client-dashboard-view'
 import { EmailVerificationView } from './email-verification-view'
 import { PasswordResetView } from './password-reset-view'
+import { beginAccountAuthOperation } from './use-account-v2-client'
 
 const mockRouter = { push: vi.fn(), replace: vi.fn() }
 
@@ -427,5 +433,215 @@ describe('M01.6 Account auth views on shared #158 and #159 foundations', () => {
     for (const copy of allStrings) {
       expect(copy).not.toMatch(/[\u00B7\u2022\u2014\u2013]/)
     }
+  })
+
+  it('reconciles shared session scope after sign-in even when AccountEntryView unmounts, unless superseded by a newer auth operation', async () => {
+    const user = userEvent.setup()
+    let resolveFirstSignIn!: (value: {
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly session: { readonly accountId: string; readonly emailVerified: boolean }
+      readonly sessionExpiresAt: string
+    }) => void
+    const firstSignInPromise = new Promise<{
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly session: { readonly accountId: string; readonly emailVerified: boolean }
+      readonly sessionExpiresAt: string
+    }>(resolve => {
+      resolveFirstSignIn = resolve
+    })
+
+    const api = createStubAccountTransport({
+      signInWithPassword: vi.fn().mockReturnValue(firstSignInPromise),
+    })
+    const queryClient = createAppQueryClient()
+    queryClient.setQueryData(createSessionScopedKey('acct-a', 'account-session'), {
+      accountId: 'acct-a',
+      emailVerified: true,
+    })
+
+    function ScopeObserver() {
+      const { sessionScope } = useSessionBoundary()
+      return <output data-testid="observed-scope">{sessionScope}</output>
+    }
+
+    function Harness({ showEntry }: { readonly showEntry: boolean }) {
+      return (
+        <>
+          <ScopeObserver />
+          {showEntry ? <AccountEntryView api={api} /> : null}
+        </>
+      )
+    }
+
+    const { rerender } = renderWithAppProviders(<Harness showEntry />, {
+      initialSessionScope: 'acct-a',
+      queryClient,
+    })
+
+    await user.type(screen.getByLabelText(/^Email/i), 'b@example.org')
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+
+    // Unmount form before sign-in settles
+    rerender(
+      <NuqsTestingAdapter searchParams="">
+        <CoreAppProviders initialSessionScope="acct-a" queryClient={queryClient}>
+          <Harness showEntry={false} />
+        </CoreAppProviders>
+      </NuqsTestingAdapter>,
+    )
+
+    resolveFirstSignIn({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      session: { accountId: 'acct-b', emailVerified: true },
+      sessionExpiresAt: '2027-01-05T00:00:00Z',
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('observed-scope')).toHaveTextContent('acct-b')
+    })
+    expect(
+      queryClient.getQueryData(createSessionScopedKey('acct-a', 'account-session')),
+    ).toBeUndefined()
+
+    // Superseded in-flight sign-in must NOT overwrite newer session scope
+    let resolveStaleSignIn!: (value: {
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly session: { readonly accountId: string; readonly emailVerified: boolean }
+      readonly sessionExpiresAt: string
+    }) => void
+    const staleApi = createStubAccountTransport({
+      signInWithPassword: vi.fn().mockReturnValue(
+        new Promise(resolve => {
+          resolveStaleSignIn = resolve
+        }),
+      ),
+    })
+
+    const staleView = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <AccountEntryView api={staleApi} />
+      </>,
+      { initialSessionScope: 'acct-current' },
+    )
+    const emailInputs = screen.getAllByLabelText(/^Email/i)
+    const pwInputs = screen.getAllByLabelText(/^Kata sandi/i)
+    await user.type(emailInputs.at(-1)!, 'stale@example.org')
+    await user.type(pwInputs.at(-1)!, 'sandi-aman-2027')
+    await user.click(screen.getAllByRole('button', { name: 'Masuk' }).at(-1)!)
+
+    // A newer auth operation supersedes the pending sign-in
+    beginAccountAuthOperation()
+    resolveStaleSignIn({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      session: { accountId: 'acct-stale-overwrite', emailVerified: true },
+      sessionExpiresAt: '2027-01-05T00:00:00Z',
+    })
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId('observed-scope').at(-1)).toHaveTextContent('acct-current')
+    })
+    staleView.unmount()
+  })
+
+  it('allows Go-validAccountEmail addresses with embedded U+00A0 to reach sign-in and password-reset APIs', async () => {
+    const user = userEvent.setup()
+    const nbspEmail = 'nala\u00A0studio@example.org'
+
+    const signInWithPassword = vi.fn().mockResolvedValue({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      session: { accountId: '10000000-0000-4000-8000-000000000099', emailVerified: true },
+      sessionExpiresAt: '2027-01-05T00:00:00Z',
+    })
+    const entryView = renderWithAppProviders(
+      <AccountEntryView
+        api={createStubAccountTransport({ signInWithPassword })}
+        onNavigate={vi.fn()}
+      />,
+    )
+    await user.type(screen.getByLabelText(/^Email/i), nbspEmail)
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+    await waitFor(() => {
+      expect(signInWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email: nbspEmail }))
+    })
+    entryView.unmount()
+
+    const requestPasswordReset = vi.fn().mockResolvedValue({ accepted: true })
+    renderWithAppProviders(
+      <PasswordResetView api={createStubAccountTransport({ requestPasswordReset })} />,
+    )
+    await user.type(screen.getByLabelText(/^Email/i), nbspEmail)
+    await user.click(screen.getByRole('button', { name: 'Kirim tautan reset' }))
+    await waitFor(() => {
+      expect(requestPasswordReset).toHaveBeenCalledWith(
+        expect.objectContaining({ email: nbspEmail }),
+      )
+    })
+  })
+
+  it('ignores stale password-reset token A errors after replacement token B arrives via hashchange', async () => {
+    const user = userEvent.setup()
+    let rejectTokenA!: (error: Error) => void
+    const confirmPasswordReset = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectTokenA = reject
+          }),
+      )
+      .mockResolvedValueOnce({
+        passwordReset: true,
+        returnTo: { fallbackApplied: false, path: '/dashboard' },
+        sessionsRevoked: true,
+        signInRequired: true,
+      })
+
+    window.history.replaceState(null, '', '/auth/password-reset#token=reset-token-A')
+    renderWithAppProviders(
+      <PasswordResetView api={createStubAccountTransport({ confirmPasswordReset })} />,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Buat kata sandi baru' })).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/^Kata sandi baru/i), 'sandi-baru-aman-2027')
+    await user.type(screen.getByLabelText(/^Ulangi kata sandi baru/i), 'sandi-baru-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Simpan kata sandi baru' }))
+
+    // Replacement token B arrives while token A's confirmation is still in-flight
+    window.history.replaceState(null, '', '/auth/password-reset#token=reset-token-B')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe('')
+      expect(screen.getByRole('button', { name: 'Simpan kata sandi baru' })).toBeEnabled()
+    })
+
+    // Token A rejects after token B is already active -> must NOT clear token B or show token error
+    rejectTokenA(
+      new ApiError({
+        code: 'invalid_password_reset_token',
+        status: 422,
+        title: 'Unprocessable Entity',
+      }),
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Buat kata sandi baru' })).toBeInTheDocument()
+    })
+    expect(
+      screen.queryByRole('heading', { name: 'Tautan reset tidak valid' }),
+    ).not.toBeInTheDocument()
+
+    // Submitting now uses replacement token B and succeeds
+    await user.click(screen.getByRole('button', { name: 'Simpan kata sandi baru' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Semua sesi aktif sudah dicabut' }),
+    ).toBeInTheDocument()
+    expect(confirmPasswordReset).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ token: 'reset-token-B' }),
+    )
   })
 })

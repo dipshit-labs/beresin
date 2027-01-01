@@ -58,7 +58,7 @@ export const accountAuthMessages = {
       unverifiedBanner: {
         title: 'Verifikasi email belum selesai',
         description:
-          'Email akun ini belum terverifikasi. Verifikasi emailmu dulu sebelum mengirim brief baru.',
+          'Email akun ini belum terverifikasi. Selesaikan verifikasi email agar status akunmu lengkap dan pemulihan kata sandi berjalan lancar.',
       },
     },
     entry: {
@@ -71,7 +71,7 @@ export const accountAuthMessages = {
       subtitleRegister: 'Pendaftaran akun baru dengan kata sandi saat ini masih terbatas.',
       briefStrip: {
         filesReady: '{count} file siap',
-        title: 'Masuk dulu untuk kirim brief',
+        title: 'Kembali ke draf brief setelah masuk',
         description:
           'Draf brief tetap tersimpan di browser ini. Brief baru terkirim setelah kamu klik Kirim brief.',
       },
@@ -99,12 +99,13 @@ export const accountAuthMessages = {
       },
       reasons: {
         signedOut: 'Kamu sudah keluar dari sesi akun ini.',
-        unverified: 'Verifikasi emailmu dulu sebelum mengirim brief.',
         verified: 'Emailmu sudah terverifikasi. Masuk dengan kata sandi untuk melanjutkan.',
         passwordReset:
           'Kata sandi sudah diperbarui dan semua sesi lama dicabut. Masuk ulang dengan kata sandi barumu.',
         sessionExpired:
           'Sesi akunmu sudah habis. Masuk ulang untuk melanjutkan. Draf brief tetap aman.',
+        unverified:
+          'Email akunmu belum terverifikasi. Selesaikan verifikasi email dari kotak masukmu.',
       },
       tabs: {
         ariaLabel: 'Pilih masuk atau daftar',
@@ -246,7 +247,7 @@ export const accountAuthMessages = {
         resendSuccess: 'Tautan verifikasi baru sudah dikirim ke emailmu. Tautan berlaku 24 jam.',
         switchAccountAction: 'Ganti akun atau masuk ulang',
         description:
-          'Buka tautan verifikasi sekali pakai dari kotak masukmu (berlaku 24 jam) supaya akunmu siap mengirim brief.',
+          'Buka tautan verifikasi sekali pakai dari kotak masukmu (berlaku 24 jam) untuk menyelesaikan verifikasi email akunmu.',
       },
     },
   },

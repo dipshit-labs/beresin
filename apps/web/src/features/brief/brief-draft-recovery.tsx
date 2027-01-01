@@ -128,14 +128,14 @@ export function SavedBriefAttachmentsSection({
   hasError = false,
   onRemove,
   onReplace,
-  replacingFileId,
+  replacingFileIds,
   savedAttachments,
 }: {
   readonly disabled: boolean
   readonly errorId?: string
   readonly firstExpiredInputRef?: RefObject<HTMLInputElement | null>
   readonly hasError?: boolean
-  readonly replacingFileId: string | null
+  readonly replacingFileIds: ReadonlySet<string>
   readonly savedAttachments: readonly SavedBriefAttachmentClaim[]
   readonly onRemove: (fileId: string) => void
   readonly onReplace: (fileId: string, file: File) => void
@@ -170,7 +170,7 @@ export function SavedBriefAttachmentsSection({
               errorId={errorId}
               firstExpiredInputRef={firstExpiredInputRef}
               hasError={hasError}
-              isReplacing={replacingFileId === item.fileId}
+              isReplacing={replacingFileIds.has(item.fileId)}
               item={item}
               valid={valid}
               onRemove={onRemove}

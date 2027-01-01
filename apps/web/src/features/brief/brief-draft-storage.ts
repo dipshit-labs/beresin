@@ -211,19 +211,19 @@ export function saveBriefDraft(
   if (!storage) {
     return
   }
-  if (!hasRecoverableBriefContent(values, attachments)) {
-    storage.removeItem(draftKey(designerSlug, serviceSlug))
-    return
-  }
-  const payload: SavedBriefDraft = {
-    attachments,
-    updatedAt: new Date().toISOString(),
-    values,
-  }
   try {
+    if (!hasRecoverableBriefContent(values, attachments)) {
+      storage.removeItem(draftKey(designerSlug, serviceSlug))
+      return
+    }
+    const payload: SavedBriefDraft = {
+      attachments,
+      updatedAt: new Date().toISOString(),
+      values,
+    }
     storage.setItem(draftKey(designerSlug, serviceSlug), JSON.stringify(payload))
   } catch {
-    // Ignore storage quota restrictions without blocking form entry.
+    // Ignore storage quota or access restrictions without blocking form entry.
   }
 }
 

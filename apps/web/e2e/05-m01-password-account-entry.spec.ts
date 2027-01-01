@@ -663,7 +663,7 @@ test.describe('Flow 5: M01.6 Password Account Entry, Verification, Recovery, and
 
       await ctxB.page.getByRole('link', { name: 'Masuk akun' }).click()
       await expect(ctxB.page).toHaveURL(/\/auth\?returnTo=/)
-      await expect(ctxB.page.getByText('Masuk dulu untuk kirim brief')).toBeVisible()
+      await expect(ctxB.page.getByText('Kembali ke draf brief setelah masuk')).toBeVisible()
 
       await ctxB.page.getByLabel(/^Email/i).fill(email)
       await ctxB.page.getByLabel(/^Kata sandi/i).fill(updatedPassword)
@@ -683,17 +683,19 @@ test.describe('Flow 5: M01.6 Password Account Entry, Verification, Recovery, and
       expect((await readSessionStatus(ctxB.page)).status).toBe(401)
 
       // 10. Reflow at 1440, 1024, 768, 320 px under normal & reduced motion (0px horizontal overflow)
+      const reflowRoutes = [
+        { heading: 'Masuk ke Beresin', route: '/auth' },
+        { heading: 'Daftar akun Beresin', route: '/auth?tab=register' },
+        { heading: 'Atur ulang kata sandi', route: '/auth/password-reset' },
+        { heading: 'Sesi akunmu sudah habis', route: '/dashboard' },
+      ] as const
       for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         await ctxB.page.emulateMedia({ reducedMotion })
         for (const width of REFLOW_WIDTHS) {
           await ctxB.page.setViewportSize({ height: 844, width })
-          for (const route of [
-            '/auth',
-            '/auth?tab=register',
-            '/auth/password-reset',
-            '/dashboard',
-          ]) {
+          for (const { heading, route } of reflowRoutes) {
             await ctxB.page.goto(route)
+            await expect(ctxB.page.getByRole('heading', { name: heading })).toBeVisible()
             const overflow = await ctxB.page.evaluate(
               () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
             )

@@ -43,7 +43,11 @@ import {
   ACCOUNT_OUTLINE_LINK_CLASS,
   accountBadgeClass,
 } from './account-ui'
-import { useAccountV2Client } from './use-account-v2-client'
+import {
+  beginAccountAuthOperation,
+  isLatestAccountAuthOperation,
+  useAccountV2Client,
+} from './use-account-v2-client'
 
 export type AuthEntryReason =
   | 'password_reset'
@@ -403,6 +407,7 @@ function AccountEntryViewContent({
 
     setSubmitting(true)
     setLiveMessage(t('loginForm.liveChecking'))
+    const authOpId = beginAccountAuthOperation()
 
     try {
       const result = await client.signInWithPassword({
@@ -411,12 +416,16 @@ function AccountEntryViewContent({
         ...(rawReturnCandidate ? { returnTo: rawReturnCandidate } : {}),
       })
 
+      // Reconcile the shared root session boundary even if this form unmounted while in-flight,
+      // unless a newer authentication operation has already superseded this response.
+      if (isLatestAccountAuthOperation(authOpId)) {
+        activateSessionScope(result.session.accountId)
+        void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
+      }
+
       if (!mountedRef.current) {
         return
       }
-
-      activateSessionScope(result.session.accountId)
-      void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
 
       const verifiedDestination = resolveSafeReturnPath(result.returnTo.path)
       const fallbackTriggered =

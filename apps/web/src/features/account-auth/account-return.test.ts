@@ -98,11 +98,15 @@ describe('account-return helpers', () => {
     expect(validateNewPasswordPolicy('    \u2028password1234')).not.toBeNull()
   })
 
-  it('validates account emails safely', () => {
+  it('validates account emails safely and matches Go validAccountEmail syntax', () => {
     expect(isValidAccountEmail('nadia@studio.id')).toBe(true)
+    expect(isValidAccountEmail('nala\u00A0studio@example.org')).toBe(true)
     expect(isValidAccountEmail('not-an-email')).toBe(false)
     expect(isValidAccountEmail('a@b')).toBe(false)
+    expect(isValidAccountEmail('a@.studio.id')).toBe(false)
+    expect(isValidAccountEmail('a@studio.id.')).toBe(false)
     expect(isValidAccountEmail('has space@studio.id')).toBe(false)
+    expect(isValidAccountEmail('has\ttab@studio.id')).toBe(false)
   })
 
   it('returns none safely when window is unavailable', () => {

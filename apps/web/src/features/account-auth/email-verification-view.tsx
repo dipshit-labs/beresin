@@ -36,7 +36,7 @@ import {
   ACCOUNT_PRIMARY_LINK_CLASS,
   accountBadgeClass,
 } from './account-ui'
-import { useAccountV2Client } from './use-account-v2-client'
+import { beginAccountAuthOperation, useAccountV2Client } from './use-account-v2-client'
 
 export interface EmailVerificationViewProps {
   readonly api?: AccountV2Transport
@@ -526,13 +526,14 @@ function EmailVerificationViewContent({
       const normalizedReturnTo = normalizeReturnToRequestInput(rawReturn)
       try {
         const result = await confirmTokenOnce(client, activeToken, normalizedReturnTo)
-        if (cancelled || !mountedRef.current) {
-          return
-        }
+        beginAccountAuthOperation()
         if (result.sessionActive) {
           void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
         } else {
           clearSessionBoundary()
+        }
+        if (cancelled || !mountedRef.current) {
+          return
         }
         const safeDest = resolveSafeReturnPath(result.returnTo.path, {
           allowPrivate: result.sessionActive,

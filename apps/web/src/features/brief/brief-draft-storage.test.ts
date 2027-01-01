@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   clearBriefDraft,
@@ -44,6 +44,7 @@ describe('brief-draft-storage', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     storageMap.clear()
     Reflect.deleteProperty(globalThis, 'window')
   })
@@ -115,5 +116,28 @@ describe('brief-draft-storage', () => {
 
     clearBriefDraft('demo-studio', 'poster-acara')
     expect(loadBriefDraft('demo-studio', 'poster-acara')).toBeNull()
+  })
+
+  it('ignores storage removeItem failures when persisting an empty draft', () => {
+    const removeSpy = vi.spyOn(mockSessionStorage, 'removeItem').mockImplementation(() => {
+      throw new DOMException('Storage disabled', 'SecurityError')
+    })
+
+    expect(() =>
+      saveBriefDraft(
+        'demo-studio',
+        'poster-acara',
+        {
+          answers: {},
+          budgetInput: '',
+          clientEmail: '',
+          clientName: '',
+          description: '',
+          preferredDeadline: '',
+        },
+        [],
+      ),
+    ).not.toThrow()
+    expect(removeSpy).toHaveBeenCalledTimes(1)
   })
 })

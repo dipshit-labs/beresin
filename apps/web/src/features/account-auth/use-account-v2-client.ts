@@ -7,6 +7,25 @@ import { useMemo } from 'react'
 import { createAccountV2Transport } from '@/lib/api/account-v2'
 import { useHttpV2Transport } from '@/providers'
 
+let latestAccountAuthOperationSeq = 0
+
+/**
+ * Marks the start of a new Account auth state mutation (sign-in, sign-out, verification, or
+ * password reset) so stale responses from superseded in-flight requests cannot overwrite newer
+ * shared session state.
+ */
+export function beginAccountAuthOperation(): number {
+  latestAccountAuthOperationSeq += 1
+  return latestAccountAuthOperationSeq
+}
+
+/**
+ * Reports whether `operationId` is still the latest Account auth state mutation.
+ */
+export function isLatestAccountAuthOperation(operationId: number): boolean {
+  return operationId === latestAccountAuthOperationSeq
+}
+
 /**
  * Returns an Account HTTP v2 client backed by the shared `SessionBoundaryProvider` transport, or an
  * explicit override supplied in unit/component tests.

@@ -38,7 +38,7 @@ import {
   ACCOUNT_PRIMARY_LINK_CLASS,
   accountBadgeClass,
 } from './account-ui'
-import { useAccountV2Client } from './use-account-v2-client'
+import { beginAccountAuthOperation, useAccountV2Client } from './use-account-v2-client'
 
 export interface ClientDashboardViewProps {
   readonly api?: AccountV2Transport
@@ -140,10 +140,12 @@ function ClientDashboardViewContent({
       })
     },
     onMutate: () => {
+      beginAccountAuthOperation()
       setSignOutError(null)
       setLiveMessage(t('signOutDialog.liveEnding'))
     },
     onSuccess: () => {
+      beginAccountAuthOperation()
       setSignOutDialogOpen(false)
       setSessionEnded(true)
       clearSessionBoundary()

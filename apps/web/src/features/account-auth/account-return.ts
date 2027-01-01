@@ -284,9 +284,25 @@ export function validateNewPasswordPolicy(password: string): string | null {
   return null
 }
 
+function hasAsciiControlOrSpace(value: string): boolean {
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0
+    if (code <= 0x20 || code === 0x7f) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Matches Go `validAccountEmail` (`apps/api/internal/auth/account_entry.go` + `email.go`): up to
+ * 254 Unicode code points after trimming, no ASCII control/whitespace characters (preserving RFC
+ * 6532 UTF-8 runes such as embedded U+00A0 accepted by Go's `net/mail`), single `@` with non-empty
+ * local part, and a dotted domain without leading/trailing dots.
+ */
 export function isValidAccountEmail(email: string): boolean {
   const trimmed = email.trim()
-  if (!trimmed || trimmed.length > 254 || /\s/.test(trimmed)) {
+  if (!trimmed || [...trimmed].length > 254 || hasAsciiControlOrSpace(trimmed)) {
     return false
   }
   const atIndex = trimmed.indexOf('@')
@@ -294,6 +310,5 @@ export function isValidAccountEmail(email: string): boolean {
     return false
   }
   const domain = trimmed.slice(atIndex + 1)
-  const dotIndex = domain.lastIndexOf('.')
-  return dotIndex > 0 && dotIndex < domain.length - 1
+  return domain.includes('.') && !domain.startsWith('.') && !domain.endsWith('.')
 }

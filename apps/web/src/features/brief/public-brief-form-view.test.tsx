@@ -491,4 +491,345 @@ describe('PublicBriefFormView', () => {
     expect(createUploadSpy).toHaveBeenCalledTimes(1)
     expect(submitSpy).toHaveBeenCalledTimes(2)
   })
+
+  it('retains unuploaded files when a later upload fails so retry uploads the failed file and submits both claims', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport()
+    const origCreateUpload = api.createBriefUpload.bind(api)
+    let bAttempts = 0
+    const createUploadSpy = vi
+      .spyOn(api, 'createBriefUpload')
+      .mockImplementation(async (designer, service, payload) => {
+        if (payload.fileName === 'b.png') {
+          bAttempts += 1
+          if (bAttempts === 1) {
+            throw new ApiError({
+              code: 'service_unavailable',
+              detail: 'Temporary upload outage.',
+              status: 503,
+              title: 'Service Unavailable',
+            })
+          }
+        }
+        return origCreateUpload(designer, service, payload)
+      })
+    const submitSpy = vi.spyOn(api, 'submitBrief')
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Rina')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'rina@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Maskot untuk dua varian stiker')
+
+    const fileInput = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    const fileA = new File(['aaa'], 'a.png', { type: 'image/png' })
+    const fileB = new File(['bbb'], 'b.png', { type: 'image/png' })
+    await user.upload(fileInput, [fileA, fileB])
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+
+    // A is promoted to saved attachments, while failed B stays selected in the dropzone
+    expect(await screen.findByText('Siap dipakai')).toBeInTheDocument()
+    expect(screen.getByText('a.png')).toBeInTheDocument()
+    expect(screen.getByText('b.png')).toBeInTheDocument()
+    expect(submitSpy).not.toHaveBeenCalled()
+
+    // Retry uploads ONLY B and submits BOTH A and B claims
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    expect(await screen.findByText('Brief Anda telah diterima')).toBeInTheDocument()
+    expect(createUploadSpy).toHaveBeenCalledTimes(3) // A (1st), B fail (2nd), B retry (3rd)
+    expect(submitSpy).toHaveBeenCalledWith(
+      MOCK_DESIGNER_SLUG,
+      'ilustrasi-maskot',
+      expect.objectContaining({
+        attachments: [
+          expect.objectContaining({ claimToken: expect.any(String), fileId: expect.any(String) }),
+          expect.objectContaining({ claimToken: expect.any(String), fileId: expect.any(String) }),
+        ],
+      }),
+    )
+  })
+
+  it('renders a stable error target and focuses the replacement input after a saved claim expires while idle', async () => {
+    const user = userEvent.setup()
+    let currentNow = Date.parse('2026-12-24T00:00:00Z')
+    vi.spyOn(Date, 'now').mockImplementation(() => currentNow)
+    const api = createMockApiTransport({ now: () => currentNow })
+
+    saveBriefDraft(
+      MOCK_DESIGNER_SLUG,
+      'ilustrasi-maskot',
+      {
+        answers: {},
+        budgetInput: '',
+        clientEmail: 'dina@example.org',
+        clientName: 'Dina',
+        description: 'Ilustrasi karakter bergaya hangat untuk avatar kanal.',
+        preferredDeadline: '',
+      },
+      [
+        {
+          claimExpiresAt: new Date(currentNow + 60_000).toISOString(),
+          claimToken: 'initially-valid-claim',
+          contentType: 'image/png',
+          fileId: 'file-expires-idle',
+          fileName: 'idle-expire.png',
+          sizeBytes: 12_000,
+        },
+      ],
+    )
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByText('idle-expire.png')).toBeInTheDocument()
+    expect(screen.getByText('Siap dipakai')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Unggah ulang idle-expire.png')).not.toBeInTheDocument()
+
+    // Claim expires while the form sits idle (upload slots remain: 1 of 5 saved)
+    currentNow += 90_000
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+
+    const replaceInput = await screen.findByLabelText('Unggah ulang idle-expire.png')
+    const errorNode = document.getElementById('brief-saved-attachments-error')
+    expect(errorNode).not.toBeNull()
+    expect(replaceInput).toHaveAttribute('aria-describedby', 'brief-saved-attachments-error')
+    expect(replaceInput).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => {
+      expect(replaceInput).toHaveFocus()
+    })
+  })
+
+  it('rechecks saved claims after new uploads settle and preserves fresh uploads if a saved claim expired mid-upload', async () => {
+    const user = userEvent.setup()
+    let currentNow = Date.parse('2026-12-24T00:00:00Z')
+    vi.spyOn(Date, 'now').mockImplementation(() => currentNow)
+    const api = createMockApiTransport({ now: () => currentNow })
+    const origCreateUpload = api.createBriefUpload.bind(api)
+
+    vi.spyOn(api, 'createBriefUpload').mockImplementation(async (designer, service, payload) => {
+      currentNow += 25_000
+      return origCreateUpload(designer, service, payload)
+    })
+    const submitSpy = vi.spyOn(api, 'submitBrief')
+
+    saveBriefDraft(
+      MOCK_DESIGNER_SLUG,
+      'ilustrasi-maskot',
+      {
+        answers: {},
+        budgetInput: '',
+        clientEmail: 'dina@example.org',
+        clientName: 'Dina',
+        description: 'Ilustrasi karakter bergaya hangat untuk avatar kanal.',
+        preferredDeadline: '',
+      },
+      [
+        {
+          // 20s left -> passes 15s initial buffer, expires after 25s new upload
+          claimExpiresAt: new Date(currentNow + 20_000).toISOString(),
+          claimToken: 'saved-expiring-mid-upload',
+          contentType: 'image/png',
+          fileId: 'file-saved-20s',
+          fileName: 'saved-20s.png',
+          sizeBytes: 12_000,
+        },
+      ],
+    )
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByText('saved-20s.png')).toBeInTheDocument()
+    const fileInput = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(fileInput, [new File(['fresh'], 'new-upload.png', { type: 'image/png' })])
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+
+    expect(await screen.findByLabelText('Unggah ulang saved-20s.png')).toBeInTheDocument()
+    expect(screen.getByText('new-upload.png')).toBeInTheDocument()
+    expect(submitSpy).not.toHaveBeenCalled()
+  })
+
+  it('invalidates only targeted rejected saved claims on brief_upload_claim_invalid and makes generic rejected claims replaceable', async () => {
+    const user = userEvent.setup()
+    const now = Date.now()
+    const api = createMockApiTransport()
+
+    // Reserve a real claim for the unaffected file so retry succeeds cleanly
+    const keepFile = new File(['%PDF-1.7'], 'keep.pdf', { type: 'application/pdf' })
+    const keepRes = await api.createBriefUpload(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot', {
+      contentType: 'application/pdf',
+      fileName: 'keep.pdf',
+      sizeBytes: keepFile.size,
+    })
+    await api.uploadFileToPresignedUrl(keepRes.upload, keepFile)
+
+    const submitSpy = vi.spyOn(api, 'submitBrief').mockRejectedValueOnce(
+      new ApiError({
+        code: 'brief_upload_claim_invalid',
+        detail: 'Claim at /attachments/1 is invalid.',
+        errors: [{ message: 'Invalid claim', pointer: '/attachments/1' }],
+        status: 422,
+        title: 'Unprocessable Entity',
+      }),
+    )
+
+    saveBriefDraft(
+      MOCK_DESIGNER_SLUG,
+      'ilustrasi-maskot',
+      {
+        answers: {},
+        budgetInput: '',
+        clientEmail: 'raka@example.org',
+        clientName: 'Raka',
+        description: 'Ilustrasi karakter dengan dua lampiran tersimpan.',
+        preferredDeadline: '',
+      },
+      [
+        {
+          claimExpiresAt: new Date(now + 20 * 60 * 1000).toISOString(),
+          claimToken: keepRes.claimToken,
+          contentType: 'application/pdf',
+          fileId: keepRes.upload.fileId,
+          fileName: 'keep.pdf',
+          sizeBytes: keepFile.size,
+        },
+        {
+          claimExpiresAt: new Date(now + 20 * 60 * 1000).toISOString(),
+          claimToken: 'stale-server-rejected-claim',
+          contentType: 'image/png',
+          fileId: 'file-rejected-only',
+          fileName: 'rejected.png',
+          sizeBytes: 90_000,
+        },
+      ],
+    )
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByText('keep.pdf')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+
+    // Only rejected.png becomes replaceable; keep.pdf stays valid
+    const replaceRejected = await screen.findByLabelText('Unggah ulang rejected.png')
+    expect(screen.queryByLabelText('Unggah ulang keep.pdf')).not.toBeInTheDocument()
+    expect(screen.getByText('Siap dipakai')).toBeInTheDocument()
+
+    await user.upload(replaceRejected, new File(['fresh-ok'], 'fixed.png', { type: 'image/png' }))
+    expect(await screen.findByText('fixed.png')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    expect(await screen.findByText('Brief Anda telah diterima')).toBeInTheDocument()
+    expect(submitSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('tracks concurrent expired-attachment replacements independently without re-enabling row A when row B starts', async () => {
+    const user = userEvent.setup()
+    const now = Date.now()
+    const api = createMockApiTransport()
+    const origCreateUpload = api.createBriefUpload.bind(api)
+
+    let releaseA!: () => void
+    let releaseB!: () => void
+    vi.spyOn(api, 'createBriefUpload').mockImplementation(async (designer, service, payload) => {
+      const res = await origCreateUpload(designer, service, payload)
+      if (payload.fileName === 'replace-a.png') {
+        await new Promise<void>(resolve => {
+          releaseA = resolve
+        })
+      } else if (payload.fileName === 'replace-b.png') {
+        await new Promise<void>(resolve => {
+          releaseB = resolve
+        })
+      }
+      return res
+    })
+
+    saveBriefDraft(
+      MOCK_DESIGNER_SLUG,
+      'ilustrasi-maskot',
+      {
+        answers: {},
+        budgetInput: '',
+        clientEmail: 'raka@example.org',
+        clientName: 'Raka',
+        description: 'Dua lampiran kedaluwarsa yang diganti bersamaan.',
+        preferredDeadline: '',
+      },
+      [
+        {
+          claimExpiresAt: new Date(now - 60_000).toISOString(),
+          claimToken: 'expired-a',
+          contentType: 'image/png',
+          fileId: 'file-exp-a',
+          fileName: 'exp-a.png',
+          sizeBytes: 10_000,
+        },
+        {
+          claimExpiresAt: new Date(now - 60_000).toISOString(),
+          claimToken: 'expired-b',
+          contentType: 'image/png',
+          fileId: 'file-exp-b',
+          fileName: 'exp-b.png',
+          sizeBytes: 10_000,
+        },
+      ],
+    )
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    const inputA = await screen.findByLabelText('Unggah ulang exp-a.png')
+    const inputB = screen.getByLabelText('Unggah ulang exp-b.png')
+
+    await user.upload(inputA, new File(['a1'], 'replace-a.png', { type: 'image/png' }))
+    expect(inputA).toBeDisabled()
+    expect(inputB).toBeEnabled()
+
+    // Starting B must NOT re-enable A
+    await user.upload(inputB, new File(['b1'], 'replace-b.png', { type: 'image/png' }))
+    expect(inputA).toBeDisabled()
+    expect(inputB).toBeDisabled()
+
+    // Completing A must NOT clear B's disabled state
+    releaseA()
+    expect(await screen.findByText('replace-a.png')).toBeInTheDocument()
+    expect(inputB).toBeDisabled()
+
+    releaseB()
+    expect(await screen.findByText('replace-b.png')).toBeInTheDocument()
+  })
 })

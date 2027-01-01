@@ -32,7 +32,7 @@ import {
   ACCOUNT_PRIMARY_LINK_CLASS,
   accountBadgeClass,
 } from './account-ui'
-import { useAccountV2Client } from './use-account-v2-client'
+import { beginAccountAuthOperation, useAccountV2Client } from './use-account-v2-client'
 
 export interface PasswordResetViewProps {
   readonly api?: AccountV2Transport
@@ -295,6 +295,7 @@ function PasswordResetViewContent({
 
   const mountedRef = useRef(true)
   const tokenRef = useRef<string | null>(initialToken?.trim() || null)
+  const tokenGenerationRef = useRef(0)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const emailInputRef = useRef<HTMLInputElement>(null)
   const newPasswordInputRef = useRef<HTMLInputElement>(null)
@@ -361,7 +362,9 @@ function PasswordResetViewContent({
         setReturnCandidate(extracted.returnTo)
       }
       if (extracted.queryTokenRejected && !initialToken?.trim()) {
+        tokenGenerationRef.current += 1
         tokenRef.current = null
+        setSubmitting(false)
         setStep({
           kind: 'token_error',
           message: t('tokenError.queryRejectedMessage'),
@@ -371,7 +374,9 @@ function PasswordResetViewContent({
       }
       const activeToken = initialToken?.trim() || extracted.token
       if (activeToken) {
+        tokenGenerationRef.current += 1
         tokenRef.current = activeToken
+        setSubmitting(false)
         setFormError(null)
         setPasswordErrors({})
         setStep({ kind: 'confirm' })
@@ -501,6 +506,7 @@ function PasswordResetViewContent({
       return
     }
 
+    const submitGeneration = tokenGenerationRef.current
     setSubmitting(true)
     setLiveMessage(t('confirmForm.liveSaving'))
 
@@ -510,13 +516,17 @@ function PasswordResetViewContent({
         token: activeToken,
         ...(normalizedReturnTo ? { returnTo: normalizedReturnTo } : {}),
       })
-      if (!mountedRef.current) {
+      // Password reset revoked all server sessions; invalidate local shared session state
+      // regardless of whether a newer fragment token replaced this form or the view unmounted.
+      beginAccountAuthOperation()
+      clearSessionBoundary()
+
+      if (!mountedRef.current || submitGeneration !== tokenGenerationRef.current) {
         return
       }
       tokenRef.current = null
       setNewPassword('')
       setConfirmPassword('')
-      clearSessionBoundary()
 
       const safeDest = resolveSafeReturnPath(result.returnTo.path, { allowPrivate: false })
       setStep({
@@ -528,11 +538,11 @@ function PasswordResetViewContent({
       })
       setLiveMessage(t('confirmForm.liveDone'))
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && submitGeneration === tokenGenerationRef.current) {
         handleConfirmError(error)
       }
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && submitGeneration === tokenGenerationRef.current) {
         setSubmitting(false)
       }
     }

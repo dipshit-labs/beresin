@@ -99,6 +99,53 @@ interface CachedAttachmentClaim {
   readonly expiresAtMs: number
 }
 
+interface SubmittedAttachmentRef {
+  readonly file?: File
+  readonly fileId: string
+  readonly source: 'fresh' | 'saved'
+}
+
+const EXPIRED_ATTACHMENTS_ERROR =
+  'Beberapa lampiran tersimpan sudah kedaluwarsa. Unggah ulang atau hapus lampiran yang kedaluwarsa tanpa mengganti lampiran valid lainnya.'
+
+const ATTACHMENT_INDEX_PATTERN = /(?:^|[/.])attachments[[./](\d+)\]?/i
+
+function addMatchingFileIds(
+  text: string,
+  submittedAttachments: readonly SubmittedAttachmentRef[],
+  target: Set<string>,
+) {
+  for (const candidate of submittedAttachments) {
+    if (text.includes(candidate.fileId)) {
+      target.add(candidate.fileId)
+    }
+  }
+}
+
+function extractRejectedAttachmentIds(
+  error: unknown,
+  submittedAttachments: readonly SubmittedAttachmentRef[],
+): ReadonlySet<string> {
+  const rejected = new Set<string>()
+  if (!isApiError(error) || submittedAttachments.length === 0) {
+    return rejected
+  }
+  for (const fieldError of error.errors) {
+    const indexMatch = ATTACHMENT_INDEX_PATTERN.exec(fieldError.pointer)
+    const idx = indexMatch ? Number.parseInt(indexMatch[1] ?? '', 10) : -1
+    const matched = idx >= 0 ? submittedAttachments[idx] : undefined
+    if (matched) {
+      rejected.add(matched.fileId)
+    }
+    addMatchingFileIds(fieldError.pointer, submittedAttachments, rejected)
+    addMatchingFileIds(fieldError.message, submittedAttachments, rejected)
+  }
+  if (error.detail) {
+    addMatchingFileIds(error.detail, submittedAttachments, rejected)
+  }
+  return rejected
+}
+
 const INTAKE_CLOSED_CODES = new Set([
   'intake_closed',
   'service_intake_closed',
@@ -490,7 +537,8 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [savedAttachments, setSavedAttachments] = useState<readonly SavedBriefAttachmentClaim[]>([])
   const [returnedFromAuth, setReturnedFromAuth] = useState(false)
-  const [replacingFileId, setReplacingFileId] = useState<string | null>(null)
+  const [replacingFileIds, setReplacingFileIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [expiredFocusSeq, setExpiredFocusSeq] = useState(0)
   const [draftHydrated, setDraftHydrated] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState<{
@@ -507,7 +555,17 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
   const firstExpiredInputRef = useRef<HTMLInputElement>(null)
   const mountedRef = useRef(true)
   const submitLockRef = useRef(false)
+  const savedAttachmentsRef = useRef<readonly SavedBriefAttachmentClaim[]>([])
+  const replacingIdsRef = useRef<Set<string>>(new Set())
   const uploadedClaimsRef = useRef<Map<File, CachedAttachmentClaim>>(new Map())
+
+  function updateSavedAttachments(
+    updater: (prev: readonly SavedBriefAttachmentClaim[]) => readonly SavedBriefAttachmentClaim[],
+  ) {
+    const next = updater(savedAttachmentsRef.current)
+    savedAttachmentsRef.current = next
+    setSavedAttachments(next)
+  }
 
   useEffect(() => {
     mountedRef.current = true
@@ -515,6 +573,12 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       mountedRef.current = false
     }
   }, [])
+
+  useEffect(() => {
+    if (expiredFocusSeq > 0) {
+      firstExpiredInputRef.current?.focus()
+    }
+  }, [expiredFocusSeq])
 
   useEffect(() => {
     let cancelled = false
@@ -527,7 +591,9 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
         }
         const restoredDraft = loadBriefDraft(designerSlug, serviceSlug)
         setValues(mergeRestoredBriefValues(data.briefQuestions, restoredDraft?.values ?? null))
-        setSavedAttachments(restoredDraft?.attachments ?? [])
+        const restoredAttachments = restoredDraft?.attachments ?? []
+        savedAttachmentsRef.current = restoredAttachments
+        setSavedAttachments(restoredAttachments)
         if (consumeReturnedFromAuth(designerSlug, serviceSlug)) {
           setReturnedFromAuth(true)
         }
@@ -679,7 +745,9 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     return entry
   }
 
-  async function uploadSelectedReferences(): Promise<BriefAttachmentClaim[]> {
+  async function uploadSelectedReferences(): Promise<
+    readonly { readonly claim: BriefAttachmentClaim; readonly file: File }[]
+  > {
     const entries: {
       readonly entry: CachedAttachmentClaim
       readonly file: File
@@ -702,20 +770,23 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       entries.push({ entry: fresh, file, index })
     }
 
-    const claims: BriefAttachmentClaim[] = []
+    const uploads: { readonly claim: BriefAttachmentClaim; readonly file: File }[] = []
     for (const item of entries) {
       if (item.entry.expiresAtMs - ATTACHMENT_CLAIM_EXPIRY_BUFFER_MS <= Date.now()) {
         const refreshed = await reserveAndUploadReference(item.file, item.index)
-        claims.push(refreshed.claim)
+        uploads.push({ claim: refreshed.claim, file: item.file })
       } else {
-        claims.push(item.entry.claim)
+        uploads.push({ claim: item.entry.claim, file: item.file })
       }
     }
 
-    return claims
+    return uploads
   }
 
   async function replaceExpiredSavedAttachment(targetFileId: string, file: File): Promise<void> {
+    if (replacingIdsRef.current.has(targetFileId)) {
+      return
+    }
     const validation = validateReplacementFile(file)
     if (!validation.contentType) {
       setFieldErrors(prev => ({
@@ -726,7 +797,8 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     }
     const { contentType } = validation
 
-    setReplacingFileId(targetFileId)
+    replacingIdsRef.current.add(targetFileId)
+    setReplacingFileIds(new Set(replacingIdsRef.current))
     setFieldErrors(prev => {
       const next = { ...prev }
       delete next.attachments
@@ -738,6 +810,17 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       if (!mountedRef.current) {
         return
       }
+      const targetExists = savedAttachmentsRef.current.some(item => item.fileId === targetFileId)
+      if (!targetExists) {
+        setSubmitError({
+          code: 'attachment_target_missing',
+          title: 'Lampiran asal tidak ditemukan',
+          message:
+            'Lampiran asal sudah berubah atau dihapus sebelum unggahan pengganti selesai, jadi penggantian tidak diterapkan.',
+        })
+        return
+      }
+
       const replacement: SavedBriefAttachmentClaim = {
         claimExpiresAt: reservation.claimExpiresAt,
         claimToken: reservation.claimToken,
@@ -746,7 +829,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
         fileName: file.name,
         sizeBytes: file.size,
       }
-      setSavedAttachments(prev => replaceAttachmentClaim(prev, targetFileId, replacement))
+      updateSavedAttachments(prev => replaceAttachmentClaim(prev, targetFileId, replacement))
       toast({
         description: `Lampiran ${file.name} diperbarui tanpa mengganti lampiran valid lainnya.`,
         title: 'Lampiran diperbarui',
@@ -763,8 +846,9 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
         title: normalized.title,
       })
     } finally {
+      replacingIdsRef.current.delete(targetFileId)
       if (mountedRef.current) {
-        setReplacingFileId(null)
+        setReplacingFileIds(new Set(replacingIdsRef.current))
       }
     }
   }
@@ -776,14 +860,13 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     }
 
     setSubmitError(null)
-    const { expired: expiredSaved, valid: validSaved } = partitionAttachmentClaims(savedAttachments)
+    const { expired: expiredSaved } = partitionAttachmentClaims(savedAttachmentsRef.current)
     if (expiredSaved.length > 0) {
       setFieldErrors(prev => ({
         ...prev,
-        attachments:
-          'Beberapa lampiran tersimpan sudah kedaluwarsa. Unggah ulang atau hapus lampiran yang kedaluwarsa tanpa mengganti lampiran valid lainnya.',
+        attachments: EXPIRED_ATTACHMENTS_ERROR,
       }))
-      firstExpiredInputRef.current?.focus()
+      setExpiredFocusSeq(prev => prev + 1)
       return
     }
 
@@ -798,14 +881,44 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     submitLockRef.current = true
     setSubmitting(true)
 
+    let submittedAttachments: readonly SubmittedAttachmentRef[] = []
+
     try {
-      const freshClaims = await uploadSelectedReferences()
+      const freshUploads = await uploadSelectedReferences()
       if (!mountedRef.current) {
         return
       }
+
+      const { expired: expiredAfterUpload, valid: validAfterUpload } = partitionAttachmentClaims(
+        savedAttachmentsRef.current,
+      )
+      if (expiredAfterUpload.length > 0) {
+        persistUploadedClaimsOnInterrupt()
+        setFieldErrors(prev => ({
+          ...prev,
+          attachments: EXPIRED_ATTACHMENTS_ERROR,
+        }))
+        setExpiredFocusSeq(prev => prev + 1)
+        return
+      }
+
+      submittedAttachments = [
+        ...validAfterUpload.map(
+          item => ({ fileId: item.fileId, source: 'saved' }) satisfies SubmittedAttachmentRef,
+        ),
+        ...freshUploads.map(
+          item =>
+            ({
+              file: item.file,
+              fileId: item.claim.fileId,
+              source: 'fresh',
+            }) satisfies SubmittedAttachmentRef,
+        ),
+      ]
+
       const attachmentClaims: BriefAttachmentClaim[] = [
-        ...toBriefAttachmentClaims(validSaved),
-        ...freshClaims,
+        ...toBriefAttachmentClaims(validAfterUpload),
+        ...freshUploads.map(item => item.claim),
       ]
 
       setUploadProgressLabel('Mengirim brief ke desainer…')
@@ -825,7 +938,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       }
 
       clearBriefDraft(designerSlug, serviceSlug)
-      setSavedAttachments([])
+      updateSavedAttachments(() => [])
       setReturnedFromAuth(false)
       setReceipt(createdReceipt)
       toast({
@@ -837,7 +950,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       if (!mountedRef.current) {
         return
       }
-      handleBriefSubmitError(error)
+      handleBriefSubmitError(error, submittedAttachments)
     } finally {
       submitLockRef.current = false
       if (mountedRef.current) {
@@ -852,6 +965,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       return
     }
     const promoted: SavedBriefAttachmentClaim[] = []
+    const promotedFiles = new Set<File>()
     const now = Date.now()
     for (const [file, entry] of uploadedClaimsRef.current.entries()) {
       if (entry.expiresAtMs - ATTACHMENT_CLAIM_EXPIRY_BUFFER_MS > now) {
@@ -863,33 +977,92 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
           fileName: file.name,
           sizeBytes: file.size,
         })
+        promotedFiles.add(file)
       }
     }
     if (promoted.length === 0) {
       return
     }
-    setSavedAttachments(prev => {
+    updateSavedAttachments(prev => {
       const existingIds = new Set(prev.map(item => item.fileId))
       const additions = promoted.filter(item => !existingIds.has(item.fileId))
       return additions.length > 0 ? [...prev, ...additions] : prev
     })
-    setSelectedFiles([])
-    uploadedClaimsRef.current.clear()
+    setSelectedFiles(prev => prev.filter(file => !promotedFiles.has(file)))
+    for (const file of promotedFiles) {
+      uploadedClaimsRef.current.delete(file)
+    }
   }
 
-  function handleBriefSubmitError(error: unknown) {
+  function invalidateRejectedClaims(
+    error: unknown,
+    submittedAttachments: readonly SubmittedAttachmentRef[],
+  ): boolean {
+    const identifiedIds = extractRejectedAttachmentIds(error, submittedAttachments)
+    const hasSpecificTargets = identifiedIds.size > 0
+    const rejectedIds = hasSpecificTargets
+      ? identifiedIds
+      : new Set(submittedAttachments.map(item => item.fileId))
+
+    if (!hasSpecificTargets) {
+      uploadedClaimsRef.current.clear()
+    } else {
+      for (const item of submittedAttachments) {
+        if (item.source === 'fresh' && item.file && rejectedIds.has(item.fileId)) {
+          uploadedClaimsRef.current.delete(item.file)
+        }
+      }
+      persistUploadedClaimsOnInterrupt()
+    }
+
+    const rejectedSavedIds = new Set(
+      submittedAttachments
+        .filter(item => item.source === 'saved' && rejectedIds.has(item.fileId))
+        .map(item => item.fileId),
+    )
+    if (rejectedSavedIds.size === 0) {
+      return false
+    }
+
+    const expiredIso = new Date(0).toISOString()
+    updateSavedAttachments(prev =>
+      prev.map(item =>
+        rejectedSavedIds.has(item.fileId) ? { ...item, claimExpiresAt: expiredIso } : item,
+      ),
+    )
+    return true
+  }
+
+  function handleBriefSubmitError(
+    error: unknown,
+    submittedAttachments: readonly SubmittedAttachmentRef[],
+  ) {
     const normalized = normalizeApiError(error, 'brief')
     if (isIntakeClosedError(error)) {
       setIntakeClosedDuringSubmit(true)
     }
+    let invalidatedSavedClaims = false
     if (shouldClearUploadClaims(error)) {
-      uploadedClaimsRef.current.clear()
+      invalidatedSavedClaims = invalidateRejectedClaims(error, submittedAttachments)
     } else {
       persistUploadedClaimsOnInterrupt()
     }
-    if (Object.keys(normalized.fieldErrors).length > 0) {
-      setFieldErrors(normalized.fieldErrors)
-      focusFirstInvalidField(normalized.fieldErrors)
+    const nextFieldErrors = invalidatedSavedClaims
+      ? {
+          ...normalized.fieldErrors,
+          attachments: normalized.fieldErrors.attachments ?? EXPIRED_ATTACHMENTS_ERROR,
+        }
+      : normalized.fieldErrors
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors)
+      if (
+        invalidatedSavedClaims &&
+        !Object.keys(normalized.fieldErrors).some(k => k !== 'attachments')
+      ) {
+        setExpiredFocusSeq(prev => prev + 1)
+      } else {
+        focusFirstInvalidField(nextFieldErrors)
+      }
     }
     setSubmitError({
       code: normalized.code,
@@ -1092,18 +1265,26 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
                   errorId="brief-saved-attachments-error"
                   firstExpiredInputRef={firstExpiredInputRef}
                   hasError={Boolean(fieldErrors.attachments)}
-                  replacingFileId={replacingFileId}
+                  replacingFileIds={replacingFileIds}
                   savedAttachments={savedAttachments}
                   onRemove={fileId =>
-                    setSavedAttachments(prev => prev.filter(entry => entry.fileId !== fileId))
+                    updateSavedAttachments(prev => prev.filter(entry => entry.fileId !== fileId))
                   }
                   onReplace={(fileId, file) => void replaceExpiredSavedAttachment(fileId, file)}
                 />
 
+                {fieldErrors.attachments ? (
+                  <p
+                    className="text-feedback-danger-fg text-xs font-medium"
+                    id="brief-saved-attachments-error"
+                  >
+                    {fieldErrors.attachments}
+                  </p>
+                ) : null}
+
                 {remainingDropzoneSlots > 0 ? (
                   <FileDropzone
                     disabled={!effectiveIntakeOpen || submitting}
-                    error={fieldErrors.attachments}
                     files={selectedFiles}
                     label="Unggah referensi proyek"
                     maxFiles={remainingDropzoneSlots}
@@ -1118,13 +1299,6 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
                       }
                     }}
                   />
-                ) : fieldErrors.attachments ? (
-                  <p
-                    className="text-feedback-danger-fg text-xs font-medium"
-                    id="brief-saved-attachments-error"
-                  >
-                    {fieldErrors.attachments}
-                  </p>
                 ) : null}
               </CardContent>
             </Card>
