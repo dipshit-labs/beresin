@@ -1,0 +1,889 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/screening/v2/screening.schema.json",
+  "title": "Screened execution limits and safe Analysis activity",
+  "description": "Defines mandatory Guardrail screening records, ordinary step accounting, the safe Designer-facing Analysis activity projection, and separate profile/limit proposals for Module #75 (issue #191). Reuses canonical messaging v2 schemas and never defines a second inference retry counter.",
+  "$defs": {
+    "ScreeningStage": {
+      "type": "string",
+      "enum": ["InitialInput", "RiskyToolResult", "AutonomousOutput"],
+      "description": "Mandatory Guardrail gate stages. InitialInput screens untrusted Brief and reply facts before main model dispatch. RiskyToolResult screens untrusted tool outputs (including Brief text and #186 ImageObservation results) before main model consumption. AutonomousOutput screens private recommendations or Clarification questions before persistence or publication."
+    },
+    "ScreeningVerdict": {
+      "type": "string",
+      "enum": ["Passed", "CorrectableRejection", "HardBlock", "Unavailable"],
+      "description": "Outcome of one Guardrail screening call. Only Passed unlocks the guarded boundary. HardBlock and Unavailable never permit bypass."
+    },
+    "ScreeningReasonCode": {
+      "type": "string",
+      "enum": [
+        "Timeout",
+        "ProviderUnavailable",
+        "RateLimited",
+        "InvalidStructuredOutput",
+        "CorrectableGuardrailRejection",
+        "HardSafetyBlock",
+        "AuthorizationDenied",
+        "StaleInput"
+      ]
+    },
+    "VisionEvidenceMetadata": {
+      "type": "object",
+      "description": "Minimal #186 Vision evidence terminology aligned with contracts/http/internal/v2 and analysis-result FileRegion without a page. Never grants business authority.",
+      "additionalProperties": false,
+      "required": [
+        "evidenceKind",
+        "trustLevel",
+        "businessAuthority",
+        "evidenceClass",
+        "contentType",
+        "source",
+        "region",
+        "embeddedInstructionDetected"
+      ],
+      "properties": {
+        "evidenceKind": { "const": "ImageObservation" },
+        "trustLevel": { "const": "UntrustedReferenceEvidence" },
+        "businessAuthority": { "const": "None" },
+        "evidenceClass": { "const": "Observation" },
+        "contentType": {
+          "type": "string",
+          "enum": ["image/png", "image/jpeg", "image/webp"]
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "const": "File" },
+            "id": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+            },
+            "revision": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            }
+          }
+        },
+        "region": {
+          "allOf": [
+            {
+              "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/FileRegion"
+            },
+            { "type": "object", "properties": { "page": false } }
+          ]
+        },
+        "embeddedInstructionDetected": { "type": "boolean" }
+      }
+    },
+    "ScreeningTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stage", "sourceKinds", "inputRevisionTag"],
+          "properties": {
+            "stage": { "const": "InitialInput" },
+            "sourceKinds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "Brief",
+                  "ClarificationReply",
+                  "DesignerInstruction",
+                  "ServicePolicy",
+                  "RequestFormField"
+                ]
+              }
+            },
+            "inputRevisionTag": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9._:-]+$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stage", "tool", "evidenceKind", "targetRevision"],
+          "properties": {
+            "stage": { "const": "RiskyToolResult" },
+            "tool": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/tool"
+            },
+            "evidenceKind": {
+              "type": "string",
+              "enum": ["BriefEvidence", "ImageObservation", "ToolResult"]
+            },
+            "targetRevision": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "visionMetadata": { "$ref": "#/$defs/VisionEvidenceMetadata" }
+          },
+          "if": {
+            "properties": { "evidenceKind": { "const": "ImageObservation" } }
+          },
+          "then": {
+            "required": ["visionMetadata"],
+            "properties": { "visionMetadata": true }
+          },
+          "else": { "properties": { "visionMetadata": false } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stage", "outputKind", "candidateRevision"],
+          "properties": {
+            "stage": { "const": "AutonomousOutput" },
+            "outputKind": {
+              "type": "string",
+              "enum": ["CompletedRecommendation", "ClarificationQuestions"]
+            },
+            "candidateRevision": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            }
+          }
+        }
+      ]
+    },
+    "ScreeningCheckRecord": {
+      "type": "object",
+      "description": "Internal worker durable record of one Guardrail screening execution. Never sent verbatim to the Designer or Client.",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "runId",
+        "commandId",
+        "operationId",
+        "stage",
+        "target",
+        "verdict",
+        "attemptNumber",
+        "isInitialScreening",
+        "durationMs"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "runId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commandId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "operationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "stage": { "$ref": "#/$defs/ScreeningStage" },
+        "target": { "$ref": "#/$defs/ScreeningTarget" },
+        "verdict": { "$ref": "#/$defs/ScreeningVerdict" },
+        "attemptNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "isInitialScreening": { "type": "boolean" },
+        "retryAttemptId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "reasonCode": { "$ref": "#/$defs/ScreeningReasonCode" },
+        "durationMs": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "internalRepairFeedback": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Worker-only concrete feedback returned for a CorrectableRejection repair. Must never enter safeMessage, logs, events, or Designer/Client projections."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "isInitialScreening": { "const": true } } },
+          "then": {
+            "properties": {
+              "attemptNumber": { "const": 1 },
+              "retryAttemptId": false
+            }
+          },
+          "else": {
+            "required": ["retryAttemptId"],
+            "properties": {
+              "attemptNumber": { "type": "integer", "minimum": 2 },
+              "retryAttemptId": true
+            }
+          }
+        },
+        {
+          "if": { "properties": { "verdict": { "const": "Passed" } } },
+          "then": {
+            "properties": {
+              "reasonCode": false,
+              "internalRepairFeedback": false
+            }
+          },
+          "else": {
+            "required": ["reasonCode"],
+            "properties": { "reasonCode": true }
+          }
+        },
+        {
+          "if": { "properties": { "verdict": { "const": "CorrectableRejection" } } },
+          "then": {
+            "properties": { "reasonCode": { "const": "CorrectableGuardrailRejection" } }
+          },
+          "else": {
+            "properties": { "internalRepairFeedback": false }
+          }
+        },
+        {
+          "if": { "properties": { "verdict": { "const": "HardBlock" } } },
+          "then": {
+            "properties": { "reasonCode": { "const": "HardSafetyBlock" } }
+          }
+        },
+        {
+          "if": { "properties": { "verdict": { "const": "Unavailable" } } },
+          "then": {
+            "properties": {
+              "reasonCode": {
+                "enum": [
+                  "Timeout",
+                  "ProviderUnavailable",
+                  "RateLimited",
+                  "InvalidStructuredOutput",
+                  "AuthorizationDenied",
+                  "StaleInput"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "StepRecord": {
+      "type": "object",
+      "description": "One accounted execution step inside an Analysis Run. Distinguishes ordinary model steps, initial screenings, scoped Go tool calls, #186 Vision inspections, and charged repeats against the canonical retry-budget ledger.",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "stepKind",
+        "operationId",
+        "deliveryNumber",
+        "retryBudgetSlotUsed",
+        "outcome"
+      ],
+      "properties": {
+        "sequence": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "stepKind": {
+          "type": "string",
+          "enum": [
+            "InferenceStep",
+            "InitialScreening",
+            "ScopedToolCall",
+            "VisionInspection",
+            "ExtraInferenceAttempt"
+          ]
+        },
+        "operationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "deliveryNumber": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "retryBudgetSlotUsed": { "type": "boolean" },
+        "retryAttemptId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "retryOrigin": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/retry-budget.schema.json#/properties/extraAttempts/items/properties/origin"
+        },
+        "retryReason": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/RetryableFailureCode"
+        },
+        "screeningStage": { "$ref": "#/$defs/ScreeningStage" },
+        "tool": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/tool"
+        },
+        "toolOrigin": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/origin"
+        },
+        "visionInspectionNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "Succeeded",
+            "Passed",
+            "CorrectableRejection",
+            "HardBlock",
+            "Unavailable",
+            "Denied",
+            "Stale",
+            "VisionLimitExceeded",
+            "StepCapExceeded",
+            "Timeout",
+            "InvalidStructuredOutput",
+            "RateLimited",
+            "ProviderUnavailable"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "stepKind": { "const": "ExtraInferenceAttempt" } } },
+          "then": {
+            "required": ["retryAttemptId", "retryOrigin", "retryReason"],
+            "properties": {
+              "retryBudgetSlotUsed": { "const": true },
+              "retryAttemptId": true,
+              "retryOrigin": true,
+              "retryReason": true
+            }
+          },
+          "else": {
+            "properties": {
+              "retryBudgetSlotUsed": { "const": false },
+              "retryAttemptId": false,
+              "retryOrigin": false,
+              "retryReason": false
+            }
+          }
+        },
+        {
+          "if": { "properties": { "stepKind": { "const": "InitialScreening" } } },
+          "then": {
+            "required": ["screeningStage"],
+            "properties": { "screeningStage": true }
+          }
+        },
+        {
+          "if": { "properties": { "stepKind": { "const": "ScopedToolCall" } } },
+          "then": {
+            "required": ["tool", "toolOrigin"],
+            "properties": { "tool": true, "toolOrigin": true }
+          }
+        },
+        {
+          "if": { "properties": { "stepKind": { "const": "VisionInspection" } } },
+          "then": {
+            "required": ["tool", "toolOrigin"],
+            "properties": {
+              "tool": { "const": "InspectReferenceImage" },
+              "toolOrigin": true
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "stepKind": { "const": "VisionInspection" },
+              "outcome": { "const": "Succeeded" }
+            }
+          },
+          "then": {
+            "required": ["visionInspectionNumber"],
+            "properties": { "visionInspectionNumber": true }
+          }
+        }
+      ]
+    },
+    "ExecutionAccounting": {
+      "type": "object",
+      "description": "Read-only accounting projection derived from the run step log and the single canonical retry-budget.schema.json ledger. Never stores a second mutable retry counter.",
+      "additionalProperties": false,
+      "required": [
+        "ordinaryStepsUsed",
+        "initialScreeningsUsed",
+        "scopedToolCallsUsed",
+        "visionInspectionsUsed",
+        "visionInspectionsLimit",
+        "queueDeliveryCount",
+        "sharedExtraAttemptsUsed",
+        "sharedExtraAttemptsLimit",
+        "sharedExtraAttemptsRemaining"
+      ],
+      "properties": {
+        "ordinaryStepsUsed": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "proposedOrdinaryStepLimit": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Optional reference to the unapproved proposed ordinary step cap. Null when omitted."
+        },
+        "initialScreeningsUsed": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "proposedInitialScreeningLimit": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Optional reference to the unapproved proposed initial screening cap. Null when omitted."
+        },
+        "scopedToolCallsUsed": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "visionInspectionsUsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Fresh #186 Vision inspections used across redeliveries. Separate from the shared two-extra-inference-call retry budget."
+        },
+        "visionInspectionsLimit": {
+          "type": "integer",
+          "const": 3,
+          "description": "Settled #186 cap: three fresh PNG/JPEG/WebP inspections per Analysis Run."
+        },
+        "queueDeliveryCount": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision",
+          "description": "PostgreSQL queue delivery count. Separate from inference attempts and retry budget credits."
+        },
+        "sharedExtraAttemptsUsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Derived strictly from retry-budget.extraAttempts.length."
+        },
+        "sharedExtraAttemptsLimit": {
+          "type": "integer",
+          "const": 2,
+          "description": "Settled #95 / messaging v2 cap: two extra inference calls total per Analysis Run."
+        },
+        "sharedExtraAttemptsRemaining": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Derived strictly as 2 - sharedExtraAttemptsUsed."
+        }
+      }
+    },
+    "ScreeningStageSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "status", "attemptCount", "blockedDispatchOrOutput"],
+      "properties": {
+        "stage": { "$ref": "#/$defs/ScreeningStage" },
+        "status": {
+          "type": "string",
+          "enum": ["NotRun", "Passed", "CorrectableRejection", "HardBlock", "Unavailable"]
+        },
+        "attemptCount": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "blockedDispatchOrOutput": { "type": "boolean" }
+      }
+    },
+    "SafeActivityItem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sequence",
+            "activityKind",
+            "tool",
+            "origin",
+            "status",
+            "durationMs",
+            "summary",
+            "warnings"
+          ],
+          "properties": {
+            "sequence": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "activityKind": { "const": "ToolCall" },
+            "tool": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/tool"
+            },
+            "origin": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/origin"
+            },
+            "status": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/status"
+            },
+            "durationMs": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/durationMs"
+            },
+            "summary": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/summary"
+            },
+            "warnings": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/CommissionToolCallRecorded.schema.json#/properties/payload/properties/warnings"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sequence",
+            "activityKind",
+            "stage",
+            "origin",
+            "verdict",
+            "attemptNumber",
+            "durationMs"
+          ],
+          "properties": {
+            "sequence": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "activityKind": { "const": "Screening" },
+            "stage": { "$ref": "#/$defs/ScreeningStage" },
+            "origin": { "const": "Guardrail" },
+            "verdict": { "$ref": "#/$defs/ScreeningVerdict" },
+            "attemptNumber": { "type": "integer", "minimum": 1, "maximum": 3 },
+            "durationMs": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sequence", "activityKind", "origin", "stepNumber", "status", "durationMs"],
+          "properties": {
+            "sequence": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "activityKind": { "const": "InferenceStep" },
+            "origin": { "const": "Application" },
+            "stepNumber": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "status": { "type": "string", "enum": ["Succeeded", "Failed"] },
+            "durationMs": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sequence",
+            "activityKind",
+            "attemptNumber",
+            "attemptId",
+            "origin",
+            "reason",
+            "status"
+          ],
+          "properties": {
+            "sequence": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "activityKind": { "const": "RetryAttempt" },
+            "attemptNumber": { "type": "integer", "minimum": 1, "maximum": 2 },
+            "attemptId": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+            },
+            "origin": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/retry-budget.schema.json#/properties/extraAttempts/items/properties/origin"
+            },
+            "reason": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/RetryableFailureCode"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["Charged", "Succeeded", "Failed", "OutcomeUnknown"]
+            }
+          }
+        }
+      ]
+    },
+    "TerminalReasonCategory": {
+      "type": "string",
+      "enum": [
+        "TransientFailure",
+        "GuardrailRejection",
+        "GuardrailUnavailable",
+        "HardSafetyBlock",
+        "AuthorizationDenied",
+        "StaleInput",
+        "RetryExhausted",
+        "InputUnavailable",
+        "ToolFailed",
+        "WorkflowFailed"
+      ]
+    },
+    "TerminalOutcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "Completed" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "questionCount"],
+          "properties": {
+            "kind": { "const": "WaitingClarification" },
+            "questionCount": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "terminalReasonCategory", "failure"],
+          "properties": {
+            "kind": { "const": "Failed" },
+            "terminalReasonCategory": { "$ref": "#/$defs/TerminalReasonCategory" },
+            "failure": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/CommissionAnalysisFailed.schema.json#/properties/payload"
+            }
+          }
+        }
+      ]
+    },
+    "ManualFallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available", "draftPreserved", "autonomousContentSent", "allowedActions"],
+      "properties": {
+        "available": { "type": "boolean" },
+        "draftPreserved": { "type": "boolean" },
+        "autonomousContentSent": { "type": "boolean" },
+        "allowedActions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["EditDraftManually", "SaveTermsManually", "ReviewBrief", "StartNewAnalysisRun"]
+          }
+        }
+      }
+    },
+    "DesignerAnalysisActivityProjection": {
+      "type": "object",
+      "description": "Safe Designer-only projection of one Analysis Run. Excludes credentials, prompts, instructions, model reasoning, raw evidence, raw Guardrail feedback, access URLs, storage keys, and private queue metadata.",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "audience",
+        "runId",
+        "commissionId",
+        "workspaceId",
+        "status",
+        "invalidated",
+        "basis",
+        "screeningSummary",
+        "accounting",
+        "activities",
+        "manualFallback"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "audience": { "const": "AuthorizedWorkspaceDesigner" },
+        "runId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Queued", "Running", "WaitingClarification", "Completed", "Failed"]
+        },
+        "invalidated": { "type": "boolean" },
+        "basis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["briefVersion", "serviceRevision", "hasReplies"],
+          "properties": {
+            "briefVersion": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "serviceRevision": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "draftRevision": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "hasReplies": { "type": "boolean" }
+          }
+        },
+        "screeningSummary": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/ScreeningStageSummary" }
+        },
+        "accounting": { "$ref": "#/$defs/ExecutionAccounting" },
+        "activities": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SafeActivityItem" }
+        },
+        "terminalOutcome": { "$ref": "#/$defs/TerminalOutcome" },
+        "manualFallback": { "$ref": "#/$defs/ManualFallback" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": { "enum": ["Completed", "WaitingClarification", "Failed"] }
+            }
+          },
+          "then": {
+            "required": ["terminalOutcome"],
+            "properties": { "terminalOutcome": true }
+          },
+          "else": { "properties": { "terminalOutcome": false } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "Failed" } } },
+          "then": {
+            "properties": {
+              "terminalOutcome": {
+                "type": "object",
+                "properties": { "kind": { "const": "Failed" } }
+              },
+              "manualFallback": {
+                "type": "object",
+                "properties": {
+                  "draftPreserved": { "const": true },
+                  "autonomousContentSent": { "const": false }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "Completed" } } },
+          "then": {
+            "properties": {
+              "terminalOutcome": {
+                "type": "object",
+                "properties": { "kind": { "const": "Completed" } }
+              },
+              "manualFallback": {
+                "type": "object",
+                "properties": {
+                  "autonomousContentSent": { "const": false }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "WaitingClarification" } } },
+          "then": {
+            "properties": {
+              "terminalOutcome": {
+                "type": "object",
+                "properties": { "kind": { "const": "WaitingClarification" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ProfileRole": {
+      "type": "string",
+      "enum": ["CommissionAnalysisMain", "GuardrailScreener", "VisionEvidenceInspector"]
+    },
+    "ProfileProposalEntry": {
+      "type": "object",
+      "description": "Unapproved abstract profile role definition kept strictly separate from provider IDs, model IDs, and data-terms approval.",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "purpose",
+        "distinctFrom",
+        "approvalStatus",
+        "providerApproved",
+        "providerId",
+        "modelId",
+        "dataTermsApproved"
+      ],
+      "properties": {
+        "role": { "$ref": "#/$defs/ProfileRole" },
+        "purpose": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "distinctFrom": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ProfileRole" }
+        },
+        "approvalStatus": { "const": "ProposedForLeadReview" },
+        "providerApproved": { "const": false },
+        "providerId": { "type": "null" },
+        "modelId": { "type": "null" },
+        "dataTermsApproved": { "const": false }
+      }
+    },
+    "ProfileProposalManifest": {
+      "type": "object",
+      "description": "Separates settled execution caps from proposed profile roles and ordinary step limits awaiting Team Lead approval. Does not approve any provider, model, or data terms.",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "approvalStatus",
+        "settledCaps",
+        "proposedOrdinaryLimits",
+        "proposedProfiles"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "approvalStatus": { "const": "ProposedForLeadReview" },
+        "settledCaps": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxSharedExtraInferenceCalls", "maxVisionInspectionsPerRun"],
+          "properties": {
+            "maxSharedExtraInferenceCalls": { "type": "integer", "const": 2 },
+            "maxVisionInspectionsPerRun": { "type": "integer", "const": 3 }
+          }
+        },
+        "proposedOrdinaryLimits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "approvalStatus",
+            "maxOrdinaryModelStepsPerRun",
+            "maxInitialScreeningsPerRun",
+            "maxScopedToolCallsPerRun",
+            "maxWallClockRunSeconds",
+            "maxPerCallTimeoutSeconds",
+            "maxRepairFeedbackChars"
+          ],
+          "properties": {
+            "approvalStatus": { "const": "ProposedForLeadReview" },
+            "maxOrdinaryModelStepsPerRun": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "maxInitialScreeningsPerRun": { "type": "integer", "minimum": 3, "maximum": 50 },
+            "maxScopedToolCallsPerRun": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "maxWallClockRunSeconds": { "type": "integer", "minimum": 10, "maximum": 600 },
+            "maxPerCallTimeoutSeconds": { "type": "integer", "minimum": 5, "maximum": 120 },
+            "maxRepairFeedbackChars": { "type": "integer", "minimum": 50, "maximum": 2000 }
+          }
+        },
+        "proposedProfiles": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/ProfileProposalEntry" }
+        }
+      }
+    }
+  }
+}

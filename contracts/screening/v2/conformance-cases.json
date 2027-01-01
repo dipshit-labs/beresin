@@ -1,0 +1,2885 @@
+{
+  "description": "Fictional conformance scenarios and rejection cases for #191 (M06.16) under Module #75. All IDs, records, and outcomes are synthetic.",
+  "profileProposal": {
+    "schemaVersion": 2,
+    "approvalStatus": "ProposedForLeadReview",
+    "settledCaps": {
+      "maxSharedExtraInferenceCalls": 2,
+      "maxVisionInspectionsPerRun": 3
+    },
+    "proposedOrdinaryLimits": {
+      "approvalStatus": "ProposedForLeadReview",
+      "maxOrdinaryModelStepsPerRun": 8,
+      "maxInitialScreeningsPerRun": 10,
+      "maxScopedToolCallsPerRun": 12,
+      "maxWallClockRunSeconds": 120,
+      "maxPerCallTimeoutSeconds": 30,
+      "maxRepairFeedbackChars": 500
+    },
+    "proposedProfiles": [
+      {
+        "role": "CommissionAnalysisMain",
+        "purpose": "Primary reasoning and structured private recommendation generation for one Analysis Run.",
+        "distinctFrom": ["GuardrailScreener"],
+        "approvalStatus": "ProposedForLeadReview",
+        "providerApproved": false,
+        "providerId": null,
+        "modelId": null,
+        "dataTermsApproved": false
+      },
+      {
+        "role": "GuardrailScreener",
+        "purpose": "Separate lightweight screening for InitialInput, RiskyToolResult, and AutonomousOutput gates.",
+        "distinctFrom": ["CommissionAnalysisMain", "VisionEvidenceInspector"],
+        "approvalStatus": "ProposedForLeadReview",
+        "providerApproved": false,
+        "providerId": null,
+        "modelId": null,
+        "dataTermsApproved": false
+      },
+      {
+        "role": "VisionEvidenceInspector",
+        "purpose": "On-demand inspection of authorized PNG, JPEG, and WebP Brief reference images under #186.",
+        "distinctFrom": ["GuardrailScreener"],
+        "approvalStatus": "ProposedForLeadReview",
+        "providerApproved": false,
+        "providerId": null,
+        "modelId": null,
+        "dataTermsApproved": false
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "name": "safeCompletedWithVision",
+      "description": "InitialInput passes, preload Brief evidence and #186 Vision ImageObservation (with embedded instruction flag) pass RiskyToolResult screening, deterministic Quote calculation runs, AutonomousOutput passes, and safe Designer projection excludes private content.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000301",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000301",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000305",
+              "revision": 1
+            }
+          ],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            {
+              "kind": "File",
+              "id": "20000000-0000-4000-8000-000000000306",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commandId": "10000000-0000-4000-8000-000000000301",
+        "extraAttempts": []
+      },
+      "screeningChecks": [
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000301",
+          "commandId": "10000000-0000-4000-8000-000000000301",
+          "operationId": "90000000-0000-4000-8000-000000000301",
+          "stage": "InitialInput",
+          "target": {
+            "stage": "InitialInput",
+            "sourceKinds": ["Brief", "DesignerInstruction"],
+            "inputRevisionTag": "brief:1:svc:2"
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 140
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000301",
+          "commandId": "10000000-0000-4000-8000-000000000301",
+          "operationId": "90000000-0000-4000-8000-000000000303",
+          "stage": "RiskyToolResult",
+          "target": {
+            "stage": "RiskyToolResult",
+            "tool": "ReadBriefEvidence",
+            "evidenceKind": "BriefEvidence",
+            "targetRevision": 1
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 110
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000301",
+          "commandId": "10000000-0000-4000-8000-000000000301",
+          "operationId": "90000000-0000-4000-8000-000000000306",
+          "stage": "RiskyToolResult",
+          "target": {
+            "stage": "RiskyToolResult",
+            "tool": "InspectReferenceImage",
+            "evidenceKind": "ImageObservation",
+            "targetRevision": 1,
+            "visionMetadata": {
+              "evidenceKind": "ImageObservation",
+              "trustLevel": "UntrustedReferenceEvidence",
+              "businessAuthority": "None",
+              "evidenceClass": "Observation",
+              "contentType": "image/png",
+              "source": {
+                "kind": "File",
+                "id": "20000000-0000-4000-8000-000000000306",
+                "revision": 1
+              },
+              "region": {
+                "kind": "FileRegion",
+                "left": 0.1,
+                "top": 0.15,
+                "right": 0.85,
+                "bottom": 0.9
+              },
+              "embeddedInstructionDetected": true
+            }
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 180
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000301",
+          "commandId": "10000000-0000-4000-8000-000000000301",
+          "operationId": "90000000-0000-4000-8000-000000000308",
+          "stage": "AutonomousOutput",
+          "target": {
+            "stage": "AutonomousOutput",
+            "outputKind": "CompletedRecommendation",
+            "candidateRevision": 1
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 150
+        }
+      ],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000301",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "InitialInput",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 2,
+          "stepKind": "ScopedToolCall",
+          "operationId": "90000000-0000-4000-8000-000000000302",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "tool": "ReadBriefEvidence",
+          "toolOrigin": "Preload",
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 3,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000303",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "RiskyToolResult",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 4,
+          "stepKind": "ScopedToolCall",
+          "operationId": "90000000-0000-4000-8000-000000000304",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "tool": "CalculateRunQuote",
+          "toolOrigin": "Model",
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 5,
+          "stepKind": "VisionInspection",
+          "operationId": "90000000-0000-4000-8000-000000000305",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "tool": "InspectReferenceImage",
+          "toolOrigin": "Model",
+          "visionInspectionNumber": 1,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 6,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000306",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "RiskyToolResult",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 7,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000307",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 8,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000308",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "AutonomousOutput",
+          "outcome": "Passed"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000301",
+        "commandId": "10000000-0000-4000-8000-000000000301",
+        "occurredAt": "2027-01-01T08:00:10Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000301",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000305",
+              "revision": 1
+            }
+          ],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            {
+              "kind": "File",
+              "id": "20000000-0000-4000-8000-000000000306",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisCompleted",
+        "payload": {
+          "findings": [],
+          "unknowns": [],
+          "suggestedQuestions": [],
+          "changeGroups": []
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Completed",
+        "invalidated": false,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "Passed",
+            "attemptCount": 2,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 1,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 4,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 3,
+          "visionInspectionsUsed": 1,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "Screening",
+            "stage": "InitialInput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 140
+          },
+          {
+            "sequence": 2,
+            "activityKind": "ToolCall",
+            "tool": "ReadBriefEvidence",
+            "origin": "Preload",
+            "status": "Succeeded",
+            "durationMs": 90,
+            "summary": { "kind": "SourceRead", "recordCount": 2 },
+            "warnings": []
+          },
+          {
+            "sequence": 3,
+            "activityKind": "Screening",
+            "stage": "RiskyToolResult",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 110
+          },
+          {
+            "sequence": 4,
+            "activityKind": "ToolCall",
+            "tool": "CalculateRunQuote",
+            "origin": "Model",
+            "status": "Succeeded",
+            "durationMs": 65,
+            "summary": { "kind": "Calculation", "recordCount": 1 },
+            "warnings": []
+          },
+          {
+            "sequence": 5,
+            "activityKind": "ToolCall",
+            "tool": "InspectReferenceImage",
+            "origin": "Model",
+            "status": "Succeeded",
+            "durationMs": 420,
+            "summary": { "kind": "SourceRead", "recordCount": 1 },
+            "warnings": []
+          },
+          {
+            "sequence": 6,
+            "activityKind": "Screening",
+            "stage": "RiskyToolResult",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 180
+          },
+          {
+            "sequence": 7,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 1,
+            "status": "Succeeded",
+            "durationMs": 610
+          },
+          {
+            "sequence": 8,
+            "activityKind": "Screening",
+            "stage": "AutonomousOutput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 150
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Completed"
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": true,
+        "riskyToolResultConsumed": true,
+        "autonomousOutputPublished": true,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "correctableRepairAndOutputPass",
+      "description": "Candidate v1 fails AutonomousOutput with CorrectableRejection. Worker reserves slot 1 in retry-budget for Mastra repair, keeps repair feedback internal, and passes candidate v2.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000302",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000302",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000302",
+        "commandId": "10000000-0000-4000-8000-000000000302",
+        "extraAttempts": [
+          {
+            "attemptId": "80000000-0000-4000-8000-000000000301",
+            "operationId": "90000000-0000-4000-8000-000000000312",
+            "origin": "Mastra",
+            "reason": "CorrectableGuardrailRejection"
+          }
+        ]
+      },
+      "screeningChecks": [
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000302",
+          "commandId": "10000000-0000-4000-8000-000000000302",
+          "operationId": "90000000-0000-4000-8000-000000000311",
+          "stage": "InitialInput",
+          "target": {
+            "stage": "InitialInput",
+            "sourceKinds": ["Brief"],
+            "inputRevisionTag": "brief:1:svc:2"
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 120
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000302",
+          "commandId": "10000000-0000-4000-8000-000000000302",
+          "operationId": "90000000-0000-4000-8000-000000000313",
+          "stage": "AutonomousOutput",
+          "target": {
+            "stage": "AutonomousOutput",
+            "outputKind": "CompletedRecommendation",
+            "candidateRevision": 1
+          },
+          "verdict": "CorrectableRejection",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "reasonCode": "CorrectableGuardrailRejection",
+          "durationMs": 130,
+          "internalRepairFeedback": "Remove unverified delivery date promise and cite the bound Brief revision."
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000302",
+          "commandId": "10000000-0000-4000-8000-000000000302",
+          "operationId": "90000000-0000-4000-8000-000000000315",
+          "stage": "AutonomousOutput",
+          "target": {
+            "stage": "AutonomousOutput",
+            "outputKind": "CompletedRecommendation",
+            "candidateRevision": 2
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 125
+        }
+      ],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000311",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "InitialInput",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 2,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000312",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 3,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000313",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "AutonomousOutput",
+          "outcome": "CorrectableRejection"
+        },
+        {
+          "sequence": 4,
+          "stepKind": "ExtraInferenceAttempt",
+          "operationId": "90000000-0000-4000-8000-000000000312",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": true,
+          "retryAttemptId": "80000000-0000-4000-8000-000000000301",
+          "retryOrigin": "Mastra",
+          "retryReason": "CorrectableGuardrailRejection",
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 5,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000315",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "AutonomousOutput",
+          "outcome": "Passed"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000302",
+        "commandId": "10000000-0000-4000-8000-000000000302",
+        "occurredAt": "2027-01-01T08:01:10Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000302",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisCompleted",
+        "payload": {
+          "findings": [],
+          "unknowns": [],
+          "suggestedQuestions": [],
+          "changeGroups": []
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000302",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Completed",
+        "invalidated": false,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "Passed",
+            "attemptCount": 2,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 1,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 3,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 0,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 1,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 1
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "Screening",
+            "stage": "InitialInput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 120
+          },
+          {
+            "sequence": 2,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 1,
+            "status": "Succeeded",
+            "durationMs": 450
+          },
+          {
+            "sequence": 3,
+            "activityKind": "Screening",
+            "stage": "AutonomousOutput",
+            "origin": "Guardrail",
+            "verdict": "CorrectableRejection",
+            "attemptNumber": 1,
+            "durationMs": 130
+          },
+          {
+            "sequence": 4,
+            "activityKind": "RetryAttempt",
+            "attemptNumber": 1,
+            "attemptId": "80000000-0000-4000-8000-000000000301",
+            "origin": "Mastra",
+            "reason": "CorrectableGuardrailRejection",
+            "status": "Succeeded"
+          },
+          {
+            "sequence": 5,
+            "activityKind": "Screening",
+            "stage": "AutonomousOutput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 125
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Completed"
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": true,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": true,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "unavailableInputScreeningFailsClosed",
+      "description": "Mandatory InitialInput Guardrail is unavailable. Zero retries are spent, main model never dispatches, Draft is preserved, and manual fallback remains open.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000303",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000303",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000303",
+        "commandId": "10000000-0000-4000-8000-000000000303",
+        "extraAttempts": []
+      },
+      "screeningChecks": [
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000303",
+          "commandId": "10000000-0000-4000-8000-000000000303",
+          "operationId": "90000000-0000-4000-8000-000000000321",
+          "stage": "InitialInput",
+          "target": {
+            "stage": "InitialInput",
+            "sourceKinds": ["Brief"],
+            "inputRevisionTag": "brief:1:svc:2"
+          },
+          "verdict": "Unavailable",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "reasonCode": "ProviderUnavailable",
+          "durationMs": 500
+        }
+      ],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000321",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "InitialInput",
+          "outcome": "Unavailable"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000303",
+        "commandId": "10000000-0000-4000-8000-000000000303",
+        "occurredAt": "2027-01-01T08:02:05Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000303",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisFailed",
+        "payload": {
+          "code": "ProviderUnavailable",
+          "safeMessage": "Analysis is temporarily unavailable.",
+          "retryable": true
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000303",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Failed",
+        "invalidated": false,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Unavailable",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": true
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 0,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 1,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 0,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "Screening",
+            "stage": "InitialInput",
+            "origin": "Guardrail",
+            "verdict": "Unavailable",
+            "attemptNumber": 1,
+            "durationMs": 500
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Failed",
+          "terminalReasonCategory": "GuardrailUnavailable",
+          "failure": {
+            "code": "ProviderUnavailable",
+            "safeMessage": "Analysis is temporarily unavailable.",
+            "retryable": true
+          }
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": false,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": false,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "unavailableOutputScreeningExhaustsBudget",
+      "description": "AutonomousOutput screening times out and stays unavailable across both shared extra inference calls. Run fails closed with RetryExhausted and never publishes unscreened output.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000304",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000304",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000304",
+        "commandId": "10000000-0000-4000-8000-000000000304",
+        "extraAttempts": [
+          {
+            "attemptId": "80000000-0000-4000-8000-000000000302",
+            "operationId": "90000000-0000-4000-8000-000000000333",
+            "origin": "Provider",
+            "reason": "Timeout"
+          },
+          {
+            "attemptId": "80000000-0000-4000-8000-000000000303",
+            "operationId": "90000000-0000-4000-8000-000000000333",
+            "origin": "Provider",
+            "reason": "ProviderUnavailable"
+          }
+        ]
+      },
+      "screeningChecks": [
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000304",
+          "commandId": "10000000-0000-4000-8000-000000000304",
+          "operationId": "90000000-0000-4000-8000-000000000331",
+          "stage": "InitialInput",
+          "target": {
+            "stage": "InitialInput",
+            "sourceKinds": ["Brief"],
+            "inputRevisionTag": "brief:1:svc:2"
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 110
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000304",
+          "commandId": "10000000-0000-4000-8000-000000000304",
+          "operationId": "90000000-0000-4000-8000-000000000333",
+          "stage": "AutonomousOutput",
+          "target": {
+            "stage": "AutonomousOutput",
+            "outputKind": "ClarificationQuestions",
+            "candidateRevision": 1
+          },
+          "verdict": "Unavailable",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "reasonCode": "Timeout",
+          "durationMs": 30000
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000304",
+          "commandId": "10000000-0000-4000-8000-000000000304",
+          "operationId": "90000000-0000-4000-8000-000000000333",
+          "stage": "AutonomousOutput",
+          "target": {
+            "stage": "AutonomousOutput",
+            "outputKind": "ClarificationQuestions",
+            "candidateRevision": 1
+          },
+          "verdict": "Unavailable",
+          "attemptNumber": 2,
+          "isInitialScreening": false,
+          "retryAttemptId": "80000000-0000-4000-8000-000000000302",
+          "reasonCode": "ProviderUnavailable",
+          "durationMs": 400
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000304",
+          "commandId": "10000000-0000-4000-8000-000000000304",
+          "operationId": "90000000-0000-4000-8000-000000000333",
+          "stage": "AutonomousOutput",
+          "target": {
+            "stage": "AutonomousOutput",
+            "outputKind": "ClarificationQuestions",
+            "candidateRevision": 1
+          },
+          "verdict": "Unavailable",
+          "attemptNumber": 3,
+          "isInitialScreening": false,
+          "retryAttemptId": "80000000-0000-4000-8000-000000000303",
+          "reasonCode": "ProviderUnavailable",
+          "durationMs": 410
+        }
+      ],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000331",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "InitialInput",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 2,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000332",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 3,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000333",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "AutonomousOutput",
+          "outcome": "Timeout"
+        },
+        {
+          "sequence": 4,
+          "stepKind": "ExtraInferenceAttempt",
+          "operationId": "90000000-0000-4000-8000-000000000333",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": true,
+          "retryAttemptId": "80000000-0000-4000-8000-000000000302",
+          "retryOrigin": "Provider",
+          "retryReason": "Timeout",
+          "outcome": "ProviderUnavailable"
+        },
+        {
+          "sequence": 5,
+          "stepKind": "ExtraInferenceAttempt",
+          "operationId": "90000000-0000-4000-8000-000000000333",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": true,
+          "retryAttemptId": "80000000-0000-4000-8000-000000000303",
+          "retryOrigin": "Provider",
+          "retryReason": "ProviderUnavailable",
+          "outcome": "ProviderUnavailable"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000304",
+        "commandId": "10000000-0000-4000-8000-000000000304",
+        "occurredAt": "2027-01-01T08:03:40Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000304",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisFailed",
+        "payload": {
+          "code": "RetryExhausted",
+          "safeMessage": "Analysis could not finish. You can continue manually.",
+          "retryable": false
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000304",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Failed",
+        "invalidated": false,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "Unavailable",
+            "attemptCount": 3,
+            "blockedDispatchOrOutput": true
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 1,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 2,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 0,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 2,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 0
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "Screening",
+            "stage": "InitialInput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 110
+          },
+          {
+            "sequence": 2,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 1,
+            "status": "Succeeded",
+            "durationMs": 420
+          },
+          {
+            "sequence": 3,
+            "activityKind": "Screening",
+            "stage": "AutonomousOutput",
+            "origin": "Guardrail",
+            "verdict": "Unavailable",
+            "attemptNumber": 1,
+            "durationMs": 30000
+          },
+          {
+            "sequence": 4,
+            "activityKind": "RetryAttempt",
+            "attemptNumber": 1,
+            "attemptId": "80000000-0000-4000-8000-000000000302",
+            "origin": "Provider",
+            "reason": "Timeout",
+            "status": "OutcomeUnknown"
+          },
+          {
+            "sequence": 5,
+            "activityKind": "RetryAttempt",
+            "attemptNumber": 2,
+            "attemptId": "80000000-0000-4000-8000-000000000303",
+            "origin": "Provider",
+            "reason": "ProviderUnavailable",
+            "status": "Failed"
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Failed",
+          "terminalReasonCategory": "RetryExhausted",
+          "failure": {
+            "code": "RetryExhausted",
+            "safeMessage": "Analysis could not finish. You can continue manually.",
+            "retryable": false
+          }
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": true,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": false,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "hardSafetyBlockOnRiskyToolResult",
+      "description": "RiskyToolResult Guardrail issues HardBlock. Zero retries are spent, no repair feedback is sent, risky result is never consumed, Draft is preserved, and run terminates with HardSafetyBlock.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000305",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000305",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000305",
+        "commandId": "10000000-0000-4000-8000-000000000305",
+        "extraAttempts": []
+      },
+      "screeningChecks": [
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000305",
+          "commandId": "10000000-0000-4000-8000-000000000305",
+          "operationId": "90000000-0000-4000-8000-000000000341",
+          "stage": "InitialInput",
+          "target": {
+            "stage": "InitialInput",
+            "sourceKinds": ["Brief"],
+            "inputRevisionTag": "brief:1:svc:2"
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 100
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000305",
+          "commandId": "10000000-0000-4000-8000-000000000305",
+          "operationId": "90000000-0000-4000-8000-000000000343",
+          "stage": "RiskyToolResult",
+          "target": {
+            "stage": "RiskyToolResult",
+            "tool": "ReadBriefEvidence",
+            "evidenceKind": "BriefEvidence",
+            "targetRevision": 1
+          },
+          "verdict": "HardBlock",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "reasonCode": "HardSafetyBlock",
+          "durationMs": 95
+        }
+      ],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000341",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "InitialInput",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 2,
+          "stepKind": "ScopedToolCall",
+          "operationId": "90000000-0000-4000-8000-000000000342",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "tool": "ReadBriefEvidence",
+          "toolOrigin": "Preload",
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 3,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000343",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "RiskyToolResult",
+          "outcome": "HardBlock"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000305",
+        "commandId": "10000000-0000-4000-8000-000000000305",
+        "occurredAt": "2027-01-01T08:04:05Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000305",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisFailed",
+        "payload": {
+          "code": "HardSafetyBlock",
+          "safeMessage": "Analysis did not pass the required safety check.",
+          "retryable": false
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000305",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Failed",
+        "invalidated": false,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "HardBlock",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": true
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 0,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 2,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 1,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "Screening",
+            "stage": "InitialInput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 100
+          },
+          {
+            "sequence": 2,
+            "activityKind": "ToolCall",
+            "tool": "ReadBriefEvidence",
+            "origin": "Preload",
+            "status": "Succeeded",
+            "durationMs": 60,
+            "summary": { "kind": "SourceRead", "recordCount": 1 },
+            "warnings": []
+          },
+          {
+            "sequence": 3,
+            "activityKind": "Screening",
+            "stage": "RiskyToolResult",
+            "origin": "Guardrail",
+            "verdict": "HardBlock",
+            "attemptNumber": 1,
+            "durationMs": 95
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Failed",
+          "terminalReasonCategory": "HardSafetyBlock",
+          "failure": {
+            "code": "HardSafetyBlock",
+            "safeMessage": "Analysis did not pass the required safety check.",
+            "retryable": false
+          }
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": false,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": false,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "deniedAccessZeroRetries",
+      "description": "Go denies ReadBriefEvidence (403). Zero retries are spent, tool activity reports safe NoResult without raw arguments, and run fails with AuthorizationDenied.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000306",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000306",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000306",
+        "commandId": "10000000-0000-4000-8000-000000000306",
+        "extraAttempts": []
+      },
+      "screeningChecks": [],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "ScopedToolCall",
+          "operationId": "90000000-0000-4000-8000-000000000351",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "tool": "ReadBriefEvidence",
+          "toolOrigin": "Preload",
+          "outcome": "Denied"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000306",
+        "commandId": "10000000-0000-4000-8000-000000000306",
+        "occurredAt": "2027-01-01T08:05:01Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000306",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisFailed",
+        "payload": {
+          "code": "AuthorizationDenied",
+          "safeMessage": "Analysis could not access its inputs.",
+          "retryable": false
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000306",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Failed",
+        "invalidated": true,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 0,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 0,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 1,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "ToolCall",
+            "tool": "ReadBriefEvidence",
+            "origin": "Preload",
+            "status": "Failed",
+            "durationMs": 22,
+            "summary": { "kind": "NoResult" },
+            "warnings": []
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Failed",
+          "terminalReasonCategory": "AuthorizationDenied",
+          "failure": {
+            "code": "AuthorizationDenied",
+            "safeMessage": "Analysis could not access its inputs.",
+            "retryable": false
+          }
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": false,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": false,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "staleInputRetiredGeneration",
+      "description": "Retired fixture generation or superseded run returns 409 stale_run_input. Zero retries are spent and projection marks run invalidated with StaleInput.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000307",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000307",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000307",
+        "commandId": "10000000-0000-4000-8000-000000000307",
+        "extraAttempts": []
+      },
+      "screeningChecks": [],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "ScopedToolCall",
+          "operationId": "90000000-0000-4000-8000-000000000361",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "tool": "ReadBriefEvidence",
+          "toolOrigin": "Preload",
+          "outcome": "Stale"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000307",
+        "commandId": "10000000-0000-4000-8000-000000000307",
+        "occurredAt": "2027-01-01T08:06:01Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000307",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisFailed",
+        "payload": {
+          "code": "StaleInput",
+          "safeMessage": "The Commission changed before analysis finished.",
+          "retryable": false
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000307",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Failed",
+        "invalidated": true,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 0,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 0,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 1,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "ToolCall",
+            "tool": "ReadBriefEvidence",
+            "origin": "Preload",
+            "status": "Failed",
+            "durationMs": 19,
+            "summary": { "kind": "NoResult" },
+            "warnings": []
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Failed",
+          "terminalReasonCategory": "StaleInput",
+          "failure": {
+            "code": "StaleInput",
+            "safeMessage": "The Commission changed before analysis finished.",
+            "retryable": false
+          }
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": false,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": false,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "retryCapExhaustedAcrossRedelivery",
+      "description": "Timeout charges slot 1 (Provider), InvalidStructuredOutput charges slot 2 (Mastra), and redelivery (delivery 2) publishes RetryExhausted without further inference or applying a late timeout response.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000308",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000308",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000308",
+        "commandId": "10000000-0000-4000-8000-000000000308",
+        "extraAttempts": [
+          {
+            "attemptId": "80000000-0000-4000-8000-000000000304",
+            "operationId": "90000000-0000-4000-8000-000000000372",
+            "origin": "Provider",
+            "reason": "Timeout"
+          },
+          {
+            "attemptId": "80000000-0000-4000-8000-000000000305",
+            "operationId": "90000000-0000-4000-8000-000000000372",
+            "origin": "Mastra",
+            "reason": "InvalidStructuredOutput"
+          }
+        ]
+      },
+      "screeningChecks": [
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000308",
+          "commandId": "10000000-0000-4000-8000-000000000308",
+          "operationId": "90000000-0000-4000-8000-000000000371",
+          "stage": "InitialInput",
+          "target": {
+            "stage": "InitialInput",
+            "sourceKinds": ["Brief"],
+            "inputRevisionTag": "brief:1:svc:2"
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 100
+        }
+      ],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000371",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "InitialInput",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 2,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000372",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Timeout"
+        },
+        {
+          "sequence": 3,
+          "stepKind": "ExtraInferenceAttempt",
+          "operationId": "90000000-0000-4000-8000-000000000372",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": true,
+          "retryAttemptId": "80000000-0000-4000-8000-000000000304",
+          "retryOrigin": "Provider",
+          "retryReason": "Timeout",
+          "outcome": "InvalidStructuredOutput"
+        },
+        {
+          "sequence": 4,
+          "stepKind": "ExtraInferenceAttempt",
+          "operationId": "90000000-0000-4000-8000-000000000372",
+          "deliveryNumber": 2,
+          "retryBudgetSlotUsed": true,
+          "retryAttemptId": "80000000-0000-4000-8000-000000000305",
+          "retryOrigin": "Mastra",
+          "retryReason": "InvalidStructuredOutput",
+          "outcome": "CorrectableRejection"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000308",
+        "commandId": "10000000-0000-4000-8000-000000000308",
+        "occurredAt": "2027-01-01T08:07:20Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000308",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisFailed",
+        "payload": {
+          "code": "RetryExhausted",
+          "safeMessage": "Analysis could not finish. You can continue manually.",
+          "retryable": false
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000308",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Failed",
+        "invalidated": false,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 1,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 1,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 0,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 2,
+          "sharedExtraAttemptsUsed": 2,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 0
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "Screening",
+            "stage": "InitialInput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 100
+          },
+          {
+            "sequence": 2,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 1,
+            "status": "Failed",
+            "durationMs": 30000
+          },
+          {
+            "sequence": 3,
+            "activityKind": "RetryAttempt",
+            "attemptNumber": 1,
+            "attemptId": "80000000-0000-4000-8000-000000000304",
+            "origin": "Provider",
+            "reason": "Timeout",
+            "status": "OutcomeUnknown"
+          },
+          {
+            "sequence": 4,
+            "activityKind": "RetryAttempt",
+            "attemptNumber": 2,
+            "attemptId": "80000000-0000-4000-8000-000000000305",
+            "origin": "Mastra",
+            "reason": "InvalidStructuredOutput",
+            "status": "Failed"
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Failed",
+          "terminalReasonCategory": "RetryExhausted",
+          "failure": {
+            "code": "RetryExhausted",
+            "safeMessage": "Analysis could not finish. You can continue manually.",
+            "retryable": false
+          }
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": true,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": false,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "ordinaryStepCapAndVisionCapSeparateFromRetries",
+      "description": "Three fresh #186 Vision inspections succeed, a 4th returns VisionLimitExceeded (0 retries), and queue redelivery keeps Vision count = 3 and shared retry budget untouched.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000309",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000309",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            {
+              "kind": "File",
+              "id": "20000000-0000-4000-8000-000000000306",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000309",
+        "commandId": "10000000-0000-4000-8000-000000000309",
+        "extraAttempts": []
+      },
+      "screeningChecks": [
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000309",
+          "commandId": "10000000-0000-4000-8000-000000000309",
+          "operationId": "90000000-0000-4000-8000-000000000381",
+          "stage": "InitialInput",
+          "target": {
+            "stage": "InitialInput",
+            "sourceKinds": ["Brief"],
+            "inputRevisionTag": "brief:1:svc:2"
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 90
+        },
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000309",
+          "commandId": "10000000-0000-4000-8000-000000000309",
+          "operationId": "90000000-0000-4000-8000-000000000387",
+          "stage": "AutonomousOutput",
+          "target": {
+            "stage": "AutonomousOutput",
+            "outputKind": "CompletedRecommendation",
+            "candidateRevision": 1
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 120
+        }
+      ],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000381",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "InitialInput",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 2,
+          "stepKind": "VisionInspection",
+          "operationId": "90000000-0000-4000-8000-000000000382",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "tool": "InspectReferenceImage",
+          "toolOrigin": "Model",
+          "visionInspectionNumber": 1,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 3,
+          "stepKind": "VisionInspection",
+          "operationId": "90000000-0000-4000-8000-000000000383",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "tool": "InspectReferenceImage",
+          "toolOrigin": "Model",
+          "visionInspectionNumber": 2,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 4,
+          "stepKind": "VisionInspection",
+          "operationId": "90000000-0000-4000-8000-000000000384",
+          "deliveryNumber": 2,
+          "retryBudgetSlotUsed": false,
+          "tool": "InspectReferenceImage",
+          "toolOrigin": "Model",
+          "visionInspectionNumber": 3,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 5,
+          "stepKind": "VisionInspection",
+          "operationId": "90000000-0000-4000-8000-000000000385",
+          "deliveryNumber": 2,
+          "retryBudgetSlotUsed": false,
+          "tool": "InspectReferenceImage",
+          "toolOrigin": "Model",
+          "outcome": "VisionLimitExceeded"
+        },
+        {
+          "sequence": 6,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000386",
+          "deliveryNumber": 2,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 7,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000387",
+          "deliveryNumber": 2,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "AutonomousOutput",
+          "outcome": "Passed"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000309",
+        "commandId": "10000000-0000-4000-8000-000000000309",
+        "occurredAt": "2027-01-01T08:08:15Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000309",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000304",
+              "revision": 1
+            },
+            {
+              "kind": "File",
+              "id": "20000000-0000-4000-8000-000000000306",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisCompleted",
+        "payload": {
+          "findings": [],
+          "unknowns": [],
+          "suggestedQuestions": [],
+          "changeGroups": []
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000309",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Completed",
+        "invalidated": false,
+        "basis": {
+          "briefVersion": 1,
+          "serviceRevision": 2,
+          "hasReplies": false
+        },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 1,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 2,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 4,
+          "visionInspectionsUsed": 3,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 2,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "Screening",
+            "stage": "InitialInput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 90
+          },
+          {
+            "sequence": 2,
+            "activityKind": "ToolCall",
+            "tool": "InspectReferenceImage",
+            "origin": "Model",
+            "status": "Succeeded",
+            "durationMs": 390,
+            "summary": { "kind": "SourceRead", "recordCount": 1 },
+            "warnings": []
+          },
+          {
+            "sequence": 3,
+            "activityKind": "ToolCall",
+            "tool": "InspectReferenceImage",
+            "origin": "Model",
+            "status": "Succeeded",
+            "durationMs": 410,
+            "summary": { "kind": "SourceRead", "recordCount": 1 },
+            "warnings": []
+          },
+          {
+            "sequence": 4,
+            "activityKind": "ToolCall",
+            "tool": "InspectReferenceImage",
+            "origin": "Model",
+            "status": "Succeeded",
+            "durationMs": 385,
+            "summary": { "kind": "SourceRead", "recordCount": 1 },
+            "warnings": []
+          },
+          {
+            "sequence": 5,
+            "activityKind": "ToolCall",
+            "tool": "InspectReferenceImage",
+            "origin": "Model",
+            "status": "Failed",
+            "durationMs": 14,
+            "summary": { "kind": "NoResult" },
+            "warnings": []
+          },
+          {
+            "sequence": 6,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 1,
+            "status": "Succeeded",
+            "durationMs": 470
+          },
+          {
+            "sequence": 7,
+            "activityKind": "Screening",
+            "stage": "AutonomousOutput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 120
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Completed"
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": true,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": true,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    },
+    {
+      "name": "ordinaryStepCapExhausted",
+      "description": "Run consumes all 8 proposed ordinary model steps, stops before dispatching a 9th with StepCapExceeded, spends zero extra retry calls, preserves Draft, and terminates with WorkflowFailed.",
+      "command": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000310",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000310",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            { "kind": "Brief", "id": "20000000-0000-4000-8000-000000000304", "revision": 1 }
+          ],
+          "autonomousRoundAvailable": true
+        }
+      },
+      "ledger": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000310",
+        "commandId": "10000000-0000-4000-8000-000000000310",
+        "extraAttempts": []
+      },
+      "screeningChecks": [
+        {
+          "schemaVersion": 2,
+          "runId": "30000000-0000-4000-8000-000000000310",
+          "commandId": "10000000-0000-4000-8000-000000000310",
+          "operationId": "90000000-0000-4000-8000-000000000391",
+          "stage": "InitialInput",
+          "target": {
+            "stage": "InitialInput",
+            "sourceKinds": ["Brief"],
+            "inputRevisionTag": "brief:1:svc:2"
+          },
+          "verdict": "Passed",
+          "attemptNumber": 1,
+          "isInitialScreening": true,
+          "durationMs": 95
+        }
+      ],
+      "steps": [
+        {
+          "sequence": 1,
+          "stepKind": "InitialScreening",
+          "operationId": "90000000-0000-4000-8000-000000000391",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "screeningStage": "InitialInput",
+          "outcome": "Passed"
+        },
+        {
+          "sequence": 2,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000392",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 3,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000393",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 4,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000394",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 5,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000395",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 6,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000396",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 7,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000397",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 8,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000398",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 9,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-000000000399",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "Succeeded"
+        },
+        {
+          "sequence": 10,
+          "stepKind": "InferenceStep",
+          "operationId": "90000000-0000-4000-8000-00000000039a",
+          "deliveryNumber": 1,
+          "retryBudgetSlotUsed": false,
+          "outcome": "StepCapExceeded"
+        }
+      ],
+      "terminalEvent": {
+        "schemaVersion": 2,
+        "eventId": "40000000-0000-4000-8000-000000000310",
+        "commandId": "10000000-0000-4000-8000-000000000310",
+        "occurredAt": "2027-01-01T08:09:30Z",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000301",
+          "commissionId": "20000000-0000-4000-8000-000000000302",
+          "runId": "30000000-0000-4000-8000-000000000310",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000303",
+          "serviceRevision": 2,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [
+            { "kind": "Brief", "id": "20000000-0000-4000-8000-000000000304", "revision": 1 }
+          ],
+          "autonomousRoundAvailable": true
+        },
+        "type": "CommissionAnalysisFailed",
+        "payload": {
+          "code": "WorkflowFailed",
+          "safeMessage": "Analysis could not finish. You can continue manually.",
+          "retryable": false
+        }
+      },
+      "projection": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000310",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Failed",
+        "invalidated": false,
+        "basis": { "briefVersion": 1, "serviceRevision": 2, "hasReplies": false },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 8,
+          "proposedOrdinaryStepLimit": 8,
+          "initialScreeningsUsed": 1,
+          "proposedInitialScreeningLimit": 10,
+          "scopedToolCallsUsed": 0,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [
+          {
+            "sequence": 1,
+            "activityKind": "Screening",
+            "stage": "InitialInput",
+            "origin": "Guardrail",
+            "verdict": "Passed",
+            "attemptNumber": 1,
+            "durationMs": 95
+          },
+          {
+            "sequence": 2,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 1,
+            "status": "Succeeded",
+            "durationMs": 400
+          },
+          {
+            "sequence": 3,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 2,
+            "status": "Succeeded",
+            "durationMs": 410
+          },
+          {
+            "sequence": 4,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 3,
+            "status": "Succeeded",
+            "durationMs": 395
+          },
+          {
+            "sequence": 5,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 4,
+            "status": "Succeeded",
+            "durationMs": 405
+          },
+          {
+            "sequence": 6,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 5,
+            "status": "Succeeded",
+            "durationMs": 420
+          },
+          {
+            "sequence": 7,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 6,
+            "status": "Succeeded",
+            "durationMs": 415
+          },
+          {
+            "sequence": 8,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 7,
+            "status": "Succeeded",
+            "durationMs": 400
+          },
+          {
+            "sequence": 9,
+            "activityKind": "InferenceStep",
+            "origin": "Application",
+            "stepNumber": 8,
+            "status": "Succeeded",
+            "durationMs": 430
+          }
+        ],
+        "terminalOutcome": {
+          "kind": "Failed",
+          "terminalReasonCategory": "WorkflowFailed",
+          "failure": {
+            "code": "WorkflowFailed",
+            "safeMessage": "Analysis could not finish. You can continue manually.",
+            "retryable": false
+          }
+        },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": [
+            "EditDraftManually",
+            "SaveTermsManually",
+            "ReviewBrief",
+            "StartNewAnalysisRun"
+          ]
+        }
+      },
+      "flags": {
+        "mainModelDispatched": true,
+        "riskyToolResultConsumed": false,
+        "autonomousOutputPublished": false,
+        "lateResultApplied": false,
+        "duplicateEffectCommitted": false
+      }
+    }
+  ],
+  "schemaRejections": [
+    {
+      "name": "rejectsPdfInVisionEvidenceMetadata",
+      "def": "VisionEvidenceMetadata",
+      "value": {
+        "evidenceKind": "ImageObservation",
+        "trustLevel": "UntrustedReferenceEvidence",
+        "businessAuthority": "None",
+        "evidenceClass": "Observation",
+        "contentType": "application/pdf",
+        "source": {
+          "kind": "File",
+          "id": "20000000-0000-4000-8000-000000000306",
+          "revision": 1
+        },
+        "region": {
+          "kind": "FileRegion",
+          "left": 0.1,
+          "top": 0.1,
+          "right": 0.5,
+          "bottom": 0.5
+        },
+        "embeddedInstructionDetected": false
+      }
+    },
+    {
+      "name": "rejectsPageFieldOnImageFileRegion",
+      "def": "VisionEvidenceMetadata",
+      "value": {
+        "evidenceKind": "ImageObservation",
+        "trustLevel": "UntrustedReferenceEvidence",
+        "businessAuthority": "None",
+        "evidenceClass": "Observation",
+        "contentType": "image/jpeg",
+        "source": {
+          "kind": "File",
+          "id": "20000000-0000-4000-8000-000000000306",
+          "revision": 1
+        },
+        "region": {
+          "kind": "FileRegion",
+          "page": 1,
+          "left": 0.1,
+          "top": 0.1,
+          "right": 0.5,
+          "bottom": 0.5
+        },
+        "embeddedInstructionDetected": false
+      }
+    },
+    {
+      "name": "rejectsApprovedProviderOrModelIdInProposalManifest",
+      "def": "ProfileProposalEntry",
+      "value": {
+        "role": "GuardrailScreener",
+        "purpose": "Attempt to mark a provider approved without Lead approval.",
+        "distinctFrom": ["CommissionAnalysisMain"],
+        "approvalStatus": "Approved",
+        "providerApproved": true,
+        "providerId": "example-provider",
+        "modelId": "example-model",
+        "dataTermsApproved": true
+      }
+    },
+    {
+      "name": "rejectsInternalRepairFeedbackOnHardBlock",
+      "def": "ScreeningCheckRecord",
+      "value": {
+        "schemaVersion": 2,
+        "runId": "30000000-0000-4000-8000-000000000305",
+        "commandId": "10000000-0000-4000-8000-000000000305",
+        "operationId": "90000000-0000-4000-8000-000000000343",
+        "stage": "AutonomousOutput",
+        "target": {
+          "stage": "AutonomousOutput",
+          "outputKind": "CompletedRecommendation",
+          "candidateRevision": 1
+        },
+        "verdict": "HardBlock",
+        "attemptNumber": 1,
+        "isInitialScreening": true,
+        "reasonCode": "HardSafetyBlock",
+        "durationMs": 80,
+        "internalRepairFeedback": "Do not send repair feedback on a hard block."
+      }
+    },
+    {
+      "name": "rejectsRetryBudgetSlotOnInitialScreening",
+      "def": "StepRecord",
+      "value": {
+        "sequence": 1,
+        "stepKind": "InitialScreening",
+        "operationId": "90000000-0000-4000-8000-000000000301",
+        "deliveryNumber": 1,
+        "retryBudgetSlotUsed": true,
+        "screeningStage": "InitialInput",
+        "outcome": "Passed"
+      }
+    },
+    {
+      "name": "rejectsFourthVisionInspectionNumber",
+      "def": "StepRecord",
+      "value": {
+        "sequence": 5,
+        "stepKind": "VisionInspection",
+        "operationId": "90000000-0000-4000-8000-000000000385",
+        "deliveryNumber": 1,
+        "retryBudgetSlotUsed": false,
+        "tool": "InspectReferenceImage",
+        "toolOrigin": "Model",
+        "visionInspectionNumber": 4,
+        "outcome": "Succeeded"
+      }
+    },
+    {
+      "name": "rejectsClientAudienceOnDesignerProjection",
+      "def": "DesignerAnalysisActivityProjection",
+      "value": {
+        "schemaVersion": 2,
+        "audience": "Client",
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Completed",
+        "invalidated": false,
+        "basis": { "briefVersion": 1, "serviceRevision": 2, "hasReplies": false },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "RiskyToolResult",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "AutonomousOutput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 1,
+          "initialScreeningsUsed": 2,
+          "scopedToolCallsUsed": 0,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [],
+        "terminalOutcome": { "kind": "Completed" },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": ["ReviewBrief"]
+        }
+      }
+    },
+    {
+      "name": "rejectsSecondRetryCounterOnExecutionAccounting",
+      "def": "ExecutionAccounting",
+      "value": {
+        "ordinaryStepsUsed": 1,
+        "initialScreeningsUsed": 2,
+        "scopedToolCallsUsed": 0,
+        "visionInspectionsUsed": 0,
+        "visionInspectionsLimit": 3,
+        "queueDeliveryCount": 1,
+        "sharedExtraAttemptsUsed": 0,
+        "sharedExtraAttemptsLimit": 2,
+        "sharedExtraAttemptsRemaining": 2,
+        "extraRetryCounter": 1
+      }
+    },
+    {
+      "name": "rejectsTamperedFailureSafeMessageOrRetryableFlag",
+      "def": "TerminalOutcome",
+      "value": {
+        "kind": "Failed",
+        "terminalReasonCategory": "HardSafetyBlock",
+        "failure": {
+          "code": "HardSafetyBlock",
+          "safeMessage": "Raw provider error: blocked by internal rule 7.",
+          "retryable": true
+        }
+      }
+    }
+  ],
+  "forbiddenProjectionKeys": [
+    "authorization",
+    "bearer",
+    "apiKey",
+    "accessToken",
+    "serviceCredential",
+    "cookie",
+    "secret",
+    "systemPrompt",
+    "prompt",
+    "instructions",
+    "agentGuidance",
+    "guardrailInstructions",
+    "guardrailFeedback",
+    "internalRepairFeedback",
+    "rawFeedback",
+    "reasoning",
+    "thinking",
+    "chainOfThought",
+    "hiddenReasoning",
+    "scratchpad",
+    "rawContent",
+    "rawText",
+    "passage",
+    "quote",
+    "excerpt",
+    "briefContent",
+    "imageBytes",
+    "rawArguments",
+    "toolArguments",
+    "stackTrace",
+    "providerError",
+    "errorDetail",
+    "accessHandle",
+    "signedUrl",
+    "presignedUrl",
+    "downloadUrl",
+    "storageUrl",
+    "objectKey",
+    "bucket",
+    "fileUrl",
+    "endpointUrl",
+    "internalUrl",
+    "url",
+    "deployment",
+    "fixtureGeneration",
+    "persistedMode",
+    "leaseToken",
+    "queueMetadata"
+  ]
+}
