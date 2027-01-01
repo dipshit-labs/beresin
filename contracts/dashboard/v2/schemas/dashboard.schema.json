@@ -529,6 +529,7 @@
       "properties": {
         "items": {
           "type": "array",
+          "maxItems": 50,
           "items": { "$ref": "#/$defs/ClientDashboardItem" }
         },
         "page": { "$ref": "#/$defs/PaginationMeta" },
@@ -540,7 +541,57 @@
             "scope": { "$ref": "#/$defs/ClientDashboardScope" }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["appliedFilters"],
+            "properties": {
+              "appliedFilters": {
+                "type": "object",
+                "required": ["scope"],
+                "properties": { "scope": { "const": "active" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["activityState"],
+                  "properties": { "activityState": { "const": "active" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["appliedFilters"],
+            "properties": {
+              "appliedFilters": {
+                "type": "object",
+                "required": ["scope"],
+                "properties": { "scope": { "const": "history" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["activityState"],
+                  "properties": { "activityState": { "const": "history" } }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "InboxView": {
       "type": "string",
@@ -1106,6 +1157,7 @@
         "counts": { "$ref": "#/$defs/InboxCounts" },
         "items": {
           "type": "array",
+          "maxItems": 50,
           "items": { "$ref": "#/$defs/InboxItem" }
         },
         "page": { "$ref": "#/$defs/PaginationMeta" },
@@ -1131,7 +1183,129 @@
             }
           ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["appliedFilters"],
+            "properties": {
+              "appliedFilters": {
+                "type": "object",
+                "required": ["view"],
+                "properties": { "view": { "const": "action_required" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["inboxGroup"],
+                  "properties": { "inboxGroup": { "const": "action_required" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["appliedFilters"],
+            "properties": {
+              "appliedFilters": {
+                "type": "object",
+                "required": ["view"],
+                "properties": { "view": { "const": "waiting_client" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["inboxGroup"],
+                  "properties": { "inboxGroup": { "const": "waiting_client" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["appliedFilters"],
+            "properties": {
+              "appliedFilters": {
+                "type": "object",
+                "required": ["view"],
+                "properties": { "view": { "const": "history" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["inboxGroup"],
+                  "properties": { "inboxGroup": { "const": "history" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["appliedFilters"],
+            "properties": {
+              "appliedFilters": {
+                "type": "object",
+                "required": ["waitingReason"],
+                "properties": { "waitingReason": { "const": "waiting_clarification" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["waitingReason"],
+                  "properties": { "waitingReason": { "const": "waiting_clarification" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["appliedFilters"],
+            "properties": {
+              "appliedFilters": {
+                "type": "object",
+                "required": ["waitingReason"],
+                "properties": { "waitingReason": { "const": "waiting_proposal" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["waitingReason"],
+                  "properties": { "waitingReason": { "const": "waiting_proposal" } }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

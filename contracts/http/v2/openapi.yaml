@@ -5657,7 +5657,7 @@ components:
       type: object
       additionalProperties: false
       minProperties: 1
-      description: Partial scheduling update during setup. Accepts capacitySoftLimit only; warningsEnabled is derived server-side so contradictory states cannot be submitted.
+      description: Partial scheduling update during setup. Accepts timeZone, workingHours, and capacitySoftLimit; warningsEnabled is derived server-side so contradictory states cannot be submitted.
       properties:
         timeZone:
           $ref: '#/components/schemas/IanaTimeZone'
