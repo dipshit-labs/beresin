@@ -95,7 +95,15 @@
             schema:
               oneOf:
                 - $ref: './schemas/proposal.schema.json#/$defs/StaleDraftConflictProblem'
-                - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+                - allOf:
+                    - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+                    - type: object
+                      properties:
+                        status:
+                          const: 409
+                        code:
+                          enum:
+                            - commission_not_open
       '422':
         $ref: '../../http/v2/openapi.yaml#/components/responses/Unprocessable'
       '429':
@@ -153,7 +161,16 @@
             schema:
               oneOf:
                 - $ref: './schemas/proposal.schema.json#/$defs/StaleDraftConflictProblem'
-                - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+                - allOf:
+                    - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+                    - type: object
+                      properties:
+                        status:
+                          const: 409
+                        code:
+                          enum:
+                            - commission_not_open
+                            - service_revision_mismatch
       '422':
         $ref: '../../http/v2/openapi.yaml#/components/responses/Unprocessable'
       '429':
@@ -249,7 +266,16 @@
               oneOf:
                 - $ref: './schemas/proposal.schema.json#/$defs/ProposalSendConfirmationProblem'
                 - $ref: './schemas/proposal.schema.json#/$defs/StaleDraftConflictProblem'
-                - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+                - allOf:
+                    - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+                    - type: object
+                      properties:
+                        status:
+                          const: 409
+                        code:
+                          enum:
+                            - commission_not_open
+                            - service_revision_mismatch
       '422':
         $ref: '../../http/v2/openapi.yaml#/components/responses/Unprocessable'
       '429':
