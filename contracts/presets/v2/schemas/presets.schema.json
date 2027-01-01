@@ -241,6 +241,38 @@
         { "$ref": "#/$defs/PresetRequestFormPayload" }
       ]
     },
+    "PresetKindMatchesPayload": {
+      "type": "object",
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "service" } } },
+          "then": {
+            "properties": {
+              "payload": { "type": "object", "properties": { "kind": { "const": "service" } } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "terms" } } },
+          "then": {
+            "properties": {
+              "payload": { "type": "object", "properties": { "kind": { "const": "terms" } } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "request_form" } } },
+          "then": {
+            "properties": {
+              "payload": {
+                "type": "object",
+                "properties": { "kind": { "const": "request_form" } }
+              }
+            }
+          }
+        }
+      ]
+    },
     "PresetRecord": {
       "type": "object",
       "additionalProperties": false,
@@ -306,33 +338,7 @@
             }
           }
         },
-        {
-          "if": { "properties": { "kind": { "const": "service" } } },
-          "then": {
-            "properties": {
-              "payload": { "type": "object", "properties": { "kind": { "const": "service" } } }
-            }
-          }
-        },
-        {
-          "if": { "properties": { "kind": { "const": "terms" } } },
-          "then": {
-            "properties": {
-              "payload": { "type": "object", "properties": { "kind": { "const": "terms" } } }
-            }
-          }
-        },
-        {
-          "if": { "properties": { "kind": { "const": "request_form" } } },
-          "then": {
-            "properties": {
-              "payload": {
-                "type": "object",
-                "properties": { "kind": { "const": "request_form" } }
-              }
-            }
-          }
-        }
+        { "$ref": "#/$defs/PresetKindMatchesPayload" }
       ]
     },
     "AddOnMappingEntry": {
@@ -448,6 +454,35 @@
         }
       }
     },
+    "PublicationGateMatchesMappings": {
+      "type": "object",
+      "if": {
+        "required": ["addOnMappings"],
+        "properties": {
+          "addOnMappings": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "required": ["status"],
+              "properties": { "status": { "const": "unresolved" } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "publicationGate": {
+            "type": "object",
+            "properties": {
+              "canPublish": { "const": false },
+              "canOpenIntake": { "const": false },
+              "blockedReason": { "const": "unresolved_addon_mapping" },
+              "unresolvedMappings": { "type": "array", "minItems": 1 }
+            }
+          }
+        }
+      }
+    },
     "ExcludedPrivateRecordCounts": {
       "type": "object",
       "additionalProperties": false,
@@ -473,7 +508,8 @@
           "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankDescription"
         },
         "payload": { "$ref": "#/$defs/PresetPayload" }
-      }
+      },
+      "allOf": [{ "$ref": "#/$defs/PresetKindMatchesPayload" }]
     },
     "UpdatePresetRequest": {
       "type": "object",
@@ -572,7 +608,8 @@
         },
         "publicationGate": { "$ref": "#/$defs/PublicationGateStatus" },
         "copiedPrivateRecordCounts": { "$ref": "#/$defs/ExcludedPrivateRecordCounts" }
-      }
+      },
+      "allOf": [{ "$ref": "#/$defs/PublicationGateMatchesMappings" }]
     },
     "RemapAddOnLinkEntry": {
       "type": "object",
@@ -625,7 +662,8 @@
           "items": { "$ref": "#/$defs/RemappedFormChoiceLink" }
         },
         "publicationGate": { "$ref": "#/$defs/PublicationGateStatus" }
-      }
+      },
+      "allOf": [{ "$ref": "#/$defs/PublicationGateMatchesMappings" }]
     }
   }
 }

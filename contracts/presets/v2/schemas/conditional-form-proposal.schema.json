@@ -201,12 +201,29 @@
           ]
         }
       },
-      "if": {
-        "properties": { "visible": { "const": false } }
-      },
-      "then": {
-        "properties": { "effectiveRequired": { "const": false } }
-      }
+      "allOf": [
+        {
+          "if": {
+            "properties": { "visible": { "const": false } }
+          },
+          "then": {
+            "properties": { "effectiveRequired": { "const": false } }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": { "enum": ["always_visible", "condition_met"] }
+            }
+          },
+          "then": {
+            "properties": { "visible": { "const": true } }
+          },
+          "else": {
+            "properties": { "visible": { "const": false } }
+          }
+        }
+      ]
     },
     "ConditionalSubmissionOutcome": {
       "type": "object",
@@ -253,6 +270,19 @@
             "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
           }
         }
+      },
+      "if": {
+        "properties": {
+          "missingRequiredFieldIds": { "type": "array", "maxItems": 0 },
+          "rejectedHiddenAnswerFieldIds": { "type": "array", "maxItems": 0 },
+          "rejectedHiddenAddOnIds": { "type": "array", "maxItems": 0 }
+        }
+      },
+      "then": {
+        "properties": { "accepted": { "const": true } }
+      },
+      "else": {
+        "properties": { "accepted": { "const": false } }
       }
     }
   }
