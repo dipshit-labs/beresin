@@ -86,6 +86,81 @@
         }
       ]
     },
+    "LegacyNullableScopeText": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "LegacyCurrentTermsProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "proposalVersionId",
+        "commissionId",
+        "serviceId",
+        "serviceRevision",
+        "frozenAt",
+        "offeredTotal",
+        "scope",
+        "deliverables",
+        "milestoneLabels",
+        "includedRevisionCount",
+        "extraRevisionPrice",
+        "offeredUsageRights",
+        "usageRightsTerms",
+        "termsText",
+        "baseEstimatedTurnaroundWorkingDays",
+        "totalEstimatedTurnaroundWorkingDays"
+      ],
+      "properties": {
+        "kind": { "type": "string", "const": "LegacyV1ClientTerms" },
+        "proposalVersionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "serviceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": { "type": "null" },
+        "frozenAt": { "type": "null" },
+        "offeredTotal": { "$ref": "#/$defs/Money" },
+        "scope": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "deliverables": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+        },
+        "milestoneLabels": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+        },
+        "includedRevisionCount": { "$ref": "#/$defs/LegacyIncludedRevisionCount" },
+        "extraRevisionPrice": {
+          "oneOf": [
+            {
+              "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+            },
+            { "type": "null" }
+          ]
+        },
+        "offeredUsageRights": { "$ref": "#/$defs/UsageRightsText" },
+        "usageRightsTerms": {
+          "anyOf": [{ "type": "string", "minLength": 1, "pattern": "\\S" }, { "type": "null" }]
+        },
+        "termsText": { "type": "string" },
+        "baseEstimatedTurnaroundWorkingDays": { "type": "null" },
+        "totalEstimatedTurnaroundWorkingDays": { "type": "null" }
+      }
+    },
     "AgreementDateRange": {
       "type": "object",
       "additionalProperties": false,
@@ -642,7 +717,7 @@
           "$ref": "#/$defs/Money"
         },
         "scope": {
-          "$ref": "#/$defs/NullableScopeText"
+          "$ref": "#/$defs/LegacyNullableScopeText"
         },
         "agreementDates": {
           "$ref": "#/$defs/NullableAgreementDateRange"
@@ -793,7 +868,7 @@
           "$ref": "#/$defs/NullableAgreementDateRange"
         },
         "scope": {
-          "$ref": "#/$defs/NullableScopeText"
+          "$ref": "#/$defs/LegacyNullableScopeText"
         },
         "terms": {
           "$ref": "#/$defs/LegacyClientTermsProjection"
@@ -838,7 +913,7 @@
           "$ref": "#/$defs/NullableAgreementDateRange"
         },
         "scope": {
-          "$ref": "#/$defs/NullableScopeText"
+          "$ref": "#/$defs/LegacyNullableScopeText"
         },
         "terms": {
           "oneOf": [
@@ -1747,7 +1822,7 @@
           "$ref": "#/$defs/NullableAgreementDateRange"
         },
         "scope": {
-          "$ref": "#/$defs/NullableScopeText"
+          "$ref": "#/$defs/LegacyNullableScopeText"
         },
         "convertedFromHoldId": {
           "anyOf": [
@@ -1766,7 +1841,7 @@
           "$ref": "#/$defs/ProjectTermsRef"
         },
         "currentTerms": {
-          "$ref": "#/$defs/LegacyClientTermsProjection"
+          "$ref": "#/$defs/LegacyCurrentTermsProjection"
         },
         "termsHistory": {
           "type": "array",
@@ -1869,7 +1944,7 @@
           "$ref": "#/$defs/NullableAgreementDateRange"
         },
         "scope": {
-          "$ref": "#/$defs/NullableScopeText"
+          "$ref": "#/$defs/LegacyNullableScopeText"
         },
         "termsRevision": {
           "$ref": "#/$defs/Revision"
@@ -1883,7 +1958,7 @@
               "$ref": "#/$defs/ClientTermsSnapshot"
             },
             {
-              "$ref": "#/$defs/LegacyClientTermsProjection"
+              "$ref": "#/$defs/LegacyCurrentTermsProjection"
             }
           ]
         },
