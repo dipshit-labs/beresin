@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -894,12 +894,16 @@ describe('PublicBriefFormView', () => {
       readonly commissionId: string
       readonly commissionUrl: string
     }) => void
-    vi.spyOn(api2, 'submitBrief').mockImplementationOnce(
-      () =>
-        new Promise(resolve => {
-          resolveSubmit2 = resolve
-        }),
-    )
+    let submit2Promise!: Promise<{
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }>
+    vi.spyOn(api2, 'submitBrief').mockImplementationOnce(() => {
+      submit2Promise = new Promise(resolve => {
+        resolveSubmit2 = resolve
+      })
+      return submit2Promise
+    })
 
     const view2a = renderWithToast(
       <PublicBriefFormView
@@ -935,16 +939,17 @@ describe('PublicBriefFormView', () => {
     })
 
     // Old submitBrief resolves late -> must NOT delete newer edited draft
-    resolveSubmit2({
-      commissionId: '20000000-0000-4000-8000-000000002222',
-      commissionUrl: '/commissions/20000000-0000-4000-8000-000000002222',
+    await act(async () => {
+      resolveSubmit2({
+        commissionId: '20000000-0000-4000-8000-000000002222',
+        commissionUrl: '/commissions/20000000-0000-4000-8000-000000002222',
+      })
+      await submit2Promise
     })
 
-    await waitFor(() => {
-      expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.values.description).toContain(
-        'revisi terbaru',
-      )
-    })
+    expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.values.description).toContain(
+      'revisi terbaru',
+    )
     view2b.unmount()
   })
 
@@ -1019,5 +1024,174 @@ describe('PublicBriefFormView', () => {
     expect(screen.getByText('a-done.png')).toBeInTheDocument()
     expect(screen.getByText('Siap dipakai')).toBeInTheDocument()
     expect(submitSpy).not.toHaveBeenCalled()
+  })
+
+  it('syncs a late upload B checkpoint into the restored active form before a field edit, and keeps explicit removal of A removed', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport()
+    const origCreateUpload = api.createBriefUpload.bind(api)
+
+    let releaseB!: () => void
+    let bStarted!: () => void
+    const bStartedPromise = new Promise<void>(resolve => {
+      bStarted = resolve
+    })
+    let bUploadPromise!: Promise<Awaited<ReturnType<typeof origCreateUpload>>>
+
+    vi.spyOn(api, 'createBriefUpload').mockImplementation(async (designer, service, payload) => {
+      const res = await origCreateUpload(designer, service, payload)
+      if (payload.fileName === 'b-late.png') {
+        bStarted()
+        bUploadPromise = new Promise(resolve => {
+          releaseB = () => resolve(res)
+        })
+        return bUploadPromise
+      }
+      return res
+    })
+
+    const firstView = renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Nala')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'nala@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Maskot studio ilustrasi')
+
+    const input1 = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(input1, [
+      new File(['aaa'], 'a-first.png', { type: 'image/png' }),
+      new File(['bbb'], 'b-late.png', { type: 'image/png' }),
+    ])
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await bStartedPromise
+
+    // User leaves while B is still pending -> returns and restores [A]
+    firstView.unmount()
+
+    const restoredView = renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByText('a-first.png')).toBeInTheDocument()
+    expect(screen.queryByText('b-late.png')).not.toBeInTheDocument()
+
+    // Upload B finishes late and checkpoints into the active draft
+    await act(async () => {
+      releaseB()
+      await bUploadPromise
+      await Promise.resolve()
+    })
+
+    expect(await screen.findByText('b-late.png')).toBeInTheDocument()
+
+    // Next field edit must retain BOTH A and B in UI and sessionStorage
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), ' versi 2')
+    await waitFor(() => {
+      expect(
+        loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.attachments.map(
+          item => item.fileName,
+        ),
+      ).toStrictEqual(['a-first.png', 'b-late.png'])
+    })
+    expect(screen.getByText('a-first.png')).toBeInTheDocument()
+    expect(screen.getByText('b-late.png')).toBeInTheDocument()
+
+    // Explicitly removing A keeps A removed across subsequent edits
+    await user.click(screen.getByRole('button', { name: 'Hapus a-first.png' }))
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), ' final')
+    await waitFor(() => {
+      expect(
+        loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.attachments.map(
+          item => item.fileName,
+        ),
+      ).toStrictEqual(['b-late.png'])
+    })
+    expect(screen.queryByText('a-first.png')).not.toBeInTheDocument()
+    restoredView.unmount()
+  })
+
+  it('replaces expired A-old checkpoint in storage when refreshing file A while B is checkpointed', async () => {
+    const user = userEvent.setup()
+    let currentNow = Date.parse('2026-12-24T00:00:00Z')
+    vi.spyOn(Date, 'now').mockImplementation(() => currentNow)
+
+    const api = createMockApiTransport({ now: () => currentNow })
+    const origCreateUpload = api.createBriefUpload.bind(api)
+    let uploadSeq = 0
+    vi.spyOn(api, 'createBriefUpload').mockImplementation(async (designer, service, payload) => {
+      uploadSeq += 1
+      const res = await origCreateUpload(designer, service, payload)
+      if (uploadSeq === 1) {
+        return { ...res, claimExpiresAt: new Date(currentNow + 20_000).toISOString() }
+      }
+      if (uploadSeq === 2) {
+        currentNow += 25_000
+        return { ...res, claimExpiresAt: new Date(currentNow + 600_000).toISOString() }
+      }
+      return { ...res, claimExpiresAt: new Date(currentNow + 600_000).toISOString() }
+    })
+    let submitCalled!: () => void
+    const submitCalledPromise = new Promise<void>(resolve => {
+      submitCalled = resolve
+    })
+    vi.spyOn(api, 'submitBrief').mockImplementationOnce(() => {
+      submitCalled()
+      return new Promise(() => {
+        // Leave pending to inspect storage right after refresh pass
+      })
+    })
+
+    const firstView = renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Tono')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'tono@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Maskot untuk kafe kopi')
+
+    const input = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(input, [
+      new File(['aaa'], 'a-refresh.png', { type: 'image/png' }),
+      new File(['bbb'], 'b-keep.png', { type: 'image/png' }),
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await submitCalledPromise
+    firstView.unmount()
+
+    // Storage and restore contain ONLY [A-refreshed, B] with zero expired A-old claim
+    const restoredDraft = loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')
+    expect(restoredDraft?.attachments).toHaveLength(2)
+    expect(restoredDraft?.attachments.map(item => item.fileName)).toStrictEqual([
+      'a-refresh.png',
+      'b-keep.png',
+    ])
+
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByText('a-refresh.png')).toBeInTheDocument()
+    expect(screen.getByText('b-keep.png')).toBeInTheDocument()
+    expect(screen.queryByText('Kedaluwarsa')).not.toBeInTheDocument()
   })
 })

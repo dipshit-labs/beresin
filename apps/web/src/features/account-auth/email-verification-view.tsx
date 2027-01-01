@@ -37,8 +37,8 @@ import {
   accountBadgeClass,
 } from './account-ui'
 import {
-  getCurrentAccountAuthOperation,
-  isLatestAccountAuthOperation,
+  getCommittedSessionGeneration,
+  isCommittedSessionGenerationCurrent,
   useAccountV2Client,
 } from './use-account-v2-client'
 
@@ -99,7 +99,7 @@ function confirmTokenOnce(
   if (existing) {
     return existing
   }
-  const authGen = getCurrentAccountAuthOperation()
+  const authGen = getCommittedSessionGeneration()
   const promise = client.confirmEmailVerification({
     token,
     ...(returnTo ? { returnTo } : {}),
@@ -538,7 +538,7 @@ function EmailVerificationViewContent({
       try {
         const { authGen, promise } = confirmTokenOnce(client, activeToken, normalizedReturnTo)
         const result = await promise
-        if (isLatestAccountAuthOperation(authGen)) {
+        if (isCommittedSessionGenerationCurrent(authGen)) {
           if (result.sessionActive) {
             void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
           } else {

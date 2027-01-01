@@ -33,8 +33,8 @@ import {
   accountBadgeClass,
 } from './account-ui'
 import {
-  beginAccountAuthOperation,
-  isLatestAccountAuthOperation,
+  recordCommittedSessionMutation,
+  runSerializedSessionAuthMutation,
   useAccountV2Client,
 } from './use-account-v2-client'
 
@@ -511,21 +511,23 @@ function PasswordResetViewContent({
     }
 
     const submitGeneration = tokenGenerationRef.current
-    const authOpId = beginAccountAuthOperation()
     setSubmitting(true)
     setLiveMessage(t('confirmForm.liveSaving'))
 
     try {
-      const result = await client.confirmPasswordReset({
-        newPassword,
-        token: activeToken,
-        ...(normalizedReturnTo ? { returnTo: normalizedReturnTo } : {}),
-      })
-      // Password reset revoked all server sessions; invalidate local shared session state
-      // independent of mount/token-generation unless a newer auth mutation superseded it.
-      if (isLatestAccountAuthOperation(authOpId)) {
+      const result = await runSerializedSessionAuthMutation(async () => {
+        const confirmed = await client.confirmPasswordReset({
+          newPassword,
+          token: activeToken,
+          ...(normalizedReturnTo ? { returnTo: normalizedReturnTo } : {}),
+        })
+        // Password reset unconditionally clears the browser cookie and revokes server sessions;
+        // commit the local boundary clear inside the same serialized slot so any subsequent
+        // queued sign-in runs strictly after the reset's cookie deletion.
+        recordCommittedSessionMutation()
         clearSessionBoundary()
-      }
+        return confirmed
+      })
 
       if (!mountedRef.current || submitGeneration !== tokenGenerationRef.current) {
         return

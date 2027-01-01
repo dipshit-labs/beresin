@@ -276,6 +276,80 @@ function matchesDraftRevision(draft: SavedBriefDraft, expected: BriefDraftRevisi
   )
 }
 
+export interface BriefAttachmentCheckpointEvent {
+  readonly claim: SavedBriefAttachmentClaim
+  readonly replacedFileId?: string
+  readonly revision: BriefDraftRevision
+  readonly sourceId?: string
+}
+
+type BriefAttachmentCheckpointListener = (event: BriefAttachmentCheckpointEvent) => void
+
+const checkpointListeners = new Map<string, Set<BriefAttachmentCheckpointListener>>()
+
+/**
+ * Subscribes to accepted attachment checkpoints written for a specific Brief draft key.
+ */
+export function subscribeBriefAttachmentCheckpoints(
+  designerSlug: string,
+  serviceSlug: string,
+  listener: BriefAttachmentCheckpointListener,
+): () => void {
+  const key = draftKey(designerSlug, serviceSlug)
+  let listeners = checkpointListeners.get(key)
+  if (!listeners) {
+    listeners = new Set()
+    checkpointListeners.set(key, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    const current = checkpointListeners.get(key)
+    if (!current) {
+      return
+    }
+    current.delete(listener)
+    if (current.size === 0) {
+      checkpointListeners.delete(key)
+    }
+  }
+}
+
+/**
+ * Merges a freshly checkpointed attachment claim into an existing list, replacing `replacedFileId`
+ * in place when refreshing an expired claim and deduplicating by `fileId`.
+ */
+export function applyAttachmentCheckpoint(
+  existing: readonly SavedBriefAttachmentClaim[],
+  claim: SavedBriefAttachmentClaim,
+  replacedFileId?: string,
+): SavedBriefAttachmentClaim[] {
+  const normalizedReplacedId =
+    replacedFileId && replacedFileId !== claim.fileId ? replacedFileId : undefined
+  let inserted = false
+  const next: SavedBriefAttachmentClaim[] = []
+  for (const item of existing) {
+    if (item.fileId === claim.fileId) {
+      if (!inserted) {
+        next.push(claim)
+        inserted = true
+      }
+      continue
+    }
+    if (normalizedReplacedId && item.fileId === normalizedReplacedId) {
+      if (!inserted) {
+        next.push(claim)
+        inserted = true
+      }
+      continue
+    }
+    next.push(item)
+  }
+  if (!inserted) {
+    next.push(claim)
+  }
+  return next
+}
+
 /**
  * Merges a completed attachment claim into an existing draft in `sessionStorage` without altering
  * `values`, `draftInstanceId`, or `contentRevision`. Returns `false` if the draft was already
@@ -286,6 +360,7 @@ export function checkpointBriefAttachmentClaim(
   serviceSlug: string,
   claim: SavedBriefAttachmentClaim,
   expectedRevision: BriefDraftRevision,
+  options?: { readonly replacedFileId?: string; readonly sourceId?: string },
 ): boolean {
   const storage = getStorage()
   if (!storage) {
@@ -295,20 +370,35 @@ export function checkpointBriefAttachmentClaim(
   if (!current || !matchesDraftRevision(current, expectedRevision)) {
     return false
   }
-  if (current.attachments.some(item => item.fileId === claim.fileId)) {
-    return true
-  }
+  const nextAttachments = applyAttachmentCheckpoint(
+    current.attachments,
+    claim,
+    options?.replacedFileId,
+  )
   const nextDraft: SavedBriefDraft = {
     ...current,
-    attachments: [...current.attachments, claim],
+    attachments: nextAttachments,
     updatedAt: new Date().toISOString(),
   }
+  const key = draftKey(designerSlug, serviceSlug)
   try {
-    storage.setItem(draftKey(designerSlug, serviceSlug), JSON.stringify(nextDraft))
-    return true
+    storage.setItem(key, JSON.stringify(nextDraft))
   } catch {
     return false
   }
+  const listeners = checkpointListeners.get(key)
+  if (listeners) {
+    const event: BriefAttachmentCheckpointEvent = {
+      claim,
+      ...(options?.replacedFileId ? { replacedFileId: options.replacedFileId } : {}),
+      revision: expectedRevision,
+      ...(options?.sourceId ? { sourceId: options.sourceId } : {}),
+    }
+    for (const listener of listeners) {
+      listener(event)
+    }
+  }
+  return true
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   partitionAttachmentClaims,
   replaceAttachmentClaim,
   saveBriefDraft,
+  subscribeBriefAttachmentCheckpoints,
   summarizeBriefDraft,
 } from './brief-draft-storage'
 
@@ -195,5 +196,77 @@ describe('brief-draft-storage', () => {
       false,
     )
     expect(loadBriefDraft('demo-studio', 'poster-acara')).toBeNull()
+  })
+
+  it('replaces replacedFileId in place when refreshing a checkpointed claim and notifies active subscribers', () => {
+    const now = Date.parse('2026-12-30T00:00:00Z')
+    const revision = { contentRevision: 3, draftInstanceId: createDraftInstanceId() }
+    const values = {
+      answers: {},
+      budgetInput: '',
+      clientEmail: 'nala@example.org',
+      clientName: 'Nala',
+      description: 'Poster akustik dengan dua lampiran.',
+      preferredDeadline: '',
+    }
+    saveBriefDraft('demo-studio', 'poster-acara', values, [], revision)
+
+    const receivedEvents: string[] = []
+    const unsubscribe = subscribeBriefAttachmentCheckpoints(
+      'demo-studio',
+      'poster-acara',
+      event => {
+        receivedEvents.push(`${event.replacedFileId ?? 'new'}->${event.claim.fileId}`)
+      },
+    )
+
+    const claimAOld = {
+      claimExpiresAt: new Date(now + 20_000).toISOString(),
+      claimToken: 'tok-a-old',
+      contentType: 'image/png',
+      fileId: 'file-a-old',
+      fileName: 'a.png',
+      sizeBytes: 1024,
+    }
+    const claimB = {
+      claimExpiresAt: new Date(now + 600_000).toISOString(),
+      claimToken: 'tok-b',
+      contentType: 'image/png',
+      fileId: 'file-b',
+      fileName: 'b.png',
+      sizeBytes: 2048,
+    }
+    const claimARefreshed = {
+      claimExpiresAt: new Date(now + 600_000).toISOString(),
+      claimToken: 'tok-a-refreshed',
+      contentType: 'image/png',
+      fileId: 'file-a-refreshed',
+      fileName: 'a.png',
+      sizeBytes: 1024,
+    }
+
+    expect(checkpointBriefAttachmentClaim('demo-studio', 'poster-acara', claimAOld, revision)).toBe(
+      true,
+    )
+    expect(checkpointBriefAttachmentClaim('demo-studio', 'poster-acara', claimB, revision)).toBe(
+      true,
+    )
+    expect(
+      checkpointBriefAttachmentClaim('demo-studio', 'poster-acara', claimARefreshed, revision, {
+        replacedFileId: 'file-a-old',
+      }),
+    ).toBe(true)
+
+    const restored = loadBriefDraft('demo-studio', 'poster-acara')
+    expect(restored?.attachments.map(item => item.fileId)).toStrictEqual([
+      'file-a-refreshed',
+      'file-b',
+    ])
+    expect(receivedEvents).toStrictEqual([
+      'new->file-a-old',
+      'new->file-b',
+      'file-a-old->file-a-refreshed',
+    ])
+    unsubscribe()
   })
 })

@@ -39,8 +39,9 @@ import {
   accountBadgeClass,
 } from './account-ui'
 import {
-  beginAccountAuthOperation,
-  isLatestAccountAuthOperation,
+  beginAccountAuthIntent,
+  isLatestAccountAuthIntent,
+  recordCommittedSessionMutation,
   runSerializedSessionAuthMutation,
   useAccountV2Client,
 } from './use-account-v2-client'
@@ -136,23 +137,30 @@ function ClientDashboardViewContent({
   }
 
   const signOutMutation = useMutation({
-    mutationFn: () => runSerializedSessionAuthMutation(() => client.signOut()),
+    mutationFn: () =>
+      runSerializedSessionAuthMutation(async () => {
+        try {
+          await client.signOut()
+          recordCommittedSessionMutation()
+          clearSessionBoundary()
+        } catch (error) {
+          const normalized = normalizeAccountV2Error(error, 'sign_out')
+          if (isSessionExpiredError(error) || normalized.status === 401) {
+            recordCommittedSessionMutation()
+            clearSessionBoundary()
+          }
+          throw error
+        }
+      }),
     onError: (error, _variables, context) => {
-      if (!context || !isLatestAccountAuthOperation(context.opId)) {
+      if (!context || !mountedRef.current || !isLatestAccountAuthIntent(context.intentId)) {
         return
       }
       const normalized = normalizeAccountV2Error(error, 'sign_out')
       if (isSessionExpiredError(error) || normalized.status === 401) {
-        clearSessionBoundary()
-        if (!mountedRef.current) {
-          return
-        }
         setSignOutDialogOpen(false)
         setSessionEnded(true)
         navigateTo(buildAuthPath({ reason: 'session_expired' }))
-        return
-      }
-      if (!mountedRef.current) {
         return
       }
       setSignOutDialogOpen(false)
@@ -162,17 +170,13 @@ function ClientDashboardViewContent({
       })
     },
     onMutate: () => {
-      const opId = beginAccountAuthOperation()
+      const intentId = beginAccountAuthIntent()
       setSignOutError(null)
       setLiveMessage(t('signOutDialog.liveEnding'))
-      return { opId }
+      return { intentId }
     },
     onSuccess: (_data, _variables, context) => {
-      if (!context || !isLatestAccountAuthOperation(context.opId)) {
-        return
-      }
-      clearSessionBoundary()
-      if (!mountedRef.current) {
+      if (!context || !mountedRef.current || !isLatestAccountAuthIntent(context.intentId)) {
         return
       }
       setSignOutDialogOpen(false)

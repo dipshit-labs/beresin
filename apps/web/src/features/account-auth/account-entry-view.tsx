@@ -44,8 +44,9 @@ import {
   accountBadgeClass,
 } from './account-ui'
 import {
-  beginAccountAuthOperation,
-  isLatestAccountAuthOperation,
+  beginAccountAuthIntent,
+  isLatestAccountAuthIntent,
+  recordCommittedSessionMutation,
   runSerializedSessionAuthMutation,
   useAccountV2Client,
 } from './use-account-v2-client'
@@ -408,25 +409,24 @@ function AccountEntryViewContent({
 
     setSubmitting(true)
     setLiveMessage(t('loginForm.liveChecking'))
-    const authOpId = beginAccountAuthOperation()
+    const authIntentId = beginAccountAuthIntent()
 
     try {
-      const result = await runSerializedSessionAuthMutation(() =>
-        client.signInWithPassword({
+      const result = await runSerializedSessionAuthMutation(async () => {
+        const signedIn = await client.signInWithPassword({
           email: email.trim(),
           password,
           ...(rawReturnCandidate ? { returnTo: rawReturnCandidate } : {}),
-        }),
-      )
-
-      // Reconcile the shared root session boundary even if this form unmounted while in-flight,
-      // unless a newer authentication operation has already superseded this response.
-      if (isLatestAccountAuthOperation(authOpId)) {
-        activateSessionScope(result.session.accountId)
+        })
+        // Reconcile the shared root session boundary inside the serialized slot as soon as the
+        // server commits the session cookie, even if this form unmounted while in-flight.
+        recordCommittedSessionMutation()
+        activateSessionScope(signedIn.session.accountId)
         void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
-      }
+        return signedIn
+      })
 
-      if (!mountedRef.current) {
+      if (!mountedRef.current || !isLatestAccountAuthIntent(authIntentId)) {
         return
       }
 
