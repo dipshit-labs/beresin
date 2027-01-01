@@ -100,7 +100,13 @@ function collectCitations(snapshot) {
 }
 
 function validateDependencyGraph(groups) {
-  const byId = new Map(groups.map(group => [group.changeGroupId, group]))
+  const byId = new Map()
+  for (const group of groups) {
+    if (byId.has(group.changeGroupId)) {
+      return { code: 'invalid_change_group_reference', ok: false }
+    }
+    byId.set(group.changeGroupId, group)
+  }
   for (const group of groups) {
     for (const depId of group.dependsOn) {
       if (!byId.has(depId)) {
@@ -166,13 +172,13 @@ function evaluateDecision(batch, currentDraftBasis, request) {
   if ([...acceptSet, ...rejectSet].some(id => !byId.has(id))) {
     return { code: 'invalid_change_group_reference', ok: false }
   }
+  if ([...acceptSet, ...rejectSet].some(id => byId.get(id).status !== 'Pending')) {
+    return { code: 'stale_edit_group', ok: false }
+  }
   return checkAcceptDependencies(byId, acceptSet, rejectSet)
 }
 
 function checkSourceAccess(snapshot, sourceRef) {
-  if (sourceRef.kind === 'Brief' && sourceRef.id === conformance.fixtures.briefId) {
-    return { ok: true }
-  }
   const match = snapshot.availableSources.find(item => sameSourceRef(item.source, sourceRef))
   if (!match || match.selectionState === 'revoked') {
     return { code: 'source_access_denied', ok: false }
@@ -184,6 +190,84 @@ function checkSourceAccess(snapshot, sourceRef) {
     return { code: 'internal_note_not_selected', ok: false }
   }
   return { ok: true }
+}
+
+function evaluateSummaryEligibility(summary, snapshot) {
+  const referencedSources = [
+    ...summary.preservedCitations.map(citation => citation.source),
+    ...summary.currentContextBinding.selectedSources,
+  ]
+  const compactedTurnIds = new Set(summary.compactedTurnIds)
+  for (const turn of snapshot.turns) {
+    if (!compactedTurnIds.has(turn.turnId)) continue
+    referencedSources.push(...turn.citations.map(citation => citation.source))
+  }
+  for (const sourceRef of referencedSources) {
+    const access = checkSourceAccess(snapshot, sourceRef)
+    if (!access.ok) return access
+    const stillSelected = snapshot.currentContextBinding.selectedSources.some(ref =>
+      sameSourceRef(ref, sourceRef),
+    )
+    if (!stillSelected) {
+      return {
+        code: sourceRef.kind === 'InternalNote' ? 'internal_note_not_selected' : 'context_changed',
+        ok: false,
+      }
+    }
+  }
+  return { ok: true }
+}
+
+function applyGroupStatuses(batch, groupStatuses) {
+  if (!groupStatuses) return batch
+  return {
+    ...batch,
+    groups: batch.groups.map(group => {
+      const status = groupStatuses[group.changeGroup.changeGroupId]
+      return status ? { ...group, status } : group
+    }),
+  }
+}
+
+function applySourceStates(snapshot, sourceStates) {
+  if (!sourceStates) return snapshot
+  return {
+    ...snapshot,
+    availableSources: snapshot.availableSources.map(entry => {
+      const override = sourceStates.find(candidate => sameSourceRef(candidate.source, entry.source))
+      return override ? { ...entry, ...override } : entry
+    }),
+  }
+}
+
+function assertSummaryExcludedAndRetained(snapshot, item) {
+  const { selectedByDesigner, selectionState, source } = item.summarySourceUpdate
+  const updatedSnapshot = structuredClone(snapshot)
+  updatedSnapshot.currentContextBinding.selectedSources =
+    updatedSnapshot.currentContextBinding.selectedSources.filter(ref => !sameSourceRef(ref, source))
+  updatedSnapshot.availableSources = updatedSnapshot.availableSources.map(entry =>
+    sameSourceRef(entry.source, source) ? { ...entry, selectedByDesigner, selectionState } : entry,
+  )
+  const result = evaluateSummaryEligibility(updatedSnapshot.activeSummary, updatedSnapshot)
+  assert.equal(result.ok, false, `${item.name} unexpectedly allowed summary in model context`)
+  assert.equal(result.code, item.expectedCode, item.name)
+  assert.equal(updatedSnapshot.activeSummary.originalHistoryDeleted, false)
+  assert.equal(updatedSnapshot.activeSummary.originalEvidenceDeleted, false)
+  assert.equal(
+    updatedSnapshot.activeSummary.preservedCitations.some(citation =>
+      sameSourceRef(citation.source, source),
+    ),
+    true,
+    `${item.name}: preserved citation must remain retained`,
+  )
+  const retainedTurnIds = new Set(updatedSnapshot.turns.map(turn => turn.turnId))
+  for (const turnId of updatedSnapshot.activeSummary.compactedTurnIds) {
+    assert.equal(
+      retainedTurnIds.has(turnId),
+      true,
+      `${item.name}: compacted turn ${turnId} must remain retained`,
+    )
+  }
 }
 
 test('valid conversation snapshot honors schema, scope, compaction, attribution, and profile assumptions', () => {
@@ -228,6 +312,41 @@ test('valid conversation snapshot honors schema, scope, compaction, attribution,
   }
   assert.equal(snapshot.activeSummary.preservedCitations[0].source.revision, 1)
   assert.equal(snapshot.activeSummary.currentContextBinding.briefVersion, 2)
+
+  // Exact Brief revisions (including retained historical revisions) are checked against availableSources.
+  assert.equal(
+    checkSourceAccess(snapshot, {
+      id: conformance.fixtures.briefId,
+      kind: 'Brief',
+      revision: 2,
+    }).ok,
+    true,
+  )
+  const withHistoricalBrief = {
+    ...snapshot,
+    availableSources: [
+      ...snapshot.availableSources,
+      {
+        selectedByDesigner: false,
+        selectionState: 'unselected',
+        visibility: 'commission_shared',
+        source: {
+          id: conformance.fixtures.briefId,
+          kind: 'Brief',
+          revision: 1,
+        },
+      },
+    ],
+  }
+  assert.equal(
+    checkSourceAccess(withHistoricalBrief, {
+      id: conformance.fixtures.briefId,
+      kind: 'Brief',
+      revision: 1,
+    }).ok,
+    true,
+  )
+  assert.equal(evaluateSummaryEligibility(snapshot.activeSummary, snapshot).ok, true)
 
   // Every edit batch dependency graph is valid and affectedTermKeys match ChangeGroup.terms keys.
   for (const batch of snapshot.editBatches) {
@@ -316,7 +435,11 @@ test('semantic rejections catch partial dependent choice, conflicts, cycles, sta
   for (const item of conformance.semanticRejections) {
     if (item.request) {
       const basis = item.currentDraftBasis ?? batch.basedOnDraftBasis
-      const result = evaluateDecision(batch, basis, item.request)
+      const result = evaluateDecision(
+        applyGroupStatuses(batch, item.groupStatuses),
+        basis,
+        item.request,
+      )
       assert.equal(result.ok, false, `${item.name} unexpectedly allowed`)
       assert.equal(result.code, item.expectedCode, item.name)
     } else if (item.groups) {
@@ -324,13 +447,43 @@ test('semantic rejections catch partial dependent choice, conflicts, cycles, sta
       assert.equal(result.ok, false, `${item.name} unexpectedly allowed`)
       assert.equal(result.code, item.expectedCode, item.name)
     } else if (item.sourceRef) {
-      const result = checkSourceAccess(snapshot, item.sourceRef)
+      const result = checkSourceAccess(
+        applySourceStates(snapshot, item.sourceStates),
+        item.sourceRef,
+      )
       assert.equal(result.ok, false, `${item.name} unexpectedly allowed`)
       assert.equal(result.code, item.expectedCode, item.name)
+    } else if (item.summarySourceUpdate) {
+      assertSummaryExcludedAndRetained(snapshot, item)
     } else {
       assert.fail(`Unhandled semantic rejection case: ${item.name}`)
     }
   }
+
+  // Rejection does not advance Draft revision; a subsequent accept with a new idempotency key must still fail.
+  const summaryGroupId = conformance.fixtures.groupBId
+  const rejectRequest = {
+    acceptGroupIds: [],
+    batchId: batch.batchId,
+    expectedDraftBasis: batch.basedOnDraftBasis,
+    idempotencyKey: '12345678-1234-4123-8123-123456789007',
+    rejectGroupIds: [summaryGroupId],
+  }
+  assert.equal(evaluateDecision(batch, batch.basedOnDraftBasis, rejectRequest).ok, true)
+  const batchAfterReject = applyGroupStatuses(batch, { [summaryGroupId]: 'Rejected' })
+  const acceptAfterRejectRequest = {
+    ...rejectRequest,
+    acceptGroupIds: [summaryGroupId],
+    idempotencyKey: '12345678-1234-4123-8123-123456789008',
+    rejectGroupIds: [],
+  }
+  const acceptAfterReject = evaluateDecision(
+    batchAfterReject,
+    batch.basedOnDraftBasis,
+    acceptAfterRejectRequest,
+  )
+  assert.equal(acceptAfterReject.ok, false)
+  assert.equal(acceptAfterReject.code, 'stale_edit_group')
 })
 
 test('schema rejections block privacy leaks, approval confusion, cloned #190 terms, and implicit mutations', () => {
