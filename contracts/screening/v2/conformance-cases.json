@@ -436,6 +436,16 @@
           ]
         }
       },
+      "toolResultConsumptions": [
+        {
+          "toolOperationId": "90000000-0000-4000-8000-000000000302",
+          "consumerStepSequence": 7
+        },
+        {
+          "toolOperationId": "90000000-0000-4000-8000-000000000305",
+          "consumerStepSequence": 7
+        }
+      ],
       "flags": {
         "mainModelDispatched": true,
         "riskyToolResultConsumed": true,
@@ -720,6 +730,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": true,
         "riskyToolResultConsumed": false,
@@ -897,6 +908,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": false,
         "riskyToolResultConsumed": false,
@@ -1180,7 +1192,7 @@
             "attemptId": "80000000-0000-4000-8000-000000000302",
             "origin": "Provider",
             "reason": "Timeout",
-            "status": "OutcomeUnknown"
+            "status": "Failed"
           },
           {
             "sequence": 5,
@@ -1213,6 +1225,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": true,
         "riskyToolResultConsumed": false,
@@ -1445,6 +1458,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": false,
         "riskyToolResultConsumed": false,
@@ -1606,6 +1620,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": false,
         "riskyToolResultConsumed": false,
@@ -1767,6 +1782,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": false,
         "riskyToolResultConsumed": false,
@@ -1979,7 +1995,7 @@
             "attemptId": "80000000-0000-4000-8000-000000000304",
             "origin": "Provider",
             "reason": "Timeout",
-            "status": "OutcomeUnknown"
+            "status": "Failed"
           },
           {
             "sequence": 4,
@@ -2012,6 +2028,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": true,
         "riskyToolResultConsumed": false,
@@ -2326,6 +2343,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": true,
         "riskyToolResultConsumed": false,
@@ -2626,6 +2644,7 @@
           ]
         }
       },
+      "toolResultConsumptions": [],
       "flags": {
         "mainModelDispatched": true,
         "riskyToolResultConsumed": false,
@@ -2828,6 +2847,59 @@
           "code": "HardSafetyBlock",
           "safeMessage": "Raw provider error: blocked by internal rule 7.",
           "retryable": true
+        }
+      }
+    },
+    {
+      "name": "rejectsDuplicateScreeningSummaryStages",
+      "def": "DesignerAnalysisActivityProjection",
+      "value": {
+        "schemaVersion": 2,
+        "audience": "AuthorizedWorkspaceDesigner",
+        "runId": "30000000-0000-4000-8000-000000000301",
+        "commissionId": "20000000-0000-4000-8000-000000000302",
+        "workspaceId": "20000000-0000-4000-8000-000000000301",
+        "status": "Completed",
+        "invalidated": false,
+        "basis": { "briefVersion": 1, "serviceRevision": 2, "hasReplies": false },
+        "screeningSummary": [
+          {
+            "stage": "InitialInput",
+            "status": "Passed",
+            "attemptCount": 1,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "InitialInput",
+            "status": "NotRun",
+            "attemptCount": 0,
+            "blockedDispatchOrOutput": false
+          },
+          {
+            "stage": "InitialInput",
+            "status": "Unavailable",
+            "attemptCount": 2,
+            "blockedDispatchOrOutput": true
+          }
+        ],
+        "accounting": {
+          "ordinaryStepsUsed": 1,
+          "initialScreeningsUsed": 1,
+          "scopedToolCallsUsed": 0,
+          "visionInspectionsUsed": 0,
+          "visionInspectionsLimit": 3,
+          "queueDeliveryCount": 1,
+          "sharedExtraAttemptsUsed": 0,
+          "sharedExtraAttemptsLimit": 2,
+          "sharedExtraAttemptsRemaining": 2
+        },
+        "activities": [],
+        "terminalOutcome": { "kind": "Completed" },
+        "manualFallback": {
+          "available": true,
+          "draftPreserved": true,
+          "autonomousContentSent": false,
+          "allowedActions": ["ReviewBrief"]
         }
       }
     }
