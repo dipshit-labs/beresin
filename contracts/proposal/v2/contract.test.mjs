@@ -304,8 +304,8 @@ function createReferenceProposalService(initialState) {
       serviceRevision: state.serviceBasis.serviceRevision,
       sourcePolicyRef: state.serviceBasis.effectivePolicyRef,
       source: {
+        baseEstimatedTurnaroundWorkingDays: state.serviceBasis.baseEstimatedTurnaroundWorkingDays,
         basePrice: state.serviceBasis.basePrice,
-        estimatedTurnaroundWorkingDays: state.serviceBasis.baseEstimatedTurnaroundWorkingDays,
         includedRevisionCount: draft.includedRevisionCount,
         publicDesignerName: 'Sora Studio',
         serviceName: 'Sora Brand Kit',
@@ -943,6 +943,10 @@ test('pricing half-up rounding, feeAdjustsDates false, independent confirmations
   assert.equal(preview.body.pricingSnapshot.totalAmount.amount, 75007)
   assert.equal(preview.body.pricingSnapshot.addOnsSubtotal.amount, 10002)
   assert.equal(preview.body.pricingSnapshot.estimatedTurnaroundWorkingDays, 7)
+  assert.equal(
+    preview.body.resolvedTerms.resolvedFieldValues.estimatedTurnaroundWorkingDays,
+    '5 Working Days',
+  )
   assert.equal(preview.body.confirmationGates.capacityRequired, true)
   assert.equal(preview.body.confirmationGates.usageRightsRequired, true)
   assert.equal(service.state.versions.length, 0)
