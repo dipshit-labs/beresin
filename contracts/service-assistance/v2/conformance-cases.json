@@ -1,0 +1,764 @@
+{
+  "environment": {
+    "workspaceId": "10000000-0000-4000-8000-000000000010",
+    "foreignWorkspaceId": "10000000-0000-4000-8000-000000000099",
+    "policyId": "20000000-0000-4000-8000-000000000010",
+    "policyRevision": 3,
+    "currency": "IDR",
+    "serviceId": "30000000-0000-4000-8000-000000000010",
+    "boundServiceRevision": 2,
+    "materialId": "40000000-0000-4000-8000-000000000010",
+    "materialRevision": 1,
+    "privatePolicyGuidance": "Internal pricing note: waive rush surcharge only for repeat studio retainers.",
+    "serviceAgentGuidance": "Internal agent note: ask about print resolution before accepting rush orders.",
+    "optionAgentGuidance": "Internal option note: reserve vector handoff for final approved artwork.",
+    "publicServiceSnapshot": {
+      "serviceId": "30000000-0000-4000-8000-000000000010",
+      "serviceRevision": 2,
+      "name": "Poster Illustration",
+      "basePrice": { "currency": "IDR", "amount": 500000 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "published": true,
+      "serviceIntakeOpen": false,
+      "quoteTotal": 500000
+    },
+    "boundSources": {
+      "SuppliedMaterial:40000000-0000-4000-8000-000000000010:1": {
+        "blocks": {
+          "41000000-0000-4000-8000-000000000001": "Poster Illustration delivers editorial artwork ready for print.",
+          "41000000-0000-4000-8000-000000000002": "Standard poster starts at IDR 500000.",
+          "41000000-0000-4000-8000-000000000003": "Base rate for poster commission: IDR 650000.",
+          "41000000-0000-4000-8000-000000000004": "Source files add-on: IDR 150000, adds 1 working day.",
+          "41000000-0000-4000-8000-000000000005": "Rush delivery incurs an extra fee.",
+          "41000000-0000-4000-8000-000000000006": "Last year's cafe poster campaign included commercial use."
+        }
+      },
+      "WorkspaceDefaultPolicy:20000000-0000-4000-8000-000000000010:3": {
+        "fields": {
+          "includedRevisionCount": 2
+        }
+      },
+      "DestinationServiceSnapshot:30000000-0000-4000-8000-000000000010:2": {
+        "fields": {
+          "name": "Poster Illustration",
+          "basePrice": { "currency": "IDR", "amount": 500000 },
+          "baseEstimatedTurnaroundWorkingDays": 5,
+          "addOnGroups": [
+            {
+              "groupId": "80000000-0000-4000-8000-000000000001",
+              "label": "Deliverables"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "accepted": {
+    "existingServiceInvocation": {
+      "schemaVersion": 2,
+      "commandId": "60000000-0000-4000-8000-000000000010",
+      "mode": "ServiceSetupAssistant",
+      "requestedAt": "2027-01-05T03:00:00Z",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000010",
+        "setupRunId": "50000000-0000-4000-8000-000000000010",
+        "destination": {
+          "kind": "existing_service",
+          "serviceId": "30000000-0000-4000-8000-000000000010",
+          "boundServiceRevision": 2
+        },
+        "policyRevision": 3,
+        "currency": "IDR",
+        "selectedSources": [
+          {
+            "kind": "SuppliedMaterial",
+            "id": "40000000-0000-4000-8000-000000000010",
+            "revision": 1
+          },
+          {
+            "kind": "WorkspaceDefaultPolicy",
+            "id": "20000000-0000-4000-8000-000000000010",
+            "revision": 3
+          },
+          {
+            "kind": "DestinationServiceSnapshot",
+            "id": "30000000-0000-4000-8000-000000000010",
+            "revision": 2
+          }
+        ]
+      }
+    },
+    "newServiceInvocation": {
+      "schemaVersion": 2,
+      "commandId": "60000000-0000-4000-8000-000000000011",
+      "mode": "ServiceSetupAssistant",
+      "requestedAt": "2027-01-05T03:05:00Z",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000010",
+        "setupRunId": "50000000-0000-4000-8000-000000000011",
+        "destination": { "kind": "new_service" },
+        "policyRevision": 3,
+        "currency": "IDR",
+        "selectedSources": [
+          {
+            "kind": "SuppliedMaterial",
+            "id": "40000000-0000-4000-8000-000000000010",
+            "revision": 1
+          },
+          {
+            "kind": "WorkspaceDefaultPolicy",
+            "id": "20000000-0000-4000-8000-000000000010",
+            "revision": 3
+          }
+        ]
+      }
+    },
+    "retryBudget": {
+      "schemaVersion": 2,
+      "setupRunId": "50000000-0000-4000-8000-000000000010",
+      "commandId": "60000000-0000-4000-8000-000000000010",
+      "extraAttempts": [
+        {
+          "attemptId": "61000000-0000-4000-8000-000000000001",
+          "operationId": "62000000-0000-4000-8000-000000000001",
+          "origin": "Provider",
+          "reason": "Timeout"
+        }
+      ]
+    },
+    "sourceReadBlockRequest": {
+      "schemaVersion": 2,
+      "commandId": "60000000-0000-4000-8000-000000000010",
+      "mode": "ServiceSetupAssistant",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000010",
+        "setupRunId": "50000000-0000-4000-8000-000000000010",
+        "destination": {
+          "kind": "existing_service",
+          "serviceId": "30000000-0000-4000-8000-000000000010",
+          "boundServiceRevision": 2
+        },
+        "policyRevision": 3,
+        "currency": "IDR",
+        "selectedSources": [
+          {
+            "kind": "SuppliedMaterial",
+            "id": "40000000-0000-4000-8000-000000000010",
+            "revision": 1
+          },
+          {
+            "kind": "WorkspaceDefaultPolicy",
+            "id": "20000000-0000-4000-8000-000000000010",
+            "revision": 3
+          },
+          {
+            "kind": "DestinationServiceSnapshot",
+            "id": "30000000-0000-4000-8000-000000000010",
+            "revision": 2
+          }
+        ]
+      },
+      "source": {
+        "kind": "SuppliedMaterial",
+        "id": "40000000-0000-4000-8000-000000000010",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "41000000-0000-4000-8000-000000000004"
+      }
+    },
+    "sourceReadBlockResponse": {
+      "source": {
+        "kind": "SuppliedMaterial",
+        "id": "40000000-0000-4000-8000-000000000010",
+        "revision": 1
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "41000000-0000-4000-8000-000000000004",
+        "quote": "Source files add-on: IDR 150000, adds 1 working day."
+      },
+      "passage": "Source files add-on: IDR 150000, adds 1 working day."
+    },
+    "sourceReadPolicyFieldRequest": {
+      "schemaVersion": 2,
+      "commandId": "60000000-0000-4000-8000-000000000010",
+      "mode": "ServiceSetupAssistant",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000010",
+        "setupRunId": "50000000-0000-4000-8000-000000000010",
+        "destination": {
+          "kind": "existing_service",
+          "serviceId": "30000000-0000-4000-8000-000000000010",
+          "boundServiceRevision": 2
+        },
+        "policyRevision": 3,
+        "currency": "IDR",
+        "selectedSources": [
+          {
+            "kind": "SuppliedMaterial",
+            "id": "40000000-0000-4000-8000-000000000010",
+            "revision": 1
+          },
+          {
+            "kind": "WorkspaceDefaultPolicy",
+            "id": "20000000-0000-4000-8000-000000000010",
+            "revision": 3
+          },
+          {
+            "kind": "DestinationServiceSnapshot",
+            "id": "30000000-0000-4000-8000-000000000010",
+            "revision": 2
+          }
+        ]
+      },
+      "source": {
+        "kind": "WorkspaceDefaultPolicy",
+        "id": "20000000-0000-4000-8000-000000000010",
+        "revision": 3
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/includedRevisionCount"
+      }
+    },
+    "sourceReadPolicyFieldResponse": {
+      "source": {
+        "kind": "WorkspaceDefaultPolicy",
+        "id": "20000000-0000-4000-8000-000000000010",
+        "revision": 3
+      },
+      "locator": {
+        "kind": "Field",
+        "pointer": "/includedRevisionCount"
+      },
+      "value": 2
+    },
+    "suggestionResult": {
+      "schemaVersion": 2,
+      "suggestionSetId": "70000000-0000-4000-8000-000000000010",
+      "commandId": "60000000-0000-4000-8000-000000000010",
+      "setupRunId": "50000000-0000-4000-8000-000000000010",
+      "input": {
+        "workspaceId": "10000000-0000-4000-8000-000000000010",
+        "setupRunId": "50000000-0000-4000-8000-000000000010",
+        "destination": {
+          "kind": "existing_service",
+          "serviceId": "30000000-0000-4000-8000-000000000010",
+          "boundServiceRevision": 2
+        },
+        "policyRevision": 3,
+        "currency": "IDR",
+        "selectedSources": [
+          {
+            "kind": "SuppliedMaterial",
+            "id": "40000000-0000-4000-8000-000000000010",
+            "revision": 1
+          },
+          {
+            "kind": "WorkspaceDefaultPolicy",
+            "id": "20000000-0000-4000-8000-000000000010",
+            "revision": 3
+          },
+          {
+            "kind": "DestinationServiceSnapshot",
+            "id": "30000000-0000-4000-8000-000000000010",
+            "revision": 2
+          }
+        ]
+      },
+      "generatedAt": "2027-01-05T03:00:18Z",
+      "proposalStatus": "private_review_required",
+      "mutatesCatalog": false,
+      "publishesService": false,
+      "opensIntake": false,
+      "suggestions": [
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000001",
+          "targetField": "summary",
+          "status": "proposed",
+          "optional": true,
+          "origin": "model_suggestion",
+          "proposedValue": "Editorial poster illustration with print-ready delivery.",
+          "rationale": "Condensed from supplied service overview.",
+          "evidence": [
+            {
+              "source": {
+                "kind": "SuppliedMaterial",
+                "id": "40000000-0000-4000-8000-000000000010",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Block",
+                "blockId": "41000000-0000-4000-8000-000000000001",
+                "quote": "Poster Illustration delivers editorial artwork ready for print."
+              }
+            }
+          ]
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000002",
+          "targetField": "basePrice",
+          "status": "conflict",
+          "optional": false,
+          "origin": "model_suggestion",
+          "issueCode": "contradictory_price",
+          "message": "Supplied notes list IDR 500000 and IDR 650000 as the base price.",
+          "evidence": [
+            {
+              "source": {
+                "kind": "SuppliedMaterial",
+                "id": "40000000-0000-4000-8000-000000000010",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Block",
+                "blockId": "41000000-0000-4000-8000-000000000002",
+                "quote": "Standard poster starts at IDR 500000."
+              }
+            },
+            {
+              "source": {
+                "kind": "SuppliedMaterial",
+                "id": "40000000-0000-4000-8000-000000000010",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Block",
+                "blockId": "41000000-0000-4000-8000-000000000003",
+                "quote": "Base rate for poster commission: IDR 650000."
+              }
+            }
+          ]
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000003",
+          "targetField": "baseEstimatedTurnaroundWorkingDays",
+          "status": "missing",
+          "optional": false,
+          "origin": "model_suggestion",
+          "issueCode": "missing_turnaround",
+          "message": "No base turnaround count is stated in the supplied material.",
+          "evidence": []
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000004",
+          "targetField": "includedRevisionCount",
+          "status": "proposed",
+          "optional": false,
+          "origin": "model_suggestion",
+          "proposedValue": 2,
+          "evidence": [
+            {
+              "source": {
+                "kind": "WorkspaceDefaultPolicy",
+                "id": "20000000-0000-4000-8000-000000000010",
+                "revision": 3
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/includedRevisionCount"
+              }
+            }
+          ]
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000005",
+          "targetField": "offeredUsageRights",
+          "status": "unsupported",
+          "optional": false,
+          "origin": "model_suggestion",
+          "issueCode": "commercial_use_example_not_universal",
+          "message": "One past commercial campaign example does not define a universal Usage Rights category or price.",
+          "evidence": [
+            {
+              "source": {
+                "kind": "SuppliedMaterial",
+                "id": "40000000-0000-4000-8000-000000000010",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Block",
+                "blockId": "41000000-0000-4000-8000-000000000006",
+                "quote": "Last year's cafe poster campaign included commercial use."
+              }
+            }
+          ]
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000006",
+          "targetField": "termsDocument",
+          "status": "proposed",
+          "optional": true,
+          "origin": "model_suggestion",
+          "proposedValue": {
+            "schemaVersion": 1,
+            "editor": "lexical",
+            "root": {
+              "type": "root",
+              "version": 1,
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "paragraph",
+                  "version": 1,
+                  "blockId": "84000000-0000-4000-8000-000000000001",
+                  "direction": "ltr",
+                  "format": "",
+                  "indent": 0,
+                  "children": [
+                    {
+                      "type": "text",
+                      "version": 1,
+                      "text": "Deliverables include ",
+                      "format": 0,
+                      "style": "",
+                      "detail": 0,
+                      "mode": "normal"
+                    },
+                    {
+                      "type": "dynamic-field",
+                      "version": 1,
+                      "field": "includedRevisionCount"
+                    },
+                    {
+                      "type": "text",
+                      "version": 1,
+                      "text": " revision rounds.",
+                      "format": 0,
+                      "style": "",
+                      "detail": 0,
+                      "mode": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "evidence": [
+            {
+              "source": {
+                "kind": "WorkspaceDefaultPolicy",
+                "id": "20000000-0000-4000-8000-000000000010",
+                "revision": 3
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/includedRevisionCount"
+              }
+            }
+          ]
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000007",
+          "targetField": "addOnGroups",
+          "status": "proposed",
+          "optional": true,
+          "origin": "model_suggestion",
+          "proposedValue": [
+            {
+              "groupId": "80000000-0000-4000-8000-000000000001",
+              "label": "Deliverables",
+              "required": false,
+              "selectionMode": "multiple",
+              "options": [
+                {
+                  "addOnId": "81000000-0000-4000-8000-000000000001",
+                  "label": "Source files",
+                  "visibility": "client_selectable",
+                  "unitRule": {
+                    "kind": "fixed",
+                    "unitAmount": { "currency": "IDR", "amount": 150000 }
+                  },
+                  "defaultQuantity": 1,
+                  "maxQuantity": 1,
+                  "additionalTurnaround": {
+                    "enabled": true,
+                    "workingDaysPerUnit": 1
+                  },
+                  "linkedFormChoice": {
+                    "fieldId": "82000000-0000-4000-8000-000000000001",
+                    "optionId": "83000000-0000-4000-8000-000000000001"
+                  }
+                }
+              ]
+            }
+          ],
+          "evidence": [
+            {
+              "source": {
+                "kind": "SuppliedMaterial",
+                "id": "40000000-0000-4000-8000-000000000010",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Block",
+                "blockId": "41000000-0000-4000-8000-000000000004",
+                "quote": "Source files add-on: IDR 150000, adds 1 working day."
+              }
+            }
+          ]
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000008",
+          "targetField": "requestFormConfig",
+          "status": "proposed",
+          "optional": true,
+          "origin": "model_suggestion",
+          "proposedValue": {
+            "schemaVersion": 2,
+            "fields": [
+              {
+                "fieldId": "82000000-0000-4000-8000-000000000001",
+                "answerType": "choice",
+                "selectionMode": "multiple",
+                "label": "Extra deliverables",
+                "required": false,
+                "options": [
+                  {
+                    "optionId": "83000000-0000-4000-8000-000000000001",
+                    "label": "Include source files",
+                    "linkedAddOnId": "81000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              }
+            ]
+          },
+          "evidence": [
+            {
+              "source": {
+                "kind": "SuppliedMaterial",
+                "id": "40000000-0000-4000-8000-000000000010",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Block",
+                "blockId": "41000000-0000-4000-8000-000000000004",
+                "quote": "Source files add-on: IDR 150000, adds 1 working day."
+              }
+            }
+          ]
+        }
+      ],
+      "unresolvedItems": [
+        {
+          "itemId": "91000000-0000-4000-8000-000000000001",
+          "issueCode": "missing_charge_amount",
+          "targetFields": ["addOnGroups"],
+          "message": "Rush fee is mentioned without a fixed or percentage amount.",
+          "evidence": [
+            {
+              "source": {
+                "kind": "SuppliedMaterial",
+                "id": "40000000-0000-4000-8000-000000000010",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Block",
+                "blockId": "41000000-0000-4000-8000-000000000005",
+                "quote": "Rush delivery incurs an extra fee."
+              }
+            }
+          ],
+          "blocksApply": true
+        }
+      ],
+      "toolActivity": [
+        {
+          "toolName": "readSetupSource",
+          "origin": "application_preload",
+          "outcome": "succeeded"
+        },
+        {
+          "toolName": "readSetupSource",
+          "origin": "model_selected",
+          "outcome": "succeeded"
+        },
+        {
+          "toolName": "validateCatalogDraft",
+          "origin": "deterministic_validation",
+          "outcome": "succeeded"
+        }
+      ]
+    },
+    "applyRequest": {
+      "schemaVersion": 2,
+      "suggestionSetId": "70000000-0000-4000-8000-000000000010",
+      "destination": {
+        "kind": "existing_service",
+        "serviceId": "30000000-0000-4000-8000-000000000010",
+        "boundServiceRevision": 2
+      },
+      "expectedPolicyRevision": 3,
+      "decisions": [
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000001",
+          "targetField": "summary",
+          "decision": "accept"
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000002",
+          "targetField": "basePrice",
+          "decision": "edit",
+          "editedValue": { "currency": "IDR", "amount": 600000 }
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000003",
+          "targetField": "baseEstimatedTurnaroundWorkingDays",
+          "decision": "edit",
+          "editedValue": 6
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000004",
+          "targetField": "includedRevisionCount",
+          "decision": "accept"
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000005",
+          "targetField": "offeredUsageRights",
+          "decision": "edit",
+          "editedValue": "Personal display; commercial use quoted separately."
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000006",
+          "targetField": "termsDocument",
+          "decision": "discard"
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000007",
+          "targetField": "addOnGroups",
+          "decision": "edit",
+          "editedValue": [
+            {
+              "groupId": "80000000-0000-4000-8000-000000000001",
+              "label": "Deliverables",
+              "required": false,
+              "selectionMode": "multiple",
+              "options": [
+                {
+                  "addOnId": "81000000-0000-4000-8000-000000000001",
+                  "label": "Source files",
+                  "visibility": "client_selectable",
+                  "unitRule": {
+                    "kind": "fixed",
+                    "unitAmount": { "currency": "IDR", "amount": 150000 }
+                  },
+                  "defaultQuantity": 1,
+                  "maxQuantity": 1,
+                  "additionalTurnaround": {
+                    "enabled": true,
+                    "workingDaysPerUnit": 1
+                  },
+                  "linkedFormChoice": {
+                    "fieldId": "82000000-0000-4000-8000-000000000001",
+                    "optionId": "83000000-0000-4000-8000-000000000001"
+                  }
+                },
+                {
+                  "addOnId": "81000000-0000-4000-8000-000000000002",
+                  "label": "Rush delivery",
+                  "visibility": "client_selectable",
+                  "unitRule": {
+                    "kind": "fixed",
+                    "unitAmount": { "currency": "IDR", "amount": 200000 }
+                  },
+                  "defaultQuantity": 1,
+                  "maxQuantity": 1,
+                  "additionalTurnaround": {
+                    "enabled": false
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "suggestionId": "90000000-0000-4000-8000-000000000008",
+          "targetField": "requestFormConfig",
+          "decision": "accept"
+        }
+      ],
+      "resolvedUnresolvedItemIds": ["91000000-0000-4000-8000-000000000001"],
+      "publishIntent": false,
+      "intakeIntent": false
+    },
+    "discardRequest": {
+      "schemaVersion": 2,
+      "suggestionSetId": "70000000-0000-4000-8000-000000000010",
+      "destination": {
+        "kind": "existing_service",
+        "serviceId": "30000000-0000-4000-8000-000000000010",
+        "boundServiceRevision": 2
+      }
+    }
+  },
+  "rejected": {
+    "schemaInvalidInvocations": [
+      {
+        "name": "Reject CommissionAgent mode on setup invocation",
+        "patch": { "mode": "CommissionAgent" }
+      },
+      {
+        "name": "Reject SchedulingAssistant mode on setup invocation",
+        "patch": { "mode": "SchedulingAssistant" }
+      },
+      {
+        "name": "Reject commissionId inside SetupRunInput",
+        "inputPatch": { "commissionId": "20000000-0000-4000-8000-000000000102" }
+      },
+      {
+        "name": "Reject external URL inside SetupRunInput",
+        "inputPatch": { "externalUrl": "https://example.com/pricing" }
+      },
+      {
+        "name": "Reject Brief source kind in selectedSources",
+        "inputPatch": {
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "40000000-0000-4000-8000-000000000010",
+              "revision": 1
+            }
+          ]
+        }
+      },
+      {
+        "name": "Reject empty selectedSources",
+        "inputPatch": { "selectedSources": [] }
+      }
+    ],
+    "schemaInvalidSourceReads": [
+      {
+        "name": "Reject privatePolicyGuidance locator",
+        "locator": { "kind": "Field", "pointer": "/privatePolicyGuidance" }
+      },
+      {
+        "name": "Reject serviceAgentGuidance locator",
+        "locator": { "kind": "Field", "pointer": "/serviceAgentGuidance" }
+      },
+      {
+        "name": "Reject option agentGuidance locator",
+        "locator": { "kind": "Field", "pointer": "/addOnGroups/0/options/0/agentGuidance" }
+      },
+      {
+        "name": "Reject quote_only option locator",
+        "locator": { "kind": "Field", "pointer": "/addOnGroups/0/quote_only" }
+      },
+      {
+        "name": "Reject caller-supplied quote on Block read request",
+        "locator": {
+          "kind": "Block",
+          "blockId": "41000000-0000-4000-8000-000000000004",
+          "quote": "Source files add-on: IDR 150000, adds 1 working day."
+        }
+      },
+      {
+        "name": "Reject fallbackToLatest flag on source read request",
+        "extra": { "fallbackToLatest": true }
+      }
+    ]
+  }
+}
