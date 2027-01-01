@@ -29,7 +29,7 @@ This contract introduces no new authentication authority.
 | Method and path                                                                             | Auth            | Response                                                               | Cache header                   |
 | ------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------- | ------------------------------ |
 | `PUT /api/v2/workspaces/{workspaceId}/calendar/projects/{projectId}/work-schedule`          | Owner session   | `200 SplitProjectWorkEntry`                                            | `no-store`                     |
-| `DELETE /api/v2/workspaces/{workspaceId}/calendar/projects/{projectId}/work-schedule`       | Owner session   | `200 SplitProjectWorkEntry` (`intervalSource: "agreement_dates"`)      | `no-store`                     |
+| `DELETE /api/v2/workspaces/{workspaceId}/calendar/projects/{projectId}/work-schedule`       | Owner session   | `200 SplitWorkScheduleResetResponse`                                   | `no-store`                     |
 | `POST /api/v2/workspaces/{workspaceId}/calendar/unavailable-time/series`                    | Owner session   | `201 RecurringUnavailableTimeEntry`                                    | `no-store`                     |
 | `PATCH /api/v2/workspaces/{workspaceId}/calendar/unavailable-time/series/{seriesId}`        | Owner session   | `200 RecurringUnavailableTimeEntry`                                    | `no-store`                     |
 | `GET /api/v2/workspaces/{workspaceId}/calendar/unavailable-time/expand?startDate=&endDate=` | Owner session   | `200 RecurrenceExpansionResponse`                                      | `no-store`                     |
@@ -47,7 +47,8 @@ All error responses return RFC 9457 `Problem` JSON with `Cache-Control: no-store
 
 - A Project has one private Work Schedule (`entryKind: "project_work"`, `sourceRef.kind: "Project"`). Its `intervals` array holds 1 to 31 separate `SchedulingInterval` periods.
 - Adding, moving, or removing periods does not change `agreementDates` or the Client projection (`ClientProjectScheduleProjection`).
-- Removing the private Work Schedule resets `intervalSource` to `"agreement_dates"` so M07 #77 falls back to `agreementDates`.
+- Removing the private Work Schedule returns `SplitProjectWorkEntry` with `intervalSource: "agreement_dates"` when Agreement Dates exist so M07 #77 falls back to `agreementDates`. When no Agreement Dates exist, it returns `UndatedProjectWorkResetReceipt` (`intervalSource: "undated"`, empty `intervals` and `projectedLocalDates`, `agreementDates: null`, and `navigation.target: "project_tracker"`) so the Project becomes tracker-only without invented dates.
+- Projects without Agreement Dates return `agreementDates: null` in `SplitProjectWorkEntry` (requiring `intervalSource: "work_schedule"`) and `ClientProjectScheduleProjection`.
 - M07 #77 counts a Project at most once on each local date covered by at least one interval, even when two intervals share a date. Gaps between intervals are not counted.
 - Promised delivery (`agreement_delivery`), Proposal expiry (`proposal_expiry`), and preferred deadline (`preferred_deadline`) stay in separate `DeadlineMarker` records with `countsTowardCapacity: false` and `countsAsWorkingTime: false`.
 - Writes check `expectedCalendarRevision` and `expectedEntryRevision` and fail with `409 calendar_revision_conflict` on stale state.
@@ -58,9 +59,9 @@ All error responses return RFC 9457 `Problem` JSON with `Cache-Control: no-store
 - Rules specify `frequency` (`daily`, `weekly`, or `monthly`), `interval` (1 to 52), `startDate` in Workspace `timeZone`, optional `untilDate` or `maxOccurrences` (mutually exclusive, capped at 400), and either an `all_day` or timed local `window`.
 - `weekly` requires `daysOfWeek` and forbids `dayOfMonth`. `monthly` requires `dayOfMonth` and forbids `daysOfWeek`. `daily` forbids both.
 - Edit scopes:
-  - `this_occurrence` requires `occurrenceDate` and `action: "skip" | "override"`. Overrides require `overrideInterval`. Skips forbid it.
-  - `this_and_following` requires `anchorDate`, `action: "update_rule"`, and a replacement `rule`.
-  - `all_occurrences` requires `action: "update_rule"` and a replacement `rule`. `preservePriorOverrides` controls whether prior per-occurrence exceptions stay attached.
+  - `this_occurrence` requires `occurrenceDate` and `action: "skip" | "override"`. Overrides require `overrideInterval`. Skips forbid it. Titles are series-level and forbidden on `this_occurrence`.
+  - `this_and_following` requires `anchorDate`, `action: "update_rule"`, and a replacement `rule`. An optional `title` renames only the successor series.
+  - `all_occurrences` requires `action: "update_rule"` and a replacement `rule`. An optional `title` renames the series. `preservePriorOverrides` controls whether prior per-occurrence exceptions stay attached.
 - Expansion resolves only inside the requested local date range `[startDate, endDate]`.
 - Overlapping recurring occurrences and one-off Calendar Exceptions are unioned per local date before subtracting from Working Hours. Time is never subtracted twice.
 - A day with remaining Working Hours stays `countsAsWorkingDay: true` (`availability: "partial"`). A day reduced to zero Working Hours becomes `countsAsWorkingDay: false` (`availability: "full_unavailable"`).

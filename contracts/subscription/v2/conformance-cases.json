@@ -109,6 +109,59 @@
       }
     },
     {
+      "id": "split-work-schedule-project-entry-undated",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 1,
+        "calendarRevision": 14,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "work_schedule",
+        "intervals": [
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-05",
+            "endDate": "2027-02-06"
+          }
+        ],
+        "projectedLocalDates": ["2027-02-05", "2027-02-06"],
+        "agreementDates": null,
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-21T04:00:00Z"
+      }
+    },
+    {
+      "id": "split-work-schedule-reset-undated-receipt",
+      "schema": "SplitWorkScheduleResetResponse",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "undated",
+        "intervals": [],
+        "projectedLocalDates": [],
+        "agreementDates": null,
+        "navigation": {
+          "target": "project_tracker",
+          "projectId": "22000000-0000-4000-8000-000000000105"
+        },
+        "updatedAt": "2027-01-21T05:00:00Z"
+      }
+    },
+    {
       "id": "split-work-schedule-fallback-agreement-dates",
       "schema": "SplitProjectWorkEntry",
       "value": {
@@ -625,6 +678,15 @@
       }
     },
     {
+      "id": "client-project-schedule-projection-undated",
+      "schema": "ClientProjectScheduleProjection",
+      "value": {
+        "projectId": "22000000-0000-4000-8000-000000000105",
+        "agreementDates": null,
+        "updatedAt": "2027-01-21T04:00:00Z"
+      }
+    },
+    {
       "id": "problem-revoked-feed-not-found",
       "schema": "Problem",
       "value": {
@@ -678,6 +740,58 @@
     }
   ],
   "rejected": [
+    {
+      "id": "split-entry-agreement-dates-source-with-null",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "agreement_dates",
+        "intervals": [
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-05",
+            "endDate": "2027-02-06"
+          }
+        ],
+        "projectedLocalDates": ["2027-02-05", "2027-02-06"],
+        "agreementDates": null,
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-21T05:00:00Z"
+      }
+    },
+    {
+      "id": "split-entry-empty-intervals-rejected",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "work_schedule",
+        "intervals": [],
+        "projectedLocalDates": [],
+        "agreementDates": null,
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-21T05:00:00Z"
+      }
+    },
     {
       "id": "split-work-schedule-empty-intervals",
       "schema": "SplitWorkScheduleReplaceRequest",
@@ -808,6 +922,23 @@
         "maxOccurrences": 401,
         "window": {
           "kind": "all_day"
+        }
+      }
+    },
+    {
+      "id": "recurring-edit-this-occurrence-with-title",
+      "schema": "RecurringUnavailableTimeEditRequest",
+      "value": {
+        "expectedCalendarRevision": 15,
+        "expectedEntryRevision": 2,
+        "scope": "this_occurrence",
+        "occurrenceDate": "2027-02-24",
+        "title": "Single occurrence rename",
+        "action": "override",
+        "overrideInterval": {
+          "kind": "timed",
+          "startsAt": "2027-02-24T13:00:00+07:00",
+          "endsAt": "2027-02-24T16:00:00+07:00"
         }
       }
     },
