@@ -1,0 +1,1267 @@
+{
+  "fixtures": {
+    "workspaceId": "11111111-1111-4111-8111-111111111101",
+    "foreignWorkspaceId": "99999999-9999-4999-8999-999999999901",
+    "commissionId": "22222222-2222-4222-8222-222222222201",
+    "foreignCommissionId": "99999999-9999-4999-8999-999999999902",
+    "conversationId": "33333333-3333-4333-8333-333333333301",
+    "serviceId": "44444444-4444-4444-8444-444444444401",
+    "briefId": "55555555-5555-4555-8555-555555555501",
+    "noteAId": "66666666-6666-4666-8666-666666666601",
+    "noteBId": "66666666-6666-4666-8666-666666666602",
+    "revokedFileId": "66666666-6666-4666-8666-666666666603",
+    "foreignNoteId": "99999999-9999-4999-8999-999999999903",
+    "quoteCalcId": "77777777-7777-4777-8777-777777777701",
+    "noteASelectionId": "66666666-6666-4666-8666-666666666611",
+    "designerActorId": "88888888-8888-4888-8888-888888888801",
+    "runId1": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01",
+    "runId2": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02",
+    "turn1Id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01",
+    "turn2Id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02",
+    "summaryId": "cccccccc-cccc-4ccc-8ccc-cccccccccc01",
+    "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+    "groupAId": "dddddddd-dddd-4ddd-8ddd-dddddddddd11",
+    "groupA2Id": "dddddddd-dddd-4ddd-8ddd-dddddddddd12",
+    "groupBId": "dddddddd-dddd-4ddd-8ddd-dddddddddd13",
+    "checkId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+    "failedCheckId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02",
+    "findingId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee11",
+    "proposalVersionId": "ffffffff-ffff-4fff-8fff-ffffffffff01",
+    "idempotencyKey1": "12345678-1234-4123-8123-123456789001",
+    "idempotencyKey2": "12345678-1234-4123-8123-123456789002",
+    "idempotencyKey3": "12345678-1234-4123-8123-123456789003",
+    "idempotencyKey4": "12345678-1234-4123-8123-123456789004"
+  },
+  "valid": {
+    "conversationSnapshot": {
+      "schemaVersion": 2,
+      "workspaceId": "11111111-1111-4111-8111-111111111101",
+      "commissionId": "22222222-2222-4222-8222-222222222201",
+      "conversationId": "33333333-3333-4333-8333-333333333301",
+      "currentDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "currentContextBinding": {
+        "workspaceId": "11111111-1111-4111-8111-111111111101",
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "conversationId": "33333333-3333-4333-8333-333333333301",
+        "briefVersion": 2,
+        "serviceId": "44444444-4444-4444-8444-444444444401",
+        "serviceRevision": 1,
+        "draftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "selectedSources": [
+          {
+            "kind": "Brief",
+            "id": "55555555-5555-4555-8555-555555555501",
+            "revision": 2
+          },
+          {
+            "kind": "InternalNote",
+            "id": "66666666-6666-4666-8666-666666666601",
+            "revision": 1
+          }
+        ],
+        "instructionRefs": [],
+        "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01"
+      },
+      "turns": [
+        {
+          "schemaVersion": 2,
+          "turnId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01",
+          "conversationId": "33333333-3333-4333-8333-333333333301",
+          "workspaceId": "11111111-1111-4111-8111-111111111101",
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "sequence": 1,
+          "authorKind": "Designer",
+          "origin": "designer_correction",
+          "createdAt": "2027-01-01T09:00:00Z",
+          "text": "Client mentioned off-platform they only need web banner commercial rights, not print.",
+          "contextBinding": {
+            "workspaceId": "11111111-1111-4111-8111-111111111101",
+            "commissionId": "22222222-2222-4222-8222-222222222201",
+            "conversationId": "33333333-3333-4333-8333-333333333301",
+            "briefVersion": 1,
+            "serviceId": "44444444-4444-4444-8444-444444444401",
+            "serviceRevision": 1,
+            "draftBasis": {
+              "commissionId": "22222222-2222-4222-8222-222222222201",
+              "draftRevision": 1
+            },
+            "selectedSources": [
+              {
+                "kind": "Brief",
+                "id": "55555555-5555-4555-8555-555555555501",
+                "revision": 1
+              },
+              {
+                "kind": "InternalNote",
+                "id": "66666666-6666-4666-8666-666666666601",
+                "revision": 1
+              }
+            ],
+            "instructionRefs": []
+          },
+          "citations": [
+            {
+              "source": {
+                "kind": "InternalNote",
+                "id": "66666666-6666-4666-8666-666666666601",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/body"
+              }
+            }
+          ],
+          "recordKind": "private_conversation_history",
+          "clientVisible": false,
+          "isBusinessRecord": false,
+          "isApproval": false
+        },
+        {
+          "schemaVersion": 2,
+          "turnId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02",
+          "conversationId": "33333333-3333-4333-8333-333333333301",
+          "workspaceId": "11111111-1111-4111-8111-111111111101",
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "sequence": 2,
+          "authorKind": "CommissionAgent",
+          "origin": "agent_explanation",
+          "createdAt": "2027-01-01T09:05:00Z",
+          "text": "Updated explanation cites your selected note revision 1 and the Quote snapshot separately from advice.",
+          "contextBinding": {
+            "workspaceId": "11111111-1111-4111-8111-111111111101",
+            "commissionId": "22222222-2222-4222-8222-222222222201",
+            "conversationId": "33333333-3333-4333-8333-333333333301",
+            "briefVersion": 2,
+            "serviceId": "44444444-4444-4444-8444-444444444401",
+            "serviceRevision": 1,
+            "draftBasis": {
+              "commissionId": "22222222-2222-4222-8222-222222222201",
+              "draftRevision": 2
+            },
+            "selectedSources": [
+              {
+                "kind": "Brief",
+                "id": "55555555-5555-4555-8555-555555555501",
+                "revision": 2
+              },
+              {
+                "kind": "InternalNote",
+                "id": "66666666-6666-4666-8666-666666666601",
+                "revision": 1
+              }
+            ],
+            "instructionRefs": [],
+            "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01"
+          },
+          "findings": [
+            {
+              "kind": "Fact",
+              "text": "Selected note revision 1 limits use to web banner placement.",
+              "citations": [
+                {
+                  "source": {
+                    "kind": "InternalNote",
+                    "id": "66666666-6666-4666-8666-666666666601",
+                    "revision": 1
+                  },
+                  "locator": {
+                    "kind": "Field",
+                    "pointer": "/body"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "Calculation",
+              "text": "Quote subtotal comes from the immutable QuoteCalculation snapshot.",
+              "citations": [
+                {
+                  "source": {
+                    "kind": "QuoteCalculation",
+                    "id": "77777777-7777-4777-8777-777777777701"
+                  },
+                  "locator": {
+                    "kind": "CalculationLine",
+                    "pointer": "/subtotal/amount"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "Suggestion",
+              "text": "Consider stating print exclusions explicitly when confirming scope.",
+              "citations": []
+            }
+          ],
+          "citations": [
+            {
+              "source": {
+                "kind": "InternalNote",
+                "id": "66666666-6666-4666-8666-666666666601",
+                "revision": 1
+              },
+              "locator": {
+                "kind": "Field",
+                "pointer": "/body"
+              }
+            }
+          ],
+          "proposedEditBatchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+          "advisoryCheckId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+          "profileBinding": {
+            "profileRole": "Conversation",
+            "profileId": "proposed:conversation-default-v1",
+            "approvalStatus": "proposed_unapproved"
+          },
+          "recordKind": "private_conversation_history",
+          "clientVisible": false,
+          "isBusinessRecord": false,
+          "isApproval": false
+        }
+      ],
+      "activeSummary": {
+        "schemaVersion": 2,
+        "summaryId": "cccccccc-cccc-4ccc-8ccc-cccccccccc01",
+        "conversationId": "33333333-3333-4333-8333-333333333301",
+        "workspaceId": "11111111-1111-4111-8111-111111111101",
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "recordKind": "working_context_summary",
+        "compactedFromSequence": 1,
+        "compactedThroughSequence": 1,
+        "compactedTurnIds": ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01"],
+        "summaryText": "Designer corrected scope to web banner commercial rights based on selected note revision 1.",
+        "preservedCitations": [
+          {
+            "source": {
+              "kind": "InternalNote",
+              "id": "66666666-6666-4666-8666-666666666601",
+              "revision": 1
+            },
+            "locator": {
+              "kind": "Field",
+              "pointer": "/body"
+            }
+          }
+        ],
+        "currentContextBinding": {
+          "workspaceId": "11111111-1111-4111-8111-111111111101",
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "conversationId": "33333333-3333-4333-8333-333333333301",
+          "briefVersion": 2,
+          "serviceId": "44444444-4444-4444-8444-444444444401",
+          "serviceRevision": 1,
+          "draftBasis": {
+            "commissionId": "22222222-2222-4222-8222-222222222201",
+            "draftRevision": 2
+          },
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "55555555-5555-4555-8555-555555555501",
+              "revision": 2
+            },
+            {
+              "kind": "InternalNote",
+              "id": "66666666-6666-4666-8666-666666666601",
+              "revision": 1
+            }
+          ],
+          "instructionRefs": []
+        },
+        "profileBinding": {
+          "profileRole": "Summarization",
+          "profileId": "proposed:summarization-default-v1",
+          "approvalStatus": "proposed_unapproved"
+        },
+        "createdAt": "2027-01-01T09:04:00Z",
+        "originalHistoryDeleted": false,
+        "originalEvidenceDeleted": false,
+        "clientVisible": false,
+        "isBusinessRecord": false
+      },
+      "availableSources": [
+        {
+          "source": {
+            "kind": "Brief",
+            "id": "55555555-5555-4555-8555-555555555501",
+            "revision": 2
+          },
+          "visibility": "commission_shared",
+          "selectionState": "selected",
+          "selectedByDesigner": true
+        },
+        {
+          "selectionId": "66666666-6666-4666-8666-666666666611",
+          "source": {
+            "kind": "InternalNote",
+            "id": "66666666-6666-4666-8666-666666666601",
+            "revision": 1
+          },
+          "visibility": "private_owner_only",
+          "selectionState": "selected",
+          "selectedByDesigner": true,
+          "selectionNote": "Selected note A: web banner scope confirmation."
+        },
+        {
+          "source": {
+            "kind": "InternalNote",
+            "id": "66666666-6666-4666-8666-666666666602",
+            "revision": 1
+          },
+          "visibility": "private_owner_only",
+          "selectionState": "unselected",
+          "selectedByDesigner": false,
+          "selectionNote": "Unselected note B: must stay out of context and citations."
+        },
+        {
+          "source": {
+            "kind": "File",
+            "id": "66666666-6666-4666-8666-666666666603",
+            "revision": 1
+          },
+          "visibility": "commission_shared",
+          "selectionState": "revoked",
+          "selectedByDesigner": false
+        }
+      ],
+      "editBatches": [
+        {
+          "schemaVersion": 2,
+          "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+          "conversationId": "33333333-3333-4333-8333-333333333301",
+          "workspaceId": "11111111-1111-4111-8111-111111111101",
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01",
+          "basedOnDraftBasis": {
+            "commissionId": "22222222-2222-4222-8222-222222222201",
+            "draftRevision": 2
+          },
+          "contextBinding": {
+            "workspaceId": "11111111-1111-4111-8111-111111111101",
+            "commissionId": "22222222-2222-4222-8222-222222222201",
+            "conversationId": "33333333-3333-4333-8333-333333333301",
+            "briefVersion": 2,
+            "serviceId": "44444444-4444-4444-8444-444444444401",
+            "serviceRevision": 1,
+            "draftBasis": {
+              "commissionId": "22222222-2222-4222-8222-222222222201",
+              "draftRevision": 2
+            },
+            "selectedSources": [
+              {
+                "kind": "Brief",
+                "id": "55555555-5555-4555-8555-555555555501",
+                "revision": 2
+              },
+              {
+                "kind": "InternalNote",
+                "id": "66666666-6666-4666-8666-666666666601",
+                "revision": 1
+              }
+            ],
+            "instructionRefs": [],
+            "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01"
+          },
+          "createdAt": "2027-01-01T09:05:00Z",
+          "groups": [
+            {
+              "changeGroup": {
+                "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd11",
+                "dependsOn": [],
+                "terms": {
+                  "scope": {
+                    "description": "Web banner hero set only.",
+                    "deliverables": ["3 responsive web banners"],
+                    "exclusions": ["Print layouts"]
+                  }
+                }
+              },
+              "status": "Pending",
+              "citations": [
+                {
+                  "source": {
+                    "kind": "InternalNote",
+                    "id": "66666666-6666-4666-8666-666666666601",
+                    "revision": 1
+                  },
+                  "locator": {
+                    "kind": "Field",
+                    "pointer": "/body"
+                  }
+                }
+              ],
+              "affectedTermKeys": ["scope"]
+            },
+            {
+              "changeGroup": {
+                "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd12",
+                "dependsOn": ["dddddddd-dddd-4ddd-8ddd-dddddddddd11"],
+                "terms": {
+                  "usageRights": {
+                    "kind": "Commercial",
+                    "terms": "Web banner commercial use only; print excluded."
+                  }
+                }
+              },
+              "status": "Pending",
+              "citations": [
+                {
+                  "source": {
+                    "kind": "InternalNote",
+                    "id": "66666666-6666-4666-8666-666666666601",
+                    "revision": 1
+                  },
+                  "locator": {
+                    "kind": "Field",
+                    "pointer": "/body"
+                  }
+                }
+              ],
+              "affectedTermKeys": ["usageRights"]
+            },
+            {
+              "changeGroup": {
+                "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd13",
+                "dependsOn": [],
+                "terms": {
+                  "summary": "Optional concise executive summary update."
+                }
+              },
+              "status": "Pending",
+              "citations": [],
+              "affectedTermKeys": ["summary"]
+            }
+          ],
+          "draftMutatedOnArrival": false,
+          "proposalSent": false,
+          "clientVisible": false,
+          "approvalGranted": false
+        }
+      ],
+      "advisoryChecks": [
+        {
+          "schemaVersion": 2,
+          "checkId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+          "workspaceId": "11111111-1111-4111-8111-111111111101",
+          "conversationId": "33333333-3333-4333-8333-333333333301",
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftBasis": {
+            "commissionId": "22222222-2222-4222-8222-222222222201",
+            "draftRevision": 2
+          },
+          "checkedAt": "2027-01-01T09:05:30Z",
+          "status": "Completed",
+          "advisory": true,
+          "blocksManualSave": false,
+          "blocksValidSend": false,
+          "satisfiesRequiredConfirmation": false,
+          "manualContinuationAllowed": true,
+          "findings": [
+            {
+              "findingId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee11",
+              "topic": "UsageRightsConflict",
+              "description": "Draft currently omits print exclusion noted in selected internal note revision 1.",
+              "citations": [
+                {
+                  "source": {
+                    "kind": "InternalNote",
+                    "id": "66666666-6666-4666-8666-666666666601",
+                    "revision": 1
+                  },
+                  "locator": {
+                    "kind": "Field",
+                    "pointer": "/body"
+                  }
+                }
+              ],
+              "draftTermKeys": ["usageRights", "scope"],
+              "status": "Open",
+              "dismissible": true,
+              "satisfiesRequiredConfirmation": false
+            }
+          ],
+          "profileBinding": {
+            "profileRole": "ConsistencyCheck",
+            "profileId": "proposed:consistency-check-v1",
+            "approvalStatus": "proposed_unapproved"
+          }
+        }
+      ],
+      "profileAssumptions": [
+        {
+          "profileRole": "Conversation",
+          "profileId": "proposed:conversation-default-v1",
+          "approvalStatus": "proposed_unapproved"
+        },
+        {
+          "profileRole": "Summarization",
+          "profileId": "proposed:summarization-default-v1",
+          "approvalStatus": "proposed_unapproved"
+        },
+        {
+          "profileRole": "ConsistencyCheck",
+          "profileId": "proposed:consistency-check-v1",
+          "approvalStatus": "proposed_unapproved"
+        }
+      ],
+      "clientVisible": false,
+      "isBusinessRecord": false
+    },
+    "postMessageRequest": {
+      "idempotencyKey": "12345678-1234-4123-8123-123456789001",
+      "origin": "designer_correction",
+      "text": "Rerun using Brief revision 2 and selected note A revision 1 only.",
+      "expectedDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "selectedSources": [
+        {
+          "kind": "Brief",
+          "id": "55555555-5555-4555-8555-555555555501",
+          "revision": 2
+        },
+        {
+          "kind": "InternalNote",
+          "id": "66666666-6666-4666-8666-666666666601",
+          "revision": 1
+        }
+      ],
+      "instructionRefs": [],
+      "requestRerun": true,
+      "conversationProfileBinding": {
+        "profileRole": "Conversation",
+        "profileId": "proposed:conversation-default-v1",
+        "approvalStatus": "proposed_unapproved"
+      }
+    },
+    "changedContextMessageResponse": {
+      "schemaVersion": 2,
+      "replayed": false,
+      "turn": {
+        "schemaVersion": 2,
+        "turnId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01",
+        "conversationId": "33333333-3333-4333-8333-333333333301",
+        "workspaceId": "11111111-1111-4111-8111-111111111101",
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "sequence": 1,
+        "authorKind": "Designer",
+        "origin": "designer_correction",
+        "createdAt": "2027-01-01T09:00:00Z",
+        "text": "Rerun using Brief revision 2 and selected note A revision 1 only.",
+        "contextBinding": {
+          "workspaceId": "11111111-1111-4111-8111-111111111101",
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "conversationId": "33333333-3333-4333-8333-333333333301",
+          "briefVersion": 2,
+          "serviceId": "44444444-4444-4444-8444-444444444401",
+          "serviceRevision": 1,
+          "draftBasis": {
+            "commissionId": "22222222-2222-4222-8222-222222222201",
+            "draftRevision": 2
+          },
+          "selectedSources": [
+            {
+              "kind": "Brief",
+              "id": "55555555-5555-4555-8555-555555555501",
+              "revision": 2
+            },
+            {
+              "kind": "InternalNote",
+              "id": "66666666-6666-4666-8666-666666666601",
+              "revision": 1
+            }
+          ],
+          "instructionRefs": [],
+          "runId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02"
+        },
+        "citations": [],
+        "recordKind": "private_conversation_history",
+        "clientVisible": false,
+        "isBusinessRecord": false,
+        "isApproval": false
+      },
+      "triggeredRunId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02",
+      "contextChanged": true,
+      "draftMutated": false,
+      "proposalSent": false,
+      "clientVisible": false
+    },
+    "updateSelectedSourcesRequest": {
+      "idempotencyKey": "12345678-1234-4123-8123-123456789002",
+      "expectedDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "selectedSources": [
+        {
+          "kind": "Brief",
+          "id": "55555555-5555-4555-8555-555555555501",
+          "revision": 2
+        },
+        {
+          "kind": "InternalNote",
+          "id": "66666666-6666-4666-8666-666666666601",
+          "revision": 1
+        }
+      ],
+      "instructionRefs": []
+    },
+    "updateSelectedSourcesResponse": {
+      "schemaVersion": 2,
+      "replayed": false,
+      "contextBinding": {
+        "workspaceId": "11111111-1111-4111-8111-111111111101",
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "conversationId": "33333333-3333-4333-8333-333333333301",
+        "briefVersion": 2,
+        "serviceId": "44444444-4444-4444-8444-444444444401",
+        "serviceRevision": 1,
+        "draftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "selectedSources": [
+          {
+            "kind": "Brief",
+            "id": "55555555-5555-4555-8555-555555555501",
+            "revision": 2
+          },
+          {
+            "kind": "InternalNote",
+            "id": "66666666-6666-4666-8666-666666666601",
+            "revision": 1
+          }
+        ],
+        "instructionRefs": []
+      },
+      "availableSources": [
+        {
+          "selectionId": "66666666-6666-4666-8666-666666666611",
+          "source": {
+            "kind": "InternalNote",
+            "id": "66666666-6666-4666-8666-666666666601",
+            "revision": 1
+          },
+          "visibility": "private_owner_only",
+          "selectionState": "selected",
+          "selectedByDesigner": true
+        },
+        {
+          "source": {
+            "kind": "InternalNote",
+            "id": "66666666-6666-4666-8666-666666666602",
+            "revision": 1
+          },
+          "visibility": "private_owner_only",
+          "selectionState": "unselected",
+          "selectedByDesigner": false
+        }
+      ],
+      "contextChanged": true,
+      "draftMutated": false,
+      "clientVisible": false
+    },
+    "partialBatchDecisionRequest": {
+      "idempotencyKey": "12345678-1234-4123-8123-123456789003",
+      "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+      "expectedDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "acceptGroupIds": [
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd11",
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd12"
+      ],
+      "rejectGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd13"],
+      "reason": "Apply scope and dependent commercial rights together; keep existing summary."
+    },
+    "partialBatchDecisionResponse": {
+      "schemaVersion": 2,
+      "replayed": false,
+      "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+      "basedOnDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "previousDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "resultingDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 3
+      },
+      "acceptedGroupIds": [
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd11",
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd12"
+      ],
+      "rejectedGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd13"],
+      "unchangedGroupIds": [],
+      "atomicGroupApply": true,
+      "draftMutated": true,
+      "proposalSent": false,
+      "capacityReserved": false,
+      "clientVisible": false,
+      "approvalGranted": false
+    },
+    "replayedDecisionResponse": {
+      "schemaVersion": 2,
+      "replayed": true,
+      "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+      "basedOnDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "previousDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "resultingDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 3
+      },
+      "acceptedGroupIds": [
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd11",
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd12"
+      ],
+      "rejectedGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd13"],
+      "unchangedGroupIds": [],
+      "atomicGroupApply": true,
+      "draftMutated": true,
+      "proposalSent": false,
+      "capacityReserved": false,
+      "clientVisible": false,
+      "approvalGranted": false
+    },
+    "staleAutosaveCompareResponse": {
+      "schemaVersion": 2,
+      "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+      "commissionId": "22222222-2222-4222-8222-222222222201",
+      "basedOnDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "currentDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 3
+      },
+      "comparisonStatus": "Stale",
+      "contextChanged": true,
+      "changedContextKinds": ["Draft"],
+      "groups": [
+        {
+          "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd13",
+          "dependsOn": [],
+          "status": "Stale",
+          "affectedTermKeys": ["summary"],
+          "fieldStates": [
+            {
+              "termKey": "summary",
+              "state": "StaleConflict"
+            }
+          ]
+        }
+      ],
+      "draftMutated": false,
+      "requiresRefreshOrRegenerate": true
+    },
+    "inferenceUnavailableCheck": {
+      "schemaVersion": 2,
+      "checkId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02",
+      "workspaceId": "11111111-1111-4111-8111-111111111101",
+      "conversationId": "33333333-3333-4333-8333-333333333301",
+      "commissionId": "22222222-2222-4222-8222-222222222201",
+      "draftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 3
+      },
+      "checkedAt": "2027-01-01T09:10:00Z",
+      "status": "Unavailable",
+      "advisory": true,
+      "blocksManualSave": false,
+      "blocksValidSend": false,
+      "satisfiesRequiredConfirmation": false,
+      "manualContinuationAllowed": true,
+      "findings": [],
+      "safeFailureCode": "ProviderUnavailable",
+      "safeMessage": "Consistency check is temporarily unavailable. You can continue manually."
+    },
+    "dismissFindingRequest": {
+      "idempotencyKey": "12345678-1234-4123-8123-123456789004",
+      "checkId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+      "findingId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee11",
+      "expectedDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "reason": "Reviewed manually; will confirm Usage Rights before sending."
+    },
+    "dismissFindingResponse": {
+      "schemaVersion": 2,
+      "replayed": false,
+      "checkId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+      "findingId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee11",
+      "status": "Dismissed",
+      "draftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2
+      },
+      "satisfiesRequiredConfirmation": false,
+      "blocksManualSave": false,
+      "blocksValidSend": false,
+      "draftMutated": false,
+      "proposalSent": false
+    },
+    "clientProjection": {
+      "commissionId": "22222222-2222-4222-8222-222222222201",
+      "proposalVersionId": "ffffffff-ffff-4fff-8fff-ffffffffff01",
+      "status": "Open",
+      "clientVisible": true
+    }
+  },
+  "problemCases": [
+    {
+      "name": "revokedSourceDenied",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/source-access-denied",
+        "title": "Source access denied",
+        "status": 403,
+        "code": "source_access_denied",
+        "detail": "The requested source is unavailable in this Commission scope."
+      }
+    },
+    {
+      "name": "foreignSourceDenied",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/source-access-denied",
+        "title": "Source access denied",
+        "status": 403,
+        "code": "source_access_denied",
+        "detail": "The requested source is unavailable in this Commission scope."
+      }
+    },
+    {
+      "name": "foreignThreadOrClientDenied",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/access-denied",
+        "title": "Conversation access denied",
+        "status": 403,
+        "code": "conversation_access_denied",
+        "detail": "Access to this Commission conversation is denied."
+      }
+    },
+    {
+      "name": "unselectedInternalNoteDenied",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/internal-note-not-selected",
+        "title": "Internal Note not selected",
+        "status": 403,
+        "code": "internal_note_not_selected",
+        "detail": "Explicitly select an Internal Note before including it in context."
+      }
+    },
+    {
+      "name": "staleDraftRevisionConflict",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/stale-draft-revision",
+        "title": "Draft revision changed",
+        "status": 409,
+        "code": "stale_draft_revision",
+        "detail": "Compare against the current Draft revision and refresh or regenerate before applying."
+      }
+    },
+    {
+      "name": "changedContextConflict",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/context-changed",
+        "title": "Commission context changed",
+        "status": 409,
+        "code": "context_changed",
+        "detail": "Selected sources or Brief version changed since this turn or run."
+      }
+    },
+    {
+      "name": "conflictingGroupDecision",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/conflicting-group-decision",
+        "title": "Conflicting group decision",
+        "status": 409,
+        "code": "conflicting_group_decision",
+        "detail": "A group cannot be both accepted and rejected, or depend on a rejected group."
+      }
+    },
+    {
+      "name": "idempotencyKeyConflict",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/idempotency-key-conflict",
+        "title": "Idempotency key conflict",
+        "status": 409,
+        "code": "idempotency_key_conflict",
+        "detail": "The idempotency key was already used with a different payload."
+      }
+    },
+    {
+      "name": "incompleteDependencyClosure",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/incomplete-dependency-closure",
+        "title": "Incomplete dependency closure",
+        "status": 422,
+        "code": "incomplete_dependency_closure",
+        "detail": "Accept all unapplied dependency groups together."
+      }
+    },
+    {
+      "name": "dependencyCycleInvalid",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/dependency-cycle-invalid",
+        "title": "Dependency cycle invalid",
+        "status": 422,
+        "code": "dependency_cycle_invalid",
+        "detail": "Proposed edit group dependencies cannot form a cycle."
+      }
+    },
+    {
+      "name": "clientSendForbidden",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/client-send-forbidden",
+        "title": "Client send forbidden",
+        "status": 403,
+        "code": "client_send_forbidden",
+        "detail": "Conversation operations cannot send content to a Client."
+      }
+    },
+    {
+      "name": "inferenceUnavailable",
+      "problem": {
+        "type": "https://problems.beresin.example/conversation/inference-unavailable",
+        "title": "Inference unavailable",
+        "status": 503,
+        "code": "inference_unavailable",
+        "detail": "Continue editing and sending manually."
+      }
+    }
+  ],
+  "semanticRejections": [
+    {
+      "name": "partialDependentChoiceWithoutParent",
+      "expectedCode": "incomplete_dependency_closure",
+      "request": {
+        "idempotencyKey": "12345678-1234-4123-8123-123456789003",
+        "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+        "expectedDraftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "acceptGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd12"],
+        "rejectGroupIds": []
+      }
+    },
+    {
+      "name": "acceptAndRejectSameGroup",
+      "expectedCode": "conflicting_group_decision",
+      "request": {
+        "idempotencyKey": "12345678-1234-4123-8123-123456789003",
+        "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+        "expectedDraftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "acceptGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd11"],
+        "rejectGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd11"]
+      }
+    },
+    {
+      "name": "acceptDependentOfRejectedParent",
+      "expectedCode": "conflicting_group_decision",
+      "request": {
+        "idempotencyKey": "12345678-1234-4123-8123-123456789003",
+        "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+        "expectedDraftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "acceptGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd12"],
+        "rejectGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd11"]
+      }
+    },
+    {
+      "name": "staleDraftRevisionAfterAutosave",
+      "expectedCode": "stale_draft_revision",
+      "currentDraftBasis": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 3
+      },
+      "request": {
+        "idempotencyKey": "12345678-1234-4123-8123-123456789003",
+        "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+        "expectedDraftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "acceptGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd13"],
+        "rejectGroupIds": []
+      }
+    },
+    {
+      "name": "cyclicGroupDependencies",
+      "expectedCode": "dependency_cycle_invalid",
+      "groups": [
+        {
+          "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd21",
+          "dependsOn": ["dddddddd-dddd-4ddd-8ddd-dddddddddd22"]
+        },
+        {
+          "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd22",
+          "dependsOn": ["dddddddd-dddd-4ddd-8ddd-dddddddddd21"]
+        }
+      ]
+    },
+    {
+      "name": "foreignGroupReferenceOutsideBatch",
+      "expectedCode": "invalid_change_group_reference",
+      "groups": [
+        {
+          "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd21",
+          "dependsOn": ["99999999-9999-4999-8999-999999999999"]
+        }
+      ]
+    },
+    {
+      "name": "unselectedInternalNoteReferenced",
+      "expectedCode": "internal_note_not_selected",
+      "sourceRef": {
+        "kind": "InternalNote",
+        "id": "66666666-6666-4666-8666-666666666602",
+        "revision": 1
+      }
+    },
+    {
+      "name": "revokedFileReferenced",
+      "expectedCode": "source_access_denied",
+      "sourceRef": {
+        "kind": "File",
+        "id": "66666666-6666-4666-8666-666666666603",
+        "revision": 1
+      }
+    },
+    {
+      "name": "foreignCommissionSourceReferenced",
+      "expectedCode": "source_access_denied",
+      "sourceRef": {
+        "kind": "InternalNote",
+        "id": "99999999-9999-4999-8999-999999999903",
+        "revision": 1
+      }
+    }
+  ],
+  "schemaRejections": [
+    {
+      "name": "draftBasisRejectsClonedDraftId",
+      "schemaDef": "DraftBasis",
+      "payload": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 2,
+        "draftId": "11111111-1111-4111-8111-111111111999"
+      }
+    },
+    {
+      "name": "draftBasisRejectsZeroRevision",
+      "schemaDef": "DraftBasis",
+      "payload": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "draftRevision": 0
+      }
+    },
+    {
+      "name": "turnCannotBeApproval",
+      "schemaDef": "ConversationTurn",
+      "mutate": { "path": "isApproval", "value": true }
+    },
+    {
+      "name": "turnCannotBeClientVisible",
+      "schemaDef": "ConversationTurn",
+      "mutate": { "path": "clientVisible", "value": true }
+    },
+    {
+      "name": "turnCannotBeBusinessRecord",
+      "schemaDef": "ConversationTurn",
+      "mutate": { "path": "isBusinessRecord", "value": true }
+    },
+    {
+      "name": "designerTurnRejectsAgentOrigin",
+      "schemaDef": "ConversationTurn",
+      "mutate": { "path": "origin", "value": "agent_explanation" }
+    },
+    {
+      "name": "agentTurnRequiresProfileBinding",
+      "schemaDef": "ConversationTurn",
+      "base": "agentTurn",
+      "deleteKey": "profileBinding"
+    },
+    {
+      "name": "factFindingRequiresCitation",
+      "schemaDef": "ConversationTurn",
+      "base": "agentTurn",
+      "mutate": {
+        "path": "findings",
+        "value": [{ "kind": "Fact", "text": "Unsupported claim.", "citations": [] }]
+      }
+    },
+    {
+      "name": "summaryCannotDeleteHistory",
+      "schemaDef": "WorkingContextSummary",
+      "mutate": { "path": "originalHistoryDeleted", "value": true }
+    },
+    {
+      "name": "summaryCannotDeleteEvidence",
+      "schemaDef": "WorkingContextSummary",
+      "mutate": { "path": "originalEvidenceDeleted", "value": true }
+    },
+    {
+      "name": "selectedInternalNoteMustBeExplicit",
+      "schemaDef": "SourceSelectionItem",
+      "payload": {
+        "source": {
+          "kind": "InternalNote",
+          "id": "66666666-6666-4666-8666-666666666602",
+          "revision": 1
+        },
+        "visibility": "private_owner_only",
+        "selectionState": "selected",
+        "selectedByDesigner": false
+      }
+    },
+    {
+      "name": "revokedSourceCannotStaySelected",
+      "schemaDef": "SourceSelectionItem",
+      "payload": {
+        "source": {
+          "kind": "File",
+          "id": "66666666-6666-4666-8666-666666666603",
+          "revision": 1
+        },
+        "visibility": "commission_shared",
+        "selectionState": "revoked",
+        "selectedByDesigner": true
+      }
+    },
+    {
+      "name": "batchCannotMutateDraftOnArrival",
+      "schemaDef": "ProposedEditBatch",
+      "mutate": { "path": "draftMutatedOnArrival", "value": true }
+    },
+    {
+      "name": "batchCannotSendProposal",
+      "schemaDef": "ProposedEditBatch",
+      "mutate": { "path": "proposalSent", "value": true }
+    },
+    {
+      "name": "changeGroupRejectsClonedProposalAmount",
+      "schemaDef": "ProposedEditGroup",
+      "payload": {
+        "changeGroup": {
+          "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd11",
+          "dependsOn": [],
+          "terms": {
+            "summary": "Should reject cloned amount.",
+            "amount": 2500000
+          }
+        },
+        "status": "Pending",
+        "citations": [],
+        "affectedTermKeys": ["summary"]
+      }
+    },
+    {
+      "name": "messageRequestRejectsForeignWorkspaceId",
+      "schemaDef": "PostConversationMessageRequest",
+      "base": "postMessageRequest",
+      "mutate": { "path": "workspaceId", "value": "99999999-9999-4999-8999-999999999901" }
+    },
+    {
+      "name": "messageRequestRejectsThreadIdAuthority",
+      "schemaDef": "PostConversationMessageRequest",
+      "base": "postMessageRequest",
+      "mutate": { "path": "threadId", "value": "33333333-3333-4333-8333-333333333399" }
+    },
+    {
+      "name": "emptyDecisionRequestRejected",
+      "schemaDef": "DecideProposedEditGroupsRequest",
+      "base": "partialBatchDecisionRequest",
+      "mutate": { "path": "acceptGroupIds", "value": [] },
+      "mutate2": { "path": "rejectGroupIds", "value": [] }
+    },
+    {
+      "name": "acceptedDecisionMustBeAtomic",
+      "schemaDef": "DecideProposedEditGroupsResponse",
+      "base": "partialBatchDecisionResponse",
+      "mutate": { "path": "atomicGroupApply", "value": false }
+    },
+    {
+      "name": "advisoryCheckCannotBlockValidSend",
+      "schemaDef": "AdvisoryConsistencyCheck",
+      "base": "inferenceUnavailableCheck",
+      "mutate": { "path": "blocksValidSend", "value": true }
+    },
+    {
+      "name": "advisoryCheckCannotSatisfyConfirmation",
+      "schemaDef": "AdvisoryConsistencyCheck",
+      "base": "inferenceUnavailableCheck",
+      "mutate": { "path": "satisfiesRequiredConfirmation", "value": true }
+    },
+    {
+      "name": "dismissedFindingRequiresTimestamp",
+      "schemaDef": "AdvisoryConsistencyFinding",
+      "payload": {
+        "findingId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee11",
+        "topic": "UsageRightsConflict",
+        "description": "Missing dismissedAt.",
+        "citations": [
+          {
+            "source": {
+              "kind": "InternalNote",
+              "id": "66666666-6666-4666-8666-666666666601",
+              "revision": 1
+            },
+            "locator": {
+              "kind": "Field",
+              "pointer": "/body"
+            }
+          }
+        ],
+        "draftTermKeys": ["usageRights"],
+        "status": "Dismissed",
+        "dismissible": true,
+        "satisfiesRequiredConfirmation": false
+      }
+    },
+    {
+      "name": "clientProjectionRejectsConversationLeak",
+      "schemaDef": "ClientCommissionProjection",
+      "payload": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "status": "Open",
+        "clientVisible": true,
+        "conversationId": "33333333-3333-4333-8333-333333333301"
+      }
+    },
+    {
+      "name": "clientProjectionRejectsInternalNoteLeak",
+      "schemaDef": "ClientCommissionProjection",
+      "payload": {
+        "commissionId": "22222222-2222-4222-8222-222222222201",
+        "status": "Open",
+        "clientVisible": true,
+        "internalNotes": ["Private note A"]
+      }
+    }
+  ]
+}
