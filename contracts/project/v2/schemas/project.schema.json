@@ -33,6 +33,9 @@
     "PublicResolvedLexicalTermsDocument": {
       "$ref": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json#/$defs/PublicResolvedLexicalTermsDocument"
     },
+    "LegacyClientTermsProjection": {
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/LegacyClientTermsProjection"
+    },
     "QuoteCalculationRef": {
       "description": "Immutable QuoteCalculation reference narrowed from messaging v2 CalculationRef.",
       "allOf": [
@@ -539,7 +542,14 @@
           }
         },
         "currentTerms": {
-          "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+            },
+            {
+              "$ref": "#/$defs/LegacyClientTermsProjection"
+            }
+          ]
         }
       },
       "if": {
@@ -566,57 +576,8 @@
       }
     },
     "ClientTermsSnapshot": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "proposalVersionId",
-        "commissionId",
-        "serviceId",
-        "serviceRevision",
-        "frozenAt",
-        "includedRevisionCount",
-        "offeredUsageRights",
-        "resolvedTerms",
-        "offeredTotal",
-        "baseEstimatedTurnaroundWorkingDays",
-        "totalEstimatedTurnaroundWorkingDays"
-      ],
-      "description": "Client-safe projection of FrozenProposalTermsSnapshot omitting effectivePolicyRef and resolvedTerms.sourcePolicyRef.",
-      "properties": {
-        "proposalVersionId": {
-          "$ref": "#/$defs/Id"
-        },
-        "commissionId": {
-          "$ref": "#/$defs/Id"
-        },
-        "serviceId": {
-          "$ref": "#/$defs/Id"
-        },
-        "serviceRevision": {
-          "$ref": "#/$defs/Revision"
-        },
-        "frozenAt": {
-          "$ref": "#/$defs/Instant"
-        },
-        "includedRevisionCount": {
-          "$ref": "#/$defs/IncludedRevisionCount"
-        },
-        "offeredUsageRights": {
-          "$ref": "#/$defs/UsageRightsText"
-        },
-        "resolvedTerms": {
-          "$ref": "#/$defs/PublicResolvedLexicalTermsDocument"
-        },
-        "offeredTotal": {
-          "$ref": "#/$defs/Money"
-        },
-        "baseEstimatedTurnaroundWorkingDays": {
-          "$ref": "#/$defs/Revision"
-        },
-        "totalEstimatedTurnaroundWorkingDays": {
-          "$ref": "#/$defs/Revision"
-        }
-      }
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/ClientTermsProjection",
+      "description": "Client-safe projection of FrozenProposalTermsSnapshot paired with canonical ProposalOfferTerms, reusing agreement v2 ClientTermsProjection."
     },
     "TermsHistoryEntry": {
       "type": "object",
@@ -755,7 +716,14 @@
           "$ref": "#/$defs/NullableScopeText"
         },
         "terms": {
-          "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+            },
+            {
+              "$ref": "#/$defs/LegacyClientTermsProjection"
+            }
+          ]
         }
       }
     },
@@ -800,7 +768,14 @@
           "$ref": "#/$defs/NullableScopeText"
         },
         "terms": {
-          "$ref": "#/$defs/ClientTermsSnapshot"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ClientTermsSnapshot"
+            },
+            {
+              "$ref": "#/$defs/LegacyClientTermsProjection"
+            }
+          ]
         }
       }
     },
@@ -1584,7 +1559,14 @@
           "$ref": "#/$defs/ProjectTermsRef"
         },
         "currentTerms": {
-          "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+            },
+            {
+              "$ref": "#/$defs/LegacyClientTermsProjection"
+            }
+          ]
         },
         "termsHistory": {
           "type": "array",
@@ -1696,7 +1678,14 @@
           "$ref": "#/$defs/ProjectTermsRef"
         },
         "currentTerms": {
-          "$ref": "#/$defs/ClientTermsSnapshot"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ClientTermsSnapshot"
+            },
+            {
+              "$ref": "#/$defs/LegacyClientTermsProjection"
+            }
+          ]
         },
         "termsHistory": {
           "type": "array",
