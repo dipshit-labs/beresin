@@ -21,6 +21,36 @@
       "published": true,
       "serviceIntakeOpen": false,
       "quoteTotal": 500000
+    },
+    "boundSources": {
+      "SuppliedMaterial:40000000-0000-4000-8000-000000000010:1": {
+        "blocks": {
+          "41000000-0000-4000-8000-000000000001": "Poster Illustration delivers editorial artwork ready for print.",
+          "41000000-0000-4000-8000-000000000002": "Standard poster starts at IDR 500000.",
+          "41000000-0000-4000-8000-000000000003": "Base rate for poster commission: IDR 650000.",
+          "41000000-0000-4000-8000-000000000004": "Source files add-on: IDR 150000, adds 1 working day.",
+          "41000000-0000-4000-8000-000000000005": "Rush delivery incurs an extra fee.",
+          "41000000-0000-4000-8000-000000000006": "Last year's cafe poster campaign included commercial use."
+        }
+      },
+      "WorkspaceDefaultPolicy:20000000-0000-4000-8000-000000000010:3": {
+        "fields": {
+          "includedRevisionCount": 2
+        }
+      },
+      "DestinationServiceSnapshot:30000000-0000-4000-8000-000000000010:2": {
+        "fields": {
+          "name": "Poster Illustration",
+          "basePrice": { "currency": "IDR", "amount": 500000 },
+          "baseEstimatedTurnaroundWorkingDays": 5,
+          "addOnGroups": [
+            {
+              "groupId": "80000000-0000-4000-8000-000000000001",
+              "label": "Deliverables"
+            }
+          ]
+        }
+      }
     }
   },
   "accepted": {
@@ -600,7 +630,50 @@
         {
           "suggestionId": "90000000-0000-4000-8000-000000000007",
           "targetField": "addOnGroups",
-          "decision": "accept"
+          "decision": "edit",
+          "editedValue": [
+            {
+              "groupId": "80000000-0000-4000-8000-000000000001",
+              "label": "Deliverables",
+              "required": false,
+              "selectionMode": "multiple",
+              "options": [
+                {
+                  "addOnId": "81000000-0000-4000-8000-000000000001",
+                  "label": "Source files",
+                  "visibility": "client_selectable",
+                  "unitRule": {
+                    "kind": "fixed",
+                    "unitAmount": { "currency": "IDR", "amount": 150000 }
+                  },
+                  "defaultQuantity": 1,
+                  "maxQuantity": 1,
+                  "additionalTurnaround": {
+                    "enabled": true,
+                    "workingDaysPerUnit": 1
+                  },
+                  "linkedFormChoice": {
+                    "fieldId": "82000000-0000-4000-8000-000000000001",
+                    "optionId": "83000000-0000-4000-8000-000000000001"
+                  }
+                },
+                {
+                  "addOnId": "81000000-0000-4000-8000-000000000002",
+                  "label": "Rush delivery",
+                  "visibility": "client_selectable",
+                  "unitRule": {
+                    "kind": "fixed",
+                    "unitAmount": { "currency": "IDR", "amount": 200000 }
+                  },
+                  "defaultQuantity": 1,
+                  "maxQuantity": 1,
+                  "additionalTurnaround": {
+                    "enabled": false
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "suggestionId": "90000000-0000-4000-8000-000000000008",

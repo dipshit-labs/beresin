@@ -56,11 +56,16 @@ const getValidator = (schema, defName) => {
 const validatePresetRecord = getValidator(presetsSchema, 'PresetRecord')
 const validatePresetFormOption = getValidator(presetsSchema, 'PresetFormOption')
 const validateCopiedServiceResult = getValidator(presetsSchema, 'CopiedServiceResult')
+const validateCreatePresetRequest = getValidator(presetsSchema, 'CreatePresetRequest')
 const validateUpdatePresetRequest = getValidator(presetsSchema, 'UpdatePresetRequest')
 const validateRemapLinksRequest = getValidator(presetsSchema, 'RemapAddOnLinksRequest')
 const validateRemapLinksResult = getValidator(presetsSchema, 'RemapAddOnLinksResult')
 const validateFieldCondition = getValidator(conditionalProposalSchema, 'FieldCondition')
 const validateProposedFieldExt = getValidator(conditionalProposalSchema, 'ProposedFieldExtension')
+const validateConditionalDecision = getValidator(
+  conditionalProposalSchema,
+  'ConditionalFieldDecision',
+)
 const validateConditionalOutcome = getValidator(
   conditionalProposalSchema,
   'ConditionalSubmissionOutcome',
@@ -80,6 +85,22 @@ test('accepts valid built-in and personal presets and rejects scope or kind mism
   for (const item of fixtures.invalidPresets) {
     assert.equal(validatePresetRecord(item.record), false, `Expected rejection: ${item.name}`)
   }
+  assert.equal(
+    validateCreatePresetRequest({
+      name: 'Example',
+      kind: 'terms',
+      payload: { fields: [], kind: 'request_form' },
+    }),
+    false,
+  )
+  assert.equal(
+    validateCreatePresetRequest({
+      name: 'Example',
+      kind: 'request_form',
+      payload: { fields: [], kind: 'request_form' },
+    }),
+    true,
+  )
 })
 
 test('denies cross-workspace personal preset access and built-in updates', () => {
@@ -261,6 +282,93 @@ test('remaps Add-ons strictly by ID, handles same-label price differences, and b
     }),
     true,
   )
+
+  // Two distinct source Add-ons cannot map to the same destination Add-on.
+  const twoLinkedFields = [
+    {
+      answerType: 'choice',
+      fieldId: ids.fieldUseCase,
+      label: 'Intended usage',
+      required: true,
+      selectionMode: 'single',
+      options: [
+        {
+          label: 'Commercial Use',
+          linkedAddOnId: ids.sourceAddOnCommercial,
+          optionId: ids.optionCommercial,
+        },
+        {
+          label: 'Rush Delivery',
+          linkedAddOnId: ids.sourceAddOnRush,
+          optionId: ids.optionExtended,
+        },
+      ],
+    },
+  ]
+  assert.throws(
+    () =>
+      remapFormAddOnLinks({
+        fields: twoLinkedFields,
+        destinationAddOns: [
+          {
+            addOnId: ids.destAddOnCommercial,
+            label: 'Commercial Use',
+            visibility: 'client_selectable',
+          },
+        ],
+        mappings: [
+          { destinationAddOnId: ids.destAddOnCommercial, sourceAddOnId: ids.sourceAddOnCommercial },
+          { destinationAddOnId: ids.destAddOnCommercial, sourceAddOnId: ids.sourceAddOnRush },
+        ],
+      }),
+    /invalid_addon_remap/,
+  )
+
+  // Distinct destination Add-ons remain allowed.
+  const distinctMapped = remapFormAddOnLinks({
+    fields: twoLinkedFields,
+    destinationAddOns: [
+      {
+        addOnId: ids.destAddOnCommercial,
+        label: 'Commercial Use',
+        visibility: 'client_selectable',
+      },
+      {
+        addOnId: ids.destAddOnQuoteOnly,
+        label: 'Rush Delivery',
+        visibility: 'client_selectable',
+      },
+    ],
+    mappings: [
+      { destinationAddOnId: ids.destAddOnCommercial, sourceAddOnId: ids.sourceAddOnCommercial },
+      { destinationAddOnId: ids.destAddOnQuoteOnly, sourceAddOnId: ids.sourceAddOnRush },
+    ],
+  })
+  assert.equal(distinctMapped.publicationGate.canPublish, true)
+
+  // Unresolved mapping with open publication gate is rejected on both result schemas.
+  const inconsistentCopied = structuredClone(fixtures.validCopiedServiceResult)
+  inconsistentCopied.addOnMappings[0].destinationAddOnId = null
+  inconsistentCopied.addOnMappings[0].status = 'unresolved'
+  assert.equal(validateCopiedServiceResult(inconsistentCopied), false)
+  assert.equal(
+    validateRemapLinksResult({
+      addOnMappings: inconsistentCopied.addOnMappings,
+      publicationGate: inconsistentCopied.publicationGate,
+      serviceId: ids.destService,
+      serviceRevision: 2,
+    }),
+    false,
+  )
+  assert.equal(
+    validateRemapLinksResult({
+      addOnMappings: unmapped.addOnMappings,
+      publicationGate: unmapped.publicationGate,
+      serviceId: ids.destService,
+      serviceRevision: 2,
+    }),
+    true,
+  )
 })
 
 test('validates proposed bounded earlier-answer conditions and rejects forward, cyclic, script, or mismatched rules', () => {
@@ -346,6 +454,68 @@ test('validates proposed bounded earlier-answer conditions and rejects forward, 
       ],
     )[0].reason,
     'operator_type_mismatch',
+  )
+
+  // Crossed eq operand types rejected; matching number and date eq operands accepted.
+  assert.equal(
+    validateFieldConditions(fields, [
+      {
+        fieldId: ids.fieldLicenseTier,
+        label: 'License tier',
+        visibleWhen: {
+          clauses: [{ fieldId: ids.fieldBrandCount, op: 'eq', value: '2027-02-01' }],
+          logic: 'all',
+        },
+      },
+    ])[0].reason,
+    'operator_type_mismatch',
+  )
+  assert.equal(
+    validateFieldConditions(fields, [
+      {
+        fieldId: ids.fieldBrandNotes,
+        label: 'Brand notes',
+        visibleWhen: {
+          clauses: [{ fieldId: ids.fieldLaunchDate, op: 'eq', value: 4 }],
+          logic: 'all',
+        },
+      },
+    ])[0].reason,
+    'operator_type_mismatch',
+  )
+  assert.equal(
+    validateFieldConditions(fields, [
+      {
+        fieldId: ids.fieldBrandNotes,
+        label: 'Brand notes',
+        visibleWhen: {
+          clauses: [{ fieldId: ids.fieldLaunchDate, op: 'eq', value: '2027-02-30' }],
+          logic: 'all',
+        },
+      },
+    ])[0].reason,
+    'operator_type_mismatch',
+  )
+  assert.deepEqual(
+    validateFieldConditions(fields, [
+      {
+        fieldId: ids.fieldLicenseTier,
+        label: 'License tier',
+        visibleWhen: {
+          clauses: [{ fieldId: ids.fieldBrandCount, op: 'eq', value: 4 }],
+          logic: 'all',
+        },
+      },
+      {
+        fieldId: ids.fieldBrandNotes,
+        label: 'Brand notes',
+        visibleWhen: {
+          clauses: [{ fieldId: ids.fieldLaunchDate, op: 'eq', value: '2027-02-01' }],
+          logic: 'all',
+        },
+      },
+    ]),
+    [],
   )
 
   // Arbitrary expression/script and >5 clauses rejected by schema.
@@ -470,6 +640,75 @@ test('denies cross-workspace images, requires readable labels, and rejects unsaf
       validateProposedFieldExt(bad),
       false,
       `Expected rejection: ${JSON.stringify(patch)}`,
+    )
+  }
+})
+
+test('rejects contradictory conditional decision and submission outcome payloads', () => {
+  assert.equal(
+    validateConditionalDecision({
+      effectiveRequired: false,
+      fieldId: ids.fieldBrandCount,
+      reason: 'ancestor_hidden',
+      visible: true,
+    }),
+    false,
+  )
+  assert.equal(
+    validateConditionalDecision({
+      effectiveRequired: false,
+      fieldId: ids.fieldUseCase,
+      reason: 'always_visible',
+      visible: false,
+    }),
+    false,
+  )
+  assert.equal(
+    validateConditionalDecision({
+      effectiveRequired: true,
+      fieldId: ids.fieldBrandCount,
+      reason: 'condition_met',
+      visible: true,
+    }),
+    true,
+  )
+  assert.equal(
+    validateConditionalDecision({
+      effectiveRequired: false,
+      fieldId: ids.fieldBrandCount,
+      reason: 'trigger_unanswered',
+      visible: false,
+    }),
+    true,
+  )
+
+  const emptyOutcome = {
+    accepted: true,
+    derivedLinkedAddOnIds: [],
+    fieldDecisions: [],
+    missingRequiredFieldIds: [],
+    rejectedHiddenAddOnIds: [],
+    rejectedHiddenAnswerFieldIds: [],
+  }
+  assert.equal(validateConditionalOutcome(emptyOutcome), true)
+  assert.equal(validateConditionalOutcome({ ...emptyOutcome, accepted: false }), false)
+  for (const key of [
+    'missingRequiredFieldIds',
+    'rejectedHiddenAnswerFieldIds',
+    'rejectedHiddenAddOnIds',
+  ]) {
+    assert.equal(
+      validateConditionalOutcome({ ...emptyOutcome, [key]: [ids.fieldBrandCount] }),
+      false,
+      `Expected rejection when accepted is true and ${key} is non-empty`,
+    )
+    assert.equal(
+      validateConditionalOutcome({
+        ...emptyOutcome,
+        [key]: [ids.fieldBrandCount],
+        accepted: false,
+      }),
+      true,
     )
   }
 })

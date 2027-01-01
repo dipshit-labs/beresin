@@ -79,8 +79,47 @@ function assertNoLeaks(payload, label) {
   }
 }
 
+function assertProposalDecisionIdentity(item, label) {
+  if (!item.latestProposalDecision) {
+    return
+  }
+  assert.equal(
+    item.latestProposalDecision.proposalVersionId,
+    item.latestProposal?.proposalVersionId,
+    `${label}: latestProposalDecision must point to matching Proposal Version`,
+  )
+  assert.equal(
+    item.latestProposalDecision.version,
+    item.latestProposal?.version,
+    `${label}: latestProposalDecision version must match latestProposal version`,
+  )
+  assert.ok(
+    Date.parse(item.latestProposalDecision.declinedAt) < Date.parse(item.latestProposal.expiresAt),
+    `${label}: latestProposalDecision declinedAt must precede latestProposal expiresAt`,
+  )
+}
+
 function assertInboxCrossFieldInvariants(response, label) {
+  assert.ok(
+    response.items.length <= response.page.limit,
+    `${label}: items length must not exceed page.limit`,
+  )
+
   for (const item of response.items) {
+    if (response.appliedFilters.view !== 'all') {
+      assert.equal(
+        item.inboxGroup,
+        response.appliedFilters.view,
+        `${label}: item inboxGroup must match appliedFilters.view`,
+      )
+    }
+    if (response.appliedFilters.waitingReason !== 'all') {
+      assert.equal(
+        item.waitingReason,
+        response.appliedFilters.waitingReason,
+        `${label}: item waitingReason must match appliedFilters.waitingReason`,
+      )
+    }
     assert.equal(
       item.destinationPath,
       `/workspace/inbox/${item.commissionId}`,
@@ -100,18 +139,7 @@ function assertInboxCrossFieldInvariants(response, label) {
         `${label}: Active Hold must reference latest Valid Proposal Version`,
       )
     }
-    if (item.latestProposalDecision) {
-      assert.equal(
-        item.latestProposalDecision.proposalVersionId,
-        item.latestProposal?.proposalVersionId,
-        `${label}: latestProposalDecision must point to matching Proposal Version`,
-      )
-      assert.equal(
-        item.latestProposalDecision.version,
-        item.latestProposal?.version,
-        `${label}: latestProposalDecision version must match latestProposal version`,
-      )
-    }
+    assertProposalDecisionIdentity(item, label)
   }
 
   const { counts } = response
@@ -181,12 +209,24 @@ test('2. Every Dashboard schema compiles strictly and validates valid empty, mul
   for (const [name, payload] of Object.entries(conformance.validDashboardResponses)) {
     assertValid('ClientDashboardResponse', payload, name)
     assertNoLeaks(payload, name)
+    assert.ok(
+      payload.items.length <= payload.page.limit,
+      `${name}: items length must not exceed page.limit`,
+    )
     for (const item of payload.items) {
+      if (payload.appliedFilters.scope !== 'all') {
+        assert.equal(
+          item.activityState,
+          payload.appliedFilters.scope,
+          `${name}: item activityState must match appliedFilters.scope`,
+        )
+      }
       assert.equal(
         item.destinationPath,
         `/commissions/${item.commissionId}`,
         `${name}: Client destinationPath must stay stable at /commissions/{commissionId}`,
       )
+      assertProposalDecisionIdentity(item, name)
     }
   }
 
@@ -430,6 +470,35 @@ test('5. Client Dashboard rejects private Designer leaks, bad destinations, and 
         page: { hasMore: false, limit: 20, nextCursor: 'cur_stale_token' },
       },
     ],
+    [
+      '51 items exceeds page size bound',
+      {
+        ...base,
+        page: { ...base.page, limit: 50 },
+        items: Array.from({ length: 51 }, (_, index) => {
+          const commissionId = `40000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
+          return {
+            ...clarificationItem,
+            commissionId,
+            destinationPath: `/commissions/${commissionId}`,
+          }
+        }),
+      },
+    ],
+    [
+      'history scope includes active Open item',
+      {
+        ...base,
+        appliedFilters: { scope: 'history' },
+      },
+    ],
+    [
+      'active scope includes history item',
+      {
+        ...base,
+        appliedFilters: { scope: 'active' },
+      },
+    ],
   ]
 
   for (const [label, payload] of rejectedDashboardCases) {
@@ -441,6 +510,7 @@ test('6. Designer Inbox rejects agreed items in action queue, merged waiting sta
   const actionResp = conformance.validInboxResponses.defaultActionRequired
   const waitingResp = conformance.validInboxResponses.waitingClientSeparated
   const historyResp = conformance.validInboxResponses.historyView
+  const waitingFilteredResp = conformance.validInboxResponses.waitingClarificationFiltered
 
   const failedItem = actionResp.items.find(item => item.actionReason === 'analysis_failed')
   const followUpItem = actionResp.items.find(item => item.actionReason === 'follow_up_suggested')
@@ -584,6 +654,51 @@ test('6. Designer Inbox rejects agreed items in action queue, merged waiting sta
             destinationPath: `/commissions/${failedItem.commissionId}`,
           },
         ],
+      },
+    ],
+    [
+      '51 items exceeds page size bound',
+      {
+        ...actionResp,
+        page: { ...actionResp.page, limit: 50 },
+        items: Array.from({ length: 51 }, (_, index) => {
+          const commissionId = `41000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
+          return {
+            ...failedItem,
+            commissionId,
+            destinationPath: `/workspace/inbox/${commissionId}`,
+          }
+        }),
+      },
+    ],
+    [
+      'waitingReason filter disagrees with returned item',
+      {
+        ...waitingFilteredResp,
+        appliedFilters: {
+          view: 'waiting_client',
+          waitingReason: 'waiting_proposal',
+        },
+      },
+    ],
+    [
+      'history view includes action_required item',
+      {
+        ...actionResp,
+        appliedFilters: {
+          view: 'history',
+          waitingReason: 'all',
+        },
+      },
+    ],
+    [
+      'waiting_client view includes history item',
+      {
+        ...historyResp,
+        appliedFilters: {
+          view: 'waiting_client',
+          waitingReason: 'all',
+        },
       },
     ],
   ]

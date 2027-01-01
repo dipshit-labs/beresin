@@ -48,10 +48,24 @@ function resolveOptionLink(field, option, mappingBySourceId, destinationById) {
   }
 }
 
+function buildAddOnMappingIndex(mappings) {
+  const mappingBySourceId = new Map()
+  const sourceByDestinationId = new Map()
+  for (const entry of mappings) {
+    const existingSource = sourceByDestinationId.get(entry.destinationAddOnId)
+    if (existingSource !== undefined && existingSource !== entry.sourceAddOnId) {
+      throw new RangeError(
+        `invalid_addon_remap: destination Add-on ${entry.destinationAddOnId} mapped from multiple sources`,
+      )
+    }
+    sourceByDestinationId.set(entry.destinationAddOnId, entry.sourceAddOnId)
+    mappingBySourceId.set(entry.sourceAddOnId, entry.destinationAddOnId)
+  }
+  return mappingBySourceId
+}
+
 export function remapFormAddOnLinks({ destinationAddOns, fields, mappings }) {
-  const mappingBySourceId = new Map(
-    mappings.map(entry => [entry.sourceAddOnId, entry.destinationAddOnId]),
-  )
+  const mappingBySourceId = buildAddOnMappingIndex(mappings)
   const destinationById = new Map(destinationAddOns.map(addOn => [addOn.addOnId, addOn]))
   const addOnMappings = []
   const unresolvedMappings = []
@@ -83,6 +97,24 @@ export function remapFormAddOnLinks({ destinationAddOns, fields, mappings }) {
   }
 }
 
+const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !CALENDAR_DATE_PATTERN.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
+function isValidEqOperand(answerType, value) {
+  if (answerType === 'number') {
+    return typeof value === 'number' && Number.isFinite(value)
+  }
+  if (answerType === 'date') {
+    return isCalendarDate(value)
+  }
+  return false
+}
+
 function validateConditionClause(clause, currentIndex, fieldIndexById, fieldById) {
   const refIndex = fieldIndexById.get(clause.fieldId)
   if (refIndex === undefined) {
@@ -106,9 +138,7 @@ function validateConditionClause(clause, currentIndex, fieldIndexById, fieldById
     return refField.answerType === 'date' ? null : 'operator_type_mismatch'
   }
   if (clause.op === 'eq') {
-    return refField.answerType === 'number' || refField.answerType === 'date'
-      ? null
-      : 'operator_type_mismatch'
+    return isValidEqOperand(refField.answerType, clause.value) ? null : 'operator_type_mismatch'
   }
   return refField.answerType === 'number' ? null : 'operator_type_mismatch'
 }
