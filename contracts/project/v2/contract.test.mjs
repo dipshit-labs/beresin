@@ -601,3 +601,76 @@ test('upstream agreement handoff terms validate across ProjectIdentityBasis and 
     JSON.stringify(validateLegacyDesignerView.errors),
   )
 })
+
+test('legacy projections preserve long scopes and Change Offer usage rights', () => {
+  const { legacyClientTermsV1 } = agreementConformance.fixtures
+  const acceptance = resolveFixtureValue(conformance.journey.finalAcceptance)
+  const longScope = 'S'.repeat(4001)
+  const freeTextTerms = {
+    ...legacyClientTermsV1,
+    offeredUsageRights: 'Editorial print and social distribution',
+  }
+  const designer = getDefValidator('LegacyDesignerProjectView')
+  const client = getDefValidator('ClientProjectView')
+  const originalAgreement = getDefValidator('ClientAgreementSnapshot')
+  const history = [{ ...acceptance.project.termsHistory[0], scope: longScope }]
+  const legacyProject = {
+    ...acceptance.project,
+    agreementDates: null,
+    clientAccountId: null,
+    convertedFromHoldId: null,
+    currentTerms: freeTextTerms,
+    scope: longScope,
+    termsHistory: history,
+    workspaceId: conformance.ids.workspaceId,
+  }
+  assert.equal(designer(legacyProject), true, JSON.stringify(designer.errors))
+  assert.equal(
+    client({
+      ...acceptance.project,
+      currentTerms: freeTextTerms,
+      scope: longScope,
+      termsHistory: history,
+    }),
+    true,
+    JSON.stringify(client.errors),
+  )
+  assert.equal(
+    getDefValidator('DesignerProjectView')({ ...acceptance.project, scope: longScope }),
+    false,
+    'v2 DesignerProjectView must retain its 4,000-character scope limit',
+  )
+  const legacyAgreement = {
+    agreedAt: acceptance.project.createdAt,
+    agreementDates: null,
+    agreementId: acceptance.project.agreementId,
+    clientAccountId: acceptance.project.clientAccountId,
+    commissionId: acceptance.project.commissionId,
+    projectId: acceptance.project.projectId,
+    proposalVersion: acceptance.project.proposalVersion,
+    scope: longScope,
+    terms: legacyClientTermsV1,
+  }
+  assert.equal(getDefValidator('ClientAgreementSnapshot')(legacyAgreement), true)
+  assert.equal(
+    getDefValidator('LegacyDesignerAgreementSnapshot')({
+      ...legacyAgreement,
+      clientAccountId: null,
+      workspaceId: conformance.ids.workspaceId,
+    }),
+    true,
+  )
+  assert.equal(
+    originalAgreement({ ...legacyAgreement, scope: null, terms: freeTextTerms }),
+    false,
+    'immutable ClientAgreementSnapshot must retain legacy usage-right restrictions',
+  )
+  assert.equal(
+    getDefValidator('DesignerProjectView')({
+      ...acceptance.project,
+      currentTerms: freeTextTerms,
+    }),
+    false,
+    'strict v2 DesignerProjectView must retain authoritative terms only',
+  )
+})
