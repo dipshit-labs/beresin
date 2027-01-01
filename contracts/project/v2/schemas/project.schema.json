@@ -925,6 +925,26 @@
             }
           ]
         }
+      },
+      "if": {
+        "properties": {
+          "terms": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "LegacyV1ClientTerms"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "scope": {
+            "$ref": "#/$defs/NullableScopeText"
+          }
+        }
       }
     },
     "CreateWorkVersionRequest": {
@@ -2024,6 +2044,9 @@
       },
       "else": {
         "properties": {
+          "scope": {
+            "$ref": "#/$defs/NullableScopeText"
+          },
           "includedRevisionCount": {
             "$ref": "#/$defs/IncludedRevisionCount"
           },

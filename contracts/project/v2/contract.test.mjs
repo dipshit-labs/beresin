@@ -635,10 +635,41 @@ test('legacy projections preserve long scopes and Change Offer usage rights', ()
     true,
     JSON.stringify(client.errors),
   )
+  const validateDesignerV2 = getDefValidator('DesignerProjectView')
+  const validateClientV2 = getDefValidator('ClientProjectView')
+  const designerAgreement = resolveFixtureValue(conformance.journey.designerAgreement)
+  const designerV2Project = {
+    ...structuredClone(acceptance.project),
+    convertedFromHoldId: conformance.ids.holdId,
+    currentTerms: makeUpdatedClientTerms(resolveFixtureValue(conformance.shared.frozenTerms)),
+    workspaceId: conformance.ids.workspaceId,
+  }
   assert.equal(
-    getDefValidator('DesignerProjectView')({ ...acceptance.project, scope: longScope }),
+    validateDesignerV2(designerV2Project),
+    true,
+    JSON.stringify(validateDesignerV2.errors),
+  )
+  assert.equal(
+    validateDesignerV2({ ...designerV2Project, scope: longScope }),
     false,
     'v2 DesignerProjectView must retain its 4,000-character scope limit',
+  )
+  assert.equal(validateClientV2(acceptance.project), true, JSON.stringify(validateClientV2.errors))
+  assert.equal(
+    validateClientV2({ ...acceptance.project, scope: longScope }),
+    false,
+    'v2 ClientProjectView must retain its 4,000-character scope limit',
+  )
+  const validateDesignerAgreement = getDefValidator('DesignerAgreementSnapshot')
+  assert.equal(
+    validateDesignerAgreement(designerAgreement),
+    true,
+    JSON.stringify(validateDesignerAgreement.errors),
+  )
+  assert.equal(
+    validateDesignerAgreement({ ...designerAgreement, scope: longScope }),
+    false,
+    'DesignerAgreementSnapshot must retain its 4,000-character scope limit',
   )
   const legacyAgreement = {
     agreedAt: acceptance.project.createdAt,
@@ -652,6 +683,22 @@ test('legacy projections preserve long scopes and Change Offer usage rights', ()
     terms: legacyClientTermsV1,
   }
   assert.equal(getDefValidator('ClientAgreementSnapshot')(legacyAgreement), true)
+  const validateStrictClientAgreement = getDefValidator('ClientAgreementSnapshot')
+  const validStrictClientAgreement = {
+    ...legacyAgreement,
+    scope: acceptance.project.scope,
+    terms: acceptance.project.currentTerms,
+  }
+  assert.equal(
+    validateStrictClientAgreement(validStrictClientAgreement),
+    true,
+    JSON.stringify(validateStrictClientAgreement.errors),
+  )
+  assert.equal(
+    validateStrictClientAgreement({ ...validStrictClientAgreement, scope: longScope }),
+    false,
+    'ClientAgreementSnapshot must retain its 4,000-character scope limit for v2 terms',
+  )
   assert.equal(
     getDefValidator('LegacyDesignerAgreementSnapshot')({
       ...legacyAgreement,
@@ -661,13 +708,13 @@ test('legacy projections preserve long scopes and Change Offer usage rights', ()
     true,
   )
   assert.equal(
-    originalAgreement({ ...legacyAgreement, scope: null, terms: freeTextTerms }),
+    originalAgreement({ ...legacyAgreement, terms: freeTextTerms }),
     false,
     'immutable ClientAgreementSnapshot must retain legacy usage-right restrictions',
   )
   assert.equal(
     getDefValidator('DesignerProjectView')({
-      ...acceptance.project,
+      ...designerV2Project,
       currentTerms: freeTextTerms,
     }),
     false,
