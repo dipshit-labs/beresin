@@ -369,6 +369,8 @@ function PasswordResetViewContent({
         tokenGenerationRef.current += 1
         tokenRef.current = null
         setSubmitting(false)
+        setFormError(null)
+        setEmailError(undefined)
         setStep({
           kind: 'token_error',
           message: t('tokenError.queryRejectedMessage'),
@@ -382,6 +384,7 @@ function PasswordResetViewContent({
         tokenRef.current = activeToken
         setSubmitting(false)
         setFormError(null)
+        setEmailError(undefined)
         setPasswordErrors({})
         setStep({ kind: 'confirm' })
       }
@@ -426,6 +429,7 @@ function PasswordResetViewContent({
       return
     }
 
+    const requestGeneration = tokenGenerationRef.current
     setEmailError(undefined)
     setSubmitting(true)
     setLiveMessage(t('requestForm.liveSending'))
@@ -435,20 +439,20 @@ function PasswordResetViewContent({
         email: trimmed,
         ...(normalizedReturnTo ? { returnTo: normalizedReturnTo } : {}),
       })
-      if (!mountedRef.current) {
+      if (!mountedRef.current || tokenGenerationRef.current !== requestGeneration) {
         return
       }
       setStep({ email: trimmed, kind: 'sent' })
       setLiveMessage(t('requestForm.liveSent'))
     } catch (error) {
-      if (!mountedRef.current) {
+      if (!mountedRef.current || tokenGenerationRef.current !== requestGeneration) {
         return
       }
       const normalized = normalizeAccountV2Error(error, 'password_reset_request')
       setFormError({ message: normalized.message, title: normalized.title })
       requestFocus('formError')
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && tokenGenerationRef.current === requestGeneration) {
         setSubmitting(false)
       }
     }

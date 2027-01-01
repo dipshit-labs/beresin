@@ -740,7 +740,14 @@ describe('M01.6 Account auth views on shared #158 and #159 foundations', () => {
           resolveUnmountedVerify = resolve
         }),
     )
-    const apiUnmount = createStubAccountTransport({ confirmEmailVerification: unmountVerifySpy })
+    const apiUnmount = createStubAccountTransport({
+      confirmEmailVerification: unmountVerifySpy,
+      getSession: vi
+        .fn()
+        .mockRejectedValue(
+          new ApiError({ code: 'unauthorized', status: 401, title: 'Unauthorized' }),
+        ),
+    })
     const unmountQueryClient = createAppQueryClient()
 
     window.history.replaceState(null, '', '/auth/email-verification#token=verify-unmount-ok')
@@ -787,7 +794,14 @@ describe('M01.6 Account auth views on shared #158 and #159 foundations', () => {
           resolveDedupVerify = resolve
         }),
     )
-    const apiDedup = createStubAccountTransport({ confirmEmailVerification: dedupVerifySpy })
+    const apiDedup = createStubAccountTransport({
+      confirmEmailVerification: dedupVerifySpy,
+      getSession: vi
+        .fn()
+        .mockRejectedValue(
+          new ApiError({ code: 'unauthorized', status: 401, title: 'Unauthorized' }),
+        ),
+    })
     const dedupQueryClient = createAppQueryClient()
 
     const dedupHarness = renderWithAppProviders(
@@ -1148,5 +1162,234 @@ describe('M01.6 Account auth views on shared #158 and #159 foundations', () => {
       expect(screen.getByTestId('reset-queue-scope')).toHaveTextContent('anonymous')
     })
     h3.unmount()
+  })
+
+  it('reconciles sessionActive: false verification via authoritative getSession without wiping an unrelated active account or racing a newer commit', async () => {
+    const user = userEvent.setup()
+
+    function ScopeObserver() {
+      const { sessionScope } = useSessionBoundary()
+      return <output data-testid="reconcile-scope">{sessionScope}</output>
+    }
+
+    // 1. Account B is active -> verifying Account A returns sessionActive: false -> getSession returns B -> B preserved
+    const getSessionB = vi.fn().mockResolvedValue({
+      accountId: 'acct-b-unrelated',
+      emailVerified: true,
+    })
+    const confirmA = vi.fn().mockResolvedValue({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      sessionActive: false,
+      verified: true,
+    })
+    const h1 = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView
+          initialToken="verify-a-while-b-active"
+          api={createStubAccountTransport({
+            confirmEmailVerification: confirmA,
+            getSession: getSessionB,
+          })}
+        />
+      </>,
+      { initialSessionScope: 'acct-b-unrelated' },
+    )
+    expect(await screen.findByRole('heading', { name: 'Verifikasi selesai' })).toBeInTheDocument()
+    expect(getSessionB).toHaveBeenCalledWith({ suppressSessionExpiryNotification: true })
+    expect(screen.getByTestId('reconcile-scope')).toHaveTextContent('acct-b-unrelated')
+    h1.unmount()
+
+    // 2. getSession returns 401 -> clears stale boundary to anonymous
+    const getSession401 = vi
+      .fn()
+      .mockRejectedValue(new ApiError({ code: 'unauthorized', status: 401, title: 'Unauthorized' }))
+    const h2 = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView
+          initialToken="verify-a-revoked-401"
+          api={createStubAccountTransport({
+            getSession: getSession401,
+            confirmEmailVerification: vi.fn().mockResolvedValue({
+              returnTo: { fallbackApplied: false, path: '/dashboard' },
+              sessionActive: false,
+              verified: true,
+            }),
+          })}
+        />
+      </>,
+      { initialSessionScope: 'acct-a-revoked' },
+    )
+    expect(await screen.findByRole('heading', { name: 'Verifikasi selesai' })).toBeInTheDocument()
+    expect(screen.getByTestId('reconcile-scope')).toHaveTextContent('anonymous')
+    h2.unmount()
+
+    // 3. Transient 503 on getSession does NOT blindly wipe active boundary
+    const getSession503 = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError({ code: 'service_unavailable', status: 503, title: 'Service Unavailable' }),
+      )
+    const h3 = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView
+          initialToken="verify-a-transient-503"
+          api={createStubAccountTransport({
+            getSession: getSession503,
+            confirmEmailVerification: vi.fn().mockResolvedValue({
+              returnTo: { fallbackApplied: false, path: '/dashboard' },
+              sessionActive: false,
+              verified: true,
+            }),
+          })}
+        />
+      </>,
+      { initialSessionScope: 'acct-b-transient' },
+    )
+    expect(await screen.findByRole('heading', { name: 'Verifikasi selesai' })).toBeInTheDocument()
+    expect(screen.getByTestId('reconcile-scope')).toHaveTextContent('acct-b-transient')
+    h3.unmount()
+
+    // 4. Slow getSession rejecting with 401 AFTER a newer sign-in commits is ignored
+    let rejectSlowGetSession!: (error: Error) => void
+    let slowGetSessionPromise!: Promise<never>
+    const slowGetSession = vi.fn().mockImplementationOnce(() => {
+      slowGetSessionPromise = new Promise((_, reject) => {
+        rejectSlowGetSession = reject
+      })
+      return slowGetSessionPromise
+    })
+    const signInC = vi.fn().mockResolvedValue({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      session: { accountId: 'acct-c-newer', emailVerified: true },
+      sessionExpiresAt: '2027-01-05T00:00:00Z',
+    })
+    const sharedApi = createStubAccountTransport({
+      getSession: slowGetSession,
+      signInWithPassword: signInC,
+      confirmEmailVerification: vi.fn().mockResolvedValue({
+        returnTo: { fallbackApplied: false, path: '/dashboard' },
+        sessionActive: false,
+        verified: true,
+      }),
+    })
+    const qc4 = createAppQueryClient()
+
+    const h4 = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView api={sharedApi} initialToken="verify-slow-getsession" />
+      </>,
+      { initialSessionScope: 'acct-old', queryClient: qc4 },
+    )
+    await waitFor(() => {
+      expect(slowGetSession).toHaveBeenCalledTimes(1)
+    })
+
+    // User leaves and signs into Account C before slow getSession settles
+    h4.rerender(
+      <NuqsTestingAdapter searchParams="">
+        <CoreAppProviders initialSessionScope="acct-old" queryClient={qc4}>
+          <ScopeObserver />
+          <AccountEntryView api={sharedApi} onNavigate={vi.fn()} />
+        </CoreAppProviders>
+      </NuqsTestingAdapter>,
+    )
+    await user.type(screen.getByLabelText(/^Email/i), 'c@example.org')
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('reconcile-scope')).toHaveTextContent('acct-c-newer')
+    })
+
+    await act(async () => {
+      rejectSlowGetSession(
+        new ApiError({ code: 'unauthorized', status: 401, title: 'Unauthorized' }),
+      )
+      await slowGetSessionPromise.catch(() => undefined)
+    })
+
+    expect(screen.getByTestId('reconcile-scope')).toHaveTextContent('acct-c-newer')
+    h4.unmount()
+  })
+
+  it('ignores stale password-reset request resolve and reject callbacks after a #token=B link installs the confirm form', async () => {
+    const user = userEvent.setup()
+
+    // Case 1: old request resolves after #token=B arrives -> confirm form stays active & enabled
+    let resolveReq1!: (value: { readonly accepted: boolean }) => void
+    let req1Promise!: Promise<{ readonly accepted: boolean }>
+    const requestReset1 = vi.fn().mockImplementationOnce(() => {
+      req1Promise = new Promise(resolve => {
+        resolveReq1 = resolve
+      })
+      return req1Promise
+    })
+
+    window.history.replaceState(null, '', '/auth/password-reset')
+    const v1 = renderWithAppProviders(
+      <PasswordResetView
+        api={createStubAccountTransport({ requestPasswordReset: requestReset1 })}
+      />,
+    )
+    await user.type(screen.getByLabelText(/^Email/i), 'nala@example.org')
+    await user.click(screen.getByRole('button', { name: 'Kirim tautan reset' }))
+    await waitFor(() => {
+      expect(requestReset1).toHaveBeenCalledTimes(1)
+    })
+
+    window.history.replaceState(null, '', '/auth/password-reset#token=reset-token-B')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    expect(await screen.findByRole('heading', { name: 'Buat kata sandi baru' })).toBeInTheDocument()
+
+    await act(async () => {
+      resolveReq1({ accepted: true })
+      await req1Promise
+    })
+
+    expect(screen.getByRole('heading', { name: 'Buat kata sandi baru' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Cek kotak masukmu' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Simpan kata sandi baru' })).toBeEnabled()
+    v1.unmount()
+
+    // Case 2: old request rejects after #token=C arrives -> confirm form stays active without stale error
+    let rejectReq2!: (error: Error) => void
+    let req2Promise!: Promise<never>
+    const requestReset2 = vi.fn().mockImplementationOnce(() => {
+      req2Promise = new Promise((_, reject) => {
+        rejectReq2 = reject
+      })
+      return req2Promise
+    })
+
+    window.history.replaceState(null, '', '/auth/password-reset')
+    const v2 = renderWithAppProviders(
+      <PasswordResetView
+        api={createStubAccountTransport({ requestPasswordReset: requestReset2 })}
+      />,
+    )
+    await user.type(screen.getByLabelText(/^Email/i), 'nala@example.org')
+    await user.click(screen.getByRole('button', { name: 'Kirim tautan reset' }))
+    await waitFor(() => {
+      expect(requestReset2).toHaveBeenCalledTimes(1)
+    })
+
+    window.history.replaceState(null, '', '/auth/password-reset#token=reset-token-C')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    expect(await screen.findByRole('heading', { name: 'Buat kata sandi baru' })).toBeInTheDocument()
+
+    await act(async () => {
+      rejectReq2(
+        new ApiError({ code: 'service_unavailable', status: 503, title: 'Service Unavailable' }),
+      )
+      await req2Promise.catch(() => undefined)
+    })
+
+    expect(screen.getByRole('heading', { name: 'Buat kata sandi baru' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Simpan kata sandi baru' })).toBeEnabled()
+    v2.unmount()
   })
 })

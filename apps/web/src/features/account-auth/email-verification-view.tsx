@@ -532,6 +532,33 @@ function EmailVerificationViewContent({
   useEffect(() => {
     let cancelled = false
 
+    async function reconcileSessionAfterInactiveConfirmation(authGen: number) {
+      if (!isCommittedSessionGenerationCurrent(authGen)) {
+        return
+      }
+      try {
+        const currentSession = await client.getSession({
+          suppressSessionExpiryNotification: true,
+        })
+        if (!isCommittedSessionGenerationCurrent(authGen)) {
+          return
+        }
+        if (currentSession?.accountId) {
+          activateSessionScope(currentSession.accountId)
+          void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
+        }
+      } catch (error) {
+        if (!isCommittedSessionGenerationCurrent(authGen)) {
+          return
+        }
+        if (isSessionExpiredError(error)) {
+          clearSessionBoundary()
+        } else {
+          void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
+        }
+      }
+    }
+
     async function confirmToken(activeToken: string, rawReturn: string | null) {
       setState({ mode: 'confirming' })
       const normalizedReturnTo = normalizeReturnToRequestInput(rawReturn)
@@ -542,7 +569,7 @@ function EmailVerificationViewContent({
           if (result.sessionActive) {
             void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
           } else {
-            clearSessionBoundary()
+            await reconcileSessionAfterInactiveConfirmation(authGen)
           }
         }
         if (cancelled || !mountedRef.current) {

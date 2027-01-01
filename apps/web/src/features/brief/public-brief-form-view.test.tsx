@@ -1194,4 +1194,168 @@ describe('PublicBriefFormView', () => {
     expect(screen.getByText('b-keep.png')).toBeInTheDocument()
     expect(screen.queryByText('Kedaluwarsa')).not.toBeInTheDocument()
   })
+
+  it('advances and persists contentRevision when selecting new files so late upload checkpoints and stale submitBrief cannot exceed 5 attachments or clear the draft', async () => {
+    const user = userEvent.setup()
+    const now = Date.now()
+
+    // Case 1: 4 saved attachments + upload B pending from Mount 1 -> remount -> user picks C -> late B rejected
+    const api1 = createMockApiTransport()
+    const origCreateUpload1 = api1.createBriefUpload.bind(api1)
+    let releaseB!: () => void
+    let bStarted!: () => void
+    const bStartedPromise = new Promise<void>(resolve => {
+      bStarted = resolve
+    })
+    let bUploadPromise!: Promise<Awaited<ReturnType<typeof origCreateUpload1>>>
+
+    vi.spyOn(api1, 'createBriefUpload').mockImplementation(async (designer, service, payload) => {
+      const res = await origCreateUpload1(designer, service, payload)
+      if (payload.fileName === 'b-abandoned.png') {
+        bStarted()
+        bUploadPromise = new Promise(resolve => {
+          releaseB = () => resolve(res)
+        })
+        return bUploadPromise
+      }
+      return res
+    })
+
+    const fourSaved = [1, 2, 3, 4].map(num => ({
+      claimExpiresAt: new Date(now + 20 * 60 * 1000).toISOString(),
+      claimToken: `tok-saved-${num}`,
+      contentType: 'image/png',
+      fileId: `file-saved-${num}`,
+      fileName: `saved-${num}.png`,
+      sizeBytes: 10_000,
+    }))
+    saveBriefDraft(
+      MOCK_DESIGNER_SLUG,
+      'ilustrasi-maskot',
+      {
+        answers: {},
+        budgetInput: '',
+        clientEmail: 'nala@example.org',
+        clientName: 'Nala',
+        description: 'Brief dengan empat lampiran tersimpan.',
+        preferredDeadline: '',
+      },
+      fourSaved,
+      { contentRevision: 1, draftInstanceId: 'draft-4-plus-b' },
+    )
+
+    const mount1 = renderWithToast(
+      <PublicBriefFormView
+        api={api1}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByText('saved-4.png')).toBeInTheDocument()
+    const dropInput1 = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(dropInput1, [new File(['bbb'], 'b-abandoned.png', { type: 'image/png' })])
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await bStartedPromise
+    mount1.unmount()
+
+    // Remount -> 4 saved attachments restored -> user selects C in the 5th slot
+    const mount2 = renderWithToast(
+      <PublicBriefFormView
+        api={api1}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByText('saved-4.png')).toBeInTheDocument()
+    const dropInput2 = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(dropInput2, [new File(['ccc'], 'c-new.png', { type: 'image/png' })])
+    expect(screen.getByText('c-new.png')).toBeInTheDocument()
+
+    // Late abandoned upload B finishes -> must be rejected from both UI and sessionStorage
+    await act(async () => {
+      releaseB()
+      await bUploadPromise
+      await Promise.resolve()
+    })
+
+    expect(screen.queryByText('b-abandoned.png')).not.toBeInTheDocument()
+    expect(
+      loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.attachments.map(
+        item => item.fileName,
+      ),
+    ).toStrictEqual(['saved-1.png', 'saved-2.png', 'saved-3.png', 'saved-4.png'])
+    // Dropzone & C's removal control remain visible and interactive (total <= 5)
+    expect(screen.getByText('c-new.png')).toBeInTheDocument()
+    const removeCBtn = screen.getByRole('button', { name: 'Hapus berkas c-new.png' })
+    expect(removeCBtn).toBeInTheDocument()
+    await user.click(removeCBtn)
+    expect(screen.queryByText('c-new.png')).not.toBeInTheDocument()
+    mount2.unmount()
+
+    // Case 2: stale submitBrief resolving after user selects C on remount must NOT clear the draft
+    window.sessionStorage.clear()
+    const api2 = createMockApiTransport()
+    let resolveStaleSubmit!: (value: {
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }) => void
+    let staleSubmitPromise!: Promise<{
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }>
+    vi.spyOn(api2, 'submitBrief').mockImplementationOnce(() => {
+      staleSubmitPromise = new Promise(resolve => {
+        resolveStaleSubmit = resolve
+      })
+      return staleSubmitPromise
+    })
+
+    const m2a = renderWithToast(
+      <PublicBriefFormView
+        api={api2}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Dina')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'dina@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Brief dengan seleksi file baru')
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await waitFor(() => {
+      expect(api2.submitBrief).toHaveBeenCalledTimes(1)
+    })
+    m2a.unmount()
+
+    // Remount and select a new file C (without editing text) -> advances & flushes contentRevision
+    const m2b = renderWithToast(
+      <PublicBriefFormView
+        api={api2}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByDisplayValue('Brief dengan seleksi file baru')).toBeInTheDocument()
+    const dropInput3 = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(dropInput3, [new File(['ccc'], 'c-fresh.png', { type: 'image/png' })])
+
+    await act(async () => {
+      resolveStaleSubmit({
+        commissionId: '20000000-0000-4000-8000-000000003333',
+        commissionUrl: '/commissions/20000000-0000-4000-8000-000000003333',
+      })
+      await staleSubmitPromise
+    })
+
+    expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.values.description).toBe(
+      'Brief dengan seleksi file baru',
+    )
+    m2b.unmount()
+  })
 })

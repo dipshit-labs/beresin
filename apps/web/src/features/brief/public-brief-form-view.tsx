@@ -561,6 +561,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
   const mountIdRef = useRef(createDraftInstanceId())
   const draftHydratedRef = useRef(false)
   const submitLockRef = useRef(false)
+  const valuesRef = useRef<BriefFormValues>(values)
   const savedAttachmentsRef = useRef<readonly SavedBriefAttachmentClaim[]>([])
   const replacingIdsRef = useRef<Set<string>>(new Set())
   const uploadedClaimsRef = useRef<Map<File, CachedAttachmentClaim>>(new Map())
@@ -574,6 +575,12 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       ...draftRevisionRef.current,
       contentRevision: draftRevisionRef.current.contentRevision + 1,
     }
+  }
+
+  function updateValues(updater: (prev: BriefFormValues) => BriefFormValues) {
+    const next = updater(valuesRef.current)
+    valuesRef.current = next
+    setValues(next)
   }
 
   function updateSavedAttachments(
@@ -631,7 +638,12 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
           contentRevision: restoredDraft?.contentRevision ?? (restoredDraft ? 1 : 0),
           draftInstanceId: restoredDraft?.draftInstanceId ?? createDraftInstanceId(),
         }
-        setValues(mergeRestoredBriefValues(data.briefQuestions, restoredDraft?.values ?? null))
+        const restoredValues = mergeRestoredBriefValues(
+          data.briefQuestions,
+          restoredDraft?.values ?? null,
+        )
+        valuesRef.current = restoredValues
+        setValues(restoredValues)
         const restoredAttachments = restoredDraft?.attachments ?? []
         savedAttachmentsRef.current = restoredAttachments
         setSavedAttachments(restoredAttachments)
@@ -716,7 +728,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     nextValue: BriefFormValues[K],
   ) {
     bumpContentRevision()
-    setValues(prev => ({ ...prev, [key]: nextValue }))
+    updateValues(prev => ({ ...prev, [key]: nextValue }))
     const errorKey = key === 'budgetInput' ? 'budget.amount' : key
     if (fieldErrors[errorKey]) {
       setFieldErrors(prev => {
@@ -729,7 +741,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
 
   function updateAnswer(questionKey: string, nextValue: string) {
     bumpContentRevision()
-    setValues(prev => ({
+    updateValues(prev => ({
       ...prev,
       answers: { ...prev.answers, [questionKey]: nextValue },
     }))
@@ -897,7 +909,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       saveBriefDraft(
         designerSlug,
         serviceSlug,
-        values,
+        valuesRef.current,
         savedAttachmentsRef.current,
         draftRevisionRef.current,
       )
@@ -1362,7 +1374,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
                     saveBriefDraft(
                       designerSlug,
                       serviceSlug,
-                      values,
+                      valuesRef.current,
                       savedAttachmentsRef.current,
                       draftRevisionRef.current,
                     )
@@ -1387,6 +1399,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
                     maxFiles={remainingDropzoneSlots}
                     maxSizeBytes={MAX_ATTACHMENT_SIZE_BYTES}
                     onFilesChange={nextFiles => {
+                      bumpContentRevision()
                       setSelectedFiles(nextFiles)
                       const nextSet = new Set(nextFiles)
                       for (const file of uploadedClaimsRef.current.keys()) {
@@ -1394,6 +1407,13 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
                           uploadedClaimsRef.current.delete(file)
                         }
                       }
+                      saveBriefDraft(
+                        designerSlug,
+                        serviceSlug,
+                        valuesRef.current,
+                        savedAttachmentsRef.current,
+                        draftRevisionRef.current,
+                      )
                     }}
                   />
                 ) : null}
