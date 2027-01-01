@@ -55,10 +55,18 @@ function getDefValidator(name) {
 }
 
 function makeUpdatedClientTerms(baseTerms) {
-  return {
-    ...structuredClone(baseTerms),
-    offeredTotal: { amount: 2250000, currency: 'IDR' },
+  const acceptedOffer = conformance.journey.changeOffers.find(offer => offer.status === 'Accepted')
+  assert.ok(acceptedOffer, 'journey must include an accepted Change Offer')
+  const { proposedTerms } = acceptedOffer
+  const updated = structuredClone(baseTerms)
+  updated.offeredTotal = structuredClone(proposedTerms.offeredTotal)
+  updated.offerTerms.scope = proposedTerms.scope
+  updated.offerTerms.schedule = {
+    ...updated.offerTerms.schedule,
+    deliveryDate: proposedTerms.agreementDates.deliveryDate,
+    startDate: proposedTerms.agreementDates.startDate,
   }
+  return updated
 }
 
 function resolveSharedRef(name) {
@@ -226,7 +234,17 @@ test('journey fixtures satisfy exact revision, replacement, terms history, and c
     isDeepStrictEqual(finalProject.currentTerms.offeredTotal, acceptedEntry.offeredTotal),
     true,
   )
+  assert.equal(finalProject.scope, acceptedEntry.scope)
+  assert.equal(finalProject.currentTerms.offerTerms.scope, acceptedEntry.scope)
   assert.equal(isDeepStrictEqual(finalProject.agreementDates, acceptedEntry.agreementDates), true)
+  assert.equal(
+    finalProject.currentTerms.offerTerms.schedule.startDate,
+    acceptedEntry.agreementDates.startDate,
+  )
+  assert.equal(
+    finalProject.currentTerms.offerTerms.schedule.deliveryDate,
+    acceptedEntry.agreementDates.deliveryDate,
+  )
   assert.equal(
     isDeepStrictEqual(
       designerAgreement.terms.offeredTotal,
@@ -253,15 +271,21 @@ test('journey fixtures satisfy exact revision, replacement, terms history, and c
 test('DesignerProjectView accepts valid #195-derived state and omits nothing required by server/Designer', () => {
   const designerAgreement = resolveFixtureValue(conformance.journey.designerAgreement)
   const acceptance = resolveFixtureValue(conformance.journey.finalAcceptance)
+  const acceptedOffer = acceptance.project.changeOffers.find(offer => offer.status === 'Accepted')
+  const designerCurrentTerms = makeUpdatedClientTerms(
+    resolveFixtureValue(conformance.shared.frozenTerms),
+  )
   const designerProject = {
     ...structuredClone(acceptance.project),
     convertedFromHoldId: conformance.ids.holdId,
+    currentTerms: designerCurrentTerms,
     workspaceId: conformance.ids.workspaceId,
-    currentTerms: {
-      ...resolveFixtureValue(conformance.shared.frozenTerms),
-      offeredTotal: { amount: 2250000, currency: 'IDR' },
-    },
   }
+  assert.equal(designerProject.currentTerms.offerTerms.scope, acceptedOffer.proposedTerms.scope)
+  assert.equal(
+    designerProject.currentTerms.offerTerms.schedule.deliveryDate,
+    acceptedOffer.proposedTerms.agreementDates.deliveryDate,
+  )
   assert.equal(designerProject.workspaceId, designerAgreement.workspaceId)
   const validateDesignerView = getDefValidator('DesignerProjectView')
   assert.equal(
@@ -277,10 +301,18 @@ test('upstream agreement handoff terms validate across ProjectIdentityBasis and 
   const validateIdentity = getDefValidator('ProjectIdentityBasis')
   const validateLegacyIdentity = getDefValidator('LegacyProjectIdentityBasis')
   const validateClientTerms = getDefValidator('ClientTermsSnapshot')
+  const validateAuthoritativeTerms = getDefValidator('AuthoritativeProposalTermsSnapshot')
   const validateDesignerAgreement = getDefValidator('DesignerAgreementSnapshot')
+  const validateLegacyDesignerAgreement = getDefValidator('LegacyDesignerAgreementSnapshot')
   const validateClientAgreement = getDefValidator('ClientAgreementSnapshot')
   const validateDesignerView = getDefValidator('DesignerProjectView')
+  const validateLegacyDesignerView = getDefValidator('LegacyDesignerProjectView')
   const validateClientView = getDefValidator('ClientProjectView')
+  const validateMilestone = getDefValidator('Milestone')
+  const validateLegacyMilestone = getDefValidator('LegacyMilestone')
+  const validateTermsHistory = getDefValidator('TermsHistoryEntry')
+  const validateLegacyTermsHistory = getDefValidator('LegacyTermsHistoryEntry')
+  const validateChangeOfferTerms = getDefValidator('ChangeOfferProposedTerms')
 
   assert.equal(
     validateClientTerms(clientTermsDatedV2),
@@ -324,11 +356,20 @@ test('upstream agreement handoff terms validate across ProjectIdentityBasis and 
     'ClientTermsSnapshot must reject total_only terms carrying visibleLineItems',
   )
 
+  const authoritativeTermsDatedV2 = {
+    ...frozenTermsDatedV2,
+    offerTerms: clientTermsDatedV2.offerTerms,
+  }
   const baseIdentity = resolveFixtureValue(conformance.schemaCases[0].value)
   assert.equal(
-    validateIdentity({ ...baseIdentity, currentTerms: frozenTermsDatedV2 }),
+    validateIdentity({ ...baseIdentity, currentTerms: authoritativeTermsDatedV2 }),
     true,
     JSON.stringify(validateIdentity.errors),
+  )
+  assert.equal(
+    validateIdentity({ ...baseIdentity, currentTerms: frozenTermsDatedV2 }),
+    false,
+    'ProjectIdentityBasis must reject bare FrozenProposalTermsSnapshot without offerTerms',
   )
   const legacyIdentity = {
     ...baseIdentity,
@@ -359,19 +400,143 @@ test('upstream agreement handoff terms validate across ProjectIdentityBasis and 
 
   const designerAgreement = resolveFixtureValue(conformance.journey.designerAgreement)
   assert.equal(
-    validateDesignerAgreement({ ...designerAgreement, terms: legacyClientTermsV1 }),
+    validateDesignerAgreement(designerAgreement),
     true,
     JSON.stringify(validateDesignerAgreement.errors),
   )
+  const { offerTerms: _designerOfferTerms, ...designerTermsWithoutOffer } =
+    authoritativeTermsDatedV2
+  assert.equal(
+    validateAuthoritativeTerms(designerTermsWithoutOffer),
+    false,
+    'AuthoritativeProposalTermsSnapshot must reject terms missing offerTerms',
+  )
+  assert.equal(
+    validateDesignerAgreement({ ...designerAgreement, terms: designerTermsWithoutOffer }),
+    false,
+    'DesignerAgreementSnapshot must reject bare FrozenProposalTermsSnapshot without offerTerms',
+  )
+  assert.equal(
+    validateDesignerAgreement({ ...designerAgreement, terms: legacyClientTermsV1 }),
+    false,
+    'strict v2 DesignerAgreementSnapshot must reject legacy terms',
+  )
+  assert.equal(
+    validateDesignerAgreement({ ...designerAgreement, clientAccountId: null }),
+    false,
+    'strict v2 DesignerAgreementSnapshot must reject null clientAccountId',
+  )
+  const itemizedAuthoritativeTerms = {
+    ...authoritativeTermsDatedV2,
+    offerTerms: { ...authoritativeTermsDatedV2.offerTerms, lineItemDetailVisibility: 'itemized' },
+    visibleLineItems,
+  }
+  assert.equal(
+    validateAuthoritativeTerms(itemizedAuthoritativeTerms),
+    true,
+    JSON.stringify(validateAuthoritativeTerms.errors),
+  )
+  const { visibleLineItems: _omittedAuthItems, ...itemizedAuthWithoutItems } =
+    itemizedAuthoritativeTerms
+  assert.equal(
+    validateAuthoritativeTerms(itemizedAuthWithoutItems),
+    false,
+    'AuthoritativeProposalTermsSnapshot must reject itemized terms without visibleLineItems',
+  )
+  assert.equal(
+    validateAuthoritativeTerms({ ...authoritativeTermsDatedV2, visibleLineItems }),
+    false,
+    'AuthoritativeProposalTermsSnapshot must reject total_only terms with visibleLineItems',
+  )
+  assert.equal(
+    validateLegacyDesignerAgreement({
+      ...designerAgreement,
+      clientAccountId: null,
+      terms: legacyClientTermsV1,
+    }),
+    true,
+    JSON.stringify(validateLegacyDesignerAgreement.errors),
+  )
 
   const acceptance = resolveFixtureValue(conformance.journey.finalAcceptance)
+  const longLabel = 'L'.repeat(201)
+  const longMilestone = {
+    ...acceptance.project.milestones[0],
+    label: longLabel,
+    position: 1,
+    status: 'In Progress',
+  }
+  assert.equal(
+    validateMilestone(longMilestone),
+    false,
+    'v2 Milestone must reject labels longer than 200 characters',
+  )
+  assert.equal(
+    validateLegacyMilestone(longMilestone),
+    true,
+    JSON.stringify(validateLegacyMilestone.errors),
+  )
+
+  const legacyHistoryAgreement = {
+    ...acceptance.project.termsHistory[0],
+    includedRevisionCount: 1000,
+  }
+  const loweredHistoryChangeOffer = {
+    ...acceptance.project.termsHistory[1],
+    includedRevisionCount: 2,
+  }
+  assert.equal(
+    validateTermsHistory(legacyHistoryAgreement),
+    false,
+    'v2 TermsHistoryEntry must reject legacy includedRevisionCount > v2 limit',
+  )
+  assert.equal(
+    validateLegacyTermsHistory(legacyHistoryAgreement),
+    true,
+    JSON.stringify(validateLegacyTermsHistory.errors),
+  )
+  assert.equal(
+    validateChangeOfferTerms({ includedRevisionCount: 1000 }),
+    false,
+    'new ChangeOfferProposedTerms must reject legacy includedRevisionCount > v2 limit',
+  )
+
   assert.equal(
     validateClientView({ ...acceptance.project, currentTerms: clientTermsDatedV2 }),
     true,
     JSON.stringify(validateClientView.errors),
   )
   assert.equal(
-    validateClientView({ ...acceptance.project, currentTerms: legacyClientTermsV1 }),
+    validateClientView({ ...acceptance.project, clientAccountId: null }),
+    false,
+    'ClientProjectView must reject null clientAccountId',
+  )
+  assert.equal(
+    validateClientView({
+      ...acceptance.project,
+      currentTerms: clientTermsDatedV2,
+      milestones: [longMilestone, ...acceptance.project.milestones.slice(1)],
+    }),
+    false,
+    'v2 ClientProjectView must reject >200-char milestone labels',
+  )
+  assert.equal(
+    validateClientView({
+      ...acceptance.project,
+      currentTerms: clientTermsDatedV2,
+      includedRevisionCount: 1000,
+    }),
+    false,
+    'v2 ClientProjectView must reject legacy includedRevisionCount',
+  )
+  assert.equal(
+    validateClientView({
+      ...acceptance.project,
+      currentTerms: legacyClientTermsV1,
+      includedRevisionCount: 2,
+      milestones: [longMilestone, ...acceptance.project.milestones.slice(1)],
+      termsHistory: [legacyHistoryAgreement, loweredHistoryChangeOffer],
+    }),
     true,
     JSON.stringify(validateClientView.errors),
   )
@@ -391,14 +556,48 @@ test('upstream agreement handoff terms validate across ProjectIdentityBasis and 
     JSON.stringify(validateClientAgreement.errors),
   )
   assert.equal(
-    validateDesignerView({
-      ...acceptance.project,
+    validateClientAgreement({
+      agreedAt: designerAgreement.agreedAt,
       agreementDates: null,
-      convertedFromHoldId: null,
-      currentTerms: legacyClientTermsV1,
-      workspaceId: conformance.ids.workspaceId,
+      agreementId: acceptance.project.agreementId,
+      clientAccountId: null,
+      commissionId: acceptance.project.commissionId,
+      projectId: acceptance.project.projectId,
+      proposalVersion: acceptance.project.proposalVersion,
+      scope: null,
+      terms: legacyClientTermsV1,
+    }),
+    false,
+    'ClientAgreementSnapshot must reject null clientAccountId',
+  )
+  const baseLegacyDesignerView = {
+    ...acceptance.project,
+    agreementDates: null,
+    clientAccountId: null,
+    convertedFromHoldId: null,
+    currentTerms: legacyClientTermsV1,
+    includedRevisionCount: 1000,
+    milestones: [longMilestone, ...acceptance.project.milestones.slice(1)],
+    termsHistory: [legacyHistoryAgreement],
+    workspaceId: conformance.ids.workspaceId,
+  }
+  assert.equal(
+    validateDesignerView(baseLegacyDesignerView),
+    false,
+    'strict v2 DesignerProjectView must reject legacy terms and null clientAccountId',
+  )
+  assert.equal(
+    validateLegacyDesignerView(baseLegacyDesignerView),
+    true,
+    JSON.stringify(validateLegacyDesignerView.errors),
+  )
+  assert.equal(
+    validateLegacyDesignerView({
+      ...baseLegacyDesignerView,
+      includedRevisionCount: 2,
+      termsHistory: [legacyHistoryAgreement, loweredHistoryChangeOffer],
     }),
     true,
-    JSON.stringify(validateDesignerView.errors),
+    JSON.stringify(validateLegacyDesignerView.errors),
   )
 })

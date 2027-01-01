@@ -27,8 +27,14 @@
     "IncludedRevisionCount": {
       "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/IncludedRevisionCount"
     },
+    "LegacyIncludedRevisionCount": {
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/LegacyIncludedRevisionCount"
+    },
     "FrozenProposalTermsSnapshot": {
       "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+    },
+    "AuthoritativeProposalTermsSnapshot": {
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/AuthoritativeProposalTermsSnapshot"
     },
     "PublicResolvedLexicalTermsDocument": {
       "$ref": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json#/$defs/PublicResolvedLexicalTermsDocument"
@@ -321,6 +327,28 @@
         }
       }
     },
+    "LegacyMilestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "position", "status"],
+      "description": "Historical Milestone projection preserving nonblank v1 labels longer than 200 characters across status and ordering updates.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "position": {
+          "$ref": "#/$defs/NonnegativeInteger"
+        },
+        "status": {
+          "$ref": "#/$defs/MilestoneStatus"
+        }
+      }
+    },
     "UpdateMilestoneStatusRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -574,6 +602,100 @@
         }
       }
     },
+    "LegacyTermsHistoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "source",
+        "changeOfferId",
+        "recordedAt",
+        "offeredTotal",
+        "scope",
+        "agreementDates",
+        "includedRevisionCount",
+        "offeredUsageRights"
+      ],
+      "description": "Terms history entry preserving historical v1 includedRevisionCount values up to 2147483647 even after a later Change Offer lowers the current count.",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/ProjectTermsRef"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["agreement", "change_offer"]
+        },
+        "changeOfferId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "offeredTotal": {
+          "$ref": "#/$defs/Money"
+        },
+        "scope": {
+          "$ref": "#/$defs/NullableScopeText"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "$ref": "#/$defs/UsageRightsText"
+        }
+      },
+      "if": {
+        "properties": {
+          "source": {
+            "const": "agreement"
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "termsRevision": {
+                "type": "integer",
+                "const": 1
+              }
+            }
+          },
+          "changeOfferId": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "termsRevision": {
+                "type": "integer",
+                "minimum": 2
+              }
+            }
+          },
+          "changeOfferId": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      }
+    },
     "DesignerAgreementSnapshot": {
       "type": "object",
       "additionalProperties": false,
@@ -618,14 +740,63 @@
           "$ref": "#/$defs/NullableScopeText"
         },
         "terms": {
+          "$ref": "#/$defs/AuthoritativeProposalTermsSnapshot"
+        }
+      }
+    },
+    "LegacyDesignerAgreementSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "agreedAt",
+        "agreementDates",
+        "scope",
+        "terms"
+      ],
+      "description": "Designer read variant for historical v1 Agreement snapshots whose Commission may lack a v2 clientAccountId binding.",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "clientAccountId": {
           "oneOf": [
             {
-              "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+              "$ref": "#/$defs/Id"
             },
             {
-              "$ref": "#/$defs/LegacyClientTermsProjection"
+              "type": "null"
             }
           ]
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "agreedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "scope": {
+          "$ref": "#/$defs/NullableScopeText"
+        },
+        "terms": {
+          "$ref": "#/$defs/LegacyClientTermsProjection"
         }
       }
     },
@@ -1461,14 +1632,7 @@
           "$ref": "#/$defs/ProjectTermsRef"
         },
         "currentTerms": {
-          "oneOf": [
-            {
-              "$ref": "#/$defs/FrozenProposalTermsSnapshot"
-            },
-            {
-              "$ref": "#/$defs/LegacyClientTermsProjection"
-            }
-          ]
+          "$ref": "#/$defs/AuthoritativeProposalTermsSnapshot"
         },
         "termsHistory": {
           "type": "array",
@@ -1493,6 +1657,140 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Milestone"
+          }
+        },
+        "workVersions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkVersion"
+          }
+        },
+        "changeOffers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangeOffer"
+          }
+        },
+        "finalDelivery": {
+          "$ref": "#/$defs/FinalDelivery"
+        },
+        "finalDeliveryHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FinalDelivery"
+          }
+        }
+      }
+    },
+    "LegacyDesignerProjectView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "scope",
+        "convertedFromHoldId",
+        "termsRevision",
+        "termsRef",
+        "currentTerms",
+        "termsHistory",
+        "includedRevisionCount",
+        "usedRevisions",
+        "revisionLimitReached",
+        "projectRevision",
+        "milestones",
+        "workVersions",
+        "changeOffers",
+        "finalDeliveryHistory"
+      ],
+      "description": "Designer read variant for historical v1 Projects preserving nullable clientAccountId, legacy terms, >200-char milestone labels, and legacy revision counts.",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "clientAccountId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "$ref": "#/$defs/ProjectStatus"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "scope": {
+          "$ref": "#/$defs/NullableScopeText"
+        },
+        "convertedFromHoldId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "termsRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "termsRef": {
+          "$ref": "#/$defs/ProjectTermsRef"
+        },
+        "currentTerms": {
+          "$ref": "#/$defs/LegacyClientTermsProjection"
+        },
+        "termsHistory": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/LegacyTermsHistoryEntry"
+          }
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "$ref": "#/$defs/NonnegativeInteger"
+        },
+        "revisionLimitReached": {
+          "type": "boolean"
+        },
+        "projectRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegacyMilestone"
           }
         },
         "workVersions": {
@@ -1593,11 +1891,11 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "$ref": "#/$defs/TermsHistoryEntry"
+            "$ref": "#/$defs/LegacyTermsHistoryEntry"
           }
         },
         "includedRevisionCount": {
-          "$ref": "#/$defs/IncludedRevisionCount"
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
         },
         "usedRevisions": {
           "$ref": "#/$defs/NonnegativeInteger"
@@ -1611,7 +1909,7 @@
         "milestones": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Milestone"
+            "$ref": "#/$defs/LegacyMilestone"
           }
         },
         "workVersions": {
@@ -1633,6 +1931,38 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/FinalDelivery"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "currentTerms": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "LegacyV1ClientTerms"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "includedRevisionCount": {
+            "$ref": "#/$defs/IncludedRevisionCount"
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Milestone"
+            }
+          },
+          "termsHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TermsHistoryEntry"
+            }
           }
         }
       }
