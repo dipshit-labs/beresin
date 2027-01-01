@@ -194,12 +194,77 @@
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/Date" }
         },
-        "agreementDates": { "$ref": "#/$defs/AgreementDateRange" },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
         "convertedFromHoldId": { "$ref": "#/$defs/Id" },
         "countsTowardCapacity": { "type": "boolean", "const": true },
         "constrainsWorkingHours": { "type": "boolean", "const": false },
         "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      },
+      "if": {
+        "type": "object",
+        "required": ["agreementDates"],
+        "properties": { "agreementDates": { "type": "null" } }
+      },
+      "then": {
+        "type": "object",
+        "properties": { "intervalSource": { "const": "work_schedule" } }
       }
+    },
+    "UndatedProjectWorkResetReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "calendarRevision",
+        "sourceRef",
+        "intervalSource",
+        "intervals",
+        "projectedLocalDates",
+        "agreementDates",
+        "navigation",
+        "updatedAt"
+      ],
+      "description": "Returned by DELETE work-schedule when removing the private Work Schedule leaves a Project without Agreement Dates so it becomes tracker-only without invented dates.",
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "project_work" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "Project" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "intervalSource": { "type": "string", "const": "undated" },
+        "intervals": { "type": "array", "maxItems": 0 },
+        "projectedLocalDates": { "type": "array", "maxItems": 0 },
+        "agreementDates": { "type": "null" },
+        "navigation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target", "projectId"],
+          "properties": {
+            "target": { "type": "string", "const": "project_tracker" },
+            "projectId": { "$ref": "#/$defs/Id" }
+          }
+        },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "SplitWorkScheduleResetResponse": {
+      "oneOf": [
+        { "$ref": "#/$defs/SplitProjectWorkEntry" },
+        { "$ref": "#/$defs/UndatedProjectWorkResetReceipt" }
+      ]
     },
     "DeadlineMarker": {
       "type": "object",
@@ -465,6 +530,7 @@
               "action": { "enum": ["skip", "override"] },
               "anchorDate": false,
               "occurrenceDate": true,
+              "title": false,
               "preservePriorOverrides": false,
               "rule": false
             }
@@ -928,7 +994,9 @@
       "description": "Minimal Client-facing Project schedule boundary. Never exposes private Work Schedule intervals, recurring unavailable time, external work, reminders, or subscription URLs/metadata.",
       "properties": {
         "projectId": { "$ref": "#/$defs/Id" },
-        "agreementDates": { "$ref": "#/$defs/AgreementDateRange" },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
         "updatedAt": { "$ref": "#/$defs/Timestamp" }
       }
     },
