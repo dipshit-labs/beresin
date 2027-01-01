@@ -326,6 +326,7 @@ test('5. Client Dashboard rejects private Designer leaks, bad destinations, and 
   const changesItem = base.items.find(item => item.clientState === 'changes_requested')
   const agreedItem = base.items.find(item => item.clientState === 'agreed')
   const completedItem = base.items.find(item => item.clientState === 'completed')
+  const closedItem = base.items.find(item => item.clientState === 'closed')
 
   const rejectedDashboardCases = [
     ['workspaceId leaked on response', { ...base, workspaceId: conformance.fixtures.workspaceAId }],
@@ -499,6 +500,24 @@ test('5. Client Dashboard rejects private Designer leaks, bad destinations, and 
         appliedFilters: { scope: 'active' },
       },
     ],
+    [
+      'closed Commission with Valid proposal',
+      {
+        ...base,
+        items: [
+          { ...closedItem, latestProposal: { ...proposalItem.latestProposal, status: 'Valid' } },
+        ],
+      },
+    ],
+    [
+      'closed Commission with Accepted proposal',
+      {
+        ...base,
+        items: [
+          { ...closedItem, latestProposal: { ...agreedItem.latestProposal, status: 'Accepted' } },
+        ],
+      },
+    ],
   ]
 
   for (const [label, payload] of rejectedDashboardCases) {
@@ -514,6 +533,7 @@ test('6. Designer Inbox rejects agreed items in action queue, merged waiting sta
 
   const failedItem = actionResp.items.find(item => item.actionReason === 'analysis_failed')
   const followUpItem = actionResp.items.find(item => item.actionReason === 'follow_up_suggested')
+  const draftReadyItem = actionResp.items.find(item => item.actionReason === 'draft_ready')
   const waitingClarification = waitingResp.items.find(
     item => item.waitingReason === 'waiting_clarification',
   )
@@ -699,6 +719,31 @@ test('6. Designer Inbox rejects agreed items in action queue, merged waiting sta
           view: 'waiting_client',
           waitingReason: 'all',
         },
+      },
+    ],
+    [
+      'Closed Commission with Valid proposal',
+      {
+        ...historyResp,
+        items: [
+          { ...closedItem, latestProposal: { ...waitingProposal.latestProposal, status: 'Valid' } },
+        ],
+      },
+    ],
+    [
+      'Closed Commission with Accepted proposal',
+      {
+        ...historyResp,
+        items: [
+          { ...closedItem, latestProposal: { ...agreedItem.latestProposal, status: 'Accepted' } },
+        ],
+      },
+    ],
+    [
+      'draft_ready item missing draft summary',
+      {
+        ...actionResp,
+        items: [{ ...draftReadyItem, draft: null }],
       },
     ],
   ]
