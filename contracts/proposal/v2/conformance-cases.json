@@ -1,0 +1,948 @@
+{
+  "fixtures": {
+    "ids": {
+      "commissionId": "11111111-1111-4111-8111-111111111101",
+      "workspaceId": "22222222-2222-4222-8222-222222222201",
+      "serviceId": "33333333-3333-4333-8333-333333333301",
+      "proposalId": "44444444-4444-4444-8444-444444444401",
+      "proposalVersion1Id": "55555555-5555-4555-8555-555555555501",
+      "proposalVersion2Id": "55555555-5555-4555-8555-555555555502",
+      "proposalVersion3Id": "55555555-5555-4555-8555-555555555503",
+      "hold1Id": "66666666-6666-4666-8666-666666666601",
+      "hold2Id": "66666666-6666-4666-8666-666666666602",
+      "groupId": "77777777-7777-4777-8777-777777777701",
+      "addOnId": "88888888-8888-4888-8888-888888888801",
+      "customItemId": "99999999-9999-4999-8999-999999999901",
+      "quoteRefId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "scheduleRefId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
+    },
+    "servicePricingBasis": {
+      "serviceId": "33333333-3333-4333-8333-333333333301",
+      "serviceRevision": 2,
+      "basePrice": { "currency": "IDR", "amount": 50005 },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "33333333-3333-4333-8333-333333333301",
+        "revision": 2
+      },
+      "addOnGroups": [
+        {
+          "groupId": "77777777-7777-4777-8777-777777777701",
+          "label": "Production options",
+          "selectionMode": "multiple",
+          "required": false,
+          "options": [
+            {
+              "addOnId": "88888888-8888-4888-8888-888888888801",
+              "label": "Priority handling fee",
+              "visibility": "quote_only",
+              "unitRule": { "kind": "percentage", "basisPoints": 1000 },
+              "defaultQuantity": 1,
+              "maxQuantity": 5,
+              "additionalTurnaround": { "enabled": false },
+              "agentGuidance": "Private studio margin guidance; never expose to Client."
+            }
+          ]
+        }
+      ]
+    },
+    "lexicalTerms": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Includes ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "dynamic-field",
+                "version": 1,
+                "field": "includedRevisionCount"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": " revision(s) for ",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              },
+              {
+                "type": "dynamic-field",
+                "version": 1,
+                "field": "serviceName"
+              },
+              {
+                "type": "text",
+                "version": 1,
+                "text": ".",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "resolvedLexicalTermsOwner": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "serviceRevision": 2,
+      "sourcePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "33333333-3333-4333-8333-333333333301",
+        "revision": 2
+      },
+      "resolvedFieldValues": {
+        "serviceName": "Sora Brand Kit",
+        "basePrice": "IDR 50,005",
+        "estimatedTurnaroundWorkingDays": "5",
+        "includedRevisionCount": "0",
+        "publicDesignerName": "Sora Studio"
+      },
+      "renderedPlainText": "Includes 0 revision(s) for Sora Brand Kit.",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Includes 0 revision(s) for Sora Brand Kit.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "resolvedLexicalTermsPublic": {
+      "schemaVersion": 1,
+      "editor": "lexical",
+      "serviceRevision": 2,
+      "resolvedFieldValues": {
+        "serviceName": "Sora Brand Kit",
+        "basePrice": "IDR 50,005",
+        "estimatedTurnaroundWorkingDays": "5",
+        "includedRevisionCount": "0",
+        "publicDesignerName": "Sora Studio"
+      },
+      "renderedPlainText": "Includes 0 revision(s) for Sora Brand Kit.",
+      "root": {
+        "type": "root",
+        "version": 1,
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "children": [
+          {
+            "type": "paragraph",
+            "version": 1,
+            "blockId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "text",
+                "version": 1,
+                "text": "Includes 0 revision(s) for Sora Brand Kit.",
+                "format": 0,
+                "style": "",
+                "detail": 0,
+                "mode": "normal"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "validSchemas": [
+    {
+      "name": "initial draft autosave with incomplete nullable fields",
+      "def": "SaveDraftRequest",
+      "payload": {
+        "expectedDraftRevision": 0,
+        "saveKind": "autosave",
+        "draft": {
+          "currency": "IDR",
+          "addOnSelections": [],
+          "customItems": [],
+          "scope": null,
+          "deliverables": [],
+          "milestones": [],
+          "includedRevisionCount": null,
+          "extraRevisionPrice": null,
+          "offeredUsageRights": null,
+          "usageRightsTerms": null,
+          "termsDocument": null,
+          "schedule": { "kind": "dated", "startDate": null, "deliveryDate": null },
+          "lineItemDetailVisibility": "total_only",
+          "validityHours": 72,
+          "internalNote": "Waiting for Client brand guidelines before final scope."
+        }
+      }
+    },
+    {
+      "name": "complete manual draft save with zero included revisions and custom item",
+      "def": "SaveDraftRequest",
+      "payload": {
+        "expectedDraftRevision": 2,
+        "saveKind": "manual",
+        "draft": {
+          "currency": "IDR",
+          "addOnSelections": [{ "addOnId": "88888888-8888-4888-8888-888888888801", "quantity": 2 }],
+          "customItems": [
+            {
+              "itemId": "99999999-9999-4999-8999-999999999901",
+              "label": "Extra character turnaround prep",
+              "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 15000 } },
+              "quantity": 1,
+              "additionalTurnaround": { "enabled": true, "workingDaysPerUnit": 2 },
+              "confirmedByDesigner": true,
+              "catalogMutation": "none"
+            }
+          ],
+          "scope": "One Sora Brand Kit illustration with layered source file.",
+          "deliverables": ["Layered PSD master", "High-resolution PNG"],
+          "milestones": [
+            { "label": "Sketch checkpoint", "sortOrder": 1 },
+            { "label": "Final delivery", "sortOrder": 2 }
+          ],
+          "includedRevisionCount": 0,
+          "extraRevisionPrice": { "currency": "IDR", "amount": 10000 },
+          "offeredUsageRights": "Personal portfolio use only",
+          "usageRightsTerms": "No paid advertising or merchandise resale.",
+          "termsDocument": {
+            "schemaVersion": 1,
+            "editor": "lexical",
+            "root": {
+              "type": "root",
+              "version": 1,
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "paragraph",
+                  "version": 1,
+                  "blockId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+                  "direction": "ltr",
+                  "format": "",
+                  "indent": 0,
+                  "children": [
+                    {
+                      "type": "text",
+                      "version": 1,
+                      "text": "Includes ",
+                      "format": 0,
+                      "style": "",
+                      "detail": 0,
+                      "mode": "normal"
+                    },
+                    {
+                      "type": "dynamic-field",
+                      "version": 1,
+                      "field": "includedRevisionCount"
+                    },
+                    {
+                      "type": "text",
+                      "version": 1,
+                      "text": " revision(s).",
+                      "format": 0,
+                      "style": "",
+                      "detail": 0,
+                      "mode": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "schedule": { "kind": "dated", "startDate": "2027-02-01", "deliveryDate": "2027-02-10" },
+          "lineItemDetailVisibility": "itemized",
+          "validityHours": 72,
+          "internalNote": "Keep private margin rationale internal."
+        }
+      }
+    },
+    {
+      "name": "read-only send preview request",
+      "def": "ProposalSendPreviewRequest",
+      "payload": {
+        "draftRevision": 3,
+        "expectedServiceRevision": 2
+      }
+    },
+    {
+      "name": "send proposal request with independent capacity and usage rights confirmations",
+      "def": "SendProposalVersionRequest",
+      "payload": {
+        "draftRevision": 3,
+        "expectedServiceRevision": 2,
+        "confirmSend": true,
+        "capacityConfirmation": {
+          "confirmedOverCapacity": true,
+          "evidence": {
+            "draftRevision": 3,
+            "proposedStartDate": "2027-02-01",
+            "proposedDeliveryDate": "2027-02-10",
+            "peakCount": 3,
+            "busiestDates": ["2027-02-04"],
+            "softLimit": 2,
+            "riskState": "over_capacity"
+          }
+        },
+        "usageRightsConfirmation": {
+          "confirmedRightsDifference": true,
+          "evidence": {
+            "draftRevision": 3,
+            "intendedUse": "Commercial social media and paid ads",
+            "offeredUsageRights": "Personal portfolio use only",
+            "usageRightsTerms": "No paid advertising or merchandise resale.",
+            "differsFromIntendedUse": true,
+            "riskState": "differs_from_intended_use"
+          }
+        }
+      }
+    },
+    {
+      "name": "stale draft conflict problem returning currentDraft for recovery",
+      "def": "StaleDraftConflictProblem",
+      "payload": {
+        "type": "https://beresin.example/problems/stale-draft",
+        "title": "Draft revision is stale",
+        "status": 409,
+        "code": "stale_draft",
+        "detail": "Another session saved revision 4. Review currentDraft before saving again.",
+        "currentDraft": {
+          "commissionId": "11111111-1111-4111-8111-111111111101",
+          "workspaceId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 4,
+          "serviceBasis": {
+            "serviceId": "33333333-3333-4333-8333-333333333301",
+            "serviceRevision": 2,
+            "effectivePolicyRef": {
+              "kind": "ServicePolicy",
+              "id": "33333333-3333-4333-8333-333333333301",
+              "revision": 2
+            }
+          },
+          "newerServiceRevisionAvailable": false,
+          "draft": {
+            "currency": "IDR",
+            "addOnSelections": [],
+            "customItems": [],
+            "scope": "Updated scope from session B.",
+            "deliverables": ["Final PNG"],
+            "milestones": [{ "label": "Final delivery", "sortOrder": 1 }],
+            "includedRevisionCount": 1,
+            "extraRevisionPrice": null,
+            "offeredUsageRights": "Personal use",
+            "usageRightsTerms": null,
+            "termsDocument": null,
+            "schedule": { "kind": "undated", "dateFlexibility": "Mid February 2027" },
+            "lineItemDetailVisibility": "total_only",
+            "validityHours": 72
+          },
+          "lastSaveKind": "manual",
+          "savedAt": "2027-01-10T09:00:00Z",
+          "updatedAt": "2027-01-10T09:15:00Z"
+        }
+      }
+    },
+    {
+      "name": "capacity confirmation invalidated problem returning both current evidences",
+      "def": "ProposalSendConfirmationProblem",
+      "payload": {
+        "type": "https://beresin.example/problems/capacity-confirmation-invalidated",
+        "title": "Over-capacity confirmation is stale",
+        "status": 409,
+        "code": "capacity_confirmation_invalidated",
+        "capacityEvidence": {
+          "draftRevision": 3,
+          "proposedStartDate": "2027-02-01",
+          "proposedDeliveryDate": "2027-02-10",
+          "peakCount": 4,
+          "busiestDates": ["2027-02-04", "2027-02-05"],
+          "softLimit": 2,
+          "riskState": "over_capacity"
+        },
+        "usageRightsEvidence": {
+          "draftRevision": 3,
+          "intendedUse": "Commercial social media and paid ads",
+          "offeredUsageRights": "Personal portfolio use only",
+          "usageRightsTerms": "No paid advertising or merchandise resale.",
+          "differsFromIntendedUse": true,
+          "riskState": "differs_from_intended_use"
+        },
+        "capacityInvalidationReasons": ["peak_count_changed", "busiest_dates_changed"]
+      }
+    },
+    {
+      "name": "client projection total_only redacts line items and discloses rights mismatch without second checkbox",
+      "def": "ClientProposalVersionProjection",
+      "payload": {
+        "proposalVersionRef": {
+          "kind": "ProposalVersion",
+          "proposalId": "44444444-4444-4444-8444-444444444401",
+          "proposalVersionId": "55555555-5555-4555-8555-555555555501",
+          "commissionId": "11111111-1111-4111-8111-111111111101",
+          "version": 1
+        },
+        "status": "Valid",
+        "actionable": true,
+        "sentAt": "2027-01-12T10:00:00Z",
+        "expiresAt": "2027-01-15T10:00:00Z",
+        "offeredTotal": { "currency": "IDR", "amount": 75007 },
+        "lineItemDetailVisibility": "total_only",
+        "offerTerms": {
+          "scope": "One Sora Brand Kit illustration with layered source file.",
+          "deliverables": ["Layered PSD master", "High-resolution PNG"],
+          "milestones": [{ "label": "Final delivery", "sortOrder": 1 }],
+          "includedRevisionCount": 0,
+          "extraRevisionPrice": { "currency": "IDR", "amount": 10000 },
+          "offeredUsageRights": "Personal portfolio use only",
+          "usageRightsTerms": "No paid advertising or merchandise resale.",
+          "usageRightsDisclosure": {
+            "differsFromIntendedUse": true,
+            "intendedUse": "Commercial social media and paid ads",
+            "offeredUsageRights": "Personal portfolio use only",
+            "clientNotice": "This offer grants Personal portfolio use only, which differs from your stated Intended Use.",
+            "requiresSeparateClientCheckbox": false
+          },
+          "schedule": {
+            "kind": "dated",
+            "startDate": "2027-02-01",
+            "deliveryDate": "2027-02-10",
+            "estimatedTurnaroundWorkingDays": 7
+          },
+          "lineItemDetailVisibility": "total_only",
+          "validityHours": 72
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Sora Brand Kit",
+            "basePrice": "IDR 50,005",
+            "estimatedTurnaroundWorkingDays": "5",
+            "includedRevisionCount": "0",
+            "publicDesignerName": "Sora Studio"
+          },
+          "renderedPlainText": "Includes 0 revision(s) for Sora Brand Kit.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Includes 0 revision(s) for Sora Brand Kit.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "invalidSchemas": [
+    {
+      "name": "rejects inline unsaved terms on previewProposalSend",
+      "def": "ProposalSendPreviewRequest",
+      "payload": {
+        "draftRevision": 3,
+        "expectedServiceRevision": 2,
+        "terms": { "scope": "Unsaved override" }
+      }
+    },
+    {
+      "name": "rejects inline unsaved draft on sendProposalVersion",
+      "def": "SendProposalVersionRequest",
+      "payload": {
+        "draftRevision": 3,
+        "expectedServiceRevision": 2,
+        "confirmSend": true,
+        "draft": { "currency": "IDR" }
+      }
+    },
+    {
+      "name": "rejects confirmSend false",
+      "def": "SendProposalVersionRequest",
+      "payload": {
+        "draftRevision": 3,
+        "expectedServiceRevision": 2,
+        "confirmSend": false
+      }
+    },
+    {
+      "name": "rejects confirmedOverCapacity false",
+      "def": "CapacityConfirmationSubmission",
+      "payload": {
+        "confirmedOverCapacity": false,
+        "evidence": {
+          "draftRevision": 3,
+          "proposedStartDate": "2027-02-01",
+          "proposedDeliveryDate": "2027-02-10",
+          "peakCount": 3,
+          "busiestDates": ["2027-02-04"],
+          "softLimit": 2,
+          "riskState": "over_capacity"
+        }
+      }
+    },
+    {
+      "name": "rejects confirmedRightsDifference false",
+      "def": "UsageRightsConfirmationSubmission",
+      "payload": {
+        "confirmedRightsDifference": false,
+        "evidence": {
+          "draftRevision": 3,
+          "intendedUse": "Commercial campaign",
+          "offeredUsageRights": "Personal use only",
+          "usageRightsTerms": null,
+          "differsFromIntendedUse": true,
+          "riskState": "differs_from_intended_use"
+        }
+      }
+    },
+    {
+      "name": "rejects client-supplied totalAmount in DraftEditableContent",
+      "def": "DraftEditableContent",
+      "payload": {
+        "currency": "IDR",
+        "addOnSelections": [],
+        "customItems": [],
+        "scope": "Scope",
+        "deliverables": [],
+        "milestones": [],
+        "includedRevisionCount": 1,
+        "extraRevisionPrice": null,
+        "offeredUsageRights": "Personal",
+        "usageRightsTerms": null,
+        "termsDocument": null,
+        "schedule": { "kind": "undated", "dateFlexibility": null },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 72,
+        "totalAmount": { "currency": "IDR", "amount": 1 }
+      }
+    },
+    {
+      "name": "rejects unconfirmed custom item in Draft",
+      "def": "ConfirmedCustomQuoteItemInput",
+      "payload": {
+        "itemId": "99999999-9999-4999-8999-999999999901",
+        "label": "Unconfirmed rush fee",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 10000 } },
+        "quantity": 1,
+        "additionalTurnaround": { "enabled": false },
+        "confirmedByDesigner": false,
+        "catalogMutation": "none"
+      }
+    },
+    {
+      "name": "rejects custom item attempting Service catalog mutation",
+      "def": "ConfirmedCustomQuoteItemInput",
+      "payload": {
+        "itemId": "99999999-9999-4999-8999-999999999901",
+        "label": "Promote to catalog",
+        "unitRule": { "kind": "fixed", "unitAmount": { "currency": "IDR", "amount": 10000 } },
+        "quantity": 1,
+        "additionalTurnaround": { "enabled": false },
+        "confirmedByDesigner": true,
+        "catalogMutation": "service_catalog"
+      }
+    },
+    {
+      "name": "rejects client projection exposing sourcePolicyRef inside resolvedTerms",
+      "def": "ClientProposalVersionProjection",
+      "payload": {
+        "proposalVersionRef": {
+          "kind": "ProposalVersion",
+          "proposalId": "44444444-4444-4444-8444-444444444401",
+          "proposalVersionId": "55555555-5555-4555-8555-555555555501",
+          "commissionId": "11111111-1111-4111-8111-111111111101",
+          "version": 1
+        },
+        "status": "Valid",
+        "actionable": true,
+        "sentAt": "2027-01-12T10:00:00Z",
+        "expiresAt": "2027-01-15T10:00:00Z",
+        "offeredTotal": { "currency": "IDR", "amount": 50005 },
+        "lineItemDetailVisibility": "total_only",
+        "offerTerms": {
+          "scope": "Scope",
+          "deliverables": ["PNG"],
+          "milestones": [{ "label": "Final", "sortOrder": 1 }],
+          "includedRevisionCount": 0,
+          "extraRevisionPrice": null,
+          "offeredUsageRights": "Personal",
+          "usageRightsTerms": null,
+          "usageRightsDisclosure": {
+            "differsFromIntendedUse": false,
+            "intendedUse": "Personal",
+            "offeredUsageRights": "Personal",
+            "clientNotice": null,
+            "requiresSeparateClientCheckbox": false
+          },
+          "schedule": {
+            "kind": "undated",
+            "dateFlexibility": "Flexible",
+            "estimatedTurnaroundWorkingDays": 5
+          },
+          "lineItemDetailVisibility": "total_only",
+          "validityHours": 72
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "sourcePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "33333333-3333-4333-8333-333333333301",
+            "revision": 2
+          },
+          "resolvedFieldValues": {
+            "serviceName": "Sora Brand Kit",
+            "basePrice": "IDR 50,005",
+            "estimatedTurnaroundWorkingDays": "5",
+            "includedRevisionCount": "0",
+            "publicDesignerName": "Sora Studio"
+          },
+          "renderedPlainText": "Terms.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "rejects client projection leaking visibleLineItems when visibility is total_only",
+      "def": "ClientProposalVersionProjection",
+      "payload": {
+        "proposalVersionRef": {
+          "kind": "ProposalVersion",
+          "proposalId": "44444444-4444-4444-8444-444444444401",
+          "proposalVersionId": "55555555-5555-4555-8555-555555555501",
+          "commissionId": "11111111-1111-4111-8111-111111111101",
+          "version": 1
+        },
+        "status": "Valid",
+        "actionable": true,
+        "sentAt": "2027-01-12T10:00:00Z",
+        "expiresAt": "2027-01-15T10:00:00Z",
+        "offeredTotal": { "currency": "IDR", "amount": 50005 },
+        "lineItemDetailVisibility": "total_only",
+        "visibleLineItems": [
+          {
+            "kind": "add_on",
+            "label": "Priority handling fee",
+            "quantity": 1,
+            "lineAmount": { "currency": "IDR", "amount": 5001 },
+            "additionalWorkingDays": 0
+          }
+        ],
+        "offerTerms": {
+          "scope": "Scope",
+          "deliverables": ["PNG"],
+          "milestones": [{ "label": "Final", "sortOrder": 1 }],
+          "includedRevisionCount": 0,
+          "extraRevisionPrice": null,
+          "offeredUsageRights": "Personal",
+          "usageRightsTerms": null,
+          "usageRightsDisclosure": {
+            "differsFromIntendedUse": false,
+            "intendedUse": "Personal",
+            "offeredUsageRights": "Personal",
+            "clientNotice": null,
+            "requiresSeparateClientCheckbox": false
+          },
+          "schedule": {
+            "kind": "undated",
+            "dateFlexibility": "Flexible",
+            "estimatedTurnaroundWorkingDays": 5
+          },
+          "lineItemDetailVisibility": "total_only",
+          "validityHours": 72
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Sora Brand Kit",
+            "basePrice": "IDR 50,005",
+            "estimatedTurnaroundWorkingDays": "5",
+            "includedRevisionCount": "0",
+            "publicDesignerName": "Sora Studio"
+          },
+          "renderedPlainText": "Terms.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "rejects usageRightsDisclosure demanding second client checkbox",
+      "def": "UsageRightsDisclosure",
+      "payload": {
+        "differsFromIntendedUse": true,
+        "intendedUse": "Commercial ads",
+        "offeredUsageRights": "Personal use",
+        "clientNotice": "Different usage rights.",
+        "requiresSeparateClientCheckbox": true
+      }
+    },
+    {
+      "name": "rejects superseded ProposalVersion marked actionable",
+      "def": "ClientProposalVersionProjection",
+      "payload": {
+        "proposalVersionRef": {
+          "kind": "ProposalVersion",
+          "proposalId": "44444444-4444-4444-8444-444444444401",
+          "proposalVersionId": "55555555-5555-4555-8555-555555555501",
+          "commissionId": "11111111-1111-4111-8111-111111111101",
+          "version": 1
+        },
+        "status": "Superseded",
+        "actionable": true,
+        "sentAt": "2027-01-12T10:00:00Z",
+        "expiresAt": "2027-01-15T10:00:00Z",
+        "offeredTotal": { "currency": "IDR", "amount": 50005 },
+        "lineItemDetailVisibility": "itemized",
+        "visibleLineItems": [],
+        "offerTerms": {
+          "scope": "Scope",
+          "deliverables": ["PNG"],
+          "milestones": [{ "label": "Final", "sortOrder": 1 }],
+          "includedRevisionCount": 0,
+          "extraRevisionPrice": null,
+          "offeredUsageRights": "Personal",
+          "usageRightsTerms": null,
+          "usageRightsDisclosure": {
+            "differsFromIntendedUse": false,
+            "intendedUse": "Personal",
+            "offeredUsageRights": "Personal",
+            "clientNotice": null,
+            "requiresSeparateClientCheckbox": false
+          },
+          "schedule": {
+            "kind": "undated",
+            "dateFlexibility": "Flexible",
+            "estimatedTurnaroundWorkingDays": 5
+          },
+          "lineItemDetailVisibility": "itemized",
+          "validityHours": 72
+        },
+        "resolvedTerms": {
+          "schemaVersion": 1,
+          "editor": "lexical",
+          "serviceRevision": 2,
+          "resolvedFieldValues": {
+            "serviceName": "Sora Brand Kit",
+            "basePrice": "IDR 50,005",
+            "estimatedTurnaroundWorkingDays": "5",
+            "includedRevisionCount": "0",
+            "publicDesignerName": "Sora Studio"
+          },
+          "renderedPlainText": "Terms.",
+          "root": {
+            "type": "root",
+            "version": 1,
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "children": [
+              {
+                "type": "paragraph",
+                "version": 1,
+                "blockId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+                "direction": "ltr",
+                "format": "",
+                "indent": 0,
+                "children": [
+                  {
+                    "type": "text",
+                    "version": 1,
+                    "text": "Terms.",
+                    "format": 0,
+                    "style": "",
+                    "detail": 0,
+                    "mode": "normal"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "rejects capacity confirmation required problem that includes invalidationReasons",
+      "def": "ProposalSendConfirmationProblem",
+      "payload": {
+        "type": "https://beresin.example/problems/capacity-confirmation-required",
+        "title": "Over-capacity confirmation required",
+        "status": 409,
+        "code": "capacity_confirmation_required",
+        "capacityEvidence": {
+          "draftRevision": 3,
+          "proposedStartDate": "2027-02-01",
+          "proposedDeliveryDate": "2027-02-10",
+          "peakCount": 3,
+          "busiestDates": ["2027-02-04"],
+          "softLimit": 2,
+          "riskState": "over_capacity"
+        },
+        "usageRightsEvidence": {
+          "draftRevision": 3,
+          "intendedUse": "Personal",
+          "offeredUsageRights": "Personal",
+          "usageRightsTerms": null,
+          "differsFromIntendedUse": false,
+          "riskState": "matches_intended_use"
+        },
+        "capacityInvalidationReasons": ["peak_count_changed"]
+      }
+    },
+    {
+      "name": "rejects validityHours above proposed 8760 maximum",
+      "def": "DraftEditableContent",
+      "payload": {
+        "currency": "IDR",
+        "addOnSelections": [],
+        "customItems": [],
+        "scope": "Scope",
+        "deliverables": [],
+        "milestones": [],
+        "includedRevisionCount": 1,
+        "extraRevisionPrice": null,
+        "offeredUsageRights": "Personal",
+        "usageRightsTerms": null,
+        "termsDocument": null,
+        "schedule": { "kind": "undated", "dateFlexibility": null },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 8761
+      }
+    },
+    {
+      "name": "rejects lowercase Hold status",
+      "def": "ProposalHold",
+      "payload": {
+        "holdId": "66666666-6666-4666-8666-666666666601",
+        "proposalVersionId": "55555555-5555-4555-8555-555555555501",
+        "status": "active",
+        "startDate": "2027-02-01",
+        "deliveryDate": "2027-02-10",
+        "expiresAt": "2027-01-15T10:00:00Z"
+      }
+    }
+  ]
+}
