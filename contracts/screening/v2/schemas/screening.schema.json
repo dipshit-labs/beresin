@@ -393,6 +393,17 @@
             "required": ["visionInspectionNumber"],
             "properties": { "visionInspectionNumber": true }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "stepKind": { "const": "VisionInspection" },
+              "outcome": { "enum": ["Denied", "Stale", "VisionLimitExceeded"] }
+            }
+          },
+          "then": {
+            "properties": { "visionInspectionNumber": false }
+          }
         }
       ]
     },
@@ -726,7 +737,36 @@
           "type": "array",
           "minItems": 3,
           "maxItems": 3,
-          "items": { "$ref": "#/$defs/ScreeningStageSummary" }
+          "items": { "$ref": "#/$defs/ScreeningStageSummary" },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "stage": { "const": "InitialInput" } },
+                "required": ["stage"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "stage": { "const": "RiskyToolResult" } },
+                "required": ["stage"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": { "stage": { "const": "AutonomousOutput" } },
+                "required": ["stage"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          ]
         },
         "accounting": { "$ref": "#/$defs/ExecutionAccounting" },
         "activities": {
