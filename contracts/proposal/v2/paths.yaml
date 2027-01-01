@@ -1,0 +1,349 @@
+# Modular OpenAPI 3.1 path fragments for M09.1 (#190): private Draft revisions,
+# read-only send preview, and immutable Proposal Versions.
+# Suitable for mounting directly under `paths:` in contracts/http/v2/openapi.yaml.
+# Client decision endpoints (accept, decline, request changes) stay in M10.
+
+/workspace/commissions/{commissionId}/draft:
+  parameters:
+    - $ref: '../../http/v2/openapi.yaml#/components/parameters/CommissionId'
+  get:
+    operationId: getCommissionDraft
+    summary: Read the Commission's current private Draft
+    tags: [Proposals]
+    security:
+      - accountSession: []
+    description: |
+      Return the authenticated Designer's current private Draft for one Commission in their Workspace,
+      including `draftRevision`, bound `serviceBasis`, `newerServiceRevisionAvailable`, and latest Quote or Schedule references.
+      Returns `404 not_found` when the Commission does not exist, belongs to another Workspace, or has no saved Draft yet.
+      Every response sends `Cache-Control: no-store`.
+    responses:
+      '200':
+        description: Current private Draft for the Commission.
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/proposal.schema.json#/$defs/OwnerCommissionDraft'
+      '401':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unauthorized'
+      '403':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Forbidden'
+      '404':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/NotFound'
+      '429':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/TooManyRequests'
+      '503':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unavailable'
+      default:
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unexpected'
+  put:
+    operationId: saveCommissionDraft
+    summary: Create, autosave, or manually save the private Draft
+    tags: [Proposals]
+    security:
+      - accountSession: []
+    description: |
+      Save editable working terms for an Open Commission without invoking inference or advisory checks.
+      Use `expectedDraftRevision: 0` only when no Draft exists yet (`201 Created`).
+      Use the live `draftRevision` (`>= 1`) for subsequent autosaves or manual saves (`200 OK`).
+      On `409 stale_draft`, Go returns `currentDraft` so the editor keeps unsaved local input for review and recovery without overwriting server state.
+      Saving a Draft never sends a Proposal Version, mutates the public Service catalog, or reserves Capacity.
+      Every response sends `Cache-Control: no-store`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: './schemas/proposal.schema.json#/$defs/SaveDraftRequest'
+    responses:
+      '200':
+        description: Existing private Draft updated with incremented `draftRevision`.
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/proposal.schema.json#/$defs/OwnerCommissionDraft'
+      '201':
+        description: 'Initial private Draft created at `draftRevision: 1`.'
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/proposal.schema.json#/$defs/OwnerCommissionDraft'
+      '400':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/BadRequest'
+      '401':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unauthorized'
+      '403':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Forbidden'
+      '404':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/NotFound'
+      '409':
+        description: Commission is not Open (`commission_not_open`) or `expectedDraftRevision` is stale (`stale_draft` with `currentDraft`).
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/problem+json:
+            schema:
+              oneOf:
+                - $ref: './schemas/proposal.schema.json#/$defs/StaleDraftConflictProblem'
+                - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+      '422':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unprocessable'
+      '429':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/TooManyRequests'
+      '503':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unavailable'
+      default:
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unexpected'
+
+/workspace/commissions/{commissionId}/proposals/preview:
+  parameters:
+    - $ref: '../../http/v2/openapi.yaml#/components/parameters/CommissionId'
+  post:
+    operationId: previewProposalSend
+    summary: Compute the exact read-only Proposal send preview for a saved Draft revision
+    tags: [Proposals]
+    security:
+      - accountSession: []
+    description: |
+      Recompute authoritative pricing, effective policy and resolved Lexical terms, Capacity risk evidence, Usage Rights risk evidence,
+      Hold effect, and exact Client preview strictly from the saved `draftRevision`.
+      Inline unsaved edits are forbidden. Never creates a Proposal Version, mutates a Draft, or reserves Capacity (`commitment: "preview_not_offer"`, `proposalMutated: false`, `holdMutated: false`).
+      Requires no inference or advisory check. Every response sends `Cache-Control: no-store`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: './schemas/proposal.schema.json#/$defs/ProposalSendPreviewRequest'
+    responses:
+      '200':
+        description: Exact send preview for the saved Draft revision.
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/proposal.schema.json#/$defs/ProposalSendPreviewResult'
+      '400':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/BadRequest'
+      '401':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unauthorized'
+      '403':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Forbidden'
+      '404':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/NotFound'
+      '409':
+        description: Commission is not Open, Draft revision is stale (`stale_draft`), or Service revision does not match the Commission's bound basis (`service_revision_mismatch`).
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/problem+json:
+            schema:
+              oneOf:
+                - $ref: './schemas/proposal.schema.json#/$defs/StaleDraftConflictProblem'
+                - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+      '422':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unprocessable'
+      '429':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/TooManyRequests'
+      '503':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unavailable'
+      default:
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unexpected'
+
+/workspace/commissions/{commissionId}/proposals:
+  parameters:
+    - $ref: '../../http/v2/openapi.yaml#/components/parameters/CommissionId'
+  get:
+    operationId: listProposalVersions
+    summary: List all immutable Proposal Versions for one Commission
+    tags: [Proposals]
+    security:
+      - accountSession: []
+    description: |
+      Return all sent Proposal Versions in ascending `version` order along with the Commission's single `activeHold` (or `null`).
+      Lazy-expires any overdue `Valid` version and releases its Hold before returning.
+      Every response sends `Cache-Control: no-store`.
+    responses:
+      '200':
+        description: Ordered Proposal Version history and current active Hold.
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/proposal.schema.json#/$defs/ProposalVersionList'
+      '401':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unauthorized'
+      '403':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Forbidden'
+      '404':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/NotFound'
+      '429':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/TooManyRequests'
+      '503':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unavailable'
+      default:
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unexpected'
+  post:
+    operationId: sendProposalVersion
+    summary: Explicitly authorize and send one saved Draft revision as an immutable Proposal Version
+    tags: [Proposals]
+    security:
+      - accountSession: []
+    description: |
+      Atomically verify Commission state, saved `draftRevision`, bound `expectedServiceRevision`, complete material terms,
+      authoritative pricing, Lexical terms resolution, and current deterministic Capacity and Usage Rights risk gates.
+      Independent confirmations are required when `riskState` is `over_capacity` (dated offers with enabled soft limit) or `differs_from_intended_use`.
+      Confirming Capacity never satisfies Usage Rights and vice versa.
+      Freezes `FrozenProposalTermsSnapshot`, `pricingSnapshot`, `offerTerms`, `confirmations`, and `clientProjection`.
+      Supersedes any prior `Valid` version, replaces or releases the single tentative Hold, bypasses pending Clarification, and invalidates active runs.
+      Requires no inference or advisory check. Every response sends `Cache-Control: no-store`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: './schemas/proposal.schema.json#/$defs/SendProposalVersionRequest'
+    responses:
+      '201':
+        description: Immutable Proposal Version issued and frozen.
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/proposal.schema.json#/$defs/OwnerProposalVersion'
+      '400':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/BadRequest'
+      '401':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unauthorized'
+      '403':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Forbidden'
+      '404':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/NotFound'
+      '409':
+        description: |
+          Commission is not Open, `draftRevision` is stale (`stale_draft`), `expectedServiceRevision` mismatches (`service_revision_mismatch`),
+          or independent Capacity or Usage Rights confirmation is required or invalidated.
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/problem+json:
+            schema:
+              oneOf:
+                - $ref: './schemas/proposal.schema.json#/$defs/ProposalSendConfirmationProblem'
+                - $ref: './schemas/proposal.schema.json#/$defs/StaleDraftConflictProblem'
+                - $ref: '../../http/v2/openapi.yaml#/components/schemas/Problem'
+      '422':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unprocessable'
+      '429':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/TooManyRequests'
+      '503':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unavailable'
+      default:
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unexpected'
+
+/workspace/commissions/{commissionId}/proposals/compare:
+  parameters:
+    - $ref: '../../http/v2/openapi.yaml#/components/parameters/CommissionId'
+    - name: fromVersionId
+      in: query
+      required: true
+      schema:
+        $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+    - name: toVersionId
+      in: query
+      required: true
+      schema:
+        $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+  get:
+    operationId: compareProposalVersions
+    summary: Compare two immutable sent Proposal Versions without making inactive ones actionable
+    tags: [Proposals]
+    security:
+      - accountSession: []
+    description: |
+      Return both exact immutable Proposal Versions and a structured boolean diff summary.
+      Both versions must belong to the same Commission in the caller's Workspace (`404 not_found` otherwise).
+      Inactive versions remain readable with `actionable: false`. Every response sends `Cache-Control: no-store`.
+    responses:
+      '200':
+        description: Side-by-side comparison of the two sent Proposal Versions.
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/proposal.schema.json#/$defs/ProposalVersionComparison'
+      '400':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/BadRequest'
+      '401':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unauthorized'
+      '403':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Forbidden'
+      '404':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/NotFound'
+      '429':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/TooManyRequests'
+      '503':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unavailable'
+      default:
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unexpected'
+
+/workspace/commissions/{commissionId}/proposals/{proposalVersionId}:
+  parameters:
+    - $ref: '../../http/v2/openapi.yaml#/components/parameters/CommissionId'
+    - name: proposalVersionId
+      in: path
+      required: true
+      schema:
+        $ref: '../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+  get:
+    operationId: getProposalVersion
+    summary: Read one exact immutable Proposal Version
+    tags: [Proposals]
+    security:
+      - accountSession: []
+    description: |
+      Return one exact immutable Proposal Version belonging to the Commission in the caller's Workspace.
+      Lazy-expires overdue `Valid` versions and releases their Hold before returning.
+      Every response sends `Cache-Control: no-store`.
+    responses:
+      '200':
+        description: Exact immutable Proposal Version record.
+        headers:
+          Cache-Control:
+            $ref: '../../http/v2/openapi.yaml#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              $ref: './schemas/proposal.schema.json#/$defs/OwnerProposalVersion'
+      '401':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unauthorized'
+      '403':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Forbidden'
+      '404':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/NotFound'
+      '429':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/TooManyRequests'
+      '503':
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unavailable'
+      default:
+        $ref: '../../http/v2/openapi.yaml#/components/responses/Unexpected'
