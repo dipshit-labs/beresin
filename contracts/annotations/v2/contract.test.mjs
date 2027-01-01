@@ -22,6 +22,7 @@ for (const file of globSync('*.schema.json', { cwd: fileURLToPath(messagingSchem
   ajv.addSchema(schema, `https://schemas.beresin.example/messaging/v2/schemas/${file}`)
 }
 
+const projectSchema = readJson('../../project/v2/schemas/project.schema.json')
 const requestFormSchema = readJson('../../request-form/v2/schemas/request-form.schema.json')
 const lexicalTermsSchema = readJson('../../service-authoring/v2/schemas/lexical-terms.schema.json')
 const serviceAuthoringSchema = readJson(
@@ -29,6 +30,7 @@ const serviceAuthoringSchema = readJson(
 )
 ajv.addSchema(requestFormSchema)
 ajv.addSchema(lexicalTermsSchema)
+ajv.addSchema(projectSchema)
 ajv.addSchema(serviceAuthoringSchema)
 ajv.addSchema(annotationsSchema)
 
@@ -78,6 +80,41 @@ function collectObjectKeys(node, out = new Set()) {
     }
   }
   return out
+}
+
+function assertPairSynchronizationInvariants(comparison) {
+  const leftFilesById = new Map(comparison.left.files.map(file => [file.fileId, file]))
+  const rightFilesById = new Map(comparison.right.files.map(file => [file.fileId, file]))
+
+  for (const pair of comparison.filePairs) {
+    const leftFile = leftFilesById.get(pair.leftFileId)
+    const rightFile = rightFilesById.get(pair.rightFileId)
+    assert.ok(leftFile, `Pair ${pair.pairId} references missing left file ${pair.leftFileId}`)
+    assert.ok(rightFile, `Pair ${pair.pairId} references missing right file ${pair.rightFileId}`)
+
+    if (pair.synchronizedPanZoomAllowed) {
+      assert.equal(
+        leftFile.isAnnotatableImage,
+        true,
+        `Pair ${pair.pairId} enables sync for non-image left file ${leftFile.fileId}`,
+      )
+      assert.equal(
+        rightFile.isAnnotatableImage,
+        true,
+        `Pair ${pair.pairId} enables sync for non-image right file ${rightFile.fileId}`,
+      )
+      assert.equal(pair.imageComparable, true)
+      assert.equal(pair.disabledReason, null)
+    }
+
+    if (pair.imageComparable) {
+      assert.equal(
+        leftFile.isAnnotatableImage && rightFile.isAnnotatableImage,
+        true,
+        `Pair ${pair.pairId} marks non-image pair as imageComparable`,
+      )
+    }
+  }
 }
 
 test('all annotations v2 schema definitions compile under AJV 2020 strict mode', () => {
@@ -150,12 +187,36 @@ test('comparison view keeps threads bound to exact version and image without mig
   assert.ok(leftHero && rightHero)
   assert.notEqual(leftHero.fileId, rightHero.fileId)
   assert.equal(comparison.right.threads.length, 0)
+  assertPairSynchronizationInvariants(comparison)
 
   const pair = comparison.filePairs[0]
   assert.equal(pair.leftFileId, leftHero.fileId)
   assert.equal(pair.rightFileId, rightHero.fileId)
   assert.equal(pair.synchronizedPanZoomAllowed, true)
   assert.equal(pair.disabledReason, null)
+
+  const pdfRightComparison = structuredClone(comparison)
+  const rightIndex = pdfRightComparison.right.files.findIndex(
+    file => file.fileId === pair.rightFileId,
+  )
+  const originalRight = pdfRightComparison.right.files[rightIndex]
+  const pdfRightFile = {
+    contentType: 'application/pdf',
+    fallbackKind: 'file_download_and_version_comment',
+    fileId: originalRight.fileId,
+    fileName: originalRight.fileName,
+    fileRevision: originalRight.fileRevision,
+    isAnnotatableImage: false,
+    pinningAllowed: false,
+    position: originalRight.position,
+    sizeBytes: originalRight.sizeBytes,
+  }
+  assertValid('VersionFileDescriptor', pdfRightFile, 'PDF right file')
+  pdfRightComparison.right.files[rightIndex] = pdfRightFile
+  assert.throws(
+    () => assertPairSynchronizationInvariants(pdfRightComparison),
+    /non-image right file/,
+  )
 })
 
 test('normalized point stays anchored to the same relative image spot across resize and zoom', () => {

@@ -57,8 +57,7 @@
       "enum": ["To Do", "In Progress", "In Review"]
     },
     "ReviewStatus": {
-      "type": "string",
-      "enum": ["Pending", "Approved", "Changes Requested"]
+      "$ref": "https://schemas.beresin.example/project/v2/project.schema.json#/$defs/ReviewRequestStatus"
     },
     "CalendarDate": {
       "type": "string",
