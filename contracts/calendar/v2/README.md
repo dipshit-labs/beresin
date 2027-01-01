@@ -70,25 +70,25 @@ Applying a simulation requires `POST /workspace/calendar/simulations/{simulation
 
 ## Problem codes
 
-| Status | Code                             | Condition                                                                                                                   |
-| ------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_request`                | Malformed JSON, unknown/read-only field, revision-only patch, wrong internal `mode`, or disallowed Assistant change kind.   |
-| `401`  | `unauthorized`                   | Missing, invalid, expired, or revoked `accountSession`.                                                                     |
-| `401`  | `worker_authentication_required` | Missing or invalid `workerBearer` credential (`WWW-Authenticate: Bearer`).                                                  |
-| `403`  | `forbidden`                      | CSRF failure or missing Workspace authority.                                                                                |
-| `403`  | `calendar_access_denied`         | Non-disclosing internal denial (`CalendarAccessDeniedProblem`) for cross-Workspace, wrong mode, or invalid session binding. |
-| `404`  | `not_found`                      | Entry, Project, or simulation absent from caller's Workspace (non-disclosing).                                              |
-| `409`  | `calendar_revision_conflict`     | `expectedCalendarRevision` differs from live `calendarRevision`.                                                            |
-| `409`  | `entry_revision_conflict`        | `expectedEntryRevision` differs from live `entryRevision`.                                                                  |
-| `409`  | `stale_approval`                 | Simulation approval basis is stale; requires recompute and renewed review.                                                  |
-| `409`  | `project_not_schedulable`        | Target Project is `Completed` or closed to private rescheduling.                                                            |
-| `409`  | `hold_not_mutable`               | Attempt to edit or delete a Hold through Calendar write endpoints.                                                          |
-| `409`  | `capacity_confirmation_required` | Proposed edit raises peak workload above enabled soft limit when confirmation gating applies.                               |
-| `422`  | `invalid_date_range`             | `rangeEnd < rangeStart` or `endDate < startDate`.                                                                           |
-| `422`  | `invalid_calendar_interval`      | `endsAt <= startsAt` or malformed interval list.                                                                            |
-| `422`  | `invalid_time_zone`              | Unknown IANA time zone or `"Local"`.                                                                                        |
-| `422`  | `range_limit_exceeded`           | Requested range exceeds the maximum allowed window.                                                                         |
-| `503`  | `service_unavailable`            | Temporary backend or database outage.                                                                                       |
+| Status | Code                             | Condition                                                                                                                                        |
+| ------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `400`  | `invalid_request`                | Malformed JSON, unknown/read-only field, revision-only patch, invalid request payload `mode`, or disallowed Assistant change kind.               |
+| `401`  | `unauthorized`                   | Missing, invalid, expired, or revoked `accountSession`.                                                                                          |
+| `401`  | `worker_authentication_required` | Missing or invalid `workerBearer` credential (`WWW-Authenticate: Bearer`).                                                                       |
+| `403`  | `forbidden`                      | CSRF failure or missing Workspace authority.                                                                                                     |
+| `403`  | `calendar_access_denied`         | Non-disclosing internal denial (`CalendarAccessDeniedProblem`) for cross-Workspace, persisted session mode mismatch, or invalid session binding. |
+| `404`  | `not_found`                      | Entry, Project, or simulation absent from caller's Workspace (non-disclosing).                                                                   |
+| `409`  | `calendar_revision_conflict`     | `expectedCalendarRevision` differs from live `calendarRevision`.                                                                                 |
+| `409`  | `entry_revision_conflict`        | `expectedEntryRevision` differs from live `entryRevision`.                                                                                       |
+| `409`  | `stale_approval`                 | Simulation approval basis is stale; requires recompute and renewed review.                                                                       |
+| `409`  | `project_not_schedulable`        | Target Project is `Completed` or closed to private rescheduling.                                                                                 |
+| `409`  | `hold_not_mutable`               | Attempt to edit or delete a Hold through Calendar write endpoints.                                                                               |
+| `409`  | `capacity_confirmation_required` | Proposed edit raises peak workload above enabled soft limit when confirmation gating applies.                                                    |
+| `422`  | `invalid_date_range`             | `rangeEnd < rangeStart` or `endDate < startDate`.                                                                                                |
+| `422`  | `invalid_calendar_interval`      | `endsAt <= startsAt` or malformed interval list.                                                                                                 |
+| `422`  | `invalid_time_zone`              | Unknown IANA time zone or `"Local"`.                                                                                                             |
+| `422`  | `range_limit_exceeded`           | Requested range exceeds the maximum allowed window.                                                                                              |
+| `503`  | `service_unavailable`            | Temporary backend or database outage.                                                                                                            |
 
 ## Proposed choices for review (not yet settled)
 
