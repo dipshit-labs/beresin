@@ -1,0 +1,965 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/organization/v2/organization.schema.json",
+  "title": "Workspace Organization v2 contract schemas",
+  "description": "Private owner-only Commission search, File Gallery, read-only version navigation, Internal Notes with explicit selection scope, and Workspace Agent preferences for GitHub issue #202 under Module #90.",
+  "$defs": {
+    "Id": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+    "Revision": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision" },
+    "Instant": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+    "Text": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text" },
+    "LocalDate": { "type": "string", "format": "date" },
+    "RunInput": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput" },
+    "NonnegativeInteger": {
+      "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+    },
+    "CommissionStatus": {
+      "type": "string",
+      "enum": ["Open", "Agreed", "Completed", "Closed"]
+    },
+    "ProjectStatus": {
+      "type": "string",
+      "enum": ["To Do", "In Progress", "In Review", "Completed"]
+    },
+    "AgentRunStatus": {
+      "type": "string",
+      "enum": ["Queued", "Running", "WaitingClarification", "Completed", "Failed"]
+    },
+    "AttachmentContentType": {
+      "type": "string",
+      "enum": ["image/png", "image/jpeg", "image/webp", "application/pdf"]
+    },
+    "SafeFileName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^(?!(?:\\s*\\.{1,2}\\s*)$)[^/\\\\\\u0000-\\u001F\\u007F]+$"
+    },
+    "UploadSizeBytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000
+    },
+    "MaterialState": {
+      "type": "string",
+      "enum": ["current", "historical"]
+    },
+    "InternalNoteSourceRef": {
+      "description": "Exact Internal Note source reference matching messaging/v2 VersionedSourceRef.",
+      "type": "object",
+      "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/VersionedSourceRef",
+      "properties": {
+        "kind": { "const": "InternalNote" }
+      }
+    },
+    "AllowedSearchField": {
+      "type": "string",
+      "enum": ["clientName", "serviceTitle", "briefSummary"]
+    },
+    "CommissionSearchSort": {
+      "type": "string",
+      "enum": ["submitted_desc", "submitted_asc", "updated_desc"]
+    },
+    "CommissionSearchFilters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "statuses": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/CommissionStatus" }
+        },
+        "projectStatuses": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ProjectStatus" }
+        },
+        "agentStatuses": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AgentRunStatus" }
+        },
+        "serviceId": { "$ref": "#/$defs/Id" },
+        "includeHistorical": { "type": "boolean" },
+        "hasProposalDecline": { "type": "boolean" },
+        "hasActiveProject": { "type": "boolean" },
+        "submittedFrom": { "$ref": "#/$defs/LocalDate" },
+        "submittedTo": { "$ref": "#/$defs/LocalDate" }
+      },
+      "allOf": [
+        {
+          "description": "Project status filter requires Agreed or Completed Commission status when statuses are supplied.",
+          "if": {
+            "required": ["statuses", "projectStatuses"],
+            "properties": {
+              "projectStatuses": true,
+              "statuses": {
+                "not": { "type": "array", "contains": { "enum": ["Agreed", "Completed"] } }
+              }
+            }
+          },
+          "then": false
+        },
+        {
+          "description": "Completed project status requires Completed Commission status when statuses are supplied.",
+          "if": {
+            "required": ["statuses", "projectStatuses"],
+            "properties": {
+              "projectStatuses": { "type": "array", "contains": { "const": "Completed" } },
+              "statuses": { "not": { "type": "array", "contains": { "const": "Completed" } } }
+            }
+          },
+          "then": false
+        },
+        {
+          "description": "hasActiveProject true conflicts with statuses excluding Agreed.",
+          "if": {
+            "required": ["hasActiveProject", "statuses"],
+            "properties": {
+              "hasActiveProject": { "const": true },
+              "statuses": { "not": { "type": "array", "contains": { "const": "Agreed" } } }
+            }
+          },
+          "then": false
+        },
+        {
+          "description": "hasActiveProject true conflicts with projectStatuses containing only Completed.",
+          "if": {
+            "required": ["hasActiveProject", "projectStatuses"],
+            "properties": {
+              "hasActiveProject": { "const": true },
+              "projectStatuses": {
+                "not": {
+                  "type": "array",
+                  "contains": { "enum": ["To Do", "In Progress", "In Review"] }
+                }
+              }
+            }
+          },
+          "then": false
+        },
+        {
+          "description": "includeHistorical false conflicts with statuses restricted to Completed or Closed.",
+          "if": {
+            "required": ["includeHistorical", "statuses"],
+            "properties": {
+              "includeHistorical": { "const": false },
+              "statuses": {
+                "not": { "type": "array", "contains": { "enum": ["Open", "Agreed"] } }
+              }
+            }
+          },
+          "then": false
+        }
+      ]
+    },
+    "CommissionSearchRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "searchFields": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AllowedSearchField" }
+        },
+        "filters": { "$ref": "#/$defs/CommissionSearchFilters" },
+        "sort": { "$ref": "#/$defs/CommissionSearchSort" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "cursor": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "AgentRunSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "status", "invalidated"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "status": { "$ref": "#/$defs/AgentRunStatus" },
+        "invalidated": { "type": "boolean" }
+      }
+    },
+    "CommissionSearchItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "status",
+        "serviceId",
+        "serviceTitle",
+        "clientName",
+        "submittedAt",
+        "isHistorical",
+        "analysis",
+        "detailPath"
+      ],
+      "properties": {
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "status": { "$ref": "#/$defs/CommissionStatus" },
+        "projectId": { "$ref": "#/$defs/Id" },
+        "projectStatus": { "$ref": "#/$defs/ProjectStatus" },
+        "serviceId": { "$ref": "#/$defs/Id" },
+        "serviceTitle": { "$ref": "#/$defs/Text" },
+        "clientName": { "$ref": "#/$defs/Text" },
+        "submittedAt": { "$ref": "#/$defs/Instant" },
+        "isHistorical": { "type": "boolean" },
+        "analysis": { "$ref": "#/$defs/AgentRunSummary" },
+        "detailPath": {
+          "type": "string",
+          "pattern": "^/workspace/(commissions|projects)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["Completed", "Closed"] } } },
+          "then": { "properties": { "isHistorical": { "const": true } } },
+          "else": { "properties": { "isHistorical": { "const": false } } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["Agreed", "Completed"] } } },
+          "then": {
+            "properties": { "projectId": true, "projectStatus": true },
+            "required": ["projectId", "projectStatus"]
+          },
+          "else": {
+            "properties": { "projectId": false, "projectStatus": false }
+          }
+        }
+      ]
+    },
+    "CommissionSearchResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "items", "totalCount", "nextCursor", "appliedQuery"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["matched", "no_matches"] },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CommissionSearchItem" }
+        },
+        "totalCount": { "$ref": "#/$defs/NonnegativeInteger" },
+        "nextCursor": { "type": ["string", "null"] },
+        "appliedQuery": { "$ref": "#/$defs/CommissionSearchRequest" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "no_matches" } } },
+          "then": {
+            "properties": {
+              "items": { "type": "array", "maxItems": 0 },
+              "totalCount": { "const": 0 },
+              "nextCursor": { "const": null }
+            }
+          },
+          "else": {
+            "properties": {
+              "items": { "type": "array", "minItems": 1 },
+              "totalCount": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "GalleryOriginKind": {
+      "type": "string",
+      "enum": ["Brief", "WorkVersion", "FinalDelivery"]
+    },
+    "BriefFileOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "briefId",
+        "briefVersion",
+        "isCurrentVersion",
+        "latestBriefVersion",
+        "sourcePath"
+      ],
+      "properties": {
+        "kind": { "const": "Brief" },
+        "briefId": { "$ref": "#/$defs/Id" },
+        "briefVersion": { "$ref": "#/$defs/Revision" },
+        "isCurrentVersion": { "type": "boolean" },
+        "latestBriefVersion": { "$ref": "#/$defs/Revision" },
+        "sourcePath": {
+          "type": "string",
+          "pattern": "^/workspace/commissions/[0-9a-f-]{36}/brief\\?version=[1-9][0-9]*$"
+        }
+      }
+    },
+    "WorkVersionFileOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "projectId",
+        "workVersionId",
+        "versionNumber",
+        "isCurrentVersion",
+        "latestVersionNumber",
+        "sourcePath"
+      ],
+      "properties": {
+        "kind": { "const": "WorkVersion" },
+        "projectId": { "$ref": "#/$defs/Id" },
+        "workVersionId": { "$ref": "#/$defs/Id" },
+        "versionNumber": { "$ref": "#/$defs/Revision" },
+        "isCurrentVersion": { "type": "boolean" },
+        "latestVersionNumber": { "$ref": "#/$defs/Revision" },
+        "sourcePath": {
+          "type": "string",
+          "pattern": "^/workspace/projects/[0-9a-f-]{36}/versions/[1-9][0-9]*$"
+        }
+      }
+    },
+    "FinalDeliveryFileOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "projectId",
+        "finalDeliveryId",
+        "deliveryRevision",
+        "isCurrentVersion",
+        "latestDeliveryRevision",
+        "sourcePath"
+      ],
+      "properties": {
+        "kind": { "const": "FinalDelivery" },
+        "projectId": { "$ref": "#/$defs/Id" },
+        "finalDeliveryId": { "$ref": "#/$defs/Id" },
+        "deliveryRevision": { "$ref": "#/$defs/Revision" },
+        "isCurrentVersion": { "type": "boolean" },
+        "latestDeliveryRevision": { "$ref": "#/$defs/Revision" },
+        "sourcePath": {
+          "type": "string",
+          "pattern": "^/workspace/projects/[0-9a-f-]{36}/final-delivery\\?revision=[1-9][0-9]*$"
+        }
+      }
+    },
+    "GalleryFileOrigin": {
+      "oneOf": [
+        { "$ref": "#/$defs/BriefFileOrigin" },
+        { "$ref": "#/$defs/WorkVersionFileOrigin" },
+        { "$ref": "#/$defs/FinalDeliveryFileOrigin" }
+      ]
+    },
+    "GalleryFileItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileId",
+        "commissionId",
+        "commissionStatus",
+        "serviceTitle",
+        "clientName",
+        "fileName",
+        "contentType",
+        "sizeBytes",
+        "uploadedAt",
+        "origin",
+        "materialState",
+        "downloadPath"
+      ],
+      "properties": {
+        "fileId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "commissionStatus": { "$ref": "#/$defs/CommissionStatus" },
+        "serviceTitle": { "$ref": "#/$defs/Text" },
+        "clientName": { "$ref": "#/$defs/Text" },
+        "fileName": { "$ref": "#/$defs/SafeFileName" },
+        "contentType": { "$ref": "#/$defs/AttachmentContentType" },
+        "sizeBytes": { "$ref": "#/$defs/UploadSizeBytes" },
+        "uploadedAt": { "$ref": "#/$defs/Instant" },
+        "origin": { "$ref": "#/$defs/GalleryFileOrigin" },
+        "materialState": { "$ref": "#/$defs/MaterialState" },
+        "downloadPath": {
+          "type": "string",
+          "pattern": "^/api/v2/workspace/commissions/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gallery/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/download$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "type": "object",
+                "properties": { "isCurrentVersion": { "const": true } }
+              }
+            }
+          },
+          "then": { "properties": { "materialState": { "const": "current" } } },
+          "else": { "properties": { "materialState": { "const": "historical" } } }
+        }
+      ]
+    },
+    "GalleryQueryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "originKinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/GalleryOriginKind" }
+        },
+        "materialState": { "$ref": "#/$defs/MaterialState" },
+        "contentTypes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AttachmentContentType" }
+        },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "cursor": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "GalleryListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "items", "totalCount", "nextCursor", "appliedQuery"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["matched", "no_matches"] },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/GalleryFileItem" }
+        },
+        "totalCount": { "$ref": "#/$defs/NonnegativeInteger" },
+        "nextCursor": { "type": ["string", "null"] },
+        "appliedQuery": { "$ref": "#/$defs/GalleryQueryRequest" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "no_matches" } } },
+          "then": {
+            "properties": {
+              "items": { "type": "array", "maxItems": 0 },
+              "totalCount": { "const": 0 },
+              "nextCursor": { "const": null }
+            }
+          },
+          "else": {
+            "properties": {
+              "items": { "type": "array", "minItems": 1 },
+              "totalCount": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "GalleryFileDownloadResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileId",
+        "commissionId",
+        "origin",
+        "fileName",
+        "contentType",
+        "sizeBytes",
+        "expiresAt",
+        "downloadUrl"
+      ],
+      "properties": {
+        "fileId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "origin": { "$ref": "#/$defs/GalleryFileOrigin" },
+        "fileName": { "$ref": "#/$defs/SafeFileName" },
+        "contentType": { "$ref": "#/$defs/AttachmentContentType" },
+        "sizeBytes": { "$ref": "#/$defs/UploadSizeBytes" },
+        "expiresAt": { "$ref": "#/$defs/Instant" },
+        "downloadUrl": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        }
+      }
+    },
+    "VersionNavigationTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "proposalId", "proposalVersionId", "versionNumber"],
+          "properties": {
+            "kind": { "const": "ProposalVersion" },
+            "proposalId": { "$ref": "#/$defs/Id" },
+            "proposalVersionId": { "$ref": "#/$defs/Id" },
+            "versionNumber": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "projectId", "workVersionId", "versionNumber"],
+          "properties": {
+            "kind": { "const": "WorkVersion" },
+            "projectId": { "$ref": "#/$defs/Id" },
+            "workVersionId": { "$ref": "#/$defs/Id" },
+            "versionNumber": { "$ref": "#/$defs/Revision" }
+          }
+        }
+      ]
+    },
+    "VersionNavigationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "target",
+        "comparedAgainst",
+        "isCurrentVersion",
+        "latestVersionNumber",
+        "materialState",
+        "mode",
+        "sideEffects",
+        "comparisonRef"
+      ],
+      "properties": {
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "target": { "$ref": "#/$defs/VersionNavigationTarget" },
+        "comparedAgainst": {
+          "oneOf": [{ "$ref": "#/$defs/VersionNavigationTarget" }, { "type": "null" }]
+        },
+        "isCurrentVersion": { "type": "boolean" },
+        "latestVersionNumber": { "$ref": "#/$defs/Revision" },
+        "materialState": { "$ref": "#/$defs/MaterialState" },
+        "mode": { "const": "read_only" },
+        "sideEffects": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["restoresVersion", "movesComments", "movesPointAnnotations", "changesTerms"],
+          "properties": {
+            "restoresVersion": { "const": false },
+            "movesComments": { "const": false },
+            "movesPointAnnotations": { "const": false },
+            "changesTerms": { "const": false }
+          }
+        },
+        "comparisonRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["contract", "baseVersionNumber", "targetVersionNumber"],
+          "properties": {
+            "contract": {
+              "type": "string",
+              "enum": ["proposal_comparison_m09", "work_version_comparison_m14"]
+            },
+            "baseVersionNumber": {
+              "oneOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
+            },
+            "targetVersionNumber": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "agreementBoundary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "originalAgreementVersionId",
+            "originalAgreementTermsRef",
+            "currentProjectTermsRevision",
+            "acceptedChangeOfferIds",
+            "distinctFromCurrentTerms"
+          ],
+          "properties": {
+            "originalAgreementVersionId": { "$ref": "#/$defs/Id" },
+            "originalAgreementTermsRef": {
+              "type": "string",
+              "pattern": "^proposal_version:[0-9a-f-]{36}$"
+            },
+            "currentProjectTermsRevision": { "$ref": "#/$defs/Revision" },
+            "acceptedChangeOfferIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/Id" }
+            },
+            "distinctFromCurrentTerms": { "const": true }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "isCurrentVersion": { "const": true } } },
+          "then": { "properties": { "materialState": { "const": "current" } } },
+          "else": { "properties": { "materialState": { "const": "historical" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "properties": { "kind": { "const": "ProposalVersion" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "comparisonRef": {
+                "type": "object",
+                "properties": { "contract": { "const": "proposal_comparison_m09" } }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "comparisonRef": {
+                "type": "object",
+                "properties": { "contract": { "const": "work_version_comparison_m14" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "InternalNoteStatus": {
+      "type": "string",
+      "enum": ["active", "archived"]
+    },
+    "InternalNote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "noteId",
+        "workspaceId",
+        "commissionId",
+        "revision",
+        "status",
+        "body",
+        "sourceRef",
+        "isolation",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "noteId": { "$ref": "#/$defs/Id" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "revision": { "$ref": "#/$defs/Revision" },
+        "status": { "$ref": "#/$defs/InternalNoteStatus" },
+        "body": { "type": "string", "minLength": 1, "maxLength": 10000 },
+        "sourceRef": { "$ref": "#/$defs/InternalNoteSourceRef" },
+        "isolation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "includedInSearch",
+            "includedInClientViews",
+            "includedInActivityTimeline",
+            "preloadedToAgent"
+          ],
+          "properties": {
+            "includedInSearch": { "const": false },
+            "includedInClientViews": { "const": false },
+            "includedInActivityTimeline": { "const": false },
+            "preloadedToAgent": { "const": false }
+          }
+        },
+        "createdAt": { "$ref": "#/$defs/Instant" },
+        "updatedAt": { "$ref": "#/$defs/Instant" }
+      }
+    },
+    "InternalNoteCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body"],
+      "properties": {
+        "body": { "type": "string", "minLength": 1, "maxLength": 10000 }
+      }
+    },
+    "InternalNotePatchRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedRevision"],
+      "anyOf": [
+        { "properties": { "body": true }, "required": ["body"] },
+        { "properties": { "status": true }, "required": ["status"] }
+      ],
+      "properties": {
+        "expectedRevision": { "$ref": "#/$defs/Revision" },
+        "body": { "type": "string", "minLength": 1, "maxLength": 10000 },
+        "status": { "$ref": "#/$defs/InternalNoteStatus" }
+      }
+    },
+    "InternalNoteListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "includeArchived"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InternalNote" }
+        },
+        "includeArchived": { "type": "boolean" }
+      }
+    },
+    "NoteSelectionIntendedUse": {
+      "type": "string",
+      "enum": ["analysis_run", "contextual_conversation"]
+    },
+    "NoteSelectionStatus": {
+      "type": "string",
+      "enum": ["selected", "deselected", "revoked"]
+    },
+    "NoteSelectionAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canPassToAgent",
+        "canSendToClient",
+        "canConvertToClientFact",
+        "autoCarryToOtherCommissions",
+        "autoUpgradeRevision"
+      ],
+      "properties": {
+        "canPassToAgent": { "const": true },
+        "canSendToClient": { "const": false },
+        "canConvertToClientFact": { "const": false },
+        "autoCarryToOtherCommissions": { "const": false },
+        "autoUpgradeRevision": { "const": false }
+      }
+    },
+    "InternalNoteSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "selectionId",
+        "workspaceId",
+        "commissionId",
+        "sourceRef",
+        "intendedUse",
+        "status",
+        "authority",
+        "selectedAt"
+      ],
+      "properties": {
+        "selectionId": { "$ref": "#/$defs/Id" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "sourceRef": { "$ref": "#/$defs/InternalNoteSourceRef" },
+        "intendedUse": { "$ref": "#/$defs/NoteSelectionIntendedUse" },
+        "targetRunId": { "$ref": "#/$defs/Id" },
+        "targetConversationId": { "$ref": "#/$defs/Id" },
+        "status": { "$ref": "#/$defs/NoteSelectionStatus" },
+        "authority": { "$ref": "#/$defs/NoteSelectionAuthority" },
+        "selectedAt": { "$ref": "#/$defs/Instant" },
+        "revokedAt": { "$ref": "#/$defs/Instant" },
+        "expiresAt": { "oneOf": [{ "$ref": "#/$defs/Instant" }, { "type": "null" }] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "intendedUse": { "const": "analysis_run" } } },
+          "then": {
+            "properties": { "targetRunId": true, "targetConversationId": false },
+            "required": ["targetRunId"]
+          },
+          "else": {
+            "properties": { "targetConversationId": true, "targetRunId": false },
+            "required": ["targetConversationId"]
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "selected" } } },
+          "then": { "properties": { "revokedAt": false } },
+          "else": { "properties": { "revokedAt": true }, "required": ["revokedAt"] }
+        }
+      ]
+    },
+    "InternalNoteSelectionCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["noteRevision", "intendedUse"],
+      "properties": {
+        "noteRevision": { "$ref": "#/$defs/Revision" },
+        "intendedUse": { "$ref": "#/$defs/NoteSelectionIntendedUse" },
+        "targetRunId": { "$ref": "#/$defs/Id" },
+        "targetConversationId": { "$ref": "#/$defs/Id" },
+        "expiresAt": { "oneOf": [{ "$ref": "#/$defs/Instant" }, { "type": "null" }] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "intendedUse": { "const": "analysis_run" } } },
+          "then": {
+            "properties": { "targetRunId": true, "targetConversationId": false },
+            "required": ["targetRunId"]
+          },
+          "else": {
+            "properties": { "targetConversationId": true, "targetRunId": false },
+            "required": ["targetConversationId"]
+          }
+        }
+      ]
+    },
+    "InternalNoteSourceReadRequest": {
+      "description": "Proposed private worker-to-Go request under ADR 0006 for reading one explicitly selected Internal Note revision.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "commandId", "mode", "input", "source", "selectionId"],
+      "properties": {
+        "schemaVersion": { "const": 2 },
+        "commandId": { "$ref": "#/$defs/Id" },
+        "mode": { "const": "CommissionAgent" },
+        "input": { "$ref": "#/$defs/RunInput" },
+        "source": { "$ref": "#/$defs/InternalNoteSourceRef" },
+        "selectionId": { "$ref": "#/$defs/Id" }
+      }
+    },
+    "InternalNoteSourceReadResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selectionId", "commissionId", "source", "body", "redactionPolicy"],
+      "properties": {
+        "selectionId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "source": { "$ref": "#/$defs/InternalNoteSourceRef" },
+        "body": { "type": "string", "minLength": 1, "maxLength": 10000 },
+        "redactionPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mayQuoteToClient", "mayPersistAsClientFact"],
+          "properties": {
+            "mayQuoteToClient": { "const": false },
+            "mayPersistAsClientFact": { "const": false }
+          }
+        }
+      }
+    },
+    "AgentPreferenceCategory": {
+      "type": "string",
+      "enum": ["tone", "language", "response_format", "checklist_default", "custom_instruction"]
+    },
+    "AgentPreferenceScope": {
+      "type": "string",
+      "enum": ["commission_agent", "all_workspace_assistants"]
+    },
+    "AgentPreferenceAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grantsSourceAccess",
+        "canSendToClient",
+        "canModifyTerms",
+        "overridesSelectionScope"
+      ],
+      "properties": {
+        "grantsSourceAccess": { "const": false },
+        "canSendToClient": { "const": false },
+        "canModifyTerms": { "const": false },
+        "overridesSelectionScope": { "const": false }
+      }
+    },
+    "WorkspaceAgentPreference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "preferenceId",
+        "workspaceId",
+        "revision",
+        "category",
+        "label",
+        "instruction",
+        "enabled",
+        "appliesTo",
+        "originAction",
+        "authority",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "preferenceId": { "$ref": "#/$defs/Id" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "revision": { "$ref": "#/$defs/Revision" },
+        "category": { "$ref": "#/$defs/AgentPreferenceCategory" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "instruction": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "enabled": { "type": "boolean" },
+        "appliesTo": { "$ref": "#/$defs/AgentPreferenceScope" },
+        "originAction": { "const": "explicit_settings_save" },
+        "authority": { "$ref": "#/$defs/AgentPreferenceAuthority" },
+        "createdAt": { "$ref": "#/$defs/Instant" },
+        "updatedAt": { "$ref": "#/$defs/Instant" }
+      }
+    },
+    "WorkspaceAgentPreferenceCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "label", "instruction", "enabled", "appliesTo", "originAction"],
+      "properties": {
+        "category": { "$ref": "#/$defs/AgentPreferenceCategory" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "instruction": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "enabled": { "type": "boolean" },
+        "appliesTo": { "$ref": "#/$defs/AgentPreferenceScope" },
+        "originAction": { "const": "explicit_settings_save" }
+      }
+    },
+    "WorkspaceAgentPreferencePatchRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedRevision", "originAction"],
+      "anyOf": [
+        { "properties": { "category": true }, "required": ["category"] },
+        { "properties": { "label": true }, "required": ["label"] },
+        { "properties": { "instruction": true }, "required": ["instruction"] },
+        { "properties": { "enabled": true }, "required": ["enabled"] },
+        { "properties": { "appliesTo": true }, "required": ["appliesTo"] }
+      ],
+      "properties": {
+        "expectedRevision": { "$ref": "#/$defs/Revision" },
+        "originAction": { "const": "explicit_settings_save" },
+        "category": { "$ref": "#/$defs/AgentPreferenceCategory" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "instruction": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "enabled": { "type": "boolean" },
+        "appliesTo": { "$ref": "#/$defs/AgentPreferenceScope" }
+      }
+    },
+    "WorkspaceAgentPreferenceListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "items"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["has_preferences", "empty"] },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/WorkspaceAgentPreference" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "const": "empty" } } },
+          "then": { "properties": { "items": { "type": "array", "maxItems": 0 } } },
+          "else": { "properties": { "items": { "type": "array", "minItems": 1 } } }
+        }
+      ]
+    },
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": { "type": "string", "format": "uri-reference" },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "detail": { "type": "string" },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
