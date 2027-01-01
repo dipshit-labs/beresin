@@ -1,0 +1,1471 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/proposal/v2/proposal.schema.json",
+  "title": "Private Draft revisions, send preview, and immutable Proposal Versions",
+  "description": "Canonical JSON Schema definitions for owner Draft reads and saves, stale Draft recovery, read-only Proposal send preview, independent Capacity and Usage Rights confirmations, immutable Proposal Versions, Client projection redaction, single tentative Hold lifecycle, and version comparison.",
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "description": "Calendar date in the Service Workspace's time zone."
+    },
+    "NonBlankText": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "PositiveQuantity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Positive safe integer quantity or Working Day increment per unit."
+    },
+    "PositiveCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Positive safe integer count of distinct workload items for a local date or peak Capacity assessment."
+    },
+    "WorkingDaysCount": {
+      "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+    },
+    "BaseTurnaroundWorkingDays": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Positive safe integer count of Working Days for a base or total Estimated Turnaround."
+    },
+    "BasisPoints": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Percentage in basis points applied strictly to basePrice.amount only. Go computes each unit amount as floor((basePrice.amount * basisPoints + 5000) / 10000) using exact half-up rounding, then multiplies by quantity. Reject any overflow above 9007199254740991."
+    },
+    "AddOnVisibility": {
+      "type": "string",
+      "enum": ["client_selectable", "quote_only"],
+      "description": "Controls whether an Add-on option is selectable on public Brief forms or restricted to authorized Quotes."
+    },
+    "LinkedFormChoiceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "optionId"],
+      "description": "Reference to a Request Form choice field and option that derives a linked Add-on without defining a second price.",
+      "properties": {
+        "fieldId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "optionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" }
+      }
+    },
+    "FixedPricingUnitRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "unitAmount"],
+      "description": "Fixed Money unit price in the Workspace currency.",
+      "properties": {
+        "kind": { "type": "string", "const": "fixed" },
+        "unitAmount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        }
+      }
+    },
+    "PercentagePricingUnitRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "basisPoints"],
+      "description": "Percentage unit rule in basis points applied strictly to basePrice.amount with no compounding.",
+      "properties": {
+        "kind": { "type": "string", "const": "percentage" },
+        "basisPoints": { "$ref": "#/$defs/BasisPoints" }
+      }
+    },
+    "PricingUnitRule": {
+      "description": "Pricing rule for one unit of an Add-on or confirmed custom Quote item.",
+      "oneOf": [
+        { "$ref": "#/$defs/FixedPricingUnitRule" },
+        { "$ref": "#/$defs/PercentagePricingUnitRule" }
+      ]
+    },
+    "DisabledAdditionalTurnaroundRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "description": "Disables extra turnaround for an option or custom item and adds 0 Working Days.",
+      "properties": {
+        "enabled": { "type": "boolean", "const": false }
+      }
+    },
+    "EnabledAdditionalTurnaroundRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "workingDaysPerUnit"],
+      "description": "Enables extra turnaround and adds workingDaysPerUnit multiplied by quantity Working Days.",
+      "properties": {
+        "enabled": { "type": "boolean", "const": true },
+        "workingDaysPerUnit": { "$ref": "#/$defs/PositiveQuantity" }
+      }
+    },
+    "AdditionalTurnaroundRule": {
+      "description": "Optional Working Day increment rule for an Add-on option or confirmed custom Quote item.",
+      "oneOf": [
+        { "$ref": "#/$defs/DisabledAdditionalTurnaroundRule" },
+        { "$ref": "#/$defs/EnabledAdditionalTurnaroundRule" }
+      ]
+    },
+    "PricingCalculationPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roundingMode", "percentageBase", "compounding", "feeAdjustsDates"],
+      "description": "Deterministic calculation invariants enforced by Go for estimates and Quotes.",
+      "properties": {
+        "roundingMode": { "type": "string", "const": "half_up_per_unit" },
+        "percentageBase": { "type": "string", "const": "base_price_only" },
+        "compounding": { "type": "boolean", "const": false },
+        "feeAdjustsDates": { "type": "boolean", "const": false }
+      }
+    },
+    "QuoteCalculationRef": {
+      "description": "Immutable QuoteCalculation reference narrowed from messaging v2 CalculationRef.",
+      "allOf": [
+        {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef"
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "const": "QuoteCalculation" } }
+        }
+      ]
+    },
+    "ScheduleCalculationRef": {
+      "description": "Immutable ScheduleCalculation reference narrowed from messaging v2 CalculationRef.",
+      "allOf": [
+        {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef"
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "const": "ScheduleCalculation" } }
+        }
+      ]
+    },
+    "BriefAddOnSelection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["addOnId", "quantity"],
+      "properties": {
+        "addOnId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Requested units of a standalone Add-on, subject to the effective Service's configured limits."
+        }
+      }
+    },
+    "ConfirmedCustomQuoteItemInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "itemId",
+        "label",
+        "unitRule",
+        "quantity",
+        "additionalTurnaround",
+        "confirmedByDesigner",
+        "catalogMutation"
+      ],
+      "description": "Designer-confirmed commission-only custom Quote item. Never mutates the Service catalog.",
+      "properties": {
+        "itemId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "sourceSuggestionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "label": { "type": "string", "minLength": 1 },
+        "unitRule": { "$ref": "#/$defs/PricingUnitRule" },
+        "quantity": { "$ref": "#/$defs/PositiveQuantity" },
+        "additionalTurnaround": { "$ref": "#/$defs/AdditionalTurnaroundRule" },
+        "confirmedByDesigner": { "type": "boolean", "const": true },
+        "catalogMutation": { "type": "string", "const": "none" },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation"
+          }
+        }
+      }
+    },
+    "ConfirmedCustomQuoteItemLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "itemId",
+        "scope",
+        "catalogMutation",
+        "confirmedByDesigner",
+        "label",
+        "unitRule",
+        "resolvedUnitAmount",
+        "quantity",
+        "lineAmount",
+        "additionalTurnaroundEnabled",
+        "additionalWorkingDaysPerUnit",
+        "additionalWorkingDays"
+      ],
+      "description": "Calculated commission-only custom Quote line confirmed by the Designer without mutating the Service catalog.",
+      "properties": {
+        "itemId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "sourceSuggestionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "scope": { "type": "string", "const": "commission_only" },
+        "catalogMutation": { "type": "string", "const": "none" },
+        "confirmedByDesigner": { "type": "boolean", "const": true },
+        "label": { "type": "string", "minLength": 1 },
+        "unitRule": { "$ref": "#/$defs/PricingUnitRule" },
+        "resolvedUnitAmount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "quantity": { "$ref": "#/$defs/PositiveQuantity" },
+        "lineAmount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "additionalTurnaroundEnabled": { "type": "boolean" },
+        "additionalWorkingDaysPerUnit": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "additionalWorkingDays": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation"
+          }
+        }
+      },
+      "if": {
+        "required": ["additionalTurnaroundEnabled"],
+        "properties": { "additionalTurnaroundEnabled": { "const": false } }
+      },
+      "then": {
+        "properties": {
+          "additionalWorkingDaysPerUnit": { "const": 0 },
+          "additionalWorkingDays": { "const": 0 }
+        }
+      },
+      "else": {
+        "properties": {
+          "additionalWorkingDaysPerUnit": { "minimum": 1 },
+          "additionalWorkingDays": { "minimum": 1 }
+        }
+      }
+    },
+    "AuthorizedCalculatedAddOnLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "groupId",
+        "groupLabel",
+        "addOnId",
+        "label",
+        "visibility",
+        "selectionSource",
+        "unitRule",
+        "resolvedUnitAmount",
+        "quantity",
+        "lineAmount",
+        "additionalTurnaroundEnabled",
+        "additionalWorkingDaysPerUnit",
+        "additionalWorkingDays"
+      ],
+      "description": "Calculated line item for an authorized Add-on, permitting client_selectable or quote_only visibility. Private quote_only options must use standalone selectionSource and omit linkedFormChoice.",
+      "properties": {
+        "groupId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "groupLabel": { "type": "string", "minLength": 1 },
+        "addOnId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "label": { "type": "string", "minLength": 1 },
+        "visibility": { "$ref": "#/$defs/AddOnVisibility" },
+        "selectionSource": { "type": "string", "enum": ["standalone", "linked_choice"] },
+        "linkedFormChoice": { "$ref": "#/$defs/LinkedFormChoiceRef" },
+        "unitRule": { "$ref": "#/$defs/PricingUnitRule" },
+        "resolvedUnitAmount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "quantity": { "$ref": "#/$defs/PositiveQuantity" },
+        "lineAmount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "additionalTurnaroundEnabled": { "type": "boolean" },
+        "additionalWorkingDaysPerUnit": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "additionalWorkingDays": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["visibility"],
+            "properties": { "visibility": { "const": "quote_only" } }
+          },
+          "then": {
+            "properties": { "selectionSource": { "const": "standalone" } }
+          }
+        },
+        {
+          "if": {
+            "required": ["selectionSource"],
+            "properties": { "selectionSource": { "const": "linked_choice" } }
+          },
+          "then": { "required": ["linkedFormChoice"] },
+          "else": { "not": { "required": ["linkedFormChoice"] } }
+        },
+        {
+          "if": {
+            "required": ["additionalTurnaroundEnabled"],
+            "properties": { "additionalTurnaroundEnabled": { "const": false } }
+          },
+          "then": {
+            "properties": {
+              "additionalWorkingDaysPerUnit": { "const": 0 },
+              "additionalWorkingDays": { "const": 0 }
+            }
+          },
+          "else": {
+            "properties": {
+              "additionalWorkingDaysPerUnit": { "minimum": 1 },
+              "additionalWorkingDays": { "minimum": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "CapacitySoftLimit": {
+      "description": "Workspace daily peak Capacity soft limit. Defaults to 2. Equality with the limit is not an overload. Null disables warnings and removes the send confirmation gate while keeping the calculation visible.",
+      "default": 2,
+      "oneOf": [
+        { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        { "type": "null" }
+      ]
+    },
+    "CapacityRiskState": {
+      "type": "string",
+      "enum": ["within_capacity", "over_capacity", "warnings_disabled"],
+      "description": "Deterministic Capacity risk state derived from peakCount and softLimit."
+    },
+    "CapacityInvalidationReason": {
+      "type": "string",
+      "enum": [
+        "draft_revision_changed",
+        "proposed_dates_changed",
+        "peak_count_changed",
+        "busiest_dates_changed",
+        "soft_limit_changed",
+        "risk_state_changed"
+      ]
+    },
+    "SendConfirmationEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "draftRevision",
+        "proposedStartDate",
+        "proposedDeliveryDate",
+        "peakCount",
+        "busiestDates",
+        "softLimit",
+        "riskState"
+      ],
+      "description": "Current Capacity risk evidence bound to the reviewed Draft revision and proposed dates. Any change to any field invalidates a prior over-capacity send confirmation.",
+      "properties": {
+        "draftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "proposedStartDate": { "$ref": "#/$defs/Date" },
+        "proposedDeliveryDate": { "$ref": "#/$defs/Date" },
+        "peakCount": { "$ref": "#/$defs/PositiveCount" },
+        "busiestDates": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Date" }
+        },
+        "softLimit": { "$ref": "#/$defs/CapacitySoftLimit" },
+        "riskState": { "$ref": "#/$defs/CapacityRiskState" }
+      },
+      "if": {
+        "required": ["riskState"],
+        "properties": { "riskState": { "const": "warnings_disabled" } }
+      },
+      "then": {
+        "properties": { "softLimit": { "type": "null" } }
+      },
+      "else": {
+        "properties": { "softLimit": { "type": "integer", "minimum": 1 } }
+      }
+    },
+    "OverCapacityConfirmationEvidence": {
+      "description": "Over-capacity risk evidence explicitly reviewed and confirmed by the Designer before sending a dated Proposal Version.",
+      "allOf": [
+        { "$ref": "#/$defs/SendConfirmationEvidence" },
+        {
+          "type": "object",
+          "properties": {
+            "riskState": { "const": "over_capacity" },
+            "softLimit": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+          }
+        }
+      ]
+    },
+    "CapacityConfirmationSubmission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confirmedOverCapacity", "evidence"],
+      "description": "Independent Designer confirmation bound to current over-capacity risk evidence.",
+      "properties": {
+        "confirmedOverCapacity": { "type": "boolean", "const": true },
+        "evidence": { "$ref": "#/$defs/OverCapacityConfirmationEvidence" }
+      }
+    },
+    "UsageRightsRiskState": {
+      "type": "string",
+      "enum": ["matches_intended_use", "intended_use_unspecified", "differs_from_intended_use"]
+    },
+    "UsageRightsInvalidationReason": {
+      "type": "string",
+      "enum": [
+        "draft_revision_changed",
+        "intended_use_changed",
+        "offered_usage_rights_changed",
+        "usage_rights_terms_changed",
+        "risk_state_changed"
+      ]
+    },
+    "UsageRightsConfirmationEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "draftRevision",
+        "intendedUse",
+        "offeredUsageRights",
+        "usageRightsTerms",
+        "differsFromIntendedUse",
+        "riskState"
+      ],
+      "description": "Current Usage Rights risk evidence computed by Go comparing the Draft's offered Usage Rights against the Brief's Intended Use.",
+      "properties": {
+        "draftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "intendedUse": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "usageRightsTerms": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        },
+        "differsFromIntendedUse": { "type": "boolean" },
+        "riskState": { "$ref": "#/$defs/UsageRightsRiskState" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["riskState"],
+            "properties": { "riskState": { "const": "differs_from_intended_use" } }
+          },
+          "then": {
+            "properties": {
+              "differsFromIntendedUse": { "const": true },
+              "intendedUse": { "type": "string" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["riskState"],
+            "properties": { "riskState": { "const": "matches_intended_use" } }
+          },
+          "then": {
+            "properties": {
+              "differsFromIntendedUse": { "const": false },
+              "intendedUse": { "type": "string" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["riskState"],
+            "properties": { "riskState": { "const": "intended_use_unspecified" } }
+          },
+          "then": {
+            "properties": {
+              "differsFromIntendedUse": { "const": false },
+              "intendedUse": { "type": "null" }
+            }
+          }
+        }
+      ]
+    },
+    "UsageRightsMismatchConfirmationEvidence": {
+      "allOf": [
+        { "$ref": "#/$defs/UsageRightsConfirmationEvidence" },
+        {
+          "type": "object",
+          "properties": {
+            "riskState": { "const": "differs_from_intended_use" },
+            "differsFromIntendedUse": { "const": true },
+            "intendedUse": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "UsageRightsConfirmationSubmission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confirmedRightsDifference", "evidence"],
+      "description": "Independent Designer confirmation bound to current Usage Rights mismatch evidence. Never satisfied by Capacity confirmation.",
+      "properties": {
+        "confirmedRightsDifference": { "type": "boolean", "const": true },
+        "evidence": { "$ref": "#/$defs/UsageRightsMismatchConfirmationEvidence" }
+      }
+    },
+    "DraftBasisRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commissionId", "draftRevision"],
+      "description": "Canonical reference to one saved private Draft revision. No separate draftId exists because each Commission has at most one Draft.",
+      "properties": {
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "draftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "ProposalVersionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "proposalId", "proposalVersionId", "commissionId", "version"],
+      "description": "Scoped immutable reference to one sent Proposal Version for M10 Agreement, Hold binding, and version history.",
+      "properties": {
+        "kind": { "type": "string", "const": "ProposalVersion" },
+        "proposalId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "version": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision" }
+      }
+    },
+    "ProposalTermsBasisRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["serviceId", "serviceRevision", "effectivePolicyRef"],
+      "description": "Exact authoritative Service revision, effective policy, and optional calculation snapshot references bound to a Draft preview or frozen Proposal Version.",
+      "properties": {
+        "serviceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "effectivePolicyRef": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/ServicePolicySourceRef"
+        },
+        "quoteRef": { "$ref": "#/$defs/QuoteCalculationRef" },
+        "scheduleRef": { "$ref": "#/$defs/ScheduleCalculationRef" }
+      }
+    },
+    "SaveKind": {
+      "type": "string",
+      "enum": ["autosave", "manual"]
+    },
+    "LineItemDetailVisibility": {
+      "type": "string",
+      "enum": ["itemized", "total_only"],
+      "description": "Designer choice controlling whether Client sees line item breakdowns or only the offered total and material terms."
+    },
+    "ValidityHours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8760,
+      "default": 72,
+      "description": "Hours from send timestamp until a Proposal Version expires. Proposed maximum of 8760 hours requires Team Lead approval."
+    },
+    "Milestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "sortOrder"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+        "sortOrder": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    },
+    "DraftScheduleInput": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "type": "string", "const": "dated" },
+            "startDate": {
+              "oneOf": [{ "$ref": "#/$defs/Date" }, { "type": "null" }]
+            },
+            "deliveryDate": {
+              "oneOf": [{ "$ref": "#/$defs/Date" }, { "type": "null" }]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "type": "string", "const": "undated" },
+            "dateFlexibility": {
+              "oneOf": [
+                { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+                { "type": "null" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "FrozenSchedule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "startDate", "deliveryDate", "estimatedTurnaroundWorkingDays"],
+          "properties": {
+            "kind": { "type": "string", "const": "dated" },
+            "startDate": { "$ref": "#/$defs/Date" },
+            "deliveryDate": { "$ref": "#/$defs/Date" },
+            "estimatedTurnaroundWorkingDays": { "$ref": "#/$defs/BaseTurnaroundWorkingDays" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "estimatedTurnaroundWorkingDays"],
+          "properties": {
+            "kind": { "type": "string", "const": "undated" },
+            "dateFlexibility": {
+              "oneOf": [
+                { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+                { "type": "null" }
+              ]
+            },
+            "estimatedTurnaroundWorkingDays": { "$ref": "#/$defs/BaseTurnaroundWorkingDays" }
+          }
+        }
+      ]
+    },
+    "DraftEditableContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "addOnSelections",
+        "customItems",
+        "scope",
+        "deliverables",
+        "milestones",
+        "includedRevisionCount",
+        "extraRevisionPrice",
+        "offeredUsageRights",
+        "usageRightsTerms",
+        "termsDocument",
+        "schedule",
+        "lineItemDetailVisibility",
+        "validityHours"
+      ],
+      "description": "Editable private Draft content. Nullable fields remain incomplete during autosave; Go rejects incomplete terms on send. Never accepts client-calculated totals, unit prices, or rush-fee date reductions.",
+      "properties": {
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "addOnSelections": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/BriefAddOnSelection" }
+        },
+        "customItems": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ConfirmedCustomQuoteItemInput" }
+        },
+        "scope": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        },
+        "deliverables": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S" }
+        },
+        "milestones": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/Milestone" }
+        },
+        "includedRevisionCount": {
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+            },
+            { "type": "null" }
+          ]
+        },
+        "extraRevisionPrice": {
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+            },
+            { "type": "null" }
+          ]
+        },
+        "offeredUsageRights": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        },
+        "usageRightsTerms": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        },
+        "termsDocument": {
+          "description": "Optional Draft override Lexical terms document. Null inherits the bound Service revision's effective terms document.",
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+            },
+            { "type": "null" }
+          ]
+        },
+        "schedule": { "$ref": "#/$defs/DraftScheduleInput" },
+        "lineItemDetailVisibility": { "$ref": "#/$defs/LineItemDetailVisibility" },
+        "validityHours": { "$ref": "#/$defs/ValidityHours" },
+        "internalNote": {
+          "description": "Designer-only private working note. Never included in Client projections or frozen Client terms.",
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "SaveDraftRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedDraftRevision", "saveKind", "draft"],
+      "description": "Create (expectedDraftRevision: 0) or replace (expectedDraftRevision >= 1) the Commission's private Draft. Requires no inference or advisory check.",
+      "properties": {
+        "expectedDraftRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "saveKind": { "$ref": "#/$defs/SaveKind" },
+        "draft": { "$ref": "#/$defs/DraftEditableContent" }
+      }
+    },
+    "OwnerCommissionDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "workspaceId",
+        "draftRevision",
+        "serviceBasis",
+        "newerServiceRevisionAvailable",
+        "draft",
+        "lastSaveKind",
+        "savedAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "draftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "serviceBasis": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/ServiceRevisionRef"
+        },
+        "newerServiceRevisionAvailable": { "type": "boolean" },
+        "draft": { "$ref": "#/$defs/DraftEditableContent" },
+        "latestQuoteRef": { "$ref": "#/$defs/QuoteCalculationRef" },
+        "latestScheduleRef": { "$ref": "#/$defs/ScheduleCalculationRef" },
+        "lastSaveKind": { "$ref": "#/$defs/SaveKind" },
+        "savedAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "updatedAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" }
+      }
+    },
+    "UsageRightsDisclosure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "differsFromIntendedUse",
+        "intendedUse",
+        "offeredUsageRights",
+        "clientNotice",
+        "requiresSeparateClientCheckbox"
+      ],
+      "description": "Client-visible Usage Rights summary showing any mismatch against Intended Use without requiring a second Client acceptance checkbox.",
+      "properties": {
+        "differsFromIntendedUse": { "type": "boolean" },
+        "intendedUse": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "clientNotice": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        },
+        "requiresSeparateClientCheckbox": { "type": "boolean", "const": false }
+      },
+      "if": {
+        "required": ["differsFromIntendedUse"],
+        "properties": { "differsFromIntendedUse": { "const": true } }
+      },
+      "then": {
+        "properties": {
+          "intendedUse": { "type": "string" },
+          "clientNotice": { "type": "string" }
+        }
+      },
+      "else": {
+        "properties": {
+          "clientNotice": { "type": "null" }
+        }
+      }
+    },
+    "ProposalOfferTerms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "deliverables",
+        "milestones",
+        "includedRevisionCount",
+        "extraRevisionPrice",
+        "offeredUsageRights",
+        "usageRightsTerms",
+        "usageRightsDisclosure",
+        "schedule",
+        "lineItemDetailVisibility",
+        "validityHours"
+      ],
+      "description": "Complete Client-visible material terms reviewed before send and frozen on the Proposal Version.",
+      "properties": {
+        "scope": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" },
+        "deliverables": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "\\S" }
+        },
+        "milestones": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/Milestone" }
+        },
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "extraRevisionPrice": {
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+            },
+            { "type": "null" }
+          ]
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "usageRightsTerms": {
+          "oneOf": [
+            { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S" },
+            { "type": "null" }
+          ]
+        },
+        "usageRightsDisclosure": { "$ref": "#/$defs/UsageRightsDisclosure" },
+        "schedule": { "$ref": "#/$defs/FrozenSchedule" },
+        "lineItemDetailVisibility": { "$ref": "#/$defs/LineItemDetailVisibility" },
+        "validityHours": { "$ref": "#/$defs/ValidityHours" }
+      }
+    },
+    "OwnerProposalPricingSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pricingBasis",
+        "basePrice",
+        "baseEstimatedTurnaroundWorkingDays",
+        "addOnLines",
+        "addOnsSubtotal",
+        "customItems",
+        "customItemsSubtotal",
+        "totalAmount",
+        "additionalWorkingDays",
+        "estimatedTurnaroundWorkingDays"
+      ],
+      "description": "Immutable Go-computed structured pricing breakdown frozen with the Proposal Version for owner inspection and audit.",
+      "properties": {
+        "pricingBasis": { "$ref": "#/$defs/PricingCalculationPolicy" },
+        "basePrice": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "baseEstimatedTurnaroundWorkingDays": { "$ref": "#/$defs/BaseTurnaroundWorkingDays" },
+        "addOnLines": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AuthorizedCalculatedAddOnLine" }
+        },
+        "addOnsSubtotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "customItems": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ConfirmedCustomQuoteItemLine" }
+        },
+        "customItemsSubtotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "totalAmount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "additionalWorkingDays": { "$ref": "#/$defs/WorkingDaysCount" },
+        "estimatedTurnaroundWorkingDays": { "$ref": "#/$defs/BaseTurnaroundWorkingDays" }
+      }
+    },
+    "ClientVisibleLineItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "label", "quantity", "lineAmount", "additionalWorkingDays"],
+      "description": "Redacted Client-visible line item when lineItemDetailVisibility is itemized. Omits unit rules, internal IDs, visibility tags, citations, and suggestions.",
+      "properties": {
+        "kind": { "type": "string", "enum": ["add_on", "custom_item"] },
+        "label": { "type": "string", "minLength": 1 },
+        "quantity": { "$ref": "#/$defs/PositiveQuantity" },
+        "lineAmount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "additionalWorkingDays": { "$ref": "#/$defs/WorkingDaysCount" }
+      }
+    },
+    "ProposalVersionStatus": {
+      "type": "string",
+      "enum": ["Valid", "Superseded", "Expired", "Declined", "Accepted", "Closed"],
+      "description": "Matches v1/http v2 PascalCase status spelling. Closed is a proposed status requiring Team Lead approval."
+    },
+    "ProposalHoldStatus": {
+      "type": "string",
+      "enum": ["Active", "Locked", "Released"],
+      "description": "Mirrors contracts/http/v2/openapi.yaml#/components/schemas/HoldStatus."
+    },
+    "ProposalHold": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "holdId",
+        "proposalVersionId",
+        "status",
+        "startDate",
+        "deliveryDate",
+        "expiresAt"
+      ],
+      "description": "Single tentative Capacity Hold bound to one dated Proposal Version. Released on expiry, decline, closure, or replacement by an undated version; locked on M10 acceptance.",
+      "properties": {
+        "holdId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": { "$ref": "#/$defs/ProposalHoldStatus" },
+        "startDate": { "$ref": "#/$defs/Date" },
+        "deliveryDate": { "$ref": "#/$defs/Date" },
+        "expiresAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" }
+      }
+    },
+    "ProposalDeclineSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "declinedAt"],
+      "description": "Read-only Client decline summary recorded by M10 against the exact Proposal Version. No Client decision mutation endpoint exists in #190.",
+      "properties": {
+        "decision": { "type": "string", "enum": ["decline", "request_changes"] },
+        "note": { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+        "declinedAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" }
+      },
+      "if": {
+        "required": ["decision"],
+        "properties": { "decision": { "const": "request_changes" } }
+      },
+      "then": { "required": ["note"] }
+    },
+    "ClientProposalVersionProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposalVersionRef",
+        "status",
+        "actionable",
+        "sentAt",
+        "expiresAt",
+        "offeredTotal",
+        "lineItemDetailVisibility",
+        "offerTerms",
+        "resolvedTerms"
+      ],
+      "description": "Client-facing projection of an immutable Proposal Version. Strictly omits workspaceId, effectivePolicyRef, sourcePolicyRef, serviceId, serviceRevision, draftRevision, analysisRunId, privatePolicyGuidance, agentGuidance, citations, policySuggestions, undocumentedConditions, internalNote, confirmations, and Capacity evidence. Omits visibleLineItems whenever lineItemDetailVisibility is total_only.",
+      "properties": {
+        "proposalVersionRef": { "$ref": "#/$defs/ProposalVersionRef" },
+        "status": { "$ref": "#/$defs/ProposalVersionStatus" },
+        "actionable": { "type": "boolean" },
+        "sentAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "expiresAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "offeredTotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "lineItemDetailVisibility": { "$ref": "#/$defs/LineItemDetailVisibility" },
+        "visibleLineItems": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClientVisibleLineItem" }
+        },
+        "offerTerms": { "$ref": "#/$defs/ProposalOfferTerms" },
+        "resolvedTerms": {
+          "$ref": "../../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/PublicResolvedLexicalTermsDocument"
+        },
+        "supersededByVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "decline": { "$ref": "#/$defs/ProposalDeclineSummary" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["lineItemDetailVisibility"],
+            "properties": { "lineItemDetailVisibility": { "const": "total_only" } }
+          },
+          "then": { "not": { "required": ["visibleLineItems"] } },
+          "else": { "required": ["visibleLineItems"] }
+        },
+        {
+          "if": {
+            "required": ["status"],
+            "properties": { "status": { "not": { "const": "Valid" } } }
+          },
+          "then": { "properties": { "actionable": { "const": false } } }
+        }
+      ]
+    },
+    "ClientProposalPreviewProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offeredTotal", "lineItemDetailVisibility", "offerTerms", "resolvedTerms"],
+      "description": "Exact preview of what the Client will see once sent, excluding Proposal Version IDs and send timestamps that do not exist until commit.",
+      "properties": {
+        "offeredTotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "lineItemDetailVisibility": { "$ref": "#/$defs/LineItemDetailVisibility" },
+        "visibleLineItems": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClientVisibleLineItem" }
+        },
+        "offerTerms": { "$ref": "#/$defs/ProposalOfferTerms" },
+        "resolvedTerms": {
+          "$ref": "../../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/PublicResolvedLexicalTermsDocument"
+        }
+      },
+      "if": {
+        "required": ["lineItemDetailVisibility"],
+        "properties": { "lineItemDetailVisibility": { "const": "total_only" } }
+      },
+      "then": { "not": { "required": ["visibleLineItems"] } },
+      "else": { "required": ["visibleLineItems"] }
+    },
+    "ProposalConfirmationGateSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capacityRequired",
+        "capacityEvidence",
+        "usageRightsRequired",
+        "usageRightsEvidence"
+      ],
+      "properties": {
+        "capacityRequired": { "type": "boolean" },
+        "capacityEvidence": {
+          "oneOf": [{ "$ref": "#/$defs/SendConfirmationEvidence" }, { "type": "null" }]
+        },
+        "usageRightsRequired": { "type": "boolean" },
+        "usageRightsEvidence": { "$ref": "#/$defs/UsageRightsConfirmationEvidence" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["capacityRequired"],
+            "properties": { "capacityRequired": { "const": true } }
+          },
+          "then": {
+            "properties": {
+              "capacityEvidence": { "$ref": "#/$defs/OverCapacityConfirmationEvidence" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["usageRightsRequired"],
+            "properties": { "usageRightsRequired": { "const": true } }
+          },
+          "then": {
+            "properties": {
+              "usageRightsEvidence": { "$ref": "#/$defs/UsageRightsMismatchConfirmationEvidence" }
+            }
+          }
+        }
+      ]
+    },
+    "ProposalSendPreviewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["draftRevision", "expectedServiceRevision"],
+      "description": "Read-only send preview request against an explicit saved Draft revision. Forbids inline unsaved edits.",
+      "properties": {
+        "draftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "expectedServiceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "ProposalSendPreviewResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "draftBasis",
+        "termsBasis",
+        "commitment",
+        "proposalMutated",
+        "holdMutated",
+        "previewedAt",
+        "pricingSnapshot",
+        "offerTerms",
+        "resolvedTerms",
+        "confirmationGates",
+        "clientPreview",
+        "holdEffect",
+        "newerServiceRevisionAvailable"
+      ],
+      "properties": {
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "draftBasis": { "$ref": "#/$defs/DraftBasisRef" },
+        "termsBasis": { "$ref": "#/$defs/ProposalTermsBasisRef" },
+        "commitment": { "type": "string", "const": "preview_not_offer" },
+        "proposalMutated": { "type": "boolean", "const": false },
+        "holdMutated": { "type": "boolean", "const": false },
+        "previewedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "pricingSnapshot": { "$ref": "#/$defs/OwnerProposalPricingSnapshot" },
+        "offerTerms": { "$ref": "#/$defs/ProposalOfferTerms" },
+        "resolvedTerms": {
+          "$ref": "../../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/ResolvedLexicalTermsDocument"
+        },
+        "confirmationGates": { "$ref": "#/$defs/ProposalConfirmationGateSummary" },
+        "clientPreview": { "$ref": "#/$defs/ClientProposalPreviewProjection" },
+        "holdEffect": {
+          "type": "string",
+          "enum": ["create_tentative_hold", "replace_active_hold", "release_active_hold", "no_hold"]
+        },
+        "newerServiceRevisionAvailable": { "type": "boolean" }
+      }
+    },
+    "SendProposalVersionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["draftRevision", "expectedServiceRevision", "confirmSend"],
+      "description": "Explicit Designer authorization to send one saved Draft revision as an immutable Proposal Version. Forbids inline unsaved edits. Requires independent confirmations whenever Capacity or Usage Rights risks are active.",
+      "properties": {
+        "draftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "expectedServiceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "confirmSend": { "type": "boolean", "const": true },
+        "capacityConfirmation": { "$ref": "#/$defs/CapacityConfirmationSubmission" },
+        "usageRightsConfirmation": { "$ref": "#/$defs/UsageRightsConfirmationSubmission" }
+      }
+    },
+    "RecordedProposalConfirmations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capacity", "usageRights"],
+      "properties": {
+        "capacity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gate", "evidence"],
+          "properties": {
+            "gate": {
+              "type": "string",
+              "enum": ["not_applicable", "warnings_disabled", "not_required", "confirmed"]
+            },
+            "evidence": {
+              "oneOf": [{ "$ref": "#/$defs/SendConfirmationEvidence" }, { "type": "null" }]
+            }
+          }
+        },
+        "usageRights": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gate", "evidence"],
+          "properties": {
+            "gate": { "type": "string", "enum": ["not_required", "confirmed"] },
+            "evidence": { "$ref": "#/$defs/UsageRightsConfirmationEvidence" }
+          }
+        }
+      }
+    },
+    "OwnerProposalVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposalVersionRef",
+        "workspaceId",
+        "status",
+        "actionable",
+        "sourceDraftRevision",
+        "termsBasis",
+        "termsSnapshot",
+        "pricingSnapshot",
+        "offerTerms",
+        "confirmations",
+        "hold",
+        "clientProjection",
+        "sentAt",
+        "expiresAt"
+      ],
+      "description": "Owner view of one immutable sent Proposal Version. Later Draft saves or Service revisions never mutate termsSnapshot, pricingSnapshot, offerTerms, confirmations, or clientProjection.",
+      "properties": {
+        "proposalVersionRef": { "$ref": "#/$defs/ProposalVersionRef" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "status": { "$ref": "#/$defs/ProposalVersionStatus" },
+        "actionable": { "type": "boolean" },
+        "sourceDraftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "termsBasis": { "$ref": "#/$defs/ProposalTermsBasisRef" },
+        "termsSnapshot": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+        },
+        "pricingSnapshot": { "$ref": "#/$defs/OwnerProposalPricingSnapshot" },
+        "offerTerms": { "$ref": "#/$defs/ProposalOfferTerms" },
+        "confirmations": { "$ref": "#/$defs/RecordedProposalConfirmations" },
+        "hold": {
+          "oneOf": [{ "$ref": "#/$defs/ProposalHold" }, { "type": "null" }]
+        },
+        "clientProjection": { "$ref": "#/$defs/ClientProposalVersionProjection" },
+        "sentAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "expiresAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "supersededByVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "decline": { "$ref": "#/$defs/ProposalDeclineSummary" }
+      },
+      "if": {
+        "required": ["status"],
+        "properties": { "status": { "not": { "const": "Valid" } } }
+      },
+      "then": { "properties": { "actionable": { "const": false } } }
+    },
+    "ProposalVersionList": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commissionId", "proposalId", "activeHold", "items"],
+      "properties": {
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "proposalId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "activeHold": {
+          "oneOf": [{ "$ref": "#/$defs/ProposalHold" }, { "type": "null" }]
+        },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OwnerProposalVersion" }
+        }
+      }
+    },
+    "ProposalVersionDiffSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "priceChanged",
+        "scheduleChanged",
+        "scopeChanged",
+        "deliverablesChanged",
+        "milestonesChanged",
+        "includedRevisionCountChanged",
+        "usageRightsChanged",
+        "termsChanged",
+        "lineItemDetailVisibilityChanged",
+        "serviceRevisionChanged"
+      ],
+      "properties": {
+        "priceChanged": { "type": "boolean" },
+        "scheduleChanged": { "type": "boolean" },
+        "scopeChanged": { "type": "boolean" },
+        "deliverablesChanged": { "type": "boolean" },
+        "milestonesChanged": { "type": "boolean" },
+        "includedRevisionCountChanged": { "type": "boolean" },
+        "usageRightsChanged": { "type": "boolean" },
+        "termsChanged": { "type": "boolean" },
+        "lineItemDetailVisibilityChanged": { "type": "boolean" },
+        "serviceRevisionChanged": { "type": "boolean" }
+      }
+    },
+    "ProposalVersionComparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commissionId", "fromVersion", "toVersion", "diff"],
+      "description": "Read-only side-by-side comparison of two immutable sent Proposal Versions. Inactive versions remain readable and non-actionable.",
+      "properties": {
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "fromVersion": { "$ref": "#/$defs/OwnerProposalVersion" },
+        "toVersion": { "$ref": "#/$defs/OwnerProposalVersion" },
+        "diff": { "$ref": "#/$defs/ProposalVersionDiffSummary" }
+      }
+    },
+    "StaleDraftConflictProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code", "currentDraft"],
+      "description": "RFC 9457 409 problem returned when expectedDraftRevision or draftRevision does not match the live saved Draft revision. Carries currentDraft so the editor preserves unsaved local input for recovery.",
+      "properties": {
+        "type": { "type": "string", "format": "uri-reference" },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "type": "integer", "const": 409 },
+        "code": { "type": "string", "const": "stale_draft" },
+        "detail": { "type": "string", "minLength": 1 },
+        "currentDraft": {
+          "oneOf": [{ "$ref": "#/$defs/OwnerCommissionDraft" }, { "type": "null" }]
+        }
+      }
+    },
+    "ProposalSendConfirmationProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code", "capacityEvidence", "usageRightsEvidence"],
+      "description": "RFC 9457 409 problem returned by sendProposalVersion when Capacity or Usage Rights confirmation is required or invalidated. Returns both current evidences so the Designer reviews every active risk without creating a version or Hold.",
+      "properties": {
+        "type": { "type": "string", "format": "uri-reference" },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "type": "integer", "const": 409 },
+        "code": {
+          "type": "string",
+          "enum": [
+            "capacity_confirmation_required",
+            "capacity_confirmation_invalidated",
+            "usage_rights_confirmation_required",
+            "usage_rights_confirmation_invalidated"
+          ]
+        },
+        "detail": { "type": "string", "minLength": 1 },
+        "capacityEvidence": {
+          "oneOf": [{ "$ref": "#/$defs/SendConfirmationEvidence" }, { "type": "null" }]
+        },
+        "usageRightsEvidence": { "$ref": "#/$defs/UsageRightsConfirmationEvidence" },
+        "capacityInvalidationReasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/CapacityInvalidationReason" }
+        },
+        "usageRightsInvalidationReasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/UsageRightsInvalidationReason" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["code"],
+            "properties": { "code": { "const": "capacity_confirmation_required" } }
+          },
+          "then": {
+            "properties": {
+              "capacityEvidence": { "$ref": "#/$defs/OverCapacityConfirmationEvidence" }
+            },
+            "not": { "required": ["capacityInvalidationReasons"] }
+          }
+        },
+        {
+          "if": {
+            "required": ["code"],
+            "properties": { "code": { "const": "capacity_confirmation_invalidated" } }
+          },
+          "then": { "required": ["capacityInvalidationReasons"] }
+        },
+        {
+          "if": {
+            "required": ["code"],
+            "properties": { "code": { "const": "usage_rights_confirmation_required" } }
+          },
+          "then": {
+            "properties": {
+              "usageRightsEvidence": { "$ref": "#/$defs/UsageRightsMismatchConfirmationEvidence" }
+            },
+            "not": { "required": ["usageRightsInvalidationReasons"] }
+          }
+        },
+        {
+          "if": {
+            "required": ["code"],
+            "properties": { "code": { "const": "usage_rights_confirmation_invalidated" } }
+          },
+          "then": { "required": ["usageRightsInvalidationReasons"] }
+        }
+      ]
+    }
+  }
+}
