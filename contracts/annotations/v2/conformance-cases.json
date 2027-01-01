@@ -1,0 +1,1151 @@
+{
+  "schemaCases": [
+    {
+      "name": "Valid initial #195 ProjectIdentityBasis with null hold and dates",
+      "def": "ProjectIdentityBasis",
+      "valid": true,
+      "value": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "agreementId": "01960a01-0000-7000-8000-000000000002",
+        "commissionId": "01960a01-0000-7000-8000-000000000003",
+        "workspaceId": "01960a01-0000-7000-8000-000000000004",
+        "clientAccountId": "01960a01-0000-7000-8000-000000000005",
+        "proposalVersion": {
+          "proposalId": "01960a01-0000-7000-8000-000000000006",
+          "proposalVersionId": "01960a01-0000-7000-8000-000000000007",
+          "version": 1
+        },
+        "status": "To Do",
+        "createdAt": "2026-09-01T08:00:00Z",
+        "agreementDates": {
+          "startDate": "2026-09-02",
+          "deliveryDate": "2026-09-12"
+        },
+        "convertedFromHoldId": "01960a01-0000-7000-8000-000000000008",
+        "includedRevisionCount": 2,
+        "usedRevisions": 0,
+        "milestones": [
+          {
+            "id": "01960a01-0000-7000-8000-000000000009",
+            "label": "Rough concept",
+            "position": 0,
+            "status": "Pending"
+          },
+          {
+            "id": "01960a01-0000-7000-8000-000000000010",
+            "label": "Final artwork",
+            "position": 1,
+            "status": "Pending"
+          }
+        ],
+        "currentTerms": {
+          "proposalVersionId": "01960a01-0000-7000-8000-000000000007",
+          "commissionId": "01960a01-0000-7000-8000-000000000003",
+          "serviceId": "01960a01-0000-7000-8000-000000000011",
+          "serviceRevision": 2,
+          "effectivePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "01960a01-0000-7000-8000-000000000011",
+            "revision": 2
+          },
+          "frozenAt": "2026-09-01T07:50:00Z",
+          "includedRevisionCount": 2,
+          "offeredUsageRights": "Editorial and digital campaign use by commissioning Client.",
+          "resolvedTerms": {
+            "schemaVersion": 1,
+            "editor": "lexical",
+            "sourcePolicyRef": {
+              "kind": "ServicePolicy",
+              "id": "01960a01-0000-7000-8000-000000000011",
+              "revision": 2
+            },
+            "serviceRevision": 2,
+            "resolvedFieldValues": {
+              "serviceName": "Editorial Illustration Set",
+              "basePrice": "IDR 1,500,000",
+              "estimatedTurnaroundWorkingDays": "5 Working Days",
+              "includedRevisionCount": "2",
+              "publicDesignerName": "Laras Studio"
+            },
+            "renderedPlainText": "Includes 2 revisions.",
+            "root": {
+              "type": "root",
+              "version": 1,
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "paragraph",
+                  "version": 1,
+                  "blockId": "01960a01-0000-7000-8000-000000000012",
+                  "direction": "ltr",
+                  "format": "",
+                  "indent": 0,
+                  "children": [
+                    {
+                      "type": "text",
+                      "version": 1,
+                      "text": "Includes ",
+                      "format": 0,
+                      "style": "",
+                      "detail": 0,
+                      "mode": "normal"
+                    },
+                    {
+                      "type": "resolved-dynamic-field",
+                      "version": 1,
+                      "field": "includedRevisionCount",
+                      "renderedText": "2"
+                    },
+                    {
+                      "type": "text",
+                      "version": 1,
+                      "text": " revisions.",
+                      "format": 0,
+                      "style": "",
+                      "detail": 0,
+                      "mode": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "offeredTotal": {
+            "currency": "IDR",
+            "amount": 1800000
+          },
+          "baseEstimatedTurnaroundWorkingDays": 5,
+          "totalEstimatedTurnaroundWorkingDays": 7
+        }
+      }
+    },
+    {
+      "name": "Reject ProjectIdentityBasis with nonzero initial usedRevisions",
+      "def": "ProjectIdentityBasis",
+      "valid": false,
+      "value": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "agreementId": "01960a01-0000-7000-8000-000000000002",
+        "commissionId": "01960a01-0000-7000-8000-000000000003",
+        "workspaceId": "01960a01-0000-7000-8000-000000000004",
+        "clientAccountId": "01960a01-0000-7000-8000-000000000005",
+        "proposalVersion": {
+          "proposalId": "01960a01-0000-7000-8000-000000000006",
+          "proposalVersionId": "01960a01-0000-7000-8000-000000000007",
+          "version": 1
+        },
+        "status": "To Do",
+        "createdAt": "2026-09-01T08:00:00Z",
+        "agreementDates": null,
+        "convertedFromHoldId": null,
+        "includedRevisionCount": 2,
+        "usedRevisions": 1,
+        "milestones": [],
+        "currentTerms": {
+          "proposalVersionId": "01960a01-0000-7000-8000-000000000007",
+          "commissionId": "01960a01-0000-7000-8000-000000000003",
+          "serviceId": "01960a01-0000-7000-8000-000000000011",
+          "serviceRevision": 2,
+          "effectivePolicyRef": {
+            "kind": "ServicePolicy",
+            "id": "01960a01-0000-7000-8000-000000000011",
+            "revision": 2
+          },
+          "frozenAt": "2026-09-01T07:50:00Z",
+          "includedRevisionCount": 2,
+          "offeredUsageRights": "Editorial use.",
+          "resolvedTerms": {
+            "schemaVersion": 1,
+            "editor": "lexical",
+            "sourcePolicyRef": {
+              "kind": "ServicePolicy",
+              "id": "01960a01-0000-7000-8000-000000000011",
+              "revision": 2
+            },
+            "serviceRevision": 2,
+            "resolvedFieldValues": {
+              "serviceName": "Editorial Illustration Set",
+              "basePrice": "IDR 1,500,000",
+              "estimatedTurnaroundWorkingDays": "5 Working Days",
+              "includedRevisionCount": "2",
+              "publicDesignerName": "Laras Studio"
+            },
+            "renderedPlainText": "Includes 2 revisions.",
+            "root": {
+              "type": "root",
+              "version": 1,
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": []
+            }
+          },
+          "offeredTotal": {
+            "currency": "IDR",
+            "amount": 1800000
+          },
+          "baseEstimatedTurnaroundWorkingDays": 5,
+          "totalEstimatedTurnaroundWorkingDays": 7
+        }
+      }
+    },
+    {
+      "name": "Valid interior PointCoordinates",
+      "def": "PointCoordinates",
+      "valid": true,
+      "value": { "kind": "Point", "x": 0.42, "y": 0.68 }
+    },
+    {
+      "name": "Valid origin and corner boundary PointCoordinates",
+      "def": "PointCoordinates",
+      "valid": true,
+      "value": { "kind": "Point", "x": 0, "y": 1 }
+    },
+    {
+      "name": "Reject PointCoordinates above 1",
+      "def": "PointCoordinates",
+      "valid": false,
+      "value": { "kind": "Point", "x": 1.01, "y": 0.5 }
+    },
+    {
+      "name": "Reject PointCoordinates below 0",
+      "def": "PointCoordinates",
+      "valid": false,
+      "value": { "kind": "Point", "x": 0.5, "y": -0.001 }
+    },
+    {
+      "name": "Reject Vision FileRegion passed as PointCoordinates",
+      "def": "PointCoordinates",
+      "valid": false,
+      "value": { "kind": "FileRegion", "left": 0.1, "top": 0.2, "right": 0.5, "bottom": 0.6 }
+    },
+    {
+      "name": "Reject PointCoordinates carrying PDF page field",
+      "def": "PointCoordinates",
+      "valid": false,
+      "value": { "kind": "Point", "x": 0.2, "y": 0.3, "page": 1 }
+    },
+    {
+      "name": "Valid annotatable PNG ImageFileDescriptor",
+      "def": "VersionFileDescriptor",
+      "valid": true,
+      "value": {
+        "fileId": "01960a01-0000-7000-8000-000000000101",
+        "fileRevision": 1,
+        "fileName": "hero-banner.png",
+        "contentType": "image/png",
+        "sizeBytes": 248120,
+        "position": 0,
+        "isAnnotatableImage": true,
+        "pinningAllowed": true,
+        "presentation": {
+          "orientationBasis": "exif_applied_display_dimensions",
+          "naturalWidthPx": 1600,
+          "naturalHeightPx": 1000,
+          "exifOrientation": 6
+        }
+      }
+    },
+    {
+      "name": "Valid non-image PDF fallback NonImageFileDescriptor",
+      "def": "VersionFileDescriptor",
+      "valid": true,
+      "value": {
+        "fileId": "01960a01-0000-7000-8000-000000000102",
+        "fileRevision": 1,
+        "fileName": "brand-notes.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 92400,
+        "position": 1,
+        "isAnnotatableImage": false,
+        "pinningAllowed": false,
+        "fallbackKind": "file_download_and_version_comment"
+      }
+    },
+    {
+      "name": "Reject PDF file claiming pinningAllowed true",
+      "def": "VersionFileDescriptor",
+      "valid": false,
+      "value": {
+        "fileId": "01960a01-0000-7000-8000-000000000102",
+        "fileRevision": 1,
+        "fileName": "brand-notes.pdf",
+        "contentType": "application/pdf",
+        "sizeBytes": 92400,
+        "position": 1,
+        "isAnnotatableImage": false,
+        "pinningAllowed": true,
+        "fallbackKind": "file_download_and_version_comment"
+      }
+    },
+    {
+      "name": "Reject image file leaking private storageKey",
+      "def": "VersionFileDescriptor",
+      "valid": false,
+      "value": {
+        "fileId": "01960a01-0000-7000-8000-000000000101",
+        "fileRevision": 1,
+        "fileName": "hero-banner.png",
+        "contentType": "image/png",
+        "sizeBytes": 248120,
+        "position": 0,
+        "isAnnotatableImage": true,
+        "pinningAllowed": true,
+        "storageKey": "private/workspaces/01960a01/hero.png",
+        "presentation": {
+          "orientationBasis": "exif_applied_display_dimensions",
+          "naturalWidthPx": 1600,
+          "naturalHeightPx": 1000,
+          "exifOrientation": 1
+        }
+      }
+    },
+    {
+      "name": "Valid DesignerThreadActor for designer role with workspaceId",
+      "def": "DesignerThreadActor",
+      "valid": true,
+      "value": {
+        "actorRole": "designer",
+        "accountId": "01960a01-0000-7000-8000-000000000201",
+        "displayName": "Laras Studio",
+        "workspaceId": "01960a01-0000-7000-8000-000000000004"
+      }
+    },
+    {
+      "name": "Reject DesignerThreadActor with workspaceId on client actor",
+      "def": "DesignerThreadActor",
+      "valid": false,
+      "value": {
+        "actorRole": "client",
+        "accountId": "01960a01-0000-7000-8000-000000000005",
+        "displayName": "Budi Santoso",
+        "workspaceId": "01960a01-0000-7000-8000-000000000004"
+      }
+    },
+    {
+      "name": "Valid ClientThreadActor omitting private identifiers",
+      "def": "ClientThreadActor",
+      "valid": true,
+      "value": {
+        "actorRole": "designer",
+        "displayName": "Laras Studio",
+        "isCurrentActor": false
+      }
+    },
+    {
+      "name": "Reject ClientThreadActor leaking workspaceId",
+      "def": "ClientThreadActor",
+      "valid": false,
+      "value": {
+        "actorRole": "designer",
+        "displayName": "Laras Studio",
+        "isCurrentActor": false,
+        "workspaceId": "01960a01-0000-7000-8000-000000000004"
+      }
+    },
+    {
+      "name": "Reject ClientThreadActor leaking counterparty accountId",
+      "def": "ClientThreadActor",
+      "valid": false,
+      "value": {
+        "actorRole": "designer",
+        "displayName": "Laras Studio",
+        "isCurrentActor": false,
+        "accountId": "01960a01-0000-7000-8000-000000000201"
+      }
+    },
+    {
+      "name": "Valid CreatePointAnnotationRequest",
+      "def": "CreatePointAnnotationRequest",
+      "valid": true,
+      "value": {
+        "target": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1,
+          "fileId": "01960a01-0000-7000-8000-000000000101",
+          "fileRevision": 1
+        },
+        "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+        "body": "Adjust the sleeve shadow contrast here."
+      }
+    },
+    {
+      "name": "Reject CreatePointAnnotationRequest supplying caller actorRole",
+      "def": "CreatePointAnnotationRequest",
+      "valid": false,
+      "value": {
+        "target": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1,
+          "fileId": "01960a01-0000-7000-8000-000000000101",
+          "fileRevision": 1
+        },
+        "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+        "body": "Spoofed role write.",
+        "actorRole": "designer"
+      }
+    },
+    {
+      "name": "Valid ReplyPointAnnotationRequest",
+      "def": "ReplyPointAnnotationRequest",
+      "valid": true,
+      "value": {
+        "expectedFeedbackRevision": 1,
+        "body": "Softened the shadow gradient and preserved the rim light."
+      }
+    },
+    {
+      "name": "Reject ReplyPointAnnotationRequest with zero expectedFeedbackRevision",
+      "def": "ReplyPointAnnotationRequest",
+      "valid": false,
+      "value": {
+        "expectedFeedbackRevision": 0,
+        "body": "Invalid revision."
+      }
+    },
+    {
+      "name": "Valid SetPointAnnotationStatusRequest resolving thread",
+      "def": "SetPointAnnotationStatusRequest",
+      "valid": true,
+      "value": {
+        "expectedFeedbackRevision": 2,
+        "status": "Resolved"
+      }
+    },
+    {
+      "name": "Valid ClientPointAnnotationThread reopened after resolve",
+      "def": "ClientPointAnnotationThread",
+      "valid": true,
+      "value": {
+        "feedbackId": "01960a01-0000-7000-8000-000000000401",
+        "target": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1,
+          "fileId": "01960a01-0000-7000-8000-000000000101",
+          "fileRevision": 1
+        },
+        "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+        "orientationBasis": "exif_applied_display_dimensions",
+        "status": "Open",
+        "feedbackRevision": 4,
+        "projectRevision": 7,
+        "body": "Adjust the sleeve shadow contrast here.",
+        "createdBy": {
+          "actorRole": "client",
+          "displayName": "Budi Santoso",
+          "isCurrentActor": true
+        },
+        "createdAt": "2026-09-03T10:00:00Z",
+        "updatedAt": "2026-09-03T11:30:00Z",
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "replies": [
+          {
+            "replyId": "01960a01-0000-7000-8000-000000000411",
+            "body": "Softened on the right cuff; check next upload.",
+            "actor": {
+              "actorRole": "designer",
+              "displayName": "Laras Studio",
+              "isCurrentActor": false
+            },
+            "createdAt": "2026-09-03T10:20:00Z"
+          }
+        ],
+        "statusHistory": [
+          {
+            "eventId": "01960a01-0000-7000-8000-000000000421",
+            "action": "created",
+            "status": "Open",
+            "feedbackRevision": 1,
+            "actor": {
+              "actorRole": "client",
+              "displayName": "Budi Santoso",
+              "isCurrentActor": true
+            },
+            "occurredAt": "2026-09-03T10:00:00Z"
+          },
+          {
+            "eventId": "01960a01-0000-7000-8000-000000000422",
+            "action": "resolved",
+            "status": "Resolved",
+            "feedbackRevision": 3,
+            "actor": {
+              "actorRole": "designer",
+              "displayName": "Laras Studio",
+              "isCurrentActor": false
+            },
+            "occurredAt": "2026-09-03T11:00:00Z"
+          },
+          {
+            "eventId": "01960a01-0000-7000-8000-000000000423",
+            "action": "reopened",
+            "status": "Open",
+            "feedbackRevision": 4,
+            "actor": {
+              "actorRole": "client",
+              "displayName": "Budi Santoso",
+              "isCurrentActor": true
+            },
+            "occurredAt": "2026-09-03T11:30:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Reject ClientPointAnnotationThread Open status with non-null resolvedAt",
+      "def": "ClientPointAnnotationThread",
+      "valid": false,
+      "value": {
+        "feedbackId": "01960a01-0000-7000-8000-000000000401",
+        "target": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1,
+          "fileId": "01960a01-0000-7000-8000-000000000101",
+          "fileRevision": 1
+        },
+        "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+        "orientationBasis": "exif_applied_display_dimensions",
+        "status": "Open",
+        "feedbackRevision": 1,
+        "projectRevision": 7,
+        "body": "Inconsistent open state.",
+        "createdBy": {
+          "actorRole": "client",
+          "displayName": "Budi Santoso",
+          "isCurrentActor": true
+        },
+        "createdAt": "2026-09-03T10:00:00Z",
+        "updatedAt": "2026-09-03T10:00:00Z",
+        "resolvedAt": "2026-09-03T10:05:00Z",
+        "resolvedBy": null,
+        "replies": [],
+        "statusHistory": [
+          {
+            "eventId": "01960a01-0000-7000-8000-000000000421",
+            "action": "created",
+            "status": "Open",
+            "feedbackRevision": 1,
+            "actor": {
+              "actorRole": "client",
+              "displayName": "Budi Santoso",
+              "isCurrentActor": true
+            },
+            "occurredAt": "2026-09-03T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Reject ClientWorkVersionAnnotationsView leaking workspaceId",
+      "def": "ClientWorkVersionAnnotationsView",
+      "valid": false,
+      "value": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "workspaceId": "01960a01-0000-7000-8000-000000000004",
+        "workVersion": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1
+        },
+        "agreementTerms": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "agreementId": "01960a01-0000-7000-8000-000000000002",
+          "termsRevision": 1
+        },
+        "projectStatus": "In Review",
+        "projectRevision": 7,
+        "usedRevisions": 0,
+        "includedRevisionCount": 2,
+        "files": [],
+        "threads": [],
+        "unresolvedCount": 0
+      }
+    },
+    {
+      "name": "Valid ReviewReadWithWarnings showing newer version and non-blocking warning",
+      "def": "ReviewReadWithWarnings",
+      "valid": true,
+      "value": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "reviewRequestId": "01960a01-0000-7000-8000-000000000501",
+        "targetVersion": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1
+        },
+        "status": "Pending",
+        "requestedAt": "2026-09-03T12:00:00Z",
+        "latestWorkVersion": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000302",
+          "version": 2
+        },
+        "newerVersionExists": true,
+        "unresolvedPinWarning": {
+          "warningCode": "unresolved_point_annotations",
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "reviewRequestId": "01960a01-0000-7000-8000-000000000501",
+          "targetVersion": {
+            "projectId": "01960a01-0000-7000-8000-000000000001",
+            "workVersionId": "01960a01-0000-7000-8000-000000000301",
+            "version": 1
+          },
+          "unresolvedCount": 1,
+          "unresolvedPins": [
+            {
+              "feedbackId": "01960a01-0000-7000-8000-000000000401",
+              "fileId": "01960a01-0000-7000-8000-000000000101",
+              "fileRevision": 1,
+              "fileName": "hero-banner.png",
+              "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+              "feedbackRevision": 4
+            }
+          ],
+          "blocksApproval": false,
+          "spendsRevision": false
+        },
+        "finalDeliveryAccepted": false
+      }
+    },
+    {
+      "name": "Reject ReviewUnresolvedPinWarning setting blocksApproval true",
+      "def": "ReviewUnresolvedPinWarning",
+      "valid": false,
+      "value": {
+        "warningCode": "unresolved_point_annotations",
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "reviewRequestId": "01960a01-0000-7000-8000-000000000501",
+        "targetVersion": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1
+        },
+        "unresolvedCount": 1,
+        "unresolvedPins": [
+          {
+            "feedbackId": "01960a01-0000-7000-8000-000000000401",
+            "fileId": "01960a01-0000-7000-8000-000000000101",
+            "fileRevision": 1,
+            "fileName": "hero-banner.png",
+            "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+            "feedbackRevision": 4
+          }
+        ],
+        "blocksApproval": true,
+        "spendsRevision": false
+      }
+    },
+    {
+      "name": "Valid ApproveReviewWithWarningResponse preserving unresolved warning and zero revision spend",
+      "def": "ApproveReviewWithWarningResponse",
+      "valid": true,
+      "value": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "reviewRequestId": "01960a01-0000-7000-8000-000000000501",
+        "targetVersion": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1
+        },
+        "status": "Approved",
+        "decidedAt": "2026-09-03T13:00:00Z",
+        "decisionNote": "Proceeding with approval while keeping the sleeve note open for reference.",
+        "unresolvedPinWarning": {
+          "warningCode": "unresolved_point_annotations",
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "reviewRequestId": "01960a01-0000-7000-8000-000000000501",
+          "targetVersion": {
+            "projectId": "01960a01-0000-7000-8000-000000000001",
+            "workVersionId": "01960a01-0000-7000-8000-000000000301",
+            "version": 1
+          },
+          "unresolvedCount": 1,
+          "unresolvedPins": [
+            {
+              "feedbackId": "01960a01-0000-7000-8000-000000000401",
+              "fileId": "01960a01-0000-7000-8000-000000000101",
+              "fileRevision": 1,
+              "fileName": "hero-banner.png",
+              "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+              "feedbackRevision": 4
+            }
+          ],
+          "blocksApproval": false,
+          "spendsRevision": false
+        },
+        "revisionEffect": {
+          "spentRevision": false,
+          "revisionDelta": 0,
+          "usedRevisions": 0
+        },
+        "finalDeliveryAccepted": false,
+        "projectStatus": "In Review"
+      }
+    },
+    {
+      "name": "Reject ApproveReviewWithWarningResponse completing the Project",
+      "def": "ApproveReviewWithWarningResponse",
+      "valid": false,
+      "value": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "reviewRequestId": "01960a01-0000-7000-8000-000000000501",
+        "targetVersion": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1
+        },
+        "status": "Approved",
+        "decidedAt": "2026-09-03T13:00:00Z",
+        "decisionNote": "Cannot complete Project from review approval.",
+        "unresolvedPinWarning": null,
+        "revisionEffect": {
+          "spentRevision": false,
+          "revisionDelta": 0,
+          "usedRevisions": 0
+        },
+        "finalDeliveryAccepted": false,
+        "projectStatus": "Completed"
+      }
+    },
+    {
+      "name": "Valid ApproveReviewWithWarningRequest",
+      "def": "ApproveReviewWithWarningRequest",
+      "valid": true,
+      "value": {
+        "decision": "approve",
+        "note": "Approved despite open sleeve pin.",
+        "expectedReviewRequestId": "01960a01-0000-7000-8000-000000000501",
+        "targetVersion": {
+          "projectId": "01960a01-0000-7000-8000-000000000001",
+          "workVersionId": "01960a01-0000-7000-8000-000000000301",
+          "version": 1
+        },
+        "acknowledgeUnresolvedPins": true
+      }
+    },
+    {
+      "name": "Reject ComparisonViewportState enabled true with disabledReason set",
+      "def": "ComparisonViewportState",
+      "valid": false,
+      "value": {
+        "enabled": true,
+        "mode": "side_by_side",
+        "sharedNormalizedCenter": { "kind": "Point", "x": 0.5, "y": 0.5 },
+        "zoom": 2,
+        "disabledReason": "non_image_file"
+      }
+    },
+    {
+      "name": "Valid ComparisonViewportState disabled for non-image file",
+      "def": "ComparisonViewportState",
+      "valid": true,
+      "value": {
+        "enabled": false,
+        "mode": "side_by_side",
+        "sharedNormalizedCenter": null,
+        "zoom": null,
+        "disabledReason": "non_image_file"
+      }
+    }
+  ],
+  "comparisonFixture": {
+    "projectId": "01960a01-0000-7000-8000-000000000001",
+    "projectStatus": "In Review",
+    "projectRevision": 8,
+    "agreementTerms": {
+      "projectId": "01960a01-0000-7000-8000-000000000001",
+      "agreementId": "01960a01-0000-7000-8000-000000000002",
+      "termsRevision": 1
+    },
+    "left": {
+      "workVersion": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "workVersionId": "01960a01-0000-7000-8000-000000000301",
+        "version": 1
+      },
+      "files": [
+        {
+          "fileId": "01960a01-0000-7000-8000-000000000101",
+          "fileRevision": 1,
+          "fileName": "hero-banner.png",
+          "contentType": "image/png",
+          "sizeBytes": 248120,
+          "position": 0,
+          "isAnnotatableImage": true,
+          "pinningAllowed": true,
+          "presentation": {
+            "orientationBasis": "exif_applied_display_dimensions",
+            "naturalWidthPx": 1600,
+            "naturalHeightPx": 1000,
+            "exifOrientation": 1
+          }
+        },
+        {
+          "fileId": "01960a01-0000-7000-8000-000000000102",
+          "fileRevision": 1,
+          "fileName": "brand-notes.pdf",
+          "contentType": "application/pdf",
+          "sizeBytes": 92400,
+          "position": 1,
+          "isAnnotatableImage": false,
+          "pinningAllowed": false,
+          "fallbackKind": "file_download_and_version_comment"
+        }
+      ],
+      "threads": [
+        {
+          "feedbackId": "01960a01-0000-7000-8000-000000000401",
+          "target": {
+            "projectId": "01960a01-0000-7000-8000-000000000001",
+            "workVersionId": "01960a01-0000-7000-8000-000000000301",
+            "version": 1,
+            "fileId": "01960a01-0000-7000-8000-000000000101",
+            "fileRevision": 1
+          },
+          "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+          "orientationBasis": "exif_applied_display_dimensions",
+          "status": "Open",
+          "feedbackRevision": 2,
+          "projectRevision": 7,
+          "body": "Adjust the sleeve shadow contrast here.",
+          "createdBy": {
+            "actorRole": "client",
+            "displayName": "Budi Santoso",
+            "isCurrentActor": true
+          },
+          "createdAt": "2026-09-03T10:00:00Z",
+          "updatedAt": "2026-09-03T10:20:00Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "replies": [
+            {
+              "replyId": "01960a01-0000-7000-8000-000000000411",
+              "body": "Updated in version 2 for comparison.",
+              "actor": {
+                "actorRole": "designer",
+                "displayName": "Laras Studio",
+                "isCurrentActor": false
+              },
+              "createdAt": "2026-09-03T10:20:00Z"
+            }
+          ],
+          "statusHistory": [
+            {
+              "eventId": "01960a01-0000-7000-8000-000000000421",
+              "action": "created",
+              "status": "Open",
+              "feedbackRevision": 1,
+              "actor": {
+                "actorRole": "client",
+                "displayName": "Budi Santoso",
+                "isCurrentActor": true
+              },
+              "occurredAt": "2026-09-03T10:00:00Z"
+            }
+          ]
+        }
+      ]
+    },
+    "right": {
+      "workVersion": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "workVersionId": "01960a01-0000-7000-8000-000000000302",
+        "version": 2
+      },
+      "files": [
+        {
+          "fileId": "01960a01-0000-7000-8000-000000000201",
+          "fileRevision": 1,
+          "fileName": "hero-banner.png",
+          "contentType": "image/png",
+          "sizeBytes": 261004,
+          "position": 0,
+          "isAnnotatableImage": true,
+          "pinningAllowed": true,
+          "presentation": {
+            "orientationBasis": "exif_applied_display_dimensions",
+            "naturalWidthPx": 1600,
+            "naturalHeightPx": 1000,
+            "exifOrientation": 1
+          }
+        },
+        {
+          "fileId": "01960a01-0000-7000-8000-000000000202",
+          "fileRevision": 1,
+          "fileName": "detail-swatch.webp",
+          "contentType": "image/webp",
+          "sizeBytes": 64000,
+          "position": 1,
+          "isAnnotatableImage": true,
+          "pinningAllowed": true,
+          "presentation": {
+            "orientationBasis": "exif_applied_display_dimensions",
+            "naturalWidthPx": 1200,
+            "naturalHeightPx": 1200,
+            "exifOrientation": 1
+          }
+        }
+      ],
+      "threads": []
+    },
+    "filePairs": [
+      {
+        "pairId": "01960a01-0000-7000-8000-000000000601",
+        "leftFileId": "01960a01-0000-7000-8000-000000000101",
+        "rightFileId": "01960a01-0000-7000-8000-000000000201",
+        "matchBasis": "same_filename",
+        "imageComparable": true,
+        "synchronizedPanZoomAllowed": true,
+        "disabledReason": null
+      }
+    ],
+    "synchronizedViewport": {
+      "enabled": true,
+      "mode": "side_by_side",
+      "sharedNormalizedCenter": { "kind": "Point", "x": 0.42, "y": 0.68 },
+      "zoom": 2.5,
+      "disabledReason": null
+    },
+    "threadsReassigned": false
+  },
+  "mutationResponseValid": {
+    "thread": {
+      "feedbackId": "01960a01-0000-7000-8000-000000000401",
+      "target": {
+        "projectId": "01960a01-0000-7000-8000-000000000001",
+        "workVersionId": "01960a01-0000-7000-8000-000000000301",
+        "version": 1,
+        "fileId": "01960a01-0000-7000-8000-000000000101",
+        "fileRevision": 1
+      },
+      "coordinates": { "kind": "Point", "x": 0.42, "y": 0.68 },
+      "orientationBasis": "exif_applied_display_dimensions",
+      "status": "Resolved",
+      "feedbackRevision": 3,
+      "projectRevision": 8,
+      "body": "Adjust the sleeve shadow contrast here.",
+      "createdBy": {
+        "actorRole": "client",
+        "accountId": "01960a01-0000-7000-8000-000000000005",
+        "displayName": "Budi Santoso"
+      },
+      "createdAt": "2026-09-03T10:00:00Z",
+      "updatedAt": "2026-09-03T11:00:00Z",
+      "resolvedAt": "2026-09-03T11:00:00Z",
+      "resolvedBy": {
+        "actorRole": "designer",
+        "accountId": "01960a01-0000-7000-8000-000000000201",
+        "displayName": "Laras Studio",
+        "workspaceId": "01960a01-0000-7000-8000-000000000004"
+      },
+      "replies": [
+        {
+          "replyId": "01960a01-0000-7000-8000-000000000411",
+          "body": "Updated in version 2.",
+          "actor": {
+            "actorRole": "designer",
+            "accountId": "01960a01-0000-7000-8000-000000000201",
+            "displayName": "Laras Studio",
+            "workspaceId": "01960a01-0000-7000-8000-000000000004"
+          },
+          "createdAt": "2026-09-03T10:20:00Z"
+        }
+      ],
+      "statusHistory": [
+        {
+          "eventId": "01960a01-0000-7000-8000-000000000421",
+          "action": "created",
+          "status": "Open",
+          "feedbackRevision": 1,
+          "actor": {
+            "actorRole": "client",
+            "accountId": "01960a01-0000-7000-8000-000000000005",
+            "displayName": "Budi Santoso"
+          },
+          "occurredAt": "2026-09-03T10:00:00Z"
+        },
+        {
+          "eventId": "01960a01-0000-7000-8000-000000000422",
+          "action": "resolved",
+          "status": "Resolved",
+          "feedbackRevision": 3,
+          "actor": {
+            "actorRole": "designer",
+            "accountId": "01960a01-0000-7000-8000-000000000201",
+            "displayName": "Laras Studio",
+            "workspaceId": "01960a01-0000-7000-8000-000000000004"
+          },
+          "occurredAt": "2026-09-03T11:00:00Z"
+        }
+      ]
+    },
+    "revisionEffect": {
+      "spentRevision": false,
+      "revisionDelta": 0,
+      "usedRevisions": 0
+    },
+    "reviewStateChanged": false
+  },
+  "resizeStabilityCase": {
+    "point": { "kind": "Point", "x": 0.42, "y": 0.68 },
+    "orientationBasis": "exif_applied_display_dimensions",
+    "naturalWidthPx": 1600,
+    "naturalHeightPx": 1000,
+    "viewports": [
+      {
+        "label": "mobile-letterboxed-360",
+        "renderBox": { "offsetX": 16, "offsetY": 40, "width": 328, "height": 205 },
+        "zoom": 1,
+        "expectedCanvasPixel": { "x": 153.76, "y": 179.4 }
+      },
+      {
+        "label": "desktop-zoomed-1440",
+        "renderBox": { "offsetX": 120, "offsetY": 60, "width": 960, "height": 600 },
+        "zoom": 2.5,
+        "expectedCanvasPixel": { "x": 1128, "y": 1080 }
+      }
+    ]
+  },
+  "visionRegionSample": {
+    "kind": "FileRegion",
+    "page": 1,
+    "left": 0.12,
+    "top": 0.25,
+    "right": 0.48,
+    "bottom": 0.72
+  },
+  "rejectedProblems": [
+    {
+      "scenario": "Unrelated Account accesses Project annotations",
+      "problem": {
+        "type": "https://beresin.example/problems/resource_not_found",
+        "title": "Resource not found",
+        "status": 404,
+        "code": "resource_not_found"
+      }
+    },
+    {
+      "scenario": "File belongs to another Project (non-disclosing)",
+      "problem": {
+        "type": "https://beresin.example/problems/resource_not_found",
+        "title": "Resource not found",
+        "status": 404,
+        "code": "resource_not_found"
+      }
+    },
+    {
+      "scenario": "Designer calls Client-only review approval",
+      "problem": {
+        "type": "https://beresin.example/problems/forbidden",
+        "title": "Forbidden",
+        "status": 403,
+        "code": "forbidden"
+      }
+    },
+    {
+      "scenario": "Point submitted against file from different Work Version in same Project",
+      "problem": {
+        "type": "https://beresin.example/problems/wrong_version_target",
+        "title": "Wrong Work Version target",
+        "status": 422,
+        "code": "wrong_version_target",
+        "errors": [
+          {
+            "pointer": "/target/fileId",
+            "message": "The file does not belong to the addressed Work Version."
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "Point submitted against non-image PDF file",
+      "problem": {
+        "type": "https://beresin.example/problems/target_not_annotatable_image",
+        "title": "Target is not an annotatable image",
+        "status": 422,
+        "code": "target_not_annotatable_image",
+        "errors": [
+          {
+            "pointer": "/target/fileId",
+            "message": "Point Annotations only accept image/png, image/jpeg, or image/webp files."
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "Out-of-range coordinates rejected",
+      "problem": {
+        "type": "https://beresin.example/problems/invalid_coordinates",
+        "title": "Invalid point coordinates",
+        "status": 422,
+        "code": "invalid_coordinates",
+        "errors": [
+          {
+            "pointer": "/coordinates/x",
+            "message": "Normalized coordinates must be finite numbers in [0, 1]."
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "Same Work Version passed for both comparison panes",
+      "problem": {
+        "type": "https://beresin.example/problems/invalid_comparison_target",
+        "title": "Invalid comparison target",
+        "status": 422,
+        "code": "invalid_comparison_target"
+      }
+    },
+    {
+      "scenario": "Stale expectedFeedbackRevision on competing write",
+      "problem": {
+        "type": "https://beresin.example/problems/feedback_revision_conflict",
+        "title": "Feedback revision conflict",
+        "status": 409,
+        "code": "feedback_revision_conflict"
+      }
+    },
+    {
+      "scenario": "Resolving an already-Resolved thread",
+      "problem": {
+        "type": "https://beresin.example/problems/thread_already_resolved",
+        "title": "Thread already resolved",
+        "status": 409,
+        "code": "thread_already_resolved"
+      }
+    },
+    {
+      "scenario": "Reopening an already-Open thread",
+      "problem": {
+        "type": "https://beresin.example/problems/thread_already_open",
+        "title": "Thread already open",
+        "status": 409,
+        "code": "thread_already_open"
+      }
+    },
+    {
+      "scenario": "Mutating annotations on a Completed Project",
+      "problem": {
+        "type": "https://beresin.example/problems/project_completed",
+        "title": "Project is completed",
+        "status": 409,
+        "code": "project_completed"
+      }
+    },
+    {
+      "scenario": "Approving an already-decided Review Request",
+      "problem": {
+        "type": "https://beresin.example/problems/review_not_pending",
+        "title": "Review is not pending",
+        "status": 409,
+        "code": "review_not_pending"
+      }
+    }
+  ]
+}

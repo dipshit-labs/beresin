@@ -1,0 +1,200 @@
+import addFormats from 'ajv-formats'
+import Ajv2020 from 'ajv/dist/2020.js'
+import assert from 'node:assert/strict'
+import { globSync, readFileSync } from 'node:fs'
+// oxlint-disable-next-line vitest/no-import-node-test -- The contract check runs directly on Node.js.
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const readJson = (path, base = import.meta.url) =>
+  JSON.parse(readFileSync(new URL(path, base), 'utf8'))
+
+const annotationsSchema = readJson('./schemas/annotations.schema.json')
+const conformance = readJson('./conformance-cases.json')
+
+const ajv = new Ajv2020({ allErrors: true, strict: true })
+addFormats(ajv)
+
+const messagingSchemaDir = new URL('../../messaging/v2/schemas/', import.meta.url)
+for (const file of globSync('*.schema.json', { cwd: fileURLToPath(messagingSchemaDir) })) {
+  const schema = readJson(file, messagingSchemaDir)
+  ajv.addSchema(schema)
+  ajv.addSchema(schema, `https://schemas.beresin.example/messaging/v2/schemas/${file}`)
+}
+
+const requestFormSchema = readJson('../../request-form/v2/schemas/request-form.schema.json')
+const lexicalTermsSchema = readJson('../../service-authoring/v2/schemas/lexical-terms.schema.json')
+const serviceAuthoringSchema = readJson(
+  '../../service-authoring/v2/schemas/service-authoring.schema.json',
+)
+ajv.addSchema(requestFormSchema)
+ajv.addSchema(lexicalTermsSchema)
+ajv.addSchema(serviceAuthoringSchema)
+ajv.addSchema(annotationsSchema)
+
+const getValidator = defName => {
+  const uri = `${annotationsSchema.$id}#/$defs/${defName}`
+  const validate = ajv.getSchema(uri)
+  assert.ok(validate, `Missing annotations schema def ${uri}`)
+  return validate
+}
+
+const assertValid = (defName, value, label = defName) => {
+  const validate = getValidator(defName)
+  assert.equal(validate(value), true, `${label}: ${JSON.stringify(validate.errors)}`)
+}
+
+const assertRejected = (defName, value, label = defName) => {
+  const validate = getValidator(defName)
+  assert.equal(validate(value), false, `${label} must be rejected`)
+}
+
+const FORBIDDEN_CLIENT_KEYS = new Set([
+  'accountId',
+  'analysis',
+  'capacity',
+  'convertedFromHoldId',
+  'draft',
+  'effectivePolicyRef',
+  'email',
+  'holdId',
+  'internalNotes',
+  'serviceOverridePolicyRevision',
+  'sourcePolicyRef',
+  'storageKey',
+  'visionRegions',
+  'workSchedule',
+  'workspaceDefaultPolicyRef',
+  'workspaceId',
+])
+
+function collectObjectKeys(node, out = new Set()) {
+  if (Array.isArray(node)) {
+    for (const item of node) collectObjectKeys(item, out)
+  } else if (node !== null && typeof node === 'object') {
+    for (const [key, value] of Object.entries(node)) {
+      out.add(key)
+      collectObjectKeys(value, out)
+    }
+  }
+  return out
+}
+
+test('all annotations v2 schema definitions compile under AJV 2020 strict mode', () => {
+  const defs = Object.keys(annotationsSchema.$defs)
+  assert.ok(defs.length > 0)
+  for (const defName of defs) {
+    assert.equal(
+      typeof getValidator(defName),
+      'function',
+      `Expected compiled validator: ${defName}`,
+    )
+  }
+})
+
+test('paired schema fixtures pass and fail as declared', () => {
+  for (const entry of conformance.schemaCases) {
+    if (entry.valid) {
+      assertValid(entry.def, entry.value, entry.name)
+    } else {
+      assertRejected(entry.def, entry.value, entry.name)
+    }
+  }
+})
+
+test('mutation response preserves zero revision spend and unchanged review state', () => {
+  const response = conformance.mutationResponseValid
+  assertValid('DesignerAnnotationMutationResponse', response)
+  assert.equal(response.revisionEffect.spentRevision, false)
+  assert.equal(response.revisionEffect.revisionDelta, 0)
+  assert.equal(response.reviewStateChanged, false)
+  assert.equal(response.thread.status, 'Resolved')
+  assert.equal(
+    response.thread.statusHistory.at(-1).feedbackRevision,
+    response.thread.feedbackRevision,
+  )
+})
+
+test('comparison view keeps threads bound to exact version and image without migration', () => {
+  const comparison = conformance.comparisonFixture
+  assertValid('ClientWorkVersionComparisonView', comparison)
+  assert.equal(comparison.threadsReassigned, false)
+  assert.notEqual(
+    comparison.left.workVersion.workVersionId,
+    comparison.right.workVersion.workVersionId,
+  )
+
+  for (const key of collectObjectKeys(comparison)) {
+    assert.equal(FORBIDDEN_CLIENT_KEYS.has(key), false, `Forbidden client key leaked: ${key}`)
+  }
+
+  for (const pane of [comparison.left, comparison.right]) {
+    const imageFileIds = new Set(
+      pane.files.filter(file => file.isAnnotatableImage).map(file => file.fileId),
+    )
+    const fileRevsById = new Map(pane.files.map(file => [file.fileId, file.fileRevision]))
+    for (const thread of pane.threads) {
+      assert.equal(thread.target.projectId, pane.workVersion.projectId)
+      assert.equal(thread.target.workVersionId, pane.workVersion.workVersionId)
+      assert.equal(thread.target.version, pane.workVersion.version)
+      assert.ok(
+        imageFileIds.has(thread.target.fileId),
+        'Thread must target an annotatable image in same pane',
+      )
+      assert.equal(thread.target.fileRevision, fileRevsById.get(thread.target.fileId))
+    }
+  }
+
+  const leftHero = comparison.left.files.find(file => file.fileName === 'hero-banner.png')
+  const rightHero = comparison.right.files.find(file => file.fileName === 'hero-banner.png')
+  assert.ok(leftHero && rightHero)
+  assert.notEqual(leftHero.fileId, rightHero.fileId)
+  assert.equal(comparison.right.threads.length, 0)
+
+  const pair = comparison.filePairs[0]
+  assert.equal(pair.leftFileId, leftHero.fileId)
+  assert.equal(pair.rightFileId, rightHero.fileId)
+  assert.equal(pair.synchronizedPanZoomAllowed, true)
+  assert.equal(pair.disabledReason, null)
+})
+
+test('normalized point stays anchored to the same relative image spot across resize and zoom', () => {
+  const { point, orientationBasis, naturalWidthPx, naturalHeightPx, viewports } =
+    conformance.resizeStabilityCase
+  assertValid('PointCoordinates', point)
+  assert.equal(orientationBasis, 'exif_applied_display_dimensions')
+  const naturalAspect = naturalWidthPx / naturalHeightPx
+
+  for (const { label, renderBox, zoom, expectedCanvasPixel } of viewports) {
+    assert.ok(
+      Math.abs(renderBox.width / renderBox.height - naturalAspect) < 1e-6,
+      `${label} must preserve oriented image aspect ratio`,
+    )
+    const x = renderBox.offsetX + point.x * renderBox.width * zoom
+    const y = renderBox.offsetY + point.y * renderBox.height * zoom
+    assert.ok(Math.abs(x - expectedCanvasPixel.x) < 1e-9, `${label} x mismatch: ${x}`)
+    assert.ok(Math.abs(y - expectedCanvasPixel.y) < 1e-9, `${label} y mismatch: ${y}`)
+  }
+})
+
+test('Vision FileRegion validates in messaging v2 and is rejected as PointCoordinates', () => {
+  const validateFileRegion = ajv.getSchema(
+    'https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/FileRegion',
+  )
+  assert.ok(validateFileRegion, 'Missing messaging v2 FileRegion validator')
+  assert.equal(validateFileRegion(conformance.visionRegionSample), true)
+  assertRejected('PointCoordinates', conformance.visionRegionSample, 'Vision FileRegion')
+})
+
+test('rejected problem examples conform to RFC 9457 Problem schema and non-disclosing codes', () => {
+  const problemCodes = new Set(annotationsSchema.$defs.ProblemCode.enum)
+  assert.equal(problemCodes.has('wrong_project_target'), false)
+  assert.ok(problemCodes.has('resource_not_found'))
+  assert.ok(problemCodes.has('wrong_version_target'))
+  assert.ok(problemCodes.has('target_not_annotatable_image'))
+
+  for (const entry of conformance.rejectedProblems) {
+    assertValid('Problem', entry.problem, entry.scenario)
+    assert.ok(entry.problem.status >= 400 && entry.problem.status < 500, entry.scenario)
+  }
+})
