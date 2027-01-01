@@ -44,10 +44,10 @@ Go commits an immutable `InvokeServiceSetupCommand` containing `schemaVersion: 2
 The worker derives `commandId`, `mode`, and `input` from trusted Mastra `RequestContext`, never from model arguments or thread IDs. On every `readSetupSource` call, Go checks in order:
 
 1. Worker Bearer credential (`401 worker_authentication_required` with `WWW-Authenticate: Bearer`).
-2. Strict wire shape (`400 invalid_request`; rejects `CommissionAgent`, `SchedulingAssistant`, `fallbackToLatest`, caller-supplied `quote`, or unknown properties).
+2. Strict wire shape (`400 invalid_request`; rejects `CommissionAgent`, `SchedulingAssistant`, `fallbackToLatest`, caller-supplied `quote`, unknown properties, and schema-disallowed locator paths before locator checking).
 3. Immutable binding and Workspace scope (`403 setup_access_denied` non-disclosing on foreign Workspace, mismatched `commandId` or `setupRunId`, wrong mode, mismatched `destination`, unpermitted source kind, or wrong source `revision`).
 4. Active run freshness (`409 stale_setup_run` when superseded, cancelled, completed, failed, or discarded).
-5. Locator allowlist (`422 invalid_setup_source_locator` for missing, out-of-bounds, or forbidden locators including `privatePolicyGuidance`, `serviceAgentGuidance`, `agentGuidance`, `quote_only`, credentials, or tokens).
+5. Locator allowlist (`422 invalid_setup_source_locator` for schema-valid locators that are missing, out-of-bounds, or target forbidden fields such as `privatePolicyGuidance`, `serviceAgentGuidance`, `agentGuidance`, `quote_only`, credentials, or tokens).
 
 All denials across `400`, `401`, `403`, `409`, and `422` are non-disclosing and authorize zero inference retries.
 
