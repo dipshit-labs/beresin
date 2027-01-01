@@ -11,6 +11,7 @@ const readJson = (path, base = import.meta.url) =>
 
 const agreementSchema = readJson('./schemas/agreement.schema.json')
 const lexicalTermsSchema = readJson('../../service-authoring/v2/schemas/lexical-terms.schema.json')
+const proposalSchema = readJson('../../proposal/v2/schemas/proposal.schema.json')
 const serviceAuthoringSchema = readJson(
   '../../service-authoring/v2/schemas/service-authoring.schema.json',
 )
@@ -34,6 +35,11 @@ ajv.addSchema(serviceAuthoringSchema)
 ajv.addSchema(
   serviceAuthoringSchema,
   'https://schemas.beresin.example/service-authoring/v2/schemas/service-authoring.schema.json',
+)
+ajv.addSchema(proposalSchema)
+ajv.addSchema(
+  proposalSchema,
+  'https://schemas.beresin.example/proposal/v2/schemas/proposal.schema.json',
 )
 ajv.addSchema(agreementSchema)
 
@@ -206,10 +212,18 @@ function buildWorld() {
           dated: true,
           expiresAt: '2027-01-07T09:00:00Z',
           status: 'Superseded',
+          ref: {
+            commissionId: ids.commissionDated,
+            kind: 'ProposalVersion',
+            proposalId: ids.proposalDated,
+            proposalVersionId: ids.proposalVersionV1,
+            version: 1,
+          },
         },
         [ids.proposalVersionV2]: {
           dated: true,
           expiresAt: '2027-01-08T09:00:00Z',
+          ref: fixtures.proposalVersionRefV2,
           status: 'Valid',
         },
       },
@@ -224,8 +238,16 @@ function buildWorld() {
       legacyOrigin: 'v1_explicit_cutover',
       projectCount: 1,
       status: 'Agreed',
-      versions: {},
       workspaceId: ids.workspaceA,
+      versions: {
+        [ids.legacyProposalVersionV1]: {
+          dated: false,
+          expiresAt: '2026-12-25T09:00:00Z',
+          legacyV1: true,
+          ref: fixtures.legacyProposalVersionRefV1,
+          status: 'Accepted',
+        },
+      },
     },
     [ids.commissionLegacyIsolated]: {
       agreementCount: 0,
@@ -255,6 +277,7 @@ function buildWorld() {
         [ids.proposalVersionUndatedV1]: {
           dated: false,
           expiresAt: '2027-01-10T09:00:00Z',
+          ref: fixtures.proposalVersionRefUndated,
           status: 'Valid',
         },
       },
@@ -320,13 +343,20 @@ function authorize(actor, commission, operation) {
 
 function evaluateRead(entry, commission) {
   if (entry.operation === 'read_client_commission') {
+    const nowMs = Date.parse(entry.now)
+    assert.ok(Number.isFinite(nowMs), `Missing explicit clock 'now' for ${entry.name}`)
     const actionable =
       commission.status === 'Open'
-        ? (Object.entries(commission.versions).find(([, v]) => v.status === 'Valid')?.[0] ?? null)
+        ? (Object.entries(commission.versions).find(
+            ([, v]) => v.status === 'Valid' && nowMs < Date.parse(v.expiresAt),
+          )?.[0] ?? null)
         : null
     const extra =
       commission.legacyOrigin === 'v1_explicit_cutover'
-        ? { legacyOrigin: commission.legacyOrigin }
+        ? {
+            legacyOrigin: commission.legacyOrigin,
+            preservedProposalVersionIds: Object.keys(commission.versions),
+          }
         : { actionableProposalVersionId: actionable }
     return { httpStatus: 200, projection: 'client', ...extra }
   }
@@ -446,6 +476,16 @@ function evaluateCase(entry) {
   if (!version) return { code: 'not_found', httpStatus: 404 }
 
   if (
+    entry.target.bodyCommissionId !== version.ref.commissionId ||
+    entry.target.bodyProposalVersionId !== version.ref.proposalVersionId ||
+    entry.target.bodyProposalId !== version.ref.proposalId ||
+    entry.target.bodyVersion !== version.ref.version ||
+    (entry.target.bodyProposalVersionKind !== undefined &&
+      entry.target.bodyProposalVersionKind !== version.ref.kind)
+  ) {
+    return { code: 'invalid_request', httpStatus: 400 }
+  }
+  if (
     entry.operation === 'accept_proposal' &&
     commission.status === 'Agreed' &&
     version.status === 'Accepted'
@@ -488,7 +528,18 @@ function stepSendV3(commission) {
   if (commission.status !== 'Open') return { code: 'commission_not_open', status: 409 }
   const v3Id = '30000000-0000-4000-8000-000000000604'
   commission.versions[ids.proposalVersionV2].status = 'Superseded'
-  commission.versions[v3Id] = { dated: true, expiresAt: '2027-01-09T09:00:00Z', status: 'Valid' }
+  commission.versions[v3Id] = {
+    dated: true,
+    expiresAt: '2027-01-09T09:00:00Z',
+    status: 'Valid',
+    ref: {
+      commissionId: ids.commissionDated,
+      kind: 'ProposalVersion',
+      proposalId: ids.proposalDated,
+      proposalVersionId: v3Id,
+      version: 3,
+    },
+  }
   commission.hold = {
     expiresAt: '2027-01-09T09:00:00Z',
     proposalVersionId: v3Id,
@@ -497,11 +548,16 @@ function stepSendV3(commission) {
   return { code: null, status: 201 }
 }
 
+const SERIALIZED_NOW_MS = Date.parse('2027-01-06T09:00:00Z')
+
 function stepDeclineV2(commission) {
   const v2 = commission.versions[ids.proposalVersionV2]
-  if (v2.status === 'Declined') return { code: 'proposal_version_declined', status: 409 }
+  const rejected = rejectNonActionableVersion(commission, v2, SERIALIZED_NOW_MS)
+  if (rejected) return { code: rejected.code, status: rejected.httpStatus }
   v2.status = 'Declined'
-  commission.hold.status = 'Released'
+  if (commission.hold && commission.hold.status === 'Active') {
+    commission.hold.status = 'Released'
+  }
   return { code: null, status: 200 }
 }
 
@@ -710,6 +766,38 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
     fixtures.frozenTermsDatedV2,
     'leaked effectivePolicyRef/sourcePolicyRef on client terms',
   )
+  assertValid('ClientTermsProjection', fixtures.clientTermsDatedV2, 'dated client terms')
+  assertValid('ClientTermsProjection', fixtures.clientTermsUndated, 'undated client terms')
+  assert.equal(
+    fixtures.clientTermsDatedV2.offerTerms.scope,
+    'Three editorial spot illustrations for the Q1 feature article.',
+  )
+  assert.ok(fixtures.clientTermsDatedV2.offerTerms.deliverables.length >= 1)
+  assert.notEqual(fixtures.clientTermsDatedV2.offerTerms.extraRevisionPrice, null)
+  const { offerTerms: _omittedOfferTerms, ...clientTermsWithoutOffer } = fixtures.clientTermsDatedV2
+  assertInvalid('ClientTermsProjection', clientTermsWithoutOffer, 'client terms missing offerTerms')
+
+  assertValid('LegacyClientTermsProjection', fixtures.legacyClientTermsV1, 'v1 legacy client terms')
+  assertInvalid(
+    'LegacyClientTermsProjection',
+    { ...fixtures.legacyClientTermsV1, serviceRevision: 1 },
+    'legacy terms with invented serviceRevision',
+  )
+  assertInvalid(
+    'LegacyClientTermsProjection',
+    { ...fixtures.legacyClientTermsV1, frozenAt: '2026-12-20T09:00:00Z' },
+    'legacy terms with invented frozenAt',
+  )
+  assertInvalid(
+    'LegacyClientTermsProjection',
+    { ...fixtures.legacyClientTermsV1, baseEstimatedTurnaroundWorkingDays: 5 },
+    'legacy terms with invented base turnaround',
+  )
+  assertInvalid(
+    'LegacyClientTermsProjection',
+    { ...fixtures.legacyClientTermsV1, totalEstimatedTurnaroundWorkingDays: 5 },
+    'legacy terms with invented total turnaround',
+  )
 
   const clientProposalView = {
     agreementDates: { deliveryDate: '2027-01-19', startDate: '2027-01-11' },
@@ -792,6 +880,42 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
     },
     'inconsistent availableActions',
   )
+  const legacyClientProposalView = {
+    agreementDates: null,
+    expiresAt: '2026-12-25T09:00:00Z',
+    ref: fixtures.legacyProposalVersionRefV1,
+    sentAt: '2026-12-22T09:00:00Z',
+    status: 'Accepted',
+    terms: fixtures.legacyClientTermsV1,
+  }
+  assertValid('ClientProposalVersionView', legacyClientProposalView, 'legacy v1 proposal view')
+  const cutoverClientCommission = {
+    activeView: 'client',
+    agreement: null,
+    clientAccountId: ids.clientAccount,
+    commissionId: ids.commissionLegacyCutover,
+    createdAt: '2026-12-20T09:00:00Z',
+    files: [],
+    latestProposalVersion: legacyClientProposalView,
+    legacyAccess: { guestTokenAccepted: false, origin: 'v1_explicit_cutover' },
+    project: null,
+    proposalHistory: [legacyClientProposalView],
+    stableUrl: `/commissions/${ids.commissionLegacyCutover}`,
+    status: 'Agreed',
+    updatedAt: '2026-12-23T09:00:00Z',
+    availableActions: {
+      actionableProposalVersionId: null,
+      canAcceptProposal: false,
+      canDeclineProposal: false,
+      canRequestChanges: false,
+    },
+  }
+  assertValid(
+    'PrivateCommissionClientView',
+    cutoverClientCommission,
+    'cutover-bound client commission with preserved v1 history',
+  )
+  assert.deepEqual(findForbiddenKeys(cutoverClientCommission), [])
 
   assertValid('PrivateCommissionDesignerView', {
     activeView: 'designer',

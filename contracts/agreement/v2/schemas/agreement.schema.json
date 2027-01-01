@@ -161,9 +161,10 @@
         "resolvedTerms",
         "offeredTotal",
         "baseEstimatedTurnaroundWorkingDays",
-        "totalEstimatedTurnaroundWorkingDays"
+        "totalEstimatedTurnaroundWorkingDays",
+        "offerTerms"
       ],
-      "description": "Client-safe projection of FrozenProposalTermsSnapshot. Omits effectivePolicyRef and uses PublicResolvedLexicalTermsDocument so internal ServicePolicy references are never disclosed to Clients.",
+      "description": "Client-safe projection of FrozenProposalTermsSnapshot paired with the complete canonical ProposalOfferTerms from #190. Omits effectivePolicyRef and uses PublicResolvedLexicalTermsDocument so internal ServicePolicy references are never disclosed to Clients.",
       "properties": {
         "proposalVersionId": {
           "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
@@ -200,6 +201,114 @@
         },
         "totalEstimatedTurnaroundWorkingDays": {
           "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "offerTerms": {
+          "$ref": "../../../proposal/v2/schemas/proposal.schema.json#/$defs/ProposalOfferTerms"
+        }
+      }
+    },
+    "LegacyClientTermsProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "proposalVersionId",
+        "commissionId",
+        "serviceId",
+        "serviceRevision",
+        "frozenAt",
+        "offeredTotal",
+        "scope",
+        "deliverables",
+        "milestoneLabels",
+        "includedRevisionCount",
+        "extraRevisionPrice",
+        "offeredUsageRights",
+        "usageRightsTerms",
+        "termsText",
+        "baseEstimatedTurnaroundWorkingDays",
+        "totalEstimatedTurnaroundWorkingDays"
+      ],
+      "description": "Client-safe projection for preserved v1 Proposal Version rows after explicit cutover binding. Maps v1 proposal_versions.terms (DraftTerms) and commissions.service_id without fabricating v2 snapshot metadata. Sources: proposalVersionId from proposal_versions.id; commissionId from proposal_versions.commission_id; serviceId from commissions.service_id; offeredTotal from { currency, amount }; scope, deliverables, milestoneLabels, includedRevisionCount, extraRevisionPrice (Money or null), offeredUsageRights (from usageRights: Personal or Commercial), usageRightsTerms, and termsText (from terms plain text) from proposal_versions.terms. Fields absent in v1 (serviceRevision, frozenAt, baseEstimatedTurnaroundWorkingDays, totalEstimatedTurnaroundWorkingDays) are always null.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "LegacyV1ClientTerms"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "type": "null"
+        },
+        "frozenAt": {
+          "type": "null"
+        },
+        "offeredTotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "deliverables": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "milestoneLabels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "includedRevisionCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "extraRevisionPrice": {
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+            },
+            { "type": "null" }
+          ]
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "enum": ["Personal", "Commercial"]
+        },
+        "usageRightsTerms": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            { "type": "null" }
+          ]
+        },
+        "termsText": {
+          "type": "string"
+        },
+        "baseEstimatedTurnaroundWorkingDays": {
+          "type": "null"
+        },
+        "totalEstimatedTurnaroundWorkingDays": {
+          "type": "null"
         }
       }
     },
@@ -257,7 +366,10 @@
           "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
         },
         "terms": {
-          "$ref": "#/$defs/ClientTermsProjection"
+          "oneOf": [
+            { "$ref": "#/$defs/ClientTermsProjection" },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
         },
         "decline": {
           "$ref": "#/$defs/ProposalDeclineRecord"
@@ -337,7 +449,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["proposalVersion"],
-      "description": "Exact-version Client acceptance request. Path commissionId and proposalVersionId must match proposalVersion.commissionId and proposalVersion.proposalVersionId.",
+      "description": "Exact-version Client acceptance request. Path commissionId and proposalVersionId must match proposalVersion.commissionId and proposalVersion.proposalVersionId, and the full proposalVersion reference (kind, proposalId, proposalVersionId, commissionId, and version) must match the locked Proposal Version.",
       "properties": {
         "proposalVersion": {
           "$ref": "#/$defs/ProposalVersionRef"
