@@ -1,0 +1,1347 @@
+{
+  "description": "Fictional conformance examples for issue #194 under Module #78. Covers authorized Designer/Client projections, Citation inspection, superseded sources, partial replies, fresh reply runs, bypass/close/replace, late events, invalid citations, policy-only fee suggestions, required confirmations, off-platform attribution, Service basis preservation, and non-disclosing denials.",
+  "ids": {
+    "workspaceId": "20000000-0000-4000-8000-000000000001",
+    "commissionId": "20000000-0000-4000-8000-000000000002",
+    "serviceId": "20000000-0000-4000-8000-000000000003",
+    "briefId": "20000000-0000-4000-8000-000000000010",
+    "policyId": "20000000-0000-4000-8000-000000000003",
+    "workspaceDefaultPolicyId": "20000000-0000-4000-8000-000000000011",
+    "fileId": "20000000-0000-4000-8000-000000000012",
+    "instructionId": "20000000-0000-4000-8000-000000000005",
+    "internalNoteId": "20000000-0000-4000-8000-000000000013",
+    "quoteCalcId": "60000000-0000-4000-8000-000000000001",
+    "scheduleCalcId": "60000000-0000-4000-8000-000000000002",
+    "run1Id": "30000000-0000-4000-8000-000000000001",
+    "cmd1Id": "10000000-0000-4000-8000-000000000001",
+    "run2Id": "30000000-0000-4000-8000-000000000002",
+    "cmd2Id": "10000000-0000-4000-8000-000000000002",
+    "run3Id": "30000000-0000-4000-8000-000000000003",
+    "cmd3Id": "10000000-0000-4000-8000-000000000003",
+    "round1Id": "20000000-0000-4000-8000-000000000004",
+    "round2Id": "20000000-0000-4000-8000-000000000020",
+    "round3Id": "20000000-0000-4000-8000-000000000021",
+    "q1Id": "50000000-0000-4000-8000-000000000001",
+    "q2Id": "50000000-0000-4000-8000-000000000002",
+    "q3Id": "50000000-0000-4000-8000-000000000003",
+    "q4Id": "50000000-0000-4000-8000-000000000004",
+    "q5Id": "50000000-0000-4000-8000-000000000005"
+  },
+  "designerProjectionValid": {
+    "workspaceId": "20000000-0000-4000-8000-000000000001",
+    "commissionId": "20000000-0000-4000-8000-000000000002",
+    "commissionStatus": "open",
+    "serviceBasis": {
+      "commissionId": "20000000-0000-4000-8000-000000000002",
+      "submittedBasis": {
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000003",
+          "revision": 4
+        }
+      },
+      "activeBasis": {
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "effectivePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000003",
+          "revision": 4
+        }
+      },
+      "latestServiceRevision": 5,
+      "rebaseAvailable": true,
+      "rebaseHistory": []
+    },
+    "autonomousRoundUsed": true,
+    "pendingClarificationId": "20000000-0000-4000-8000-000000000021",
+    "orderedCommittedReplies": [
+      {
+        "clarificationId": "20000000-0000-4000-8000-000000000004",
+        "replyRevision": 1
+      }
+    ],
+    "activeRun": {
+      "runId": "30000000-0000-4000-8000-000000000002",
+      "commandId": "10000000-0000-4000-8000-000000000002",
+      "status": "completed",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "draftRevision": 2,
+        "replies": [
+          {
+            "clarificationId": "20000000-0000-4000-8000-000000000004",
+            "replyRevision": 1
+          }
+        ],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000005",
+            "revision": 1
+          }
+        ],
+        "selectedSources": [
+          {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000003",
+            "revision": 4
+          },
+          {
+            "kind": "File",
+            "id": "20000000-0000-4000-8000-000000000012",
+            "revision": 1
+          },
+          {
+            "kind": "InternalNote",
+            "id": "20000000-0000-4000-8000-000000000013",
+            "revision": 1
+          }
+        ],
+        "autonomousRoundAvailable": false
+      },
+      "language": "id",
+      "startedAt": "2026-12-28T09:10:00+07:00",
+      "finishedAt": "2026-12-28T09:10:04+07:00"
+    },
+    "runs": [
+      {
+        "runId": "30000000-0000-4000-8000-000000000001",
+        "commandId": "10000000-0000-4000-8000-000000000001",
+        "status": "waiting_clarification",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000001",
+          "commissionId": "20000000-0000-4000-8000-000000000002",
+          "runId": "30000000-0000-4000-8000-000000000001",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000003",
+          "serviceRevision": 4,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [],
+          "autonomousRoundAvailable": true
+        },
+        "language": "id",
+        "startedAt": "2026-12-28T09:00:00+07:00",
+        "finishedAt": "2026-12-28T09:00:02+07:00"
+      },
+      {
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "commandId": "10000000-0000-4000-8000-000000000002",
+        "status": "completed",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000001",
+          "commissionId": "20000000-0000-4000-8000-000000000002",
+          "runId": "30000000-0000-4000-8000-000000000002",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000003",
+          "serviceRevision": 4,
+          "draftRevision": 2,
+          "replies": [
+            {
+              "clarificationId": "20000000-0000-4000-8000-000000000004",
+              "replyRevision": 1
+            }
+          ],
+          "instructionRefs": [
+            {
+              "kind": "DesignerInstruction",
+              "id": "20000000-0000-4000-8000-000000000005",
+              "revision": 1
+            }
+          ],
+          "selectedSources": [
+            {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000003",
+              "revision": 4
+            },
+            {
+              "kind": "File",
+              "id": "20000000-0000-4000-8000-000000000012",
+              "revision": 1
+            },
+            {
+              "kind": "InternalNote",
+              "id": "20000000-0000-4000-8000-000000000013",
+              "revision": 1
+            }
+          ],
+          "autonomousRoundAvailable": false
+        },
+        "language": "id",
+        "startedAt": "2026-12-28T09:10:00+07:00",
+        "finishedAt": "2026-12-28T09:10:04+07:00"
+      }
+    ],
+    "latestResult": {
+      "runId": "30000000-0000-4000-8000-000000000002",
+      "commandId": "10000000-0000-4000-8000-000000000002",
+      "boundSources": [
+        {
+          "source": {
+            "kind": "Brief",
+            "id": "20000000-0000-4000-8000-000000000010",
+            "revision": 1
+          },
+          "freshness": "current",
+          "attribution": {
+            "actor": "client",
+            "platformRecorded": true
+          },
+          "explicitCorrection": false,
+          "reanalysisRecommended": false
+        },
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000003",
+            "revision": 4
+          },
+          "freshness": "superseded",
+          "latestRevision": 5,
+          "attribution": {
+            "actor": "designer",
+            "platformRecorded": true
+          },
+          "explicitCorrection": false,
+          "reanalysisRecommended": true
+        },
+        {
+          "source": {
+            "kind": "ClarificationReply",
+            "id": "20000000-0000-4000-8000-000000000004",
+            "revision": 1
+          },
+          "freshness": "current",
+          "attribution": {
+            "actor": "client",
+            "platformRecorded": true
+          },
+          "explicitCorrection": false,
+          "reanalysisRecommended": false
+        },
+        {
+          "source": {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000005",
+            "revision": 1
+          },
+          "freshness": "current",
+          "attribution": {
+            "actor": "designer",
+            "platformRecorded": false,
+            "note": "Client mentioned possible sponsorship over chat; recorded by Designer."
+          },
+          "explicitCorrection": false,
+          "reanalysisRecommended": false
+        },
+        {
+          "source": {
+            "kind": "InternalNote",
+            "id": "20000000-0000-4000-8000-000000000013",
+            "revision": 1
+          },
+          "freshness": "current",
+          "attribution": {
+            "actor": "designer",
+            "platformRecorded": true
+          },
+          "explicitCorrection": false,
+          "reanalysisRecommended": false
+        },
+        {
+          "source": {
+            "kind": "ScheduleCalculation",
+            "id": "60000000-0000-4000-8000-000000000002"
+          },
+          "freshness": "current",
+          "attribution": {
+            "actor": "system",
+            "platformRecorded": true
+          },
+          "explicitCorrection": false,
+          "reanalysisRecommended": false
+        }
+      ],
+      "citations": [
+        {
+          "citationId": "80000000-0000-4000-8000-000000000001",
+          "citation": {
+            "source": {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000010",
+              "revision": 1
+            },
+            "locator": {
+              "kind": "Field",
+              "pointer": "/intendedUse"
+            }
+          },
+          "verificationStatus": "verified",
+          "sourceFreshness": "current",
+          "attribution": {
+            "actor": "client",
+            "platformRecorded": true
+          },
+          "verifiedSnapshot": {
+            "kind": "Field",
+            "pointer": "/intendedUse",
+            "value": "Buat jualan kopi kemasan dan materi iklan berbayar jika sponsorship jadi."
+          },
+          "reanalysisRecommended": false
+        },
+        {
+          "citationId": "80000000-0000-4000-8000-000000000002",
+          "citation": {
+            "source": {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000003",
+              "revision": 4
+            },
+            "locator": {
+              "kind": "Block",
+              "blockId": "90000000-0000-4000-8000-000000000001",
+              "quote": "Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom."
+            }
+          },
+          "verificationStatus": "historical_superseded",
+          "sourceFreshness": "superseded",
+          "latestSourceRevision": 5,
+          "attribution": {
+            "actor": "designer",
+            "platformRecorded": true
+          },
+          "verifiedSnapshot": {
+            "kind": "Block",
+            "blockId": "90000000-0000-4000-8000-000000000001",
+            "quote": "Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom.",
+            "passage": "Untuk pemakaian kampanye berbayar, berlaku Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom."
+          },
+          "reanalysisRecommended": true
+        },
+        {
+          "citationId": "80000000-0000-4000-8000-000000000003",
+          "citation": {
+            "source": {
+              "kind": "ScheduleCalculation",
+              "id": "60000000-0000-4000-8000-000000000002"
+            },
+            "locator": {
+              "kind": "CalculationLine",
+              "pointer": "/dates/earliestFeasibleDeliveryDate"
+            }
+          },
+          "verificationStatus": "verified",
+          "sourceFreshness": "current",
+          "attribution": {
+            "actor": "system",
+            "platformRecorded": true
+          },
+          "verifiedSnapshot": {
+            "kind": "CalculationLine",
+            "pointer": "/dates/earliestFeasibleDeliveryDate",
+            "value": "2027-01-12"
+          },
+          "reanalysisRecommended": false
+        },
+        {
+          "citationId": "80000000-0000-4000-8000-000000000004",
+          "citation": {
+            "source": {
+              "kind": "ClarificationReply",
+              "id": "20000000-0000-4000-8000-000000000004",
+              "revision": 1
+            },
+            "locator": {
+              "kind": "Field",
+              "pointer": "/answers/0/text"
+            }
+          },
+          "verificationStatus": "verified",
+          "sourceFreshness": "current",
+          "attribution": {
+            "actor": "client",
+            "platformRecorded": true
+          },
+          "verifiedSnapshot": {
+            "kind": "Field",
+            "pointer": "/answers/0/text",
+            "value": "Ya, kemasan retail wajib siap launching 12 Januari 2027."
+          },
+          "reanalysisRecommended": false
+        },
+        {
+          "citationId": "80000000-0000-4000-8000-000000000005",
+          "citation": {
+            "source": {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000010",
+              "revision": 1
+            },
+            "locator": {
+              "kind": "Field",
+              "pointer": "/mandatoryDeadlines"
+            }
+          },
+          "verificationStatus": "verified",
+          "sourceFreshness": "current",
+          "attribution": {
+            "actor": "client",
+            "platformRecorded": true
+          },
+          "verifiedSnapshot": {
+            "kind": "Field",
+            "pointer": "/mandatoryDeadlines",
+            "value": ["2027-01-08", "2027-01-12"]
+          },
+          "reanalysisRecommended": false
+        },
+        {
+          "citationId": "80000000-0000-4000-8000-000000000006",
+          "citation": {
+            "source": {
+              "kind": "File",
+              "id": "20000000-0000-4000-8000-000000000012",
+              "revision": 1
+            },
+            "locator": {
+              "kind": "FileRegion",
+              "left": 0.1,
+              "top": 0.15,
+              "right": 0.6,
+              "bottom": 0.7
+            }
+          },
+          "verificationStatus": "verified",
+          "sourceFreshness": "current",
+          "attribution": {
+            "actor": "client",
+            "platformRecorded": true
+          },
+          "verifiedSnapshot": {
+            "kind": "FileRegion",
+            "left": 0.1,
+            "top": 0.15,
+            "right": 0.6,
+            "bottom": 0.7,
+            "observationLabel": "Mockup label kopi kemasan pouch."
+          },
+          "reanalysisRecommended": false
+        }
+      ],
+      "findings": [
+        {
+          "findingId": "81000000-0000-4000-8000-000000000001",
+          "kind": "Fact",
+          "authority": "grounded_fact",
+          "text": "Client menyatakan penggunaan untuk jualan kopi kemasan retail.",
+          "citationIds": [
+            "80000000-0000-4000-8000-000000000001",
+            "80000000-0000-4000-8000-000000000004"
+          ],
+          "createsCommitment": false,
+          "createsHold": false
+        },
+        {
+          "findingId": "81000000-0000-4000-8000-000000000002",
+          "kind": "Calculation",
+          "authority": "deterministic_calculation",
+          "text": "Tanggal pengiriman paling awal yang layak menurut kalkulasi Go adalah 2027-01-12.",
+          "citationIds": ["80000000-0000-4000-8000-000000000003"],
+          "createsCommitment": false,
+          "createsHold": false
+        },
+        {
+          "findingId": "81000000-0000-4000-8000-000000000003",
+          "kind": "Suggestion",
+          "authority": "advice_only",
+          "text": "Kebijakan Service revisi 4 mencatat biaya lisensi iklan berbayar Rp250.000 sebagai item kustom. Konfirmasi manual sebelum masuk ke total Quote.",
+          "citationIds": ["80000000-0000-4000-8000-000000000002"],
+          "createsCommitment": false,
+          "createsHold": false
+        },
+        {
+          "findingId": "81000000-0000-4000-8000-000000000004",
+          "kind": "Suggestion",
+          "authority": "advice_only",
+          "text": "Pertimbangkan meminta contoh format cetak sebelum memulai revisi akhir.",
+          "citationIds": [],
+          "createsCommitment": false,
+          "createsHold": false
+        }
+      ],
+      "unknowns": [
+        {
+          "unknownId": "82000000-0000-4000-8000-000000000001",
+          "topic": "UsageRights",
+          "description": "Penggunaan iklan berbayar masih bersyarat pada sponsorship mendatang.",
+          "state": "conditional",
+          "materialForCurrentWork": true,
+          "citationIds": ["80000000-0000-4000-8000-000000000001"]
+        },
+        {
+          "unknownId": "82000000-0000-4000-8000-000000000002",
+          "topic": "Deadline",
+          "description": "Dua tenggat wajib bertentangan: 2027-01-08 dan 2027-01-12.",
+          "state": "conflicting",
+          "materialForCurrentWork": true,
+          "citationIds": ["80000000-0000-4000-8000-000000000005"]
+        }
+      ],
+      "suggestedQuestions": [
+        {
+          "questionId": "50000000-0000-4000-8000-000000000003",
+          "text": "Apakah iklan berbayar termasuk ruang lingkup saat ini atau menunggu sponsorship?",
+          "visibility": "private_until_sent",
+          "linkedUnknownIds": ["82000000-0000-4000-8000-000000000001"]
+        }
+      ],
+      "changeGroups": [
+        {
+          "changeGroupId": "70000000-0000-4000-8000-000000000001",
+          "dependsOn": [],
+          "terms": {
+            "usageRights": {
+              "kind": "Commercial",
+              "terms": "Kemasan retail kopi tanpa iklan berbayar sampai dikonfirmasi."
+            }
+          }
+        }
+      ],
+      "policyOnlyFeeSuggestions": [
+        {
+          "suggestionId": "83000000-0000-4000-8000-000000000001",
+          "findingId": "81000000-0000-4000-8000-000000000003",
+          "feeKind": "documented_policy_fee",
+          "suggestedAmount": {
+            "amount": 250000,
+            "currency": "IDR"
+          },
+          "includedInQuoteTotal": false,
+          "requiresDesignerCustomItemConfirmation": true,
+          "citationIds": ["80000000-0000-4000-8000-000000000002"]
+        },
+        {
+          "suggestionId": "83000000-0000-4000-8000-000000000002",
+          "findingId": "81000000-0000-4000-8000-000000000004",
+          "feeKind": "undocumented_fee_issue",
+          "includedInQuoteTotal": false,
+          "requiresDesignerCustomItemConfirmation": true,
+          "citationIds": []
+        }
+      ],
+      "requiredActions": [
+        {
+          "requiredActionId": "84000000-0000-4000-8000-000000000001",
+          "kind": "conflicting_mandatory_dates",
+          "advisoryOnly": false,
+          "blocksProposalSend": true,
+          "resolutionMode": "client_reply_or_explicit_offered_terms",
+          "impliesClientConsent": false,
+          "description": "Tetapkan tanggal pengiriman final karena dua tenggat wajib bertentangan (2027-01-08 vs 2027-01-12).",
+          "citationIds": ["80000000-0000-4000-8000-000000000005"]
+        },
+        {
+          "requiredActionId": "84000000-0000-4000-8000-000000000002",
+          "kind": "usage_rights_mismatch",
+          "advisoryOnly": false,
+          "blocksProposalSend": true,
+          "resolutionMode": "m09_explicit_confirmation",
+          "impliesClientConsent": false,
+          "description": "Intended Use mencakup iklan berbayar bersyarat sementara Usage Rights yang ditawarkan lebih sempit.",
+          "citationIds": ["80000000-0000-4000-8000-000000000001"]
+        }
+      ],
+      "quoteRef": {
+        "kind": "QuoteCalculation",
+        "id": "60000000-0000-4000-8000-000000000001"
+      },
+      "scheduleRef": {
+        "kind": "ScheduleCalculation",
+        "id": "60000000-0000-4000-8000-000000000002"
+      }
+    },
+    "clarifications": [
+      {
+        "clarificationId": "20000000-0000-4000-8000-000000000004",
+        "roundNumber": 1,
+        "sender": "commission_agent",
+        "status": "answered",
+        "originRunId": "30000000-0000-4000-8000-000000000001",
+        "originCommandId": "10000000-0000-4000-8000-000000000001",
+        "language": "id",
+        "askedAt": "2026-12-28T09:00:02+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000001",
+            "order": 0,
+            "origin": "commission_agent",
+            "text": "Apakah desain akan dipakai untuk kemasan retail saja atau juga iklan berbayar?"
+          },
+          {
+            "questionId": "50000000-0000-4000-8000-000000000002",
+            "order": 1,
+            "origin": "commission_agent",
+            "text": "Jika iklan berbayar berlaku, berapa lama durasi kampanyenya?"
+          }
+        ],
+        "replyRevision": 1,
+        "repliedAt": "2026-12-28T09:09:59+07:00",
+        "answers": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000001",
+            "text": "Ya, kemasan retail wajib siap launching 12 Januari 2027."
+          }
+        ],
+        "unansweredQuestionIds": ["50000000-0000-4000-8000-000000000002"],
+        "disposition": {
+          "kind": "answered",
+          "actor": "client",
+          "actedAt": "2026-12-28T09:09:59+07:00",
+          "replyRevision": 1,
+          "triggeredRunId": "30000000-0000-4000-8000-000000000002",
+          "triggeredCommandId": "10000000-0000-4000-8000-000000000002"
+        },
+        "createsCommitment": false,
+        "impliesClientConsent": false
+      },
+      {
+        "clarificationId": "20000000-0000-4000-8000-000000000020",
+        "roundNumber": 2,
+        "sender": "designer",
+        "status": "bypassed",
+        "language": "id",
+        "askedAt": "2026-12-28T10:00:00+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000004",
+            "order": 0,
+            "origin": "designer_edited",
+            "basedOnSuggestedQuestionId": "50000000-0000-4000-8000-000000000003",
+            "text": "Apakah iklan berbayar dipakai tahun ini?"
+          }
+        ],
+        "disposition": {
+          "kind": "bypassed",
+          "actor": "designer",
+          "actedAt": "2026-12-28T10:15:00+07:00",
+          "reason": "Pertanyaan kurang spesifik, diganti dengan pertanyaan tenggat dan iklan.",
+          "replacedByClarificationId": "20000000-0000-4000-8000-000000000021"
+        },
+        "createsCommitment": false,
+        "impliesClientConsent": false
+      },
+      {
+        "clarificationId": "20000000-0000-4000-8000-000000000021",
+        "roundNumber": 3,
+        "sender": "designer",
+        "status": "pending",
+        "language": "id",
+        "askedAt": "2026-12-28T10:16:00+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000005",
+            "order": 0,
+            "origin": "designer_authored",
+            "text": "Mohon konfirmasi tanggal wajib antara 8 Januari atau 12 Januari 2027 serta status iklan berbayar."
+          }
+        ],
+        "createsCommitment": false,
+        "impliesClientConsent": false
+      }
+    ],
+    "newerServiceRevisionAvailable": true,
+    "proposalSendCoupledToInference": false,
+    "draftSummary": {
+      "draftRevision": 2,
+      "manuallyEdited": true,
+      "hasUnappliedCandidate": false,
+      "impliesClientConsent": false
+    }
+  },
+  "clientProjectionValid": {
+    "commissionId": "20000000-0000-4000-8000-000000000002",
+    "commissionStatus": "open",
+    "pendingClarification": {
+      "clarificationId": "20000000-0000-4000-8000-000000000021",
+      "roundNumber": 3,
+      "status": "pending",
+      "language": "id",
+      "askedAt": "2026-12-28T10:16:00+07:00",
+      "questions": [
+        {
+          "questionId": "50000000-0000-4000-8000-000000000005",
+          "order": 0,
+          "text": "Mohon konfirmasi tanggal wajib antara 8 Januari atau 12 Januari 2027 serta status iklan berbayar."
+        }
+      ]
+    },
+    "clarificationHistory": [
+      {
+        "clarificationId": "20000000-0000-4000-8000-000000000004",
+        "roundNumber": 1,
+        "status": "answered",
+        "language": "id",
+        "askedAt": "2026-12-28T09:00:02+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000001",
+            "order": 0,
+            "text": "Apakah desain akan dipakai untuk kemasan retail saja atau juga iklan berbayar?"
+          },
+          {
+            "questionId": "50000000-0000-4000-8000-000000000002",
+            "order": 1,
+            "text": "Jika iklan berbayar berlaku, berapa lama durasi kampanyenya?"
+          }
+        ],
+        "replyRevision": 1,
+        "repliedAt": "2026-12-28T09:09:59+07:00",
+        "answers": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000001",
+            "text": "Ya, kemasan retail wajib siap launching 12 Januari 2027."
+          }
+        ],
+        "unansweredQuestionIds": ["50000000-0000-4000-8000-000000000002"]
+      },
+      {
+        "clarificationId": "20000000-0000-4000-8000-000000000020",
+        "roundNumber": 2,
+        "status": "bypassed",
+        "language": "id",
+        "askedAt": "2026-12-28T10:00:00+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000004",
+            "order": 0,
+            "text": "Apakah iklan berbayar dipakai tahun ini?"
+          }
+        ],
+        "endedAt": "2026-12-28T10:15:00+07:00"
+      }
+    ],
+    "offeredRightsDifference": {
+      "intendedUseSummary": "Kemasan retail kopi dan potensi iklan berbayar bersyarat sponsorship.",
+      "offeredUsageRightsKind": "Commercial",
+      "offeredUsageRightsTerms": "Kemasan retail kopi saja; iklan berbayar memerlukan kesepakatan terpisah.",
+      "requiresSecondCheckbox": false
+    }
+  },
+  "citationInspectionSuperseded": {
+    "commissionId": "20000000-0000-4000-8000-000000000002",
+    "runId": "30000000-0000-4000-8000-000000000002",
+    "citationId": "80000000-0000-4000-8000-000000000002",
+    "citation": {
+      "source": {
+        "kind": "ServicePolicy",
+        "id": "20000000-0000-4000-8000-000000000003",
+        "revision": 4
+      },
+      "locator": {
+        "kind": "Block",
+        "blockId": "90000000-0000-4000-8000-000000000001",
+        "quote": "Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom."
+      }
+    },
+    "verificationStatus": "historical_superseded",
+    "sourceFreshness": "superseded",
+    "latestSourceRevision": 5,
+    "attribution": {
+      "actor": "designer",
+      "platformRecorded": true
+    },
+    "verifiedSnapshot": {
+      "kind": "Block",
+      "blockId": "90000000-0000-4000-8000-000000000001",
+      "quote": "Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom.",
+      "passage": "Untuk pemakaian kampanye berbayar, berlaku Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom."
+    },
+    "reanalysisRecommended": true,
+    "historicalPreserved": true
+  },
+  "operations": {
+    "sendDesignerRoundValid": {
+      "expectedDraftRevision": 2,
+      "language": "id",
+      "questions": [
+        {
+          "text": "Mohon konfirmasi tanggal wajib antara 8 Januari atau 12 Januari 2027 serta status iklan berbayar.",
+          "basedOnSuggestedQuestionId": "50000000-0000-4000-8000-000000000003"
+        }
+      ]
+    },
+    "submitPartialReplyValid": {
+      "answers": [
+        {
+          "questionId": "50000000-0000-4000-8000-000000000001",
+          "text": "Ya, kemasan retail wajib siap launching 12 Januari 2027."
+        }
+      ]
+    },
+    "replyAcceptedRedactedValid": {
+      "clarification": {
+        "clarificationId": "20000000-0000-4000-8000-000000000004",
+        "roundNumber": 1,
+        "status": "answered",
+        "language": "id",
+        "askedAt": "2026-12-28T09:00:02+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000001",
+            "order": 0,
+            "text": "Apakah desain akan dipakai untuk kemasan retail saja atau juga iklan berbayar?"
+          },
+          {
+            "questionId": "50000000-0000-4000-8000-000000000002",
+            "order": 1,
+            "text": "Jika iklan berbayar berlaku, berapa lama durasi kampanyenya?"
+          }
+        ],
+        "replyRevision": 1,
+        "repliedAt": "2026-12-28T09:09:59+07:00",
+        "answers": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000001",
+            "text": "Ya, kemasan retail wajib siap launching 12 Januari 2027."
+          }
+        ],
+        "unansweredQuestionIds": ["50000000-0000-4000-8000-000000000002"]
+      },
+      "reanalysisQueued": true
+    },
+    "bypassValid": {
+      "reason": "Lanjut menyusun Draft secara manual dengan ketentuan eksplisit."
+    },
+    "closeValid": {
+      "reason": "Pertanyaan tidak lagi diperlukan."
+    },
+    "rerunPreserveBasisValid": {
+      "expectedServiceRevision": 4,
+      "instructionRefs": [
+        {
+          "kind": "DesignerInstruction",
+          "id": "20000000-0000-4000-8000-000000000005",
+          "revision": 1
+        }
+      ],
+      "selectedSources": [
+        {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000003",
+          "revision": 4
+        }
+      ]
+    },
+    "rerunExplicitRebaseValid": {
+      "expectedServiceRevision": 4,
+      "rebaseToServiceRevision": 5,
+      "instructionRefs": [],
+      "selectedSources": [
+        {
+          "kind": "ServicePolicy",
+          "id": "20000000-0000-4000-8000-000000000003",
+          "revision": 5
+        }
+      ]
+    },
+    "internalVerifyCitationsValid": {
+      "schemaVersion": 2,
+      "commandId": "10000000-0000-4000-8000-000000000002",
+      "mode": "CommissionAgent",
+      "input": {
+        "workspaceId": "20000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "briefVersion": 1,
+        "serviceId": "20000000-0000-4000-8000-000000000003",
+        "serviceRevision": 4,
+        "draftRevision": 2,
+        "replies": [
+          {
+            "clarificationId": "20000000-0000-4000-8000-000000000004",
+            "replyRevision": 1
+          }
+        ],
+        "instructionRefs": [
+          {
+            "kind": "DesignerInstruction",
+            "id": "20000000-0000-4000-8000-000000000005",
+            "revision": 1
+          }
+        ],
+        "selectedSources": [
+          {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000003",
+            "revision": 4
+          }
+        ],
+        "autonomousRoundAvailable": false
+      },
+      "citations": [
+        {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000003",
+            "revision": 4
+          },
+          "locator": {
+            "kind": "Block",
+            "blockId": "90000000-0000-4000-8000-000000000001",
+            "quote": "Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom."
+          }
+        }
+      ]
+    },
+    "internalVerifyCitationsResponseValid": {
+      "verified": [
+        {
+          "citationId": "80000000-0000-4000-8000-000000000002",
+          "citation": {
+            "source": {
+              "kind": "ServicePolicy",
+              "id": "20000000-0000-4000-8000-000000000003",
+              "revision": 4
+            },
+            "locator": {
+              "kind": "Block",
+              "blockId": "90000000-0000-4000-8000-000000000001",
+              "quote": "Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom."
+            }
+          },
+          "verificationStatus": "verified",
+          "sourceFreshness": "current",
+          "attribution": {
+            "actor": "designer",
+            "platformRecorded": true
+          },
+          "verifiedSnapshot": {
+            "kind": "Block",
+            "blockId": "90000000-0000-4000-8000-000000000001",
+            "quote": "Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom.",
+            "passage": "Untuk pemakaian kampanye berbayar, berlaku Biaya lisensi iklan berbayar Rp250.000 sebagai item kustom."
+          },
+          "reanalysisRecommended": false
+        }
+      ],
+      "allValid": true
+    }
+  },
+  "scenarios": {
+    "clearSalesBrief": {
+      "description": "Clear 'buat jualan' packaging use with blank optional date yields Fact and Draft changeGroup with zero unknowns or questions.",
+      "optionalDateSupplied": false,
+      "result": {
+        "findings": [
+          {
+            "kind": "Fact",
+            "text": "Desain digunakan untuk jualan pada kemasan kopi retail.",
+            "citations": [
+              {
+                "source": {
+                  "kind": "Brief",
+                  "id": "20000000-0000-4000-8000-000000000010",
+                  "revision": 1
+                },
+                "locator": { "kind": "Field", "pointer": "/intendedUse" }
+              }
+            ]
+          }
+        ],
+        "unknowns": [],
+        "suggestedQuestions": [],
+        "changeGroups": [
+          {
+            "changeGroupId": "70000000-0000-4000-8000-000000000010",
+            "dependsOn": [],
+            "terms": { "usageRights": { "kind": "Commercial" } }
+          }
+        ]
+      }
+    },
+    "infeasibleFixedDate": {
+      "description": "Single fixed date calculated infeasible by Go yields Calculation finding citing ScheduleCalculation plus alternatives, not another date question.",
+      "result": {
+        "findings": [
+          {
+            "kind": "Calculation",
+            "text": "Tenggat tetap 2027-01-08 tidak layak; tanggal paling awal yang layak adalah 2027-01-12.",
+            "citations": [
+              {
+                "source": {
+                  "kind": "ScheduleCalculation",
+                  "id": "60000000-0000-4000-8000-000000000002"
+                },
+                "locator": {
+                  "kind": "CalculationLine",
+                  "pointer": "/dates/earliestFeasibleDeliveryDate"
+                }
+              }
+            ]
+          }
+        ],
+        "unknowns": [],
+        "suggestedQuestions": [],
+        "changeGroups": [],
+        "scheduleRef": {
+          "kind": "ScheduleCalculation",
+          "id": "60000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    "bypassReplaceAndLateEvent": {
+      "description": "Partial reply starts fresh run 2; Designer bypasses round 2 and sends round 3; stale submit on round 2 returns 409; late event from run 1 is ignored.",
+      "events": [
+        {
+          "runId": "30000000-0000-4000-8000-000000000001",
+          "type": "CommissionClarificationNeeded",
+          "expectedDisposition": "Applied"
+        },
+        {
+          "runId": "30000000-0000-4000-8000-000000000002",
+          "type": "CommissionAnalysisStarted",
+          "expectedDisposition": "Applied"
+        },
+        {
+          "runId": "30000000-0000-4000-8000-000000000001",
+          "type": "CommissionAnalysisCompleted",
+          "expectedDisposition": "Ignored"
+        },
+        {
+          "runId": "30000000-0000-4000-8000-000000000001",
+          "type": "CommissionClarificationNeeded",
+          "expectedDisposition": "Ignored"
+        }
+      ],
+      "staleSubmitProblem": {
+        "type": "https://problems.beresin.example/clarification-not-pending",
+        "title": "Clarification round is no longer pending",
+        "status": 409,
+        "code": "clarification_not_pending",
+        "detail": "The submitted Clarification round has already been answered, bypassed, or closed."
+      }
+    }
+  },
+  "problems": {
+    "unauthorizedWorker": {
+      "type": "https://problems.beresin.example/worker-authentication-required",
+      "title": "Worker authentication required",
+      "status": 401,
+      "code": "worker_authentication_required"
+    },
+    "evidenceAccessDenied": {
+      "type": "https://problems.beresin.example/evidence-access-denied",
+      "title": "Evidence access denied",
+      "status": 403,
+      "code": "evidence_access_denied"
+    },
+    "foreignNotFound": {
+      "type": "https://problems.beresin.example/not-found",
+      "title": "Resource not found",
+      "status": 404,
+      "code": "not_found"
+    },
+    "alreadyPending": {
+      "type": "https://problems.beresin.example/clarification-already-pending",
+      "title": "A Clarification round is already pending",
+      "status": 409,
+      "code": "clarification_already_pending"
+    },
+    "serviceRevisionMismatch": {
+      "type": "https://problems.beresin.example/service-revision-mismatch",
+      "title": "Service revision mismatch",
+      "status": 409,
+      "code": "service_revision_mismatch"
+    },
+    "invalidCitation": {
+      "type": "https://problems.beresin.example/invalid-citation",
+      "title": "Citation verification failed",
+      "status": 422,
+      "code": "invalid_citation",
+      "errors": [
+        {
+          "pointer": "/citations/0/locator/quote",
+          "message": "quote_mismatch"
+        }
+      ]
+    },
+    "invalidAnswer": {
+      "type": "https://problems.beresin.example/invalid-clarification-answer",
+      "title": "Invalid Clarification answer",
+      "status": 422,
+      "code": "invalid_clarification_answer",
+      "errors": [
+        {
+          "pointer": "/answers/0/questionId",
+          "message": "Question does not belong to the pending Clarification round."
+        }
+      ]
+    }
+  },
+  "rejectedSchemaCases": [
+    {
+      "description": "Client projection must reject leaked findings or citations",
+      "def": "ClientClarificationProjection",
+      "value": {
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "commissionStatus": "open",
+        "clarificationHistory": [],
+        "findings": []
+      }
+    },
+    {
+      "description": "Client projection must reject private Designer suggestedQuestions",
+      "def": "ClientClarificationProjection",
+      "value": {
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "commissionStatus": "open",
+        "clarificationHistory": [],
+        "suggestedQuestions": []
+      }
+    },
+    {
+      "description": "Client reply response must reject leaking AnalysisRun input or commandId",
+      "def": "ClarificationReplyAcceptedResponse",
+      "value": {
+        "clarification": {
+          "clarificationId": "20000000-0000-4000-8000-000000000004",
+          "roundNumber": 1,
+          "status": "answered",
+          "askedAt": "2026-12-28T09:00:02+07:00",
+          "questions": [
+            {
+              "questionId": "50000000-0000-4000-8000-000000000001",
+              "order": 0,
+              "text": "Question?"
+            }
+          ],
+          "replyRevision": 1,
+          "repliedAt": "2026-12-28T09:09:59+07:00",
+          "answers": [
+            {
+              "questionId": "50000000-0000-4000-8000-000000000001",
+              "text": "Answer."
+            }
+          ],
+          "unansweredQuestionIds": []
+        },
+        "reanalysisQueued": true,
+        "freshRun": { "runId": "30000000-0000-4000-8000-000000000002" }
+      }
+    },
+    {
+      "description": "Offered rights difference cannot require a second acceptance checkbox",
+      "def": "OfferedRightsDifferenceView",
+      "value": {
+        "intendedUseSummary": "Paid ads.",
+        "offeredUsageRightsKind": "Personal",
+        "requiresSecondCheckbox": true
+      }
+    },
+    {
+      "description": "Fact finding without citations must be rejected",
+      "def": "ProjectedFinding",
+      "value": {
+        "findingId": "81000000-0000-4000-8000-000000000099",
+        "kind": "Fact",
+        "authority": "grounded_fact",
+        "text": "Unsupported fact.",
+        "citationIds": [],
+        "createsCommitment": false,
+        "createsHold": false
+      }
+    },
+    {
+      "description": "Suggestion cannot claim grounded_fact authority",
+      "def": "ProjectedFinding",
+      "value": {
+        "findingId": "81000000-0000-4000-8000-000000000098",
+        "kind": "Suggestion",
+        "authority": "grounded_fact",
+        "text": "Advice masquerading as fact.",
+        "citationIds": ["80000000-0000-4000-8000-000000000001"],
+        "createsCommitment": false,
+        "createsHold": false
+      }
+    },
+    {
+      "description": "Policy-only fee cannot include itself in Quote totals",
+      "def": "PolicyOnlyFeeSuggestion",
+      "value": {
+        "suggestionId": "83000000-0000-4000-8000-000000000099",
+        "findingId": "81000000-0000-4000-8000-000000000003",
+        "feeKind": "documented_policy_fee",
+        "suggestedAmount": { "amount": 250000, "currency": "IDR" },
+        "includedInQuoteTotal": true,
+        "requiresDesignerCustomItemConfirmation": true,
+        "citationIds": ["80000000-0000-4000-8000-000000000002"]
+      }
+    },
+    {
+      "description": "Undocumented fee issue must not invent a suggestedAmount",
+      "def": "PolicyOnlyFeeSuggestion",
+      "value": {
+        "suggestionId": "83000000-0000-4000-8000-000000000098",
+        "findingId": "81000000-0000-4000-8000-000000000004",
+        "feeKind": "undocumented_fee_issue",
+        "suggestedAmount": { "amount": 100000, "currency": "IDR" },
+        "includedInQuoteTotal": false,
+        "requiresDesignerCustomItemConfirmation": true,
+        "citationIds": []
+      }
+    },
+    {
+      "description": "Superseded citation must include latestSourceRevision and historical_superseded status",
+      "def": "CitationInspectionResponse",
+      "value": {
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "runId": "30000000-0000-4000-8000-000000000002",
+        "citationId": "80000000-0000-4000-8000-000000000002",
+        "citation": {
+          "source": {
+            "kind": "ServicePolicy",
+            "id": "20000000-0000-4000-8000-000000000003",
+            "revision": 4
+          },
+          "locator": {
+            "kind": "Block",
+            "blockId": "90000000-0000-4000-8000-000000000001",
+            "quote": "Quote."
+          }
+        },
+        "verificationStatus": "verified",
+        "sourceFreshness": "superseded",
+        "attribution": { "actor": "designer", "platformRecorded": true },
+        "verifiedSnapshot": {
+          "kind": "Block",
+          "blockId": "90000000-0000-4000-8000-000000000001",
+          "quote": "Quote.",
+          "passage": "Full Quote."
+        },
+        "reanalysisRecommended": false,
+        "historicalPreserved": true
+      }
+    },
+    {
+      "description": "Bypassed Clarification round cannot retain answers or replyRevision",
+      "def": "ClarificationRoundRecord",
+      "value": {
+        "clarificationId": "20000000-0000-4000-8000-000000000020",
+        "roundNumber": 2,
+        "sender": "designer",
+        "status": "bypassed",
+        "askedAt": "2026-12-28T10:00:00+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000004",
+            "order": 0,
+            "origin": "designer_authored",
+            "text": "Question?"
+          }
+        ],
+        "replyRevision": 1,
+        "disposition": {
+          "kind": "bypassed",
+          "actor": "designer",
+          "actedAt": "2026-12-28T10:15:00+07:00"
+        },
+        "createsCommitment": false,
+        "impliesClientConsent": false
+      }
+    },
+    {
+      "description": "Autonomous Clarification round must bind originRunId and originCommandId",
+      "def": "ClarificationRoundRecord",
+      "value": {
+        "clarificationId": "20000000-0000-4000-8000-000000000004",
+        "roundNumber": 1,
+        "sender": "commission_agent",
+        "status": "pending",
+        "askedAt": "2026-12-28T09:00:02+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000001",
+            "order": 0,
+            "origin": "commission_agent",
+            "text": "Question?"
+          }
+        ],
+        "createsCommitment": false,
+        "impliesClientConsent": false
+      }
+    },
+    {
+      "description": "RequiredActionItem cannot claim advisoryOnly or imply Client consent",
+      "def": "RequiredActionItem",
+      "value": {
+        "requiredActionId": "84000000-0000-4000-8000-000000000099",
+        "kind": "usage_rights_mismatch",
+        "advisoryOnly": false,
+        "blocksProposalSend": true,
+        "resolutionMode": "m09_explicit_confirmation",
+        "impliesClientConsent": true,
+        "description": "Mismatch.",
+        "citationIds": ["80000000-0000-4000-8000-000000000001"]
+      }
+    },
+    {
+      "description": "Private evidence verification rejects SchedulingAssistant mode",
+      "def": "InternalEvidenceVerificationRequest",
+      "value": {
+        "schemaVersion": 2,
+        "commandId": "10000000-0000-4000-8000-000000000002",
+        "mode": "SchedulingAssistant",
+        "input": {
+          "workspaceId": "20000000-0000-4000-8000-000000000001",
+          "commissionId": "20000000-0000-4000-8000-000000000002",
+          "runId": "30000000-0000-4000-8000-000000000002",
+          "briefVersion": 1,
+          "serviceId": "20000000-0000-4000-8000-000000000003",
+          "serviceRevision": 4,
+          "replies": [],
+          "instructionRefs": [],
+          "selectedSources": [],
+          "autonomousRoundAvailable": false
+        },
+        "citations": [
+          {
+            "source": {
+              "kind": "Brief",
+              "id": "20000000-0000-4000-8000-000000000010",
+              "revision": 1
+            },
+            "locator": { "kind": "Field", "pointer": "/intendedUse" }
+          }
+        ]
+      }
+    },
+    {
+      "description": "Client round view must reject private Designer reason or origin fields",
+      "def": "ClientClarificationRoundView",
+      "value": {
+        "clarificationId": "20000000-0000-4000-8000-000000000020",
+        "roundNumber": 2,
+        "status": "bypassed",
+        "askedAt": "2026-12-28T10:00:00+07:00",
+        "questions": [
+          {
+            "questionId": "50000000-0000-4000-8000-000000000004",
+            "order": 0,
+            "text": "Question?"
+          }
+        ],
+        "endedAt": "2026-12-28T10:15:00+07:00",
+        "reason": "Private Designer reason."
+      }
+    }
+  ]
+}
