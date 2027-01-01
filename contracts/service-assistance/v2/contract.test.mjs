@@ -1175,7 +1175,9 @@ test('blocks direct accept of conflict, unresolved items, stale manual edits, an
 
   const duplicateFieldForm = structuredClone(baseApply)
   const dupForm = structuredClone(existingForm)
-  dupForm.fields.push(structuredClone(dupForm.fields[0]))
+  const duplicateField = structuredClone(dupForm.fields[0])
+  delete duplicateField.linkedAddOnId
+  dupForm.fields.push(duplicateField)
   duplicateFieldForm.decisions[formEditIdx] = {
     decision: 'edit',
     editedValue: dupForm,
