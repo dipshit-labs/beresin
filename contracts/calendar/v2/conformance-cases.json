@@ -1,0 +1,1461 @@
+{
+  "contract": "contracts/calendar/v2",
+  "issue": 189,
+  "parentModule": 85,
+  "description": "Executable accepted and rejected conformance cases for M15.1 private Calendar reads, edits, simulations, explicit approvals, projection allowlists, and non-disclosing denials. All entities are fictional.",
+  "workspaceTimeZone": "Asia/Jakarta",
+  "evaluatedAt": "2027-01-04T02:00:00Z",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/workspace/calendar",
+      "operationId": "getWorkspaceCalendar",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": false
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/calendar/entries/{entryId}",
+      "operationId": "getWorkspaceCalendarEntry",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": false
+    },
+    {
+      "method": "POST",
+      "path": "/workspace/calendar/external-work",
+      "operationId": "createCalendarExternalWork",
+      "security": "accountSession",
+      "successStatus": 201,
+      "mutates": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/workspace/calendar/external-work/{entryId}",
+      "operationId": "updateCalendarExternalWork",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/workspace/calendar/external-work/{entryId}",
+      "operationId": "deleteCalendarExternalWork",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": true
+    },
+    {
+      "method": "POST",
+      "path": "/workspace/calendar/unavailable-time",
+      "operationId": "createCalendarUnavailableTime",
+      "security": "accountSession",
+      "successStatus": 201,
+      "mutates": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/workspace/calendar/unavailable-time/{entryId}",
+      "operationId": "updateCalendarUnavailableTime",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/workspace/calendar/unavailable-time/{entryId}",
+      "operationId": "deleteCalendarUnavailableTime",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": true
+    },
+    {
+      "method": "POST",
+      "path": "/workspace/calendar/reminders",
+      "operationId": "createCalendarReminder",
+      "security": "accountSession",
+      "successStatus": 201,
+      "mutates": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/workspace/calendar/reminders/{entryId}",
+      "operationId": "updateCalendarReminder",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/workspace/calendar/reminders/{entryId}",
+      "operationId": "deleteCalendarReminder",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": true
+    },
+    {
+      "method": "PATCH",
+      "path": "/workspace/calendar/projects/{projectId}/work-schedule",
+      "operationId": "rescheduleProjectWork",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": true
+    },
+    {
+      "method": "POST",
+      "path": "/workspace/calendar/simulations",
+      "operationId": "simulateWorkspaceCalendar",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": false
+    },
+    {
+      "method": "POST",
+      "path": "/workspace/calendar/simulations/{simulationId}/approve",
+      "operationId": "approveCalendarSimulation",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": true
+    },
+    {
+      "method": "GET",
+      "path": "/projects/{projectId}/schedule",
+      "operationId": "getPublicClientProjectSchedule",
+      "security": "accountSession",
+      "successStatus": 200,
+      "mutates": false
+    },
+    {
+      "method": "POST",
+      "path": "/internal/v2/scheduling-assistant/calendar-view",
+      "operationId": "readAssistantCalendarView",
+      "security": "workerBearer",
+      "successStatus": 200,
+      "mutates": false
+    },
+    {
+      "method": "POST",
+      "path": "/internal/v2/scheduling-assistant/simulations",
+      "operationId": "simulateAssistantCalendar",
+      "security": "workerBearer",
+      "successStatus": 200,
+      "mutates": false
+    }
+  ],
+  "forbiddenInAssistantProjection": [
+    "clientDisplayLabel",
+    "title",
+    "note",
+    "label",
+    "commissionId",
+    "proposalVersionId",
+    "projectId",
+    "navigation",
+    "sourceRef",
+    "agreementDates",
+    "briefText",
+    "internalNotes",
+    "undatedProjects",
+    "convertedFromHoldId",
+    "clientEmail"
+  ],
+  "forbiddenInPublicClientProjection": [
+    "workspaceId",
+    "calendarRevision",
+    "capacitySoftLimit",
+    "workSchedule",
+    "intervals",
+    "entries",
+    "deadlineMarkers",
+    "dailyCapacity",
+    "externalWork",
+    "unavailableTime",
+    "reminders",
+    "holdStatus",
+    "proposalVersionId",
+    "clientDisplayLabel",
+    "note",
+    "otherClients"
+  ],
+  "ownerCalendarView": {
+    "projection": "workspace_owner",
+    "workspaceId": "15000000-0000-4000-8000-000000000001",
+    "calendarRevision": 12,
+    "view": "week",
+    "timeZone": "Asia/Jakarta",
+    "evaluatedAt": "2027-01-04T02:00:00Z",
+    "range": {
+      "startDate": "2027-01-04",
+      "endDate": "2027-01-10"
+    },
+    "capacitySoftLimit": 2,
+    "entries": [
+      {
+        "entryId": "15000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 3,
+        "sourceRef": {
+          "kind": "Project",
+          "id": "15000000-0000-4000-8000-000000000101",
+          "revision": 3
+        },
+        "projectId": "15000000-0000-4000-8000-000000000101",
+        "commissionId": "15000000-0000-4000-8000-000000000201",
+        "projectStatus": "In Progress",
+        "title": "Packaging illustration batch A",
+        "clientDisplayLabel": "Sora Tea",
+        "intervalSource": "work_schedule",
+        "intervals": [
+          { "kind": "all_day", "startDate": "2027-01-04", "endDate": "2027-01-05" },
+          { "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-08" }
+        ],
+        "projectedLocalDates": ["2027-01-04", "2027-01-05", "2027-01-07", "2027-01-08"],
+        "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-10" },
+        "convertedFromHoldId": "15000000-0000-4000-8000-000000000301",
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "navigation": {
+          "target": "project_detail",
+          "projectId": "15000000-0000-4000-8000-000000000101"
+        },
+        "updatedAt": "2027-01-03T09:00:00Z"
+      },
+      {
+        "entryId": "15000000-0000-4000-8000-000000000302",
+        "entryKind": "hold",
+        "entryRevision": 1,
+        "sourceRef": {
+          "kind": "Hold",
+          "id": "15000000-0000-4000-8000-000000000302",
+          "revision": 1
+        },
+        "commissionId": "15000000-0000-4000-8000-000000000202",
+        "proposalVersionId": "15000000-0000-4000-8000-000000000402",
+        "holdStatus": "Active",
+        "expiresAt": "2027-01-08T16:59:59Z",
+        "title": "Mascot sticker set hold",
+        "clientDisplayLabel": "Rina Bakery",
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-05", "endDate": "2027-01-06" }],
+        "projectedLocalDates": ["2027-01-05", "2027-01-06"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "navigation": {
+          "target": "proposal_version",
+          "commissionId": "15000000-0000-4000-8000-000000000202",
+          "proposalVersionId": "15000000-0000-4000-8000-000000000402"
+        },
+        "updatedAt": "2027-01-02T05:00:00Z"
+      },
+      {
+        "entryId": "15000000-0000-4000-8000-000000000501",
+        "entryKind": "external_work",
+        "entryRevision": 2,
+        "sourceRef": {
+          "kind": "ExternalWork",
+          "id": "15000000-0000-4000-8000-000000000501",
+          "revision": 2
+        },
+        "title": "Editorial spot illustrations (off-platform)",
+        "note": "Invoice externally via direct retainer",
+        "intervals": [
+          {
+            "kind": "timed",
+            "startsAt": "2027-01-05T13:00:00+07:00",
+            "endsAt": "2027-01-06T00:00:00+07:00"
+          }
+        ],
+        "projectedLocalDates": ["2027-01-05"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-03T12:00:00Z"
+      },
+      {
+        "entryId": "15000000-0000-4000-8000-000000000601",
+        "entryKind": "unavailable_time",
+        "entryRevision": 1,
+        "sourceRef": {
+          "kind": "CalendarException",
+          "id": "15000000-0000-4000-8000-000000000601",
+          "revision": 1
+        },
+        "title": "Dental appointment",
+        "note": "One-off block synced with Workspace calendarExceptions",
+        "settingsConsistent": true,
+        "intervals": [
+          {
+            "kind": "timed",
+            "startsAt": "2027-01-06T09:00:00+07:00",
+            "endsAt": "2027-01-06T12:00:00+07:00"
+          }
+        ],
+        "projectedLocalDates": ["2027-01-06"],
+        "countsTowardCapacity": false,
+        "constrainsWorkingHours": true,
+        "updatedAt": "2027-01-03T08:00:00Z"
+      },
+      {
+        "entryId": "15000000-0000-4000-8000-000000000701",
+        "entryKind": "reminder",
+        "entryRevision": 1,
+        "sourceRef": {
+          "kind": "Reminder",
+          "id": "15000000-0000-4000-8000-000000000701",
+          "revision": 1
+        },
+        "title": "Back up layered PSD archive",
+        "note": "Do not block booking or Working Hours",
+        "intervals": [
+          {
+            "kind": "timed",
+            "startsAt": "2027-01-05T16:00:00+07:00",
+            "endsAt": "2027-01-05T16:30:00+07:00"
+          }
+        ],
+        "projectedLocalDates": ["2027-01-05"],
+        "countsTowardCapacity": false,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-03T10:00:00Z"
+      }
+    ],
+    "deadlineMarkers": [
+      {
+        "markerId": "15000000-0000-4000-8000-000000000801",
+        "markerKind": "agreement_delivery",
+        "targetEntryId": "15000000-0000-4000-8000-000000000101",
+        "localDate": "2027-01-10",
+        "label": "Sora Tea agreed delivery",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      },
+      {
+        "markerId": "15000000-0000-4000-8000-000000000802",
+        "markerKind": "proposal_expiry",
+        "targetEntryId": "15000000-0000-4000-8000-000000000302",
+        "localDate": "2027-01-08",
+        "occursAt": "2027-01-08T16:59:59Z",
+        "label": "Rina Bakery proposal expires",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      }
+    ],
+    "undatedProjects": [
+      {
+        "projectId": "15000000-0000-4000-8000-000000000199",
+        "commissionId": "15000000-0000-4000-8000-000000000299",
+        "title": "Flexible icon pack (undated)",
+        "projectStatus": "To Do",
+        "navigation": {
+          "target": "project_tracker",
+          "projectId": "15000000-0000-4000-8000-000000000199"
+        }
+      }
+    ],
+    "dailyCapacity": [
+      {
+        "date": "2027-01-04",
+        "activeProjectCount": 1,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 1,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-05",
+        "activeProjectCount": 1,
+        "validHoldCount": 1,
+        "externalWorkCount": 1,
+        "totalCount": 3,
+        "exceedsSoftLimit": true,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-06",
+        "activeProjectCount": 0,
+        "validHoldCount": 1,
+        "externalWorkCount": 0,
+        "totalCount": 1,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": true
+      },
+      {
+        "date": "2027-01-07",
+        "activeProjectCount": 1,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 1,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-08",
+        "activeProjectCount": 1,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 1,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-09",
+        "activeProjectCount": 0,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 0,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-10",
+        "activeProjectCount": 0,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 0,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      }
+    ]
+  },
+  "ownerSingleEntryDetail": {
+    "projection": "workspace_owner",
+    "workspaceId": "15000000-0000-4000-8000-000000000001",
+    "calendarRevision": 12,
+    "timeZone": "Asia/Jakarta",
+    "evaluatedAt": "2027-01-04T02:00:00Z",
+    "entry": {
+      "entryId": "15000000-0000-4000-8000-000000000601",
+      "entryKind": "unavailable_time",
+      "entryRevision": 1,
+      "sourceRef": {
+        "kind": "CalendarException",
+        "id": "15000000-0000-4000-8000-000000000601",
+        "revision": 1
+      },
+      "title": "Dental appointment",
+      "note": "One-off block synced with Workspace calendarExceptions",
+      "settingsConsistent": true,
+      "intervals": [
+        {
+          "kind": "timed",
+          "startsAt": "2027-01-06T09:00:00+07:00",
+          "endsAt": "2027-01-06T12:00:00+07:00"
+        }
+      ],
+      "projectedLocalDates": ["2027-01-06"],
+      "countsTowardCapacity": false,
+      "constrainsWorkingHours": true,
+      "updatedAt": "2027-01-03T08:00:00Z"
+    },
+    "relatedMarkers": []
+  },
+  "assistantCalendarView": {
+    "projection": "scheduling_assistant",
+    "workspaceId": "15000000-0000-4000-8000-000000000001",
+    "calendarRevision": 12,
+    "timeZone": "Asia/Jakarta",
+    "evaluatedAt": "2027-01-04T02:00:00Z",
+    "range": {
+      "startDate": "2027-01-04",
+      "endDate": "2027-01-10"
+    },
+    "capacitySoftLimit": 2,
+    "entries": [
+      {
+        "entryId": "15000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 3,
+        "intervals": [
+          { "kind": "all_day", "startDate": "2027-01-04", "endDate": "2027-01-05" },
+          { "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-08" }
+        ],
+        "projectedLocalDates": ["2027-01-04", "2027-01-05", "2027-01-07", "2027-01-08"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "mutableBySuggestion": true
+      },
+      {
+        "entryId": "15000000-0000-4000-8000-000000000302",
+        "entryKind": "hold",
+        "entryRevision": 1,
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-05", "endDate": "2027-01-06" }],
+        "projectedLocalDates": ["2027-01-05", "2027-01-06"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "mutableBySuggestion": false
+      },
+      {
+        "entryId": "15000000-0000-4000-8000-000000000501",
+        "entryKind": "external_work",
+        "entryRevision": 2,
+        "intervals": [
+          {
+            "kind": "timed",
+            "startsAt": "2027-01-05T13:00:00+07:00",
+            "endsAt": "2027-01-06T00:00:00+07:00"
+          }
+        ],
+        "projectedLocalDates": ["2027-01-05"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "mutableBySuggestion": true
+      },
+      {
+        "entryId": "15000000-0000-4000-8000-000000000601",
+        "entryKind": "unavailable_time",
+        "entryRevision": 1,
+        "intervals": [
+          {
+            "kind": "timed",
+            "startsAt": "2027-01-06T09:00:00+07:00",
+            "endsAt": "2027-01-06T12:00:00+07:00"
+          }
+        ],
+        "projectedLocalDates": ["2027-01-06"],
+        "countsTowardCapacity": false,
+        "constrainsWorkingHours": true,
+        "mutableBySuggestion": true
+      }
+    ],
+    "deadlineMarkers": [
+      {
+        "markerId": "15000000-0000-4000-8000-000000000801",
+        "markerKind": "agreement_delivery",
+        "targetEntryId": "15000000-0000-4000-8000-000000000101",
+        "localDate": "2027-01-10",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      },
+      {
+        "markerId": "15000000-0000-4000-8000-000000000802",
+        "markerKind": "proposal_expiry",
+        "targetEntryId": "15000000-0000-4000-8000-000000000302",
+        "localDate": "2027-01-08",
+        "occursAt": "2027-01-08T16:59:59Z",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      }
+    ],
+    "undatedProjectCount": 1,
+    "dailyCapacity": [
+      {
+        "date": "2027-01-04",
+        "activeProjectCount": 1,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 1,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-05",
+        "activeProjectCount": 1,
+        "validHoldCount": 1,
+        "externalWorkCount": 1,
+        "totalCount": 3,
+        "exceedsSoftLimit": true,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-06",
+        "activeProjectCount": 0,
+        "validHoldCount": 1,
+        "externalWorkCount": 0,
+        "totalCount": 1,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": true
+      },
+      {
+        "date": "2027-01-07",
+        "activeProjectCount": 1,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 1,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-08",
+        "activeProjectCount": 1,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 1,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-09",
+        "activeProjectCount": 0,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 0,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      },
+      {
+        "date": "2027-01-10",
+        "activeProjectCount": 0,
+        "validHoldCount": 0,
+        "externalWorkCount": 0,
+        "totalCount": 0,
+        "exceedsSoftLimit": false,
+        "hasUnavailableTime": false
+      }
+    ]
+  },
+  "publicClientProjectScheduleView": {
+    "projection": "public_client_project",
+    "projectId": "15000000-0000-4000-8000-000000000101",
+    "commissionId": "15000000-0000-4000-8000-000000000201",
+    "projectStatus": "In Progress",
+    "timeZone": "Asia/Jakarta",
+    "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-10" },
+    "currentTermsRevision": 2,
+    "updatedAt": "2027-01-03T09:00:00Z"
+  },
+  "validWrites": {
+    "createExternalWork": {
+      "expectedCalendarRevision": 12,
+      "title": "Conference talk slides",
+      "note": "Non-Beresin client commitment",
+      "intervals": [{ "kind": "all_day", "startDate": "2027-01-09", "endDate": "2027-01-10" }]
+    },
+    "updateUnavailableTime": {
+      "expectedCalendarRevision": 12,
+      "expectedEntryRevision": 1,
+      "intervals": [
+        {
+          "kind": "timed",
+          "startsAt": "2027-01-06T10:00:00+07:00",
+          "endsAt": "2027-01-06T13:00:00+07:00"
+        }
+      ]
+    },
+    "createReminder": {
+      "expectedCalendarRevision": 12,
+      "title": "Check color proof delivery",
+      "note": null,
+      "intervals": [
+        {
+          "kind": "timed",
+          "startsAt": "2027-01-07T09:00:00+07:00",
+          "endsAt": "2027-01-07T09:15:00+07:00"
+        }
+      ]
+    },
+    "rescheduleProjectWork": {
+      "expectedCalendarRevision": 12,
+      "expectedEntryRevision": 3,
+      "intervals": [{ "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-10" }]
+    }
+  },
+  "simulationAndApproval": {
+    "manualSimulationRequest": {
+      "expectedCalendarRevision": 12,
+      "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" },
+      "changes": [
+        {
+          "changeKind": "reschedule_project_work",
+          "entryId": "15000000-0000-4000-8000-000000000101",
+          "expectedEntryRevision": 3,
+          "proposedIntervals": [
+            { "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-10" }
+          ]
+        }
+      ]
+    },
+    "manualSimulationResult": {
+      "simulationId": "15000000-0000-4000-8000-000000000901",
+      "origin": "manual",
+      "mutated": false,
+      "workspaceId": "15000000-0000-4000-8000-000000000001",
+      "calendarRevision": 12,
+      "evaluatedAt": "2027-01-04T02:00:00Z",
+      "timeZone": "Asia/Jakarta",
+      "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" },
+      "basisDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "changeSetDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "expiresAt": "2027-01-04T02:30:00Z",
+      "changes": [
+        {
+          "changeKind": "reschedule_project_work",
+          "entryId": "15000000-0000-4000-8000-000000000101",
+          "expectedEntryRevision": 3,
+          "proposedIntervals": [
+            { "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-10" }
+          ]
+        }
+      ],
+      "affectedRisks": [
+        {
+          "targetKind": "hold",
+          "targetId": "15000000-0000-4000-8000-000000000302",
+          "beforePeakCount": 3,
+          "afterPeakCount": 2,
+          "beforeRiskState": "over_capacity",
+          "afterRiskState": "within_capacity",
+          "beforeBusiestDates": ["2027-01-05"],
+          "afterBusiestDates": ["2027-01-05"],
+          "riskChanged": true,
+          "agreementDatesChanged": false,
+          "proposalVersionChanged": false,
+          "holdMutated": false,
+          "scheduleCalculationId": "15000000-0000-4000-8000-000000000950"
+        }
+      ],
+      "beforeDailyCapacity": [
+        {
+          "date": "2027-01-05",
+          "activeProjectCount": 1,
+          "validHoldCount": 1,
+          "externalWorkCount": 1,
+          "totalCount": 3,
+          "exceedsSoftLimit": true,
+          "hasUnavailableTime": false
+        }
+      ],
+      "afterDailyCapacity": [
+        {
+          "date": "2027-01-05",
+          "activeProjectCount": 0,
+          "validHoldCount": 1,
+          "externalWorkCount": 1,
+          "totalCount": 2,
+          "exceedsSoftLimit": false,
+          "hasUnavailableTime": false
+        }
+      ],
+      "agreementDatesMutated": false,
+      "proposalVersionsMutated": false,
+      "holdsMutated": false,
+      "requiresExplicitApproval": true
+    },
+    "approveSimulationRequest": {
+      "confirmed": true,
+      "expectedCalendarRevision": 12,
+      "expectedEntryRevisions": [
+        { "entryId": "15000000-0000-4000-8000-000000000101", "entryRevision": 3 }
+      ],
+      "reviewedBasis": {
+        "simulationId": "15000000-0000-4000-8000-000000000901",
+        "basisDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "changeSetDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    "approveSimulationResult": {
+      "simulationId": "15000000-0000-4000-8000-000000000901",
+      "applied": true,
+      "previousCalendarRevision": 12,
+      "calendarRevision": 13,
+      "appliedEntries": [
+        {
+          "entryId": "15000000-0000-4000-8000-000000000101",
+          "entryKind": "project_work",
+          "entryRevision": 4,
+          "sourceRef": {
+            "kind": "Project",
+            "id": "15000000-0000-4000-8000-000000000101",
+            "revision": 4
+          },
+          "projectId": "15000000-0000-4000-8000-000000000101",
+          "commissionId": "15000000-0000-4000-8000-000000000201",
+          "projectStatus": "In Progress",
+          "title": "Packaging illustration batch A",
+          "clientDisplayLabel": "Sora Tea",
+          "intervalSource": "work_schedule",
+          "intervals": [{ "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-10" }],
+          "projectedLocalDates": ["2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"],
+          "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-10" },
+          "convertedFromHoldId": "15000000-0000-4000-8000-000000000301",
+          "countsTowardCapacity": true,
+          "constrainsWorkingHours": false,
+          "navigation": {
+            "target": "project_detail",
+            "projectId": "15000000-0000-4000-8000-000000000101"
+          },
+          "updatedAt": "2027-01-04T02:05:00Z"
+        }
+      ],
+      "deletedEntryIds": [],
+      "affectedRisks": [
+        {
+          "targetKind": "hold",
+          "targetId": "15000000-0000-4000-8000-000000000302",
+          "beforePeakCount": 3,
+          "afterPeakCount": 2,
+          "beforeRiskState": "over_capacity",
+          "afterRiskState": "within_capacity",
+          "beforeBusiestDates": ["2027-01-05"],
+          "afterBusiestDates": ["2027-01-05"],
+          "riskChanged": true,
+          "agreementDatesChanged": false,
+          "proposalVersionChanged": false,
+          "holdMutated": false,
+          "scheduleCalculationId": "15000000-0000-4000-8000-000000000951"
+        }
+      ],
+      "agreementDatesMutated": false,
+      "proposalVersionsMutated": false,
+      "holdsMutated": false
+    },
+    "internalAssistantViewRequest": {
+      "schemaVersion": 2,
+      "mode": "SchedulingAssistant",
+      "workspaceId": "15000000-0000-4000-8000-000000000001",
+      "sessionId": "15000000-0000-4000-8000-000000000999",
+      "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" }
+    },
+    "internalAssistantSimulationRequest": {
+      "schemaVersion": 2,
+      "mode": "SchedulingAssistant",
+      "workspaceId": "15000000-0000-4000-8000-000000000001",
+      "sessionId": "15000000-0000-4000-8000-000000000999",
+      "expectedCalendarRevision": 12,
+      "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" },
+      "changes": [
+        {
+          "changeKind": "reschedule_project_work",
+          "entryId": "15000000-0000-4000-8000-000000000101",
+          "expectedEntryRevision": 3,
+          "proposedIntervals": [
+            { "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-10" }
+          ]
+        }
+      ]
+    },
+    "internalAssistantSimulationResult": {
+      "simulationId": "15000000-0000-4000-8000-000000000902",
+      "origin": "scheduling_assistant",
+      "mutated": false,
+      "workspaceId": "15000000-0000-4000-8000-000000000001",
+      "calendarRevision": 12,
+      "evaluatedAt": "2027-01-04T02:00:00Z",
+      "timeZone": "Asia/Jakarta",
+      "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" },
+      "basisDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "changeSetDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "expiresAt": "2027-01-04T02:30:00Z",
+      "changes": [
+        {
+          "changeKind": "reschedule_project_work",
+          "entryId": "15000000-0000-4000-8000-000000000101",
+          "expectedEntryRevision": 3,
+          "proposedIntervals": [
+            { "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-10" }
+          ]
+        }
+      ],
+      "affectedRisks": [
+        {
+          "targetKind": "hold",
+          "beforePeakCount": 3,
+          "afterPeakCount": 2,
+          "beforeRiskState": "over_capacity",
+          "afterRiskState": "within_capacity",
+          "beforeBusiestDates": ["2027-01-05"],
+          "afterBusiestDates": ["2027-01-05"],
+          "riskChanged": true,
+          "agreementDatesChanged": false,
+          "proposalVersionChanged": false,
+          "holdMutated": false
+        }
+      ],
+      "beforeDailyCapacity": [
+        {
+          "date": "2027-01-05",
+          "activeProjectCount": 1,
+          "validHoldCount": 1,
+          "externalWorkCount": 1,
+          "totalCount": 3,
+          "exceedsSoftLimit": true,
+          "hasUnavailableTime": false
+        }
+      ],
+      "afterDailyCapacity": [
+        {
+          "date": "2027-01-05",
+          "activeProjectCount": 0,
+          "validHoldCount": 1,
+          "externalWorkCount": 1,
+          "totalCount": 2,
+          "exceedsSoftLimit": false,
+          "hasUnavailableTime": false
+        }
+      ],
+      "agreementDatesMutated": false,
+      "proposalVersionsMutated": false,
+      "holdsMutated": false,
+      "requiresExplicitApproval": true
+    },
+    "assistantIntervalSimulationResult": {
+      "simulationId": "15000000-0000-4000-8000-000000000903",
+      "origin": "scheduling_assistant",
+      "mutated": false,
+      "workspaceId": "15000000-0000-4000-8000-000000000001",
+      "calendarRevision": 12,
+      "evaluatedAt": "2027-01-04T02:00:00Z",
+      "timeZone": "Asia/Jakarta",
+      "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" },
+      "basisDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "changeSetDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "expiresAt": "2027-01-04T02:30:00Z",
+      "changes": [
+        {
+          "changeKind": "update_external_work_intervals",
+          "entryId": "15000000-0000-4000-8000-000000000501",
+          "expectedEntryRevision": 2,
+          "proposedIntervals": [
+            {
+              "kind": "timed",
+              "startsAt": "2027-01-05T10:00:00+07:00",
+              "endsAt": "2027-01-05T18:00:00+07:00"
+            }
+          ]
+        },
+        {
+          "changeKind": "update_unavailable_time_intervals",
+          "entryId": "15000000-0000-4000-8000-000000000601",
+          "expectedEntryRevision": 1,
+          "proposedIntervals": [
+            {
+              "kind": "timed",
+              "startsAt": "2027-01-06T13:00:00+07:00",
+              "endsAt": "2027-01-06T16:00:00+07:00"
+            }
+          ]
+        }
+      ],
+      "affectedRisks": [],
+      "beforeDailyCapacity": [
+        {
+          "date": "2027-01-05",
+          "activeProjectCount": 1,
+          "validHoldCount": 1,
+          "externalWorkCount": 1,
+          "totalCount": 3,
+          "exceedsSoftLimit": true,
+          "hasUnavailableTime": false
+        },
+        {
+          "date": "2027-01-06",
+          "activeProjectCount": 0,
+          "validHoldCount": 1,
+          "externalWorkCount": 0,
+          "totalCount": 1,
+          "exceedsSoftLimit": false,
+          "hasUnavailableTime": true
+        }
+      ],
+      "afterDailyCapacity": [
+        {
+          "date": "2027-01-05",
+          "activeProjectCount": 1,
+          "validHoldCount": 1,
+          "externalWorkCount": 1,
+          "totalCount": 3,
+          "exceedsSoftLimit": true,
+          "hasUnavailableTime": false
+        },
+        {
+          "date": "2027-01-06",
+          "activeProjectCount": 0,
+          "validHoldCount": 1,
+          "externalWorkCount": 0,
+          "totalCount": 1,
+          "exceedsSoftLimit": false,
+          "hasUnavailableTime": true
+        }
+      ],
+      "agreementDatesMutated": false,
+      "proposalVersionsMutated": false,
+      "holdsMutated": false,
+      "requiresExplicitApproval": true
+    }
+  },
+  "problemExamples": {
+    "staleApproval": {
+      "type": "https://problems.beresin.example/calendar/stale-approval",
+      "title": "Calendar approval basis is stale",
+      "status": 409,
+      "code": "stale_approval",
+      "detail": "Recompute the simulation against the current Calendar revision and review the updated risks before approving.",
+      "currentCalendarRevision": 14,
+      "invalidationReasons": ["calendar_revision_changed", "capacity_risk_changed"],
+      "requiresRecompute": true
+    },
+    "calendarAccessDenied": {
+      "type": "https://problems.beresin.example/calendar/access-denied",
+      "title": "Calendar access denied",
+      "status": 403,
+      "code": "calendar_access_denied",
+      "detail": "Request scope does not authorize access to the requested Workspace Calendar."
+    },
+    "calendarRevisionConflict": {
+      "type": "https://problems.beresin.example/calendar/revision-conflict",
+      "title": "Calendar revision conflict",
+      "status": 409,
+      "code": "calendar_revision_conflict",
+      "currentCalendarRevision": 14
+    }
+  },
+  "reconciliationCases": [
+    {
+      "id": "hold-expired-excluded",
+      "description": "Hold with expiresAt <= evaluatedAt is excluded from Calendar entries and daily Capacity.",
+      "evaluatedAt": "2027-01-04T02:00:00Z",
+      "hold": {
+        "holdId": "15000000-0000-4000-8000-000000000309",
+        "commissionId": "15000000-0000-4000-8000-000000000209",
+        "status": "Active",
+        "expiresAt": "2027-01-04T02:00:00Z",
+        "startDate": "2027-01-05",
+        "deliveryDate": "2027-01-06"
+      },
+      "expectedIncluded": false,
+      "expectedReason": "expired"
+    },
+    {
+      "id": "hold-released-excluded",
+      "description": "Released Hold is excluded from Calendar entries and daily Capacity.",
+      "evaluatedAt": "2027-01-04T02:00:00Z",
+      "hold": {
+        "holdId": "15000000-0000-4000-8000-000000000310",
+        "commissionId": "15000000-0000-4000-8000-000000000210",
+        "status": "Released",
+        "expiresAt": "2027-01-08T16:59:59Z",
+        "startDate": "2027-01-05",
+        "deliveryDate": "2027-01-06"
+      },
+      "expectedIncluded": false,
+      "expectedReason": "not_active"
+    },
+    {
+      "id": "hold-locked-converted-no-double-count",
+      "description": "Accepted Proposal creates one Project with convertedFromHoldId; Locked Hold is excluded so peak workload does not double count.",
+      "evaluatedAt": "2027-01-04T02:00:00Z",
+      "hold": {
+        "holdId": "15000000-0000-4000-8000-000000000301",
+        "commissionId": "15000000-0000-4000-8000-000000000201",
+        "status": "Locked",
+        "expiresAt": "2027-01-08T16:59:59Z",
+        "startDate": "2027-01-04",
+        "deliveryDate": "2027-01-10"
+      },
+      "project": {
+        "projectId": "15000000-0000-4000-8000-000000000101",
+        "commissionId": "15000000-0000-4000-8000-000000000201",
+        "convertedFromHoldId": "15000000-0000-4000-8000-000000000301",
+        "status": "In Progress"
+      },
+      "expectedHoldIncluded": false,
+      "expectedProjectIncluded": true,
+      "expectedCombinedDailyCount": 1
+    },
+    {
+      "id": "undated-project-stays-tracker-only",
+      "description": "Undated active Project has no invented Calendar entry and appears only in undatedProjects.",
+      "projectId": "15000000-0000-4000-8000-000000000199",
+      "expectedInEntries": false,
+      "expectedInUndatedProjects": true
+    }
+  ],
+  "rejectedPayloads": [
+    {
+      "id": "reject-empty-update-patch",
+      "schemaDef": "UpdateTypedEntryRequest",
+      "reason": "Revision-only patch with no mutable field must fail.",
+      "payload": {
+        "expectedCalendarRevision": 12,
+        "expectedEntryRevision": 1
+      }
+    },
+    {
+      "id": "reject-unconfirmed-approval",
+      "schemaDef": "ApproveCalendarSimulationRequest",
+      "reason": "Explicit approval requires confirmed: true.",
+      "payload": {
+        "confirmed": false,
+        "expectedCalendarRevision": 12,
+        "expectedEntryRevisions": [
+          { "entryId": "15000000-0000-4000-8000-000000000101", "entryRevision": 3 }
+        ],
+        "reviewedBasis": {
+          "simulationId": "15000000-0000-4000-8000-000000000901",
+          "basisDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "changeSetDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "id": "reject-approval-without-basis-digest",
+      "schemaDef": "ApproveCalendarSimulationRequest",
+      "reason": "Approval without reviewedBasis cannot protect against stale workload.",
+      "payload": {
+        "confirmed": true,
+        "expectedCalendarRevision": 12,
+        "expectedEntryRevisions": []
+      }
+    },
+    {
+      "id": "reject-simulation-claiming-mutation",
+      "schemaDef": "CalendarSimulationResult",
+      "reason": "Simulation preview must never mutate records.",
+      "payload": {
+        "simulationId": "15000000-0000-4000-8000-000000000901",
+        "origin": "manual",
+        "mutated": true,
+        "workspaceId": "15000000-0000-4000-8000-000000000001",
+        "calendarRevision": 12,
+        "evaluatedAt": "2027-01-04T02:00:00Z",
+        "timeZone": "Asia/Jakarta",
+        "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" },
+        "basisDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "changeSetDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expiresAt": "2027-01-04T02:30:00Z",
+        "changes": [
+          {
+            "changeKind": "reschedule_project_work",
+            "entryId": "15000000-0000-4000-8000-000000000101",
+            "expectedEntryRevision": 3,
+            "proposedIntervals": [
+              { "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-10" }
+            ]
+          }
+        ],
+        "affectedRisks": [],
+        "beforeDailyCapacity": [
+          {
+            "date": "2027-01-05",
+            "activeProjectCount": 1,
+            "validHoldCount": 1,
+            "externalWorkCount": 1,
+            "totalCount": 3,
+            "exceedsSoftLimit": true,
+            "hasUnavailableTime": false
+          }
+        ],
+        "afterDailyCapacity": [
+          {
+            "date": "2027-01-05",
+            "activeProjectCount": 1,
+            "validHoldCount": 1,
+            "externalWorkCount": 1,
+            "totalCount": 3,
+            "exceedsSoftLimit": true,
+            "hasUnavailableTime": false
+          }
+        ],
+        "agreementDatesMutated": false,
+        "proposalVersionsMutated": false,
+        "holdsMutated": false,
+        "requiresExplicitApproval": true
+      }
+    },
+    {
+      "id": "reject-reschedule-mutating-agreement-dates",
+      "schemaDef": "CalendarMutationReceipt",
+      "reason": "Private Work Schedule edit must never mutate Agreement Dates.",
+      "payload": {
+        "calendarRevision": 13,
+        "entry": {
+          "entryId": "15000000-0000-4000-8000-000000000501",
+          "entryKind": "external_work",
+          "entryRevision": 3,
+          "sourceRef": {
+            "kind": "ExternalWork",
+            "id": "15000000-0000-4000-8000-000000000501",
+            "revision": 3
+          },
+          "title": "Editorial spot illustrations",
+          "intervals": [{ "kind": "all_day", "startDate": "2027-01-05", "endDate": "2027-01-05" }],
+          "projectedLocalDates": ["2027-01-05"],
+          "countsTowardCapacity": true,
+          "constrainsWorkingHours": false,
+          "updatedAt": "2027-01-04T02:05:00Z"
+        },
+        "agreementDatesMutated": true,
+        "proposalVersionsMutated": false,
+        "holdsMutated": false,
+        "affectedCapacityDates": ["2027-01-05"]
+      }
+    },
+    {
+      "id": "reject-reminder-counting-capacity",
+      "schemaDef": "OwnerReminderEntry",
+      "reason": "Reminders never count toward Capacity.",
+      "payload": {
+        "entryId": "15000000-0000-4000-8000-000000000701",
+        "entryKind": "reminder",
+        "entryRevision": 1,
+        "sourceRef": {
+          "kind": "Reminder",
+          "id": "15000000-0000-4000-8000-000000000701",
+          "revision": 1
+        },
+        "title": "Reminder",
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-05", "endDate": "2027-01-05" }],
+        "projectedLocalDates": ["2027-01-05"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-03T10:00:00Z"
+      }
+    },
+    {
+      "id": "reject-unavailable-time-counting-capacity",
+      "schemaDef": "OwnerUnavailableTimeEntry",
+      "reason": "One-off unavailable time constrains Working Hours and never counts as Capacity load.",
+      "payload": {
+        "entryId": "15000000-0000-4000-8000-000000000601",
+        "entryKind": "unavailable_time",
+        "entryRevision": 1,
+        "sourceRef": {
+          "kind": "CalendarException",
+          "id": "15000000-0000-4000-8000-000000000601",
+          "revision": 1
+        },
+        "title": "Appointment",
+        "settingsConsistent": true,
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-06", "endDate": "2027-01-06" }],
+        "projectedLocalDates": ["2027-01-06"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": true,
+        "updatedAt": "2027-01-03T08:00:00Z"
+      }
+    },
+    {
+      "id": "reject-locked-hold-in-owner-view",
+      "schemaDef": "OwnerHoldEntry",
+      "reason": "Locked, Released, or expired Holds must never stay on the Calendar.",
+      "payload": {
+        "entryId": "15000000-0000-4000-8000-000000000301",
+        "entryKind": "hold",
+        "entryRevision": 2,
+        "sourceRef": {
+          "kind": "Hold",
+          "id": "15000000-0000-4000-8000-000000000301",
+          "revision": 2
+        },
+        "commissionId": "15000000-0000-4000-8000-000000000201",
+        "proposalVersionId": "15000000-0000-4000-8000-000000000401",
+        "holdStatus": "Locked",
+        "expiresAt": "2027-01-08T16:59:59Z",
+        "title": "Superseded hold",
+        "clientDisplayLabel": "Sora Tea",
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-04", "endDate": "2027-01-10" }],
+        "projectedLocalDates": ["2027-01-04"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "navigation": {
+          "target": "proposal_version",
+          "commissionId": "15000000-0000-4000-8000-000000000201",
+          "proposalVersionId": "15000000-0000-4000-8000-000000000401"
+        },
+        "updatedAt": "2027-01-03T09:00:00Z"
+      }
+    },
+    {
+      "id": "reject-assistant-reminder-entry",
+      "schemaDef": "AssistantCalendarEntry",
+      "reason": "Reminders are excluded from Scheduling Assistant projection.",
+      "payload": {
+        "entryId": "15000000-0000-4000-8000-000000000701",
+        "entryKind": "reminder",
+        "entryRevision": 1,
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-05", "endDate": "2027-01-05" }],
+        "projectedLocalDates": ["2027-01-05"],
+        "countsTowardCapacity": false,
+        "constrainsWorkingHours": false,
+        "mutableBySuggestion": false
+      }
+    },
+    {
+      "id": "reject-assistant-client-label-leak",
+      "schemaDef": "AssistantCalendarEntry",
+      "reason": "Assistant entries must never expose client identities or private titles.",
+      "payload": {
+        "entryId": "15000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 3,
+        "clientDisplayLabel": "Sora Tea",
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-04", "endDate": "2027-01-05" }],
+        "projectedLocalDates": ["2027-01-04", "2027-01-05"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "mutableBySuggestion": true
+      }
+    },
+    {
+      "id": "reject-assistant-wrong-mode",
+      "schemaDef": "InternalCalendarViewRequest",
+      "reason": "CommissionAgent must not access the Workspace-wide Calendar view.",
+      "payload": {
+        "schemaVersion": 2,
+        "mode": "CommissionAgent",
+        "workspaceId": "15000000-0000-4000-8000-000000000001",
+        "sessionId": "15000000-0000-4000-8000-000000000999",
+        "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" }
+      }
+    },
+    {
+      "id": "reject-assistant-creating-free-text-entry",
+      "schemaDef": "InternalCalendarSimulationRequest",
+      "reason": "Assistant simulations accept interval-only edits on existing entries, not free-text titles or notes.",
+      "payload": {
+        "schemaVersion": 2,
+        "mode": "SchedulingAssistant",
+        "workspaceId": "15000000-0000-4000-8000-000000000001",
+        "sessionId": "15000000-0000-4000-8000-000000000999",
+        "expectedCalendarRevision": 12,
+        "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" },
+        "changes": [
+          {
+            "changeKind": "create_external_work",
+            "clientTempId": "15000000-0000-4000-8000-000000000555",
+            "title": "Model-invented task",
+            "proposedIntervals": [
+              { "kind": "all_day", "startDate": "2027-01-07", "endDate": "2027-01-08" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reject-public-view-work-schedule-leak",
+      "schemaDef": "PublicClientProjectScheduleView",
+      "reason": "Client view must never expose private Work Schedule or other entries.",
+      "payload": {
+        "projection": "public_client_project",
+        "projectId": "15000000-0000-4000-8000-000000000101",
+        "commissionId": "15000000-0000-4000-8000-000000000201",
+        "projectStatus": "In Progress",
+        "timeZone": "Asia/Jakarta",
+        "agreementDates": { "startDate": "2027-01-04", "deliveryDate": "2027-01-10" },
+        "currentTermsRevision": 2,
+        "updatedAt": "2027-01-03T09:00:00Z",
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-04", "endDate": "2027-01-05" }]
+      }
+    },
+    {
+      "id": "reject-stale-approval-without-reasons",
+      "schemaDef": "CalendarProblem",
+      "reason": "stale_approval must specify invalidationReasons, currentCalendarRevision, and requiresRecompute: true.",
+      "payload": {
+        "type": "https://problems.beresin.example/calendar/stale-approval",
+        "title": "Stale approval",
+        "status": 409,
+        "code": "stale_approval"
+      }
+    },
+    {
+      "id": "reject-deadline-marker-counting-capacity",
+      "schemaDef": "OwnerDeadlineMarker",
+      "reason": "Deadline markers never count toward Capacity.",
+      "payload": {
+        "markerId": "15000000-0000-4000-8000-000000000801",
+        "markerKind": "agreement_delivery",
+        "targetEntryId": "15000000-0000-4000-8000-000000000101",
+        "localDate": "2027-01-10",
+        "label": "Sora Tea agreed delivery",
+        "countsTowardCapacity": true,
+        "countsAsWorkingTime": false
+      }
+    },
+    {
+      "id": "reject-hold-mutation-in-assistant",
+      "schemaDef": "AssistantCalendarEntry",
+      "reason": "Holds are never mutable by Scheduling Assistant suggestions.",
+      "payload": {
+        "entryId": "15000000-0000-4000-8000-000000000302",
+        "entryKind": "hold",
+        "entryRevision": 1,
+        "intervals": [{ "kind": "all_day", "startDate": "2027-01-05", "endDate": "2027-01-06" }],
+        "projectedLocalDates": ["2027-01-05", "2027-01-06"],
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "mutableBySuggestion": true
+      }
+    },
+    {
+      "id": "reject-access-denied-disclosing-errors",
+      "schemaDef": "CalendarAccessDeniedProblem",
+      "reason": "Non-disclosing internal denial must omit field pointers and internal paths.",
+      "payload": {
+        "type": "https://problems.beresin.example/calendar/access-denied",
+        "title": "Calendar access denied",
+        "status": 403,
+        "code": "calendar_access_denied",
+        "errors": [{ "pointer": "/workspaceId", "message": "Workspace belongs to another user" }]
+      }
+    },
+    {
+      "id": "reject-simulation-deleting-project",
+      "schemaDef": "CalendarProposedChange",
+      "reason": "Projects cannot be deleted from Calendar simulations.",
+      "payload": {
+        "changeKind": "delete_entry",
+        "entryId": "15000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "expectedEntryRevision": 3
+      }
+    },
+    {
+      "id": "reject-manual-simulation-with-assistant-change-kind",
+      "schemaDef": "CalendarSimulationResult",
+      "reason": "Manual simulation results must use CalendarProposedChange, not Assistant-only interval change kinds.",
+      "payload": {
+        "simulationId": "15000000-0000-4000-8000-000000000904",
+        "origin": "manual",
+        "mutated": false,
+        "workspaceId": "15000000-0000-4000-8000-000000000001",
+        "calendarRevision": 12,
+        "evaluatedAt": "2027-01-04T02:00:00Z",
+        "timeZone": "Asia/Jakarta",
+        "range": { "startDate": "2027-01-04", "endDate": "2027-01-10" },
+        "basisDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "changeSetDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "expiresAt": "2027-01-04T02:30:00Z",
+        "changes": [
+          {
+            "changeKind": "update_external_work_intervals",
+            "entryId": "15000000-0000-4000-8000-000000000501",
+            "expectedEntryRevision": 2,
+            "proposedIntervals": [
+              {
+                "kind": "timed",
+                "startsAt": "2027-01-05T10:00:00+07:00",
+                "endsAt": "2027-01-05T18:00:00+07:00"
+              }
+            ]
+          }
+        ],
+        "affectedRisks": [],
+        "beforeDailyCapacity": [
+          {
+            "date": "2027-01-05",
+            "activeProjectCount": 1,
+            "validHoldCount": 1,
+            "externalWorkCount": 1,
+            "totalCount": 3,
+            "exceedsSoftLimit": true,
+            "hasUnavailableTime": false
+          }
+        ],
+        "afterDailyCapacity": [
+          {
+            "date": "2027-01-05",
+            "activeProjectCount": 1,
+            "validHoldCount": 1,
+            "externalWorkCount": 1,
+            "totalCount": 3,
+            "exceedsSoftLimit": true,
+            "hasUnavailableTime": false
+          }
+        ],
+        "agreementDatesMutated": false,
+        "proposalVersionsMutated": false,
+        "holdsMutated": false,
+        "requiresExplicitApproval": true
+      }
+    }
+  ]
+}
