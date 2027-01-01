@@ -3,6 +3,7 @@ package brief
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"strings"
 
@@ -104,7 +105,7 @@ func choiceChanges(old, current field) []Change {
 // Compare preserves partial drafts even when required answers or Add-on groups are missing.
 func (r *Revision) Compare(old *Revision, in Input) (Report, error) {
 	if old == nil || old.basis.ServiceID != r.basis.ServiceID || in.ServiceRevision != old.basis.ServiceRevision || in.ServiceRevision > r.basis.ServiceRevision {
-		return Report{}, errors.New("service_changed")
+		return Report{}, newProblemError(http.StatusConflict, CodeServiceChanged)
 	}
 	attachments, files := r.attachments(in)
 	answers, missing, err := r.answers(old, in, files)
@@ -143,13 +144,13 @@ func validKey(s string) bool {
 // revision and key must come from the rejected attempt, not from submitted answers.
 func (r *Revision) Reconfirm(old *Revision, in Input, confirmed bool, previousKey, key string) (pricing.PublicEstimateResult, error) {
 	if !in.WorkspaceOpen || !in.ServiceOpen {
-		return pricing.PublicEstimateResult{}, errors.New("intake_closed")
+		return pricing.PublicEstimateResult{}, newProblemError(http.StatusConflict, CodeIntakeClosed)
 	}
 	if old == nil || r.basis.ServiceID != old.basis.ServiceID || r.basis.ServiceRevision < old.basis.ServiceRevision {
-		return pricing.PublicEstimateResult{}, errors.New("service_changed")
+		return pricing.PublicEstimateResult{}, newProblemError(http.StatusConflict, CodeServiceChanged)
 	}
 	if !validKey(key) || !validKey(previousKey) || strings.EqualFold(previousKey, key) {
-		return pricing.PublicEstimateResult{}, errors.New("invalid_idempotency_key")
+		return pricing.PublicEstimateResult{}, newProblemError(http.StatusBadRequest, CodeInvalidIdempotencyKey)
 	}
 	if !confirmed && len(r.changes(old)) > 0 {
 		return pricing.PublicEstimateResult{}, errors.New("confirmation_required")
