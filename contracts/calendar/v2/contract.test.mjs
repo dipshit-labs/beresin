@@ -136,6 +136,24 @@ test('2. Accepted owner, assistant, public Client, write, simulation, approval, 
   assertValid('InternalCalendarViewRequest', sim.internalAssistantViewRequest)
   assertValid('InternalCalendarSimulationRequest', sim.internalAssistantSimulationRequest)
   assertValid('SchedulingAssistantSimulationResult', sim.internalAssistantSimulationResult)
+  assertValid(
+    'CalendarSimulationResult',
+    sim.assistantIntervalSimulationResult,
+    'assistantIntervalSimulationResult',
+  )
+  assertValid(
+    'SchedulingAssistantSimulationResult',
+    sim.assistantIntervalSimulationResult,
+    'assistantIntervalSimulationResult (assistant)',
+  )
+  assertValid(
+    'InternalCalendarSimulationRequest',
+    {
+      ...sim.internalAssistantSimulationRequest,
+      changes: sim.assistantIntervalSimulationResult.changes,
+    },
+    'assistantIntervalSimulationRequest',
+  )
 
   assertValid('CalendarProblem', conformance.problemExamples.staleApproval)
   assertValid('CalendarAccessDeniedProblem', conformance.problemExamples.calendarAccessDenied)

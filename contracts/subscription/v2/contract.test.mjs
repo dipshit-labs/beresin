@@ -182,6 +182,16 @@ test('overlapping recurring and one-off unavailable windows subtract time once',
 
 test('DST transitions and exact midnight boundaries match Workspace time zone', () => {
   for (const check of conformance.scenarios.dstAndMidnightBoundaries) {
+    if (check.expectedElapsedMinutes !== undefined) {
+      const startMs = Date.parse(check.startsAtUtc)
+      const endMs = Date.parse(check.endsAtUtc)
+      assert.equal((endMs - startMs) / 60_000, check.expectedElapsedMinutes, check.id)
+      assert.equal(toLocalDate(startMs, check.timeZone), check.localDate, check.id)
+      assert.equal(toLocalDate(startMs - 60_000, check.timeZone) < check.localDate, true, check.id)
+      assert.equal(toLocalDate(endMs - 60_000, check.timeZone), check.localDate, check.id)
+      assert.equal(toLocalDate(endMs, check.timeZone) > check.localDate, true, check.id)
+      continue
+    }
     if (check.interval) {
       assert.deepEqual(
         coveredLocalDates(check.interval, check.timeZone),
@@ -291,10 +301,40 @@ test('Client projection and owner metadata omit subscription secrets and private
   }
 })
 
+test('recurring unavailable time feed emits distinct stable UIDs across override moves', () => {
+  const validate = getValidator('CalendarFeedSnapshot')
+  const { before, after } = conformance.scenarios.recurringFeedRefreshUpdate
+  assert.equal(validate(before), true, JSON.stringify(validate.errors))
+  assert.equal(validate(after), true, JSON.stringify(validate.errors))
+  assert.equal(before.events.length, 2)
+  assert.equal(after.events.length, 2)
+  assert.equal(before.events[0].entryId, before.events[1].entryId)
+  assert.notEqual(before.events[0].eventUid, before.events[1].eventUid)
+
+  for (let i = 0; i < 2; i += 1) {
+    const prev = before.events[i]
+    const next = after.events[i]
+    const expectedUid = `${prev.entryId}.occ-${prev.occurrenceDate}@beresin.calendar`
+    assert.equal(prev.eventUid, expectedUid)
+    assert.equal(next.eventUid, expectedUid)
+    assert.equal(next.occurrenceDate, prev.occurrenceDate)
+  }
+
+  assert.deepEqual(after.events[0], before.events[0])
+  const movedBefore = before.events[1]
+  const movedAfter = after.events[1]
+  assert.deepEqual(coveredLocalDates(movedAfter.interval, movedAfter.timeZone), ['2027-02-25'])
+  assert.equal(movedAfter.occurrenceDate, '2027-02-24')
+  assert.ok(movedAfter.sequence > movedBefore.sequence)
+  assert.ok(Date.parse(movedAfter.lastModified) > Date.parse(movedBefore.lastModified))
+})
 test('revoked URL and foreign access errors return Problem JSON with no-store', () => {
   const validateProblem = getValidator('Problem')
   const validateCode = getValidator('SubscriptionProblemCode')
   const { revokedFetch, foreignOwnerAccess } = conformance.scenarios.foreignAccessAndRevokedUrl
+
+  assert.equal(revokedFetch.status, 404)
+  assert.equal(revokedFetch.body.code, 'subscription_not_found')
 
   for (const res of [revokedFetch, foreignOwnerAccess]) {
     assert.equal(res.cacheControl, 'no-store')

@@ -342,6 +342,18 @@
       }
     },
     {
+      "id": "effective-day-availability-troll-two-hour-rollback",
+      "schema": "EffectiveDayAvailability",
+      "value": {
+        "localDate": "2027-10-31",
+        "workingMinutesBefore": 1560,
+        "unavailableMinutesDeduped": 120,
+        "workingMinutesRemaining": 1440,
+        "countsAsWorkingDay": true,
+        "availability": "partial"
+      }
+    },
+    {
       "id": "subscription-create-secret-response",
       "schema": "CalendarSubscriptionSecretResponse",
       "value": {
@@ -549,7 +561,8 @@
             "lastModified": "2027-01-24T04:00:00Z"
           },
           {
-            "eventUid": "21000000-0000-4000-8000-000000000301.p0@beresin.calendar",
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-03@beresin.calendar",
+            "occurrenceDate": "2027-02-03",
             "eventKind": "calendar_entry",
             "entryId": "21000000-0000-4000-8000-000000000301",
             "entryKind": "unavailable_time",
@@ -885,6 +898,35 @@
       }
     },
     {
+      "id": "feed-project-event-with-occurrence-date",
+      "schema": "FeedWorkEvent",
+      "value": {
+        "eventUid": "21000000-0000-4000-8000-000000000101.p0@beresin.calendar",
+        "eventKind": "calendar_entry",
+        "entryId": "21000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 4,
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000101",
+          "revision": 2
+        },
+        "sequence": 3,
+        "title": "[Beresin] Koma Bakery logo concepts",
+        "interval": {
+          "kind": "all_day",
+          "startDate": "2027-02-01",
+          "endDate": "2027-02-01"
+        },
+        "intervalIndex": 0,
+        "occurrenceDate": "2027-02-01",
+        "timeZone": "Asia/Jakarta",
+        "status": "confirmed",
+        "transparency": "opaque",
+        "lastModified": "2027-01-20T03:15:00Z"
+      }
+    },
+    {
       "id": "feed-hold-with-timed-interval",
       "schema": "FeedWorkEvent",
       "value": {
@@ -1076,6 +1118,130 @@
         ]
       }
     },
+    "recurringFeedRefreshUpdate": {
+      "before": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 16,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-01-25T02:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-03@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 2,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 2
+            },
+            "sequence": 1,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-03T09:00:00+07:00",
+              "endsAt": "2027-02-03T12:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "occurrenceDate": "2027-02-03",
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-22T02:00:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-24@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 2,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 2
+            },
+            "sequence": 1,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-24T09:00:00+07:00",
+              "endsAt": "2027-02-24T12:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "occurrenceDate": "2027-02-24",
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-22T02:00:00Z"
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 17,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-01-25T06:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-03@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 2,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 2
+            },
+            "sequence": 1,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-03T09:00:00+07:00",
+              "endsAt": "2027-02-03T12:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "occurrenceDate": "2027-02-03",
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-22T02:00:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-24@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 3,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 3
+            },
+            "sequence": 2,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-25T13:00:00+07:00",
+              "endsAt": "2027-02-25T16:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "occurrenceDate": "2027-02-24",
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-25T05:30:00Z"
+          }
+        ]
+      }
+    },
     "holdExpiryRemoval": {
       "before": {
         "schemaVersion": 2,
@@ -1258,6 +1424,14 @@
           "endsAt": "2027-02-04T00:00:00+07:00"
         },
         "expectedCoveredLocalDates": ["2027-02-03"]
+      },
+      {
+        "id": "troll-two-hour-fall-back-1560-minutes",
+        "timeZone": "Antarctica/Troll",
+        "localDate": "2027-10-31",
+        "startsAtUtc": "2027-10-30T22:00:00Z",
+        "endsAtUtc": "2027-11-01T00:00:00Z",
+        "expectedElapsedMinutes": 1560
       }
     ],
     "oversizedExpansionRange": {
