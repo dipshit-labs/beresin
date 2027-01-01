@@ -275,6 +275,7 @@ test('upstream agreement handoff terms validate across ProjectIdentityBasis and 
   const { frozenTermsDatedV2, clientTermsDatedV2, legacyClientTermsV1 } =
     agreementConformance.fixtures
   const validateIdentity = getDefValidator('ProjectIdentityBasis')
+  const validateLegacyIdentity = getDefValidator('LegacyProjectIdentityBasis')
   const validateClientTerms = getDefValidator('ClientTermsSnapshot')
   const validateDesignerAgreement = getDefValidator('DesignerAgreementSnapshot')
   const validateClientAgreement = getDefValidator('ClientAgreementSnapshot')
@@ -292,6 +293,36 @@ test('upstream agreement handoff terms validate across ProjectIdentityBasis and 
     false,
     'ClientTermsSnapshot must reject terms missing offerTerms',
   )
+  const visibleLineItems = [
+    {
+      additionalWorkingDays: 2,
+      kind: 'add_on',
+      label: 'Express turnaround',
+      lineAmount: { amount: 300000, currency: 'IDR' },
+      quantity: 1,
+    },
+  ]
+  const itemizedClientTerms = {
+    ...clientTermsDatedV2,
+    offerTerms: { ...clientTermsDatedV2.offerTerms, lineItemDetailVisibility: 'itemized' },
+    visibleLineItems,
+  }
+  assert.equal(
+    validateClientTerms(itemizedClientTerms),
+    true,
+    JSON.stringify(validateClientTerms.errors),
+  )
+  const { visibleLineItems: _omittedLineItems, ...itemizedWithoutLineItems } = itemizedClientTerms
+  assert.equal(
+    validateClientTerms(itemizedWithoutLineItems),
+    false,
+    'ClientTermsSnapshot must reject itemized terms without visibleLineItems',
+  )
+  assert.equal(
+    validateClientTerms({ ...clientTermsDatedV2, visibleLineItems }),
+    false,
+    'ClientTermsSnapshot must reject total_only terms carrying visibleLineItems',
+  )
 
   const baseIdentity = resolveFixtureValue(conformance.schemaCases[0].value)
   assert.equal(
@@ -299,15 +330,31 @@ test('upstream agreement handoff terms validate across ProjectIdentityBasis and 
     true,
     JSON.stringify(validateIdentity.errors),
   )
+  const legacyIdentity = {
+    ...baseIdentity,
+    agreementDates: null,
+    convertedFromHoldId: null,
+    currentTerms: legacyClientTermsV1,
+  }
   assert.equal(
-    validateIdentity({
-      ...baseIdentity,
-      agreementDates: null,
-      convertedFromHoldId: null,
-      currentTerms: legacyClientTermsV1,
-    }),
+    validateIdentity(legacyIdentity),
+    false,
+    'strict v2 ProjectIdentityBasis must reject legacy terms',
+  )
+  assert.equal(
+    validateIdentity({ ...baseIdentity, clientAccountId: null }),
+    false,
+    'strict v2 ProjectIdentityBasis must reject null clientAccountId',
+  )
+  assert.equal(
+    validateLegacyIdentity(legacyIdentity),
     true,
-    JSON.stringify(validateIdentity.errors),
+    JSON.stringify(validateLegacyIdentity.errors),
+  )
+  assert.equal(
+    validateLegacyIdentity({ ...legacyIdentity, clientAccountId: null }),
+    true,
+    JSON.stringify(validateLegacyIdentity.errors),
   )
 
   const designerAgreement = resolveFixtureValue(conformance.journey.designerAgreement)
