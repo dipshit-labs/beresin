@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 	"github.com/dipshit-labs/beresin/apps/api/internal/scheduling"
 )
 
@@ -309,6 +310,7 @@ type boundV2Run struct {
 	briefID                  uuid.UUID
 	staleInput               bool
 	workspaceCurrency        string
+	hasLegacyServicePolicy   bool
 	policyIncludedRevisions  int64
 	policyExtraRevisionPrice *int64
 	policyTerms              string
@@ -861,14 +863,21 @@ func lockCurrentV2Run(
 		runStatus       string
 		briefID         uuid.UUID
 		staleInput      bool
-		policySource    string
+		policySource    *string
 		svcIncludedRev  *int64
 		svcExtraRev     *int64
 		svcPolicyTerms  *string
 		milestoneLabels []string
 	)
 	err := tx.QueryRow(ctx, `
-		SELECT run.status, b.id, b.version <> $4 OR s.revision <> $6,
+		SELECT run.status, b.id, b.version <> $4 OR (
+			CASE WHEN s.authoring_schema_version = 2 THEN (
+				SELECT csb.active_service_revision
+				FROM public.commission_service_bases csb
+				WHERE csb.commission_id = c.id AND csb.workspace_id = c.workspace_id AND csb.service_id = s.id
+				FOR SHARE
+			) ELSE s.revision END
+		) IS DISTINCT FROM $6,
 		       s.policy_source, s.policy_included_revisions, s.policy_extra_revision_price,
 		       s.policy_terms, s.default_milestone_labels
 		FROM public.agent_runs run
@@ -924,7 +933,8 @@ func lockCurrentV2Run(
 		policyTerms:              ws.policyTerms,
 		defaultMilestoneLabels:   milestoneLabels,
 	}
-	if policySource == "serviceSpecific" {
+	bound.hasLegacyServicePolicy = policySource != nil
+	if policySource != nil && *policySource == "serviceSpecific" {
 		if svcIncludedRev != nil {
 			bound.policyIncludedRevisions = *svcIncludedRev
 		}
@@ -1087,7 +1097,10 @@ type v2CitationVerifier struct {
 	tx               pgx.Tx
 	bound            boundV2Run
 	input            v2EventRunInput
+	commandID        uuid.UUID
 	briefSnap        briefEvidenceSnapshot
+	quoteRef         *v2EventSourceRef
+	quoteSnapshots   map[uuid.UUID]*pricing.AuthorizedQuoteResult
 	scheduleSnap     *scheduling.AuthorizedScheduleResult
 	hasServicePolicy bool
 	replyRevisions   map[uuid.UUID]int32
@@ -1202,6 +1215,14 @@ func (v *v2CitationVerifier) verify(ctx context.Context, citation v2Citation) (b
 		}
 		return permittedEvidenceText(text), nil
 
+	case pricing.RefKindQuoteCalculation:
+		if citation.Source.Revision != nil || citation.Locator.Kind != "CalculationLine" ||
+			(v.quoteRef != nil && citation.Source.ID != v.quoteRef.ID) {
+			return false, nil
+		}
+		quote, err := v.loadQuoteSnapshot(ctx, citation.Source.ID)
+		return quote != nil && quote.HasWorkerCalculationLine(citation.Locator.Pointer), err
+
 	case scheduling.RefKindScheduleCalculation:
 		if v.scheduleSnap == nil ||
 			citation.Source.Revision != nil ||
@@ -1212,7 +1233,7 @@ func (v *v2CitationVerifier) verify(ctx context.Context, citation v2Citation) (b
 		return v.scheduleSnap.HasCalculationLine(citation.Locator.Pointer), nil
 
 	default:
-		// QuoteCalculation (#171), File, RequestFormField, AddOn,
+		// File, RequestFormField, AddOn,
 		// DesignerInstruction, and InternalNote remain rejected until verified.
 		return false, nil
 	}
@@ -1330,11 +1351,6 @@ func validateAndBuildV2DraftTerms(
 	input := event.Input
 	result := event.Completed
 
-	// Preserve existing Quote rejection; QuoteCalculation verification belongs to #171.
-	if result.QuoteRef != nil {
-		return DraftTerms{}, false, nil
-	}
-
 	hasServicePolicy := false
 	for _, ref := range input.SelectedSources {
 		if ref.Kind == "ServicePolicy" && ref.ID == input.ServiceID && ref.Revision != nil && int64(*ref.Revision) == int64(input.ServiceRevision) {
@@ -1375,10 +1391,21 @@ func validateAndBuildV2DraftTerms(
 		tx:               tx,
 		bound:            bound,
 		input:            input,
+		commandID:        event.CommandID,
 		briefSnap:        briefSnap,
+		quoteRef:         result.QuoteRef,
 		scheduleSnap:     scheduleSnap,
-		hasServicePolicy: hasServicePolicy,
+		hasServicePolicy: bound.hasLegacyServicePolicy && hasServicePolicy,
 		replyRevisions:   replyRevisions,
+	}
+	if ref := result.QuoteRef; ref != nil {
+		if ref.Kind != pricing.RefKindQuoteCalculation || ref.Revision != nil {
+			return DraftTerms{}, false, nil
+		}
+		quote, err := verifier.loadQuoteSnapshot(ctx, ref.ID)
+		if err != nil || quote == nil {
+			return DraftTerms{}, false, err
+		}
 	}
 
 	for _, finding := range result.Findings {
@@ -1417,14 +1444,13 @@ func validateAndBuildV2DraftTerms(
 		return DraftTerms{}, false, nil
 	}
 
-	terms := DraftTerms{
-		Currency:           bound.workspaceCurrency,
-		IncludedRevisions:  &bound.policyIncludedRevisions,
-		ExtraRevisionPrice: bound.policyExtraRevisionPrice,
-	}
-	if strings.TrimSpace(bound.policyTerms) != "" {
-		pol := bound.policyTerms
-		terms.Terms = &pol
+	terms := DraftTerms{Currency: bound.workspaceCurrency}
+	if bound.hasLegacyServicePolicy {
+		terms.IncludedRevisions = &bound.policyIncludedRevisions
+		terms.ExtraRevisionPrice = bound.policyExtraRevisionPrice
+		if strings.TrimSpace(bound.policyTerms) != "" {
+			terms.Terms = &bound.policyTerms
+		}
 	}
 	if len(bound.defaultMilestoneLabels) > 0 {
 		labels := slices.Clone(bound.defaultMilestoneLabels)
