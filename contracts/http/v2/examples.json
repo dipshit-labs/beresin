@@ -13769,8 +13769,8 @@
             "endTime": "17:00"
           }
         ],
-        "capacitySoftLimit": 2,
-        "warningsEnabled": true
+        "capacitySoftLimit": null,
+        "warningsEnabled": false
       },
       "firstServiceDraft": {
         "slug": "ilustrasi-avatar",
@@ -14226,8 +14226,8 @@
               "endTime": "17:00"
             }
           ],
-          "capacitySoftLimit": 2,
-          "warningsEnabled": true
+          "capacitySoftLimit": null,
+          "warningsEnabled": false
         },
         "firstServiceDraft": {
           "slug": "ilustrasi-avatar",
@@ -14304,8 +14304,8 @@
               "endTime": "17:00"
             }
           ],
-          "capacitySoftLimit": 2,
-          "warningsEnabled": true
+          "capacitySoftLimit": null,
+          "warningsEnabled": false
         },
         "firstServiceDraft": {
           "slug": "ilustrasi-avatar",
