@@ -763,7 +763,25 @@ test('WorkspaceSetup examples satisfy union alignment, readiness consistency, re
     entry =>
       entry.valid &&
       entry.schema === 'InProgressWorkspaceSetupState' &&
-      entry.value.scheduling.capacitySoftLimit === null,
+      entry.value.setupRevision === 4,
+  ).value
+  const reviewSave = examples.find(
+    entry =>
+      entry.valid &&
+      entry.schema === 'UpdateWorkspaceSetupRequest' &&
+      entry.value.expectedSetupRevision === 4,
+  ).value
+  const reviewReady = examples.find(
+    entry =>
+      entry.valid &&
+      entry.schema === 'InProgressWorkspaceSetupState' &&
+      entry.value.setupRevision === 5,
+  ).value
+  const existingCompleted = examples.find(
+    entry =>
+      entry.valid &&
+      entry.schema === 'WorkspaceSetupProvisionExistingResult' &&
+      entry.value.setup.status === 'completed',
   ).value
   const completed = examples.find(
     entry =>
@@ -782,6 +800,8 @@ test('WorkspaceSetup examples satisfy union alignment, readiness consistency, re
   const workspaceId = created.setup.workspaceId
   assert.equal(existingInProgress.setup.workspaceId, workspaceId)
   assert.equal(resumedDisabledWarnings.workspaceId, workspaceId)
+  assert.equal(reviewReady.workspaceId, workspaceId)
+  assert.equal(existingCompleted.setup.workspaceId, workspaceId)
   assert.equal(completed.setup.workspaceId, workspaceId)
   assert.equal(replayed.setup.workspaceId, workspaceId)
   assert.equal(replayed.setup.firstService.serviceId, completed.setup.firstService.serviceId)
@@ -796,8 +816,41 @@ test('WorkspaceSetup examples satisfy union alignment, readiness consistency, re
   assert.equal(created.setup.scheduling.warningsEnabled, true)
   assert.equal(existingInProgress.setup.scheduling.capacitySoftLimit, 3)
   assert.equal(existingInProgress.setup.scheduling.warningsEnabled, true)
+  assert.equal(reviewSave.scheduling, undefined)
   assert.equal(resumedDisabledWarnings.scheduling.capacitySoftLimit, null)
   assert.equal(resumedDisabledWarnings.scheduling.warningsEnabled, false)
+  assert.equal(
+    reviewReady.scheduling.capacitySoftLimit,
+    resumedDisabledWarnings.scheduling.capacitySoftLimit,
+  )
+  assert.equal(
+    reviewReady.scheduling.warningsEnabled,
+    resumedDisabledWarnings.scheduling.warningsEnabled,
+  )
+  assert.equal(
+    completed.setup.scheduling.capacitySoftLimit,
+    resumedDisabledWarnings.scheduling.capacitySoftLimit,
+  )
+  assert.equal(
+    completed.setup.scheduling.warningsEnabled,
+    resumedDisabledWarnings.scheduling.warningsEnabled,
+  )
+  assert.equal(
+    replayed.setup.scheduling.capacitySoftLimit,
+    resumedDisabledWarnings.scheduling.capacitySoftLimit,
+  )
+  assert.equal(
+    replayed.setup.scheduling.warningsEnabled,
+    resumedDisabledWarnings.scheduling.warningsEnabled,
+  )
+  assert.equal(
+    existingCompleted.setup.scheduling.capacitySoftLimit,
+    resumedDisabledWarnings.scheduling.capacitySoftLimit,
+  )
+  assert.equal(
+    existingCompleted.setup.scheduling.warningsEnabled,
+    resumedDisabledWarnings.scheduling.warningsEnabled,
+  )
 
   // Conflict alignment and recovery revision match
   const revConflicts = examples.filter(
