@@ -89,6 +89,19 @@ test('2. All rejected conformance fixtures fail their Draft 2020-12 wire schemas
     assert.equal(validate(fixture.value), false, `Expected rejection for: ${fixture.name}`)
     assert.ok(Array.isArray(validate.errors) && validate.errors.length > 0, fixture.name)
   }
+  test('Response cursors match request cursor length bounds', () => {
+    for (const schema of ['CommissionSearchResponse', 'GalleryListResponse']) {
+      const fixture = conformance.validFixtures.find(f => f.schema === schema)
+      const validate = getDefValidator(schema)
+      for (const cursor of ['a', 'a'.repeat(512)]) {
+        assert.equal(validate({ ...fixture.value, nextCursor: cursor }), true, schema)
+      }
+      for (const cursor of ['', 'a'.repeat(513)]) {
+        assert.equal(validate({ ...fixture.value, nextCursor: cursor }), false, schema)
+      }
+      assert.equal(validate({ ...fixture.value, nextCursor: null }), true, schema)
+    }
+  })
 })
 
 test('3. InternalNoteSourceRef aligns directly with messaging/v2 VersionedSourceRef', () => {

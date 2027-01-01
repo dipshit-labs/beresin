@@ -9,6 +9,7 @@
     "Instant": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
     "Text": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text" },
     "LocalDate": { "type": "string", "format": "date" },
+    "Cursor": { "type": "string", "minLength": 1, "maxLength": 512 },
     "RunInput": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput" },
     "NonnegativeInteger": {
       "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
@@ -242,7 +243,7 @@
           "items": { "$ref": "#/$defs/CommissionSearchItem" }
         },
         "totalCount": { "$ref": "#/$defs/NonnegativeInteger" },
-        "nextCursor": { "type": ["string", "null"] },
+        "nextCursor": { "anyOf": [{ "$ref": "#/$defs/Cursor" }, { "type": "null" }] },
         "appliedQuery": { "$ref": "#/$defs/CommissionSearchRequest" }
       },
       "allOf": [
@@ -430,7 +431,7 @@
           "items": { "$ref": "#/$defs/GalleryFileItem" }
         },
         "totalCount": { "$ref": "#/$defs/NonnegativeInteger" },
-        "nextCursor": { "type": ["string", "null"] },
+        "nextCursor": { "anyOf": [{ "$ref": "#/$defs/Cursor" }, { "type": "null" }] },
         "appliedQuery": { "$ref": "#/$defs/GalleryQueryRequest" }
       },
       "allOf": [

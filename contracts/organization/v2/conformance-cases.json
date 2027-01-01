@@ -912,6 +912,32 @@
       }
     },
     {
+      "name": "Reject InternalNoteSelection with forbidden targetConversationId for analysis_run",
+      "schema": "InternalNoteSelection",
+      "value": {
+        "selectionId": "91000000-0000-4000-8000-000000000001",
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "commissionId": "20000000-0000-4000-8000-000000000002",
+        "sourceRef": {
+          "kind": "InternalNote",
+          "id": "90000000-0000-4000-8000-000000000001",
+          "revision": 1
+        },
+        "intendedUse": "analysis_run",
+        "targetRunId": "70000000-0000-4000-8000-000000000002",
+        "targetConversationId": "71000000-0000-4000-8000-000000000001",
+        "status": "selected",
+        "authority": {
+          "canPassToAgent": true,
+          "canSendToClient": false,
+          "canConvertToClientFact": false,
+          "autoCarryToOtherCommissions": false,
+          "autoUpgradeRevision": false
+        },
+        "selectedAt": "2026-04-06T10:05:00Z"
+      }
+    },
+    {
       "name": "Reject InternalNoteSelection missing targetRunId for analysis_run",
       "schema": "InternalNoteSelection",
       "value": {
@@ -924,7 +950,6 @@
           "revision": 1
         },
         "intendedUse": "analysis_run",
-        "targetConversationId": "71000000-0000-4000-8000-000000000001",
         "status": "selected",
         "authority": {
           "canPassToAgent": true,
