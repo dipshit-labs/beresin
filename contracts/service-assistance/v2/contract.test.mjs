@@ -122,6 +122,46 @@ function matchesBoundReadScope(request, boundCommand) {
   )
 }
 
+const MISSING = Symbol('missing')
+
+function resolveJsonPointer(root, pointer) {
+  if (!root || typeof root !== 'object') return MISSING
+  const segments = pointer
+    .slice(1)
+    .split('/')
+    .map(segment => segment.replace(/~1/g, '/').replace(/~0/g, '~'))
+  let current = root
+  for (const segment of segments) {
+    if (Array.isArray(current)) {
+      if (!/^(?:0|[1-9]\d*)$/.test(segment)) return MISSING
+      const index = Number(segment)
+      if (index >= current.length) return MISSING
+      current = current[index]
+    } else if (current && typeof current === 'object' && Object.hasOwn(current, segment)) {
+      current = current[segment]
+    } else {
+      return MISSING
+    }
+  }
+  return current
+}
+
+function sourceKey(ref) {
+  return `${ref.kind}:${ref.id}:${ref.revision}`
+}
+
+function resolveSourceLocator(request, boundSources) {
+  const record = boundSources?.[sourceKey(request.source)]
+  if (!record) return null
+  if (request.locator.kind === 'Block') {
+    if (!record.blocks || !Object.hasOwn(record.blocks, request.locator.blockId)) return null
+    return { passage: record.blocks[request.locator.blockId] }
+  }
+  const value = resolveJsonPointer(record.fields, request.locator.pointer)
+  if (value === MISSING) return null
+  return { value }
+}
+
 function evaluateSourceRead(request, state) {
   if (!state.authenticatedWorker) {
     return problemResult(401, 'worker_authentication_required', 'Worker authentication required.')
@@ -135,21 +175,40 @@ function evaluateSourceRead(request, state) {
   if (!state.runActive) {
     return problemResult(409, 'stale_setup_run', 'Setup run is no longer active.')
   }
-  return { ok: true, status: 200 }
+  const resolved = resolveSourceLocator(request, state.boundSources)
+  if (!resolved) {
+    return problemResult(
+      422,
+      'invalid_setup_source_locator',
+      'Source locator is missing or out of bounds.',
+    )
+  }
+  return { ok: true, status: 200, ...resolved }
+}
+
+function recordAddOnOption(option, addOnMap, addOnLinks) {
+  if (addOnMap.has(option.addOnId)) return false
+  addOnMap.set(option.addOnId, option)
+  if (!option.linkedFormChoice) return true
+  if (option.visibility !== 'client_selectable') return false
+  const key = `${option.linkedFormChoice.fieldId}:${option.linkedFormChoice.optionId}`
+  if (addOnLinks.has(key)) return false
+  addOnLinks.set(key, option.addOnId)
+  return true
 }
 
 function collectAddOnOptions(addOnGroups) {
   const seenGroups = new Set()
   const addOnMap = new Map()
+  const addOnLinks = new Map()
   for (const group of addOnGroups ?? []) {
     if (seenGroups.has(group.groupId)) return null
     seenGroups.add(group.groupId)
     for (const option of group.options) {
-      if (addOnMap.has(option.addOnId)) return null
-      addOnMap.set(option.addOnId, option)
+      if (!recordAddOnOption(option, addOnMap, addOnLinks)) return null
     }
   }
-  return addOnMap
+  return { addOnLinks, addOnMap }
 }
 
 function collectLinkedFormChoices(requestFormConfig) {
@@ -169,18 +228,23 @@ function collectLinkedFormChoices(requestFormConfig) {
 }
 
 function validateAddOnAndFormLinks(addOnGroups, requestFormConfig) {
-  const addOnMap = collectAddOnOptions(addOnGroups)
+  const indexedAddOns = collectAddOnOptions(addOnGroups)
   const linkedAddOnIds = collectLinkedFormChoices(requestFormConfig)
-  if (!addOnMap || !linkedAddOnIds) return 'invalid_linked_form_choice'
+  if (!indexedAddOns || !linkedAddOnIds) return 'invalid_linked_form_choice'
 
+  const formLinks = new Map()
   for (const [addOnId, link] of linkedAddOnIds) {
-    const addOn = addOnMap.get(addOnId)
+    const addOn = indexedAddOns.addOnMap.get(addOnId)
     const mismatched =
       !addOn ||
       addOn.visibility === 'quote_only' ||
       addOn.linkedFormChoice?.fieldId !== link.fieldId ||
       addOn.linkedFormChoice?.optionId !== link.optionId
     if (mismatched) return 'invalid_linked_form_choice'
+    formLinks.set(`${link.fieldId}:${link.optionId}`, addOnId)
+  }
+  for (const [choiceKey, addOnId] of indexedAddOns.addOnLinks) {
+    if (formLinks.get(choiceKey) !== addOnId) return 'invalid_linked_form_choice'
   }
   return null
 }
@@ -197,12 +261,12 @@ function copiesPrivateGuidance(suggestion, snippets) {
   return snippets.some(snippet => strings.some(text => text.includes(snippet)))
 }
 
-function hasCurrencyMismatch(suggestion, currency) {
-  if (suggestion.targetField === 'basePrice') {
-    return suggestion.proposedValue.currency !== currency
+function hasFieldCurrencyMismatch(targetField, value, currency) {
+  if (targetField === 'basePrice') {
+    return value.currency !== currency
   }
-  if (suggestion.targetField !== 'addOnGroups') return false
-  return suggestion.proposedValue.some(group =>
+  if (targetField !== 'addOnGroups') return false
+  return value.some(group =>
     group.options.some(
       option =>
         option.unitRule.kind === 'fixed' && option.unitRule.unitAmount.currency !== currency,
@@ -218,7 +282,7 @@ function evaluateProposedSuggestion(suggestion, currency, privateGuidanceSnippet
       'Public suggestion must not copy private guidance.',
     )
   }
-  if (hasCurrencyMismatch(suggestion, currency)) {
+  if (hasFieldCurrencyMismatch(suggestion.targetField, suggestion.proposedValue, currency)) {
     return problemResult(422, 'currency_mismatch', 'Currency does not match Workspace currency.')
   }
   return null
@@ -257,44 +321,63 @@ function evaluateSuggestionResult(result, privateGuidanceSnippets = PRIVATE_GUID
   return { ok: true, status: 200 }
 }
 
+function currencyMismatchProblem() {
+  return problemResult(422, 'currency_mismatch', 'Currency does not match Workspace currency.')
+}
+
+function evaluateDecisionEntry(entry, target, manualOverrides, currency) {
+  if (!target || target.targetField !== entry.targetField) {
+    return problemResult(422, 'invalid_suggestion_decision', 'Unknown suggestion target.')
+  }
+  if (entry.decision === 'accept') {
+    if (target.status !== 'proposed') {
+      return problemResult(
+        422,
+        'invalid_suggestion_decision',
+        'Unresolved suggestion cannot be accepted directly.',
+      )
+    }
+    if (
+      !Object.hasOwn(manualOverrides, entry.targetField) &&
+      hasFieldCurrencyMismatch(entry.targetField, target.proposedValue, currency)
+    ) {
+      return currencyMismatchProblem()
+    }
+  }
+  if (
+    entry.decision === 'edit' &&
+    hasFieldCurrencyMismatch(entry.targetField, entry.editedValue, currency)
+  ) {
+    return currencyMismatchProblem()
+  }
+  return null
+}
+
 function evaluateDecisionEntries(applyRequest, suggestionMap, currency) {
-  const resolvedFields = new Set(Object.keys(applyRequest.manualOverrides ?? {}))
+  const manualOverrides = applyRequest.manualOverrides ?? {}
+  const resolvedFields = new Set(Object.keys(manualOverrides))
+  for (const [field, value] of Object.entries(manualOverrides)) {
+    if (hasFieldCurrencyMismatch(field, value, currency)) {
+      return { error: currencyMismatchProblem() }
+    }
+  }
   for (const entry of applyRequest.decisions) {
-    const target = suggestionMap.get(entry.suggestionId)
-    if (!target || target.targetField !== entry.targetField) {
-      return {
-        error: problemResult(422, 'invalid_suggestion_decision', 'Unknown suggestion target.'),
-      }
-    }
-    if (entry.decision === 'accept' && target.status !== 'proposed') {
-      return {
-        error: problemResult(
-          422,
-          'invalid_suggestion_decision',
-          'Unresolved suggestion cannot be accepted directly.',
-        ),
-      }
-    }
-    if (entry.decision === 'edit') {
-      resolvedFields.add(entry.targetField)
-      if (entry.targetField === 'basePrice' && entry.editedValue.currency !== currency) {
-        return {
-          error: problemResult(
-            422,
-            'currency_mismatch',
-            'Currency does not match Workspace currency.',
-          ),
-        }
-      }
-    }
+    const error = evaluateDecisionEntry(
+      entry,
+      suggestionMap.get(entry.suggestionId),
+      manualOverrides,
+      currency,
+    )
+    if (error) return { error }
+    if (entry.decision === 'edit') resolvedFields.add(entry.targetField)
   }
   return { resolvedFields }
 }
 
-function findUnresolvedApplyError(applyRequest, suggestionResult, resolvedFields) {
-  const resolvedItemIds = new Set(applyRequest.resolvedUnresolvedItemIds ?? [])
+function findUnresolvedApplyError(suggestionResult, resolvedFields) {
   const blockedItem = suggestionResult.unresolvedItems.find(
-    item => item.blocksApply && !resolvedItemIds.has(item.itemId),
+    item =>
+      item.blocksApply && !item.targetFields.some(targetField => resolvedFields.has(targetField)),
   )
   if (blockedItem) {
     return problemResult(
@@ -351,11 +434,7 @@ function evaluateApply(applyRequest, suggestionResult, state) {
   )
   if (decisionOutcome.error) return decisionOutcome.error
 
-  const unresolvedError = findUnresolvedApplyError(
-    applyRequest,
-    suggestionResult,
-    decisionOutcome.resolvedFields,
-  )
+  const unresolvedError = findUnresolvedApplyError(suggestionResult, decisionOutcome.resolvedFields)
   if (unresolvedError) return unresolvedError
 
   return {
@@ -387,10 +466,44 @@ function evaluateDiscard(discardRequest, suggestionResult, state) {
   }
 }
 
+function evaluateProviderFailure(failureCode, state) {
+  if (!getDefValidator('ServiceSetupFailureCode')(failureCode)) {
+    return problemResult(400, 'invalid_request', 'Invalid setup failure code.')
+  }
+  const failed = problemResult(503, 'service_unavailable', 'Provider unavailable.')
+  return {
+    ...failed,
+    failureCode,
+    manualDraft: structuredClone(state.manualDraft),
+    policyRevision: state.currentPolicyRevision,
+    publicService: structuredClone(state.publicService),
+    runActive: false,
+    serviceRevision: state.currentServiceRevision,
+  }
+}
+
+function evaluateManualSave(manualDraft, state) {
+  if (manualDraft.serviceId !== state.publicService.serviceId) {
+    return problemResult(403, 'setup_access_denied', 'Service scope mismatch.')
+  }
+  if (manualDraft.serviceRevision !== state.currentServiceRevision) {
+    return problemResult(409, 'service_changed', 'Service revision changed; review current state.')
+  }
+  const nextRevision = state.currentServiceRevision + 1
+  return {
+    manualDraft: { ...structuredClone(manualDraft), serviceRevision: nextRevision },
+    ok: true,
+    publicService: structuredClone(state.publicService),
+    serviceRevision: nextRevision,
+    status: 200,
+  }
+}
+
 function makeState(overrides = {}) {
   return {
     authenticatedWorker: true,
     boundCommand: fixtures.accepted.existingServiceInvocation,
+    boundSources: env.boundSources,
     currentPolicyRevision: env.policyRevision,
     currentServiceRevision: env.boundServiceRevision,
     publicService: structuredClone(env.publicServiceSnapshot),
@@ -413,7 +526,12 @@ test('accepts valid setup invocations, retry budget, source reads, suggestion ar
   assertSchemaValid('ApplyServiceSetupRequest', accepted.applyRequest)
   assertSchemaValid('DiscardServiceSetupRequest', accepted.discardRequest)
 
-  assert.equal(evaluateSourceRead(accepted.sourceReadBlockRequest, makeState()).ok, true)
+  const blockRead = evaluateSourceRead(accepted.sourceReadBlockRequest, makeState())
+  assert.equal(blockRead.ok, true)
+  assert.equal(blockRead.passage, accepted.sourceReadBlockResponse.passage)
+  const fieldRead = evaluateSourceRead(accepted.sourceReadPolicyFieldRequest, makeState())
+  assert.equal(fieldRead.ok, true)
+  assert.equal(fieldRead.value, accepted.sourceReadPolicyFieldResponse.value)
   assert.equal(evaluateSuggestionResult(accepted.suggestionResult).ok, true)
 
   const applied = evaluateApply(accepted.applyRequest, accepted.suggestionResult, makeState())
@@ -474,6 +592,43 @@ test('denies unauthenticated, foreign Workspace, wrong revision, and stale setup
   assert.equal(stale.status, 409)
   assert.equal(stale.code, 'stale_setup_run')
   assert.equal(stale.retryInference, false)
+
+  const missingFieldReq = structuredClone(fixtures.accepted.sourceReadPolicyFieldRequest)
+  missingFieldReq.locator.pointer = '/doesNotExist'
+  assert.equal(getDefValidator('SetupSourceReadRequest')(missingFieldReq), true)
+  const missingField = evaluateSourceRead(missingFieldReq, makeState())
+  assert.equal(missingField.status, 422)
+  assert.equal(missingField.code, 'invalid_setup_source_locator')
+  assert.equal(missingField.retryInference, false)
+
+  const missingBlockReq = structuredClone(req)
+  missingBlockReq.locator.blockId = '41000000-0000-4000-8000-000000000099'
+  const missingBlock = evaluateSourceRead(missingBlockReq, makeState())
+  assert.equal(missingBlock.status, 422)
+  assert.equal(missingBlock.code, 'invalid_setup_source_locator')
+  assert.equal(missingBlock.retryInference, false)
+
+  const outOfBoundsReq = structuredClone(fixtures.accepted.sourceReadPolicyFieldRequest)
+  outOfBoundsReq.source = {
+    id: env.serviceId,
+    kind: 'DestinationServiceSnapshot',
+    revision: env.boundServiceRevision,
+  }
+  outOfBoundsReq.locator.pointer = '/addOnGroups/1'
+  const outOfBounds = evaluateSourceRead(outOfBoundsReq, makeState())
+  assert.equal(outOfBounds.status, 422)
+  assert.equal(outOfBounds.code, 'invalid_setup_source_locator')
+  assert.equal(outOfBounds.retryInference, false)
+
+  const wrongLocatorKindReq = structuredClone(fixtures.accepted.sourceReadPolicyFieldRequest)
+  wrongLocatorKindReq.locator = {
+    blockId: '41000000-0000-4000-8000-000000000004',
+    kind: 'Block',
+  }
+  const wrongLocatorKind = evaluateSourceRead(wrongLocatorKindReq, makeState())
+  assert.equal(wrongLocatorKind.status, 422)
+  assert.equal(wrongLocatorKind.code, 'invalid_setup_source_locator')
+  assert.equal(wrongLocatorKind.retryInference, false)
 })
 
 test('rejects approval flags, publish/intake flags, private guidance targets, copied guidance, and bad links', () => {
@@ -523,8 +678,37 @@ test('rejects approval flags, publish/intake flags, private guidance targets, co
   })
   assert.equal(evaluateSuggestionResult(duplicateLink).code, 'invalid_linked_form_choice')
 
+  const addOnIdx = base.suggestions.findIndex(s => s.targetField === 'addOnGroups')
+
+  const danglingAddOnLink = structuredClone(base)
+  delete danglingAddOnLink.suggestions[formIdx].proposedValue.fields[0].options[0].linkedAddOnId
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(danglingAddOnLink), true)
+  assert.equal(evaluateSuggestionResult(danglingAddOnLink).code, 'invalid_linked_form_choice')
+
+  const duplicateAddOnChoiceLink = structuredClone(base)
+  duplicateAddOnChoiceLink.suggestions[addOnIdx].proposedValue[0].options.push({
+    additionalTurnaround: { enabled: false },
+    addOnId: '81000000-0000-4000-8000-000000000002',
+    defaultQuantity: 1,
+    label: 'Editable vector files',
+    maxQuantity: 1,
+    visibility: 'client_selectable',
+    linkedFormChoice: {
+      fieldId: '82000000-0000-4000-8000-000000000001',
+      optionId: '83000000-0000-4000-8000-000000000001',
+    },
+    unitRule: {
+      kind: 'fixed',
+      unitAmount: { amount: 200000, currency: 'IDR' },
+    },
+  })
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(duplicateAddOnChoiceLink), true)
+  assert.equal(
+    evaluateSuggestionResult(duplicateAddOnChoiceLink).code,
+    'invalid_linked_form_choice',
+  )
+
   const quoteOnlyLink = structuredClone(base)
-  const addOnIdx = quoteOnlyLink.suggestions.findIndex(s => s.targetField === 'addOnGroups')
   quoteOnlyLink.suggestions[addOnIdx].proposedValue[0].options[0].visibility = 'quote_only'
   assert.equal(getDefValidator('ServiceSetupSuggestionResult')(quoteOnlyLink), false)
 
@@ -562,11 +746,64 @@ test('blocks direct accept of conflict, unresolved items, stale manual edits, an
     'invalid_suggestion_decision',
   )
 
-  const unresolvedCharge = structuredClone(baseApply)
-  unresolvedCharge.resolvedUnresolvedItemIds = []
+  const unresolvedChargeIdOnly = structuredClone(baseApply)
+  const addOnDecisionIdx = unresolvedChargeIdOnly.decisions.findIndex(
+    d => d.targetField === 'addOnGroups',
+  )
+  unresolvedChargeIdOnly.decisions[addOnDecisionIdx] = {
+    decision: 'accept',
+    suggestionId: '90000000-0000-4000-8000-000000000007',
+    targetField: 'addOnGroups',
+  }
   assert.equal(
-    evaluateApply(unresolvedCharge, suggestionResult, makeState()).code,
+    evaluateApply(unresolvedChargeIdOnly, suggestionResult, makeState()).code,
     'unresolved_setup_conflict',
+  )
+
+  const resolvedByOverrideWithoutId = structuredClone(unresolvedChargeIdOnly)
+  resolvedByOverrideWithoutId.resolvedUnresolvedItemIds = []
+  resolvedByOverrideWithoutId.manualOverrides = {
+    addOnGroups: structuredClone(baseApply.decisions[addOnDecisionIdx].editedValue),
+  }
+  assert.equal(evaluateApply(resolvedByOverrideWithoutId, suggestionResult, makeState()).ok, true)
+
+  const overrideCurrencyMismatch = structuredClone(baseApply)
+  overrideCurrencyMismatch.manualOverrides = {
+    basePrice: { amount: 60, currency: 'USD' },
+  }
+  assert.equal(
+    evaluateApply(overrideCurrencyMismatch, suggestionResult, makeState()).code,
+    'currency_mismatch',
+  )
+
+  const addOnEditCurrencyMismatch = structuredClone(baseApply)
+  addOnEditCurrencyMismatch.decisions[
+    addOnDecisionIdx
+  ].editedValue[0].options[0].unitRule.unitAmount.currency = 'USD'
+  assert.equal(
+    evaluateApply(addOnEditCurrencyMismatch, suggestionResult, makeState()).code,
+    'currency_mismatch',
+  )
+
+  const addOnOverrideCurrencyMismatch = structuredClone(baseApply)
+  addOnOverrideCurrencyMismatch.manualOverrides = {
+    addOnGroups: structuredClone(baseApply.decisions[addOnDecisionIdx].editedValue),
+  }
+  addOnOverrideCurrencyMismatch.manualOverrides.addOnGroups[0].options[0].unitRule.unitAmount.currency =
+    'USD'
+  assert.equal(
+    evaluateApply(addOnOverrideCurrencyMismatch, suggestionResult, makeState()).code,
+    'currency_mismatch',
+  )
+
+  const basePriceEditCurrencyMismatch = structuredClone(baseApply)
+  const basePriceDecisionIdx = basePriceEditCurrencyMismatch.decisions.findIndex(
+    d => d.targetField === 'basePrice',
+  )
+  basePriceEditCurrencyMismatch.decisions[basePriceDecisionIdx].editedValue.currency = 'USD'
+  assert.equal(
+    evaluateApply(basePriceEditCurrencyMismatch, suggestionResult, makeState()).code,
+    'currency_mismatch',
   )
 
   const staleEdit = evaluateApply(
@@ -610,10 +847,35 @@ test('preserves manual edits and public projection unchanged on discard or provi
   }
   const publicBefore = structuredClone(env.publicServiceSnapshot)
 
-  const failedRun = problemResult(503, 'service_unavailable', 'Provider unavailable.')
+  const failedState = makeState({ manualDraft })
+  const failedRun = evaluateProviderFailure('ProviderUnavailable', failedState)
+  assert.equal(failedRun.ok, false)
   assert.equal(failedRun.status, 503)
-  assert.equal(manualDraft.summary, 'Designer manual edit preserved.')
-  assert.deepEqual(env.publicServiceSnapshot, publicBefore)
+  assert.equal(failedRun.code, 'service_unavailable')
+  assert.equal(failedRun.runActive, false)
+  assert.deepEqual(failedRun.manualDraft, manualDraft)
+  assert.deepEqual(failedRun.publicService, publicBefore)
+  assert.equal(failedRun.serviceRevision, env.boundServiceRevision)
+
+  const readAfterFailure = evaluateSourceRead(
+    fixtures.accepted.sourceReadBlockRequest,
+    makeState({ runActive: failedRun.runActive }),
+  )
+  assert.equal(readAfterFailure.status, 409)
+  assert.equal(readAfterFailure.code, 'stale_setup_run')
+
+  const savedAfterFailure = evaluateManualSave(
+    failedRun.manualDraft,
+    makeState({
+      currentServiceRevision: failedRun.serviceRevision,
+      publicService: failedRun.publicService,
+      runActive: failedRun.runActive,
+    }),
+  )
+  assert.equal(savedAfterFailure.ok, true)
+  assert.equal(savedAfterFailure.serviceRevision, env.boundServiceRevision + 1)
+  assert.equal(savedAfterFailure.manualDraft.summary, manualDraft.summary)
+  assert.deepEqual(savedAfterFailure.publicService, publicBefore)
 
   const discarded = evaluateDiscard(
     fixtures.accepted.discardRequest,
