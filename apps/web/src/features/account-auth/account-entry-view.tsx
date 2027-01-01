@@ -46,6 +46,7 @@ import {
 import {
   beginAccountAuthOperation,
   isLatestAccountAuthOperation,
+  runSerializedSessionAuthMutation,
   useAccountV2Client,
 } from './use-account-v2-client'
 
@@ -410,11 +411,13 @@ function AccountEntryViewContent({
     const authOpId = beginAccountAuthOperation()
 
     try {
-      const result = await client.signInWithPassword({
-        email: email.trim(),
-        password,
-        ...(rawReturnCandidate ? { returnTo: rawReturnCandidate } : {}),
-      })
+      const result = await runSerializedSessionAuthMutation(() =>
+        client.signInWithPassword({
+          email: email.trim(),
+          password,
+          ...(rawReturnCandidate ? { returnTo: rawReturnCandidate } : {}),
+        }),
+      )
 
       // Reconcile the shared root session boundary even if this form unmounted while in-flight,
       // unless a newer authentication operation has already superseded this response.

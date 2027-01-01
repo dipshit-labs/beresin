@@ -38,7 +38,12 @@ import {
   ACCOUNT_PRIMARY_LINK_CLASS,
   accountBadgeClass,
 } from './account-ui'
-import { beginAccountAuthOperation, useAccountV2Client } from './use-account-v2-client'
+import {
+  beginAccountAuthOperation,
+  isLatestAccountAuthOperation,
+  runSerializedSessionAuthMutation,
+  useAccountV2Client,
+} from './use-account-v2-client'
 
 export interface ClientDashboardViewProps {
   readonly api?: AccountV2Transport
@@ -66,7 +71,15 @@ function ClientDashboardViewContent({
   const [liveMessage, setLiveMessage] = useState('')
 
   const expiredHeadingRef = useRef<HTMLHeadingElement>(null)
+  const mountedRef = useRef(true)
   const wasExpiredRef = useRef(false)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const sessionQueryKey = createSessionScopedKey(sessionScope, 'account-session')
   const sessionQuery = useQuery({
@@ -123,14 +136,23 @@ function ClientDashboardViewContent({
   }
 
   const signOutMutation = useMutation({
-    mutationFn: () => client.signOut(),
-    onError: error => {
+    mutationFn: () => runSerializedSessionAuthMutation(() => client.signOut()),
+    onError: (error, _variables, context) => {
+      if (!context || !isLatestAccountAuthOperation(context.opId)) {
+        return
+      }
       const normalized = normalizeAccountV2Error(error, 'sign_out')
       if (isSessionExpiredError(error) || normalized.status === 401) {
+        clearSessionBoundary()
+        if (!mountedRef.current) {
+          return
+        }
         setSignOutDialogOpen(false)
         setSessionEnded(true)
-        clearSessionBoundary()
         navigateTo(buildAuthPath({ reason: 'session_expired' }))
+        return
+      }
+      if (!mountedRef.current) {
         return
       }
       setSignOutDialogOpen(false)
@@ -140,15 +162,21 @@ function ClientDashboardViewContent({
       })
     },
     onMutate: () => {
-      beginAccountAuthOperation()
+      const opId = beginAccountAuthOperation()
       setSignOutError(null)
       setLiveMessage(t('signOutDialog.liveEnding'))
+      return { opId }
     },
-    onSuccess: () => {
-      beginAccountAuthOperation()
+    onSuccess: (_data, _variables, context) => {
+      if (!context || !isLatestAccountAuthOperation(context.opId)) {
+        return
+      }
+      clearSessionBoundary()
+      if (!mountedRef.current) {
+        return
+      }
       setSignOutDialogOpen(false)
       setSessionEnded(true)
-      clearSessionBoundary()
       setLiveMessage(t('signOutDialog.liveEnded'))
       navigateTo(buildAuthPath({ reason: 'signed_out' }))
     },

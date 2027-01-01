@@ -36,7 +36,11 @@ import {
   ACCOUNT_PRIMARY_LINK_CLASS,
   accountBadgeClass,
 } from './account-ui'
-import { beginAccountAuthOperation, useAccountV2Client } from './use-account-v2-client'
+import {
+  getCurrentAccountAuthOperation,
+  isLatestAccountAuthOperation,
+  useAccountV2Client,
+} from './use-account-v2-client'
 
 export interface EmailVerificationViewProps {
   readonly api?: AccountV2Transport
@@ -70,16 +74,21 @@ type VerificationViewState =
 
 const RESEND_DEFAULT_COOLDOWN_SECONDS = 30
 
+interface InFlightConfirmationEntry {
+  readonly authGen: number
+  readonly promise: ReturnType<AccountV2Transport['confirmEmailVerification']>
+}
+
 const inFlightConfirmations = new WeakMap<
   AccountV2Transport,
-  Map<string, ReturnType<AccountV2Transport['confirmEmailVerification']>>
+  Map<string, InFlightConfirmationEntry>
 >()
 
 function confirmTokenOnce(
   client: AccountV2Transport,
   token: string,
   returnTo: string | undefined,
-): ReturnType<AccountV2Transport['confirmEmailVerification']> {
+): InFlightConfirmationEntry {
   let map = inFlightConfirmations.get(client)
   if (!map) {
     map = new Map()
@@ -90,11 +99,13 @@ function confirmTokenOnce(
   if (existing) {
     return existing
   }
+  const authGen = getCurrentAccountAuthOperation()
   const promise = client.confirmEmailVerification({
     token,
     ...(returnTo ? { returnTo } : {}),
   })
-  map.set(key, promise)
+  const entry: InFlightConfirmationEntry = { authGen, promise }
+  map.set(key, entry)
   void promise
     .finally(() => {
       map?.delete(key)
@@ -102,7 +113,7 @@ function confirmTokenOnce(
     .catch(() => {
       // Handled by caller.
     })
-  return promise
+  return entry
 }
 
 async function resolveAuthorizedReturnForActiveSession(
@@ -525,12 +536,14 @@ function EmailVerificationViewContent({
       setState({ mode: 'confirming' })
       const normalizedReturnTo = normalizeReturnToRequestInput(rawReturn)
       try {
-        const result = await confirmTokenOnce(client, activeToken, normalizedReturnTo)
-        beginAccountAuthOperation()
-        if (result.sessionActive) {
-          void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
-        } else {
-          clearSessionBoundary()
+        const { authGen, promise } = confirmTokenOnce(client, activeToken, normalizedReturnTo)
+        const result = await promise
+        if (isLatestAccountAuthOperation(authGen)) {
+          if (result.sessionActive) {
+            void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
+          } else {
+            clearSessionBoundary()
+          }
         }
         if (cancelled || !mountedRef.current) {
           return

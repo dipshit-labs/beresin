@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '@/components/ui'
 import { ApiError, createMockApiTransport, MOCK_DESIGNER_SLUG } from '@/lib/api'
 
-import { markReturnedFromAuth, saveBriefDraft } from './brief-draft-storage'
+import { loadBriefDraft, markReturnedFromAuth, saveBriefDraft } from './brief-draft-storage'
 import { PublicBriefFormView } from './public-brief-form-view'
 
 function renderWithToast(ui: ReactNode) {
@@ -831,5 +831,193 @@ describe('PublicBriefFormView', () => {
 
     releaseB()
     expect(await screen.findByText('replace-b.png')).toBeInTheDocument()
+  })
+
+  it('clears the submitted draft after unmount when revision matches (including after claim checkpoints) and preserves newer edits on remount', async () => {
+    const user = userEvent.setup()
+
+    // Case 1: submitBrief succeeds after unmount (after checkpointing A & B) -> draft is cleared
+    const api1 = createMockApiTransport()
+    let resolveSubmit1!: (value: {
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }) => void
+    vi.spyOn(api1, 'submitBrief').mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveSubmit1 = resolve
+        }),
+    )
+
+    const view1 = renderWithToast(
+      <PublicBriefFormView
+        api={api1}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Sari')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'sari@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Maskot untuk kafe kopi lokal')
+
+    const input1 = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(input1, [
+      new File(['a'], 'ref-a.png', { type: 'image/png' }),
+      new File(['b'], 'ref-b.png', { type: 'image/png' }),
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await waitFor(() => {
+      expect(api1.submitBrief).toHaveBeenCalledTimes(1)
+    })
+    // Both claims were checkpointed before submitBrief settled
+    expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.attachments).toHaveLength(2)
+
+    // Unmount while submitBrief is pending
+    view1.unmount()
+
+    resolveSubmit1({
+      commissionId: '20000000-0000-4000-8000-000000001111',
+      commissionUrl: '/commissions/20000000-0000-4000-8000-000000001111',
+    })
+
+    await waitFor(() => {
+      expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')).toBeNull()
+    })
+
+    // Case 2: user returns and edits draft on a new mount before old submitBrief resolves -> newer draft kept
+    const api2 = createMockApiTransport()
+    let resolveSubmit2!: (value: {
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }) => void
+    vi.spyOn(api2, 'submitBrief').mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveSubmit2 = resolve
+        }),
+    )
+
+    const view2a = renderWithToast(
+      <PublicBriefFormView
+        api={api2}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Budi')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'budi@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Versi awal brief')
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await waitFor(() => {
+      expect(api2.submitBrief).toHaveBeenCalledTimes(1)
+    })
+    view2a.unmount()
+
+    // New mount restores and edits the draft (advancing contentRevision)
+    const view2b = renderWithToast(
+      <PublicBriefFormView
+        api={api2}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    const descInput = await screen.findByLabelText(/Deskripsi proyek/i)
+    await user.type(descInput, ' revisi terbaru')
+    await waitFor(() => {
+      expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.values.description).toContain(
+        'revisi terbaru',
+      )
+    })
+
+    // Old submitBrief resolves late -> must NOT delete newer edited draft
+    resolveSubmit2({
+      commissionId: '20000000-0000-4000-8000-000000002222',
+      commissionUrl: '/commissions/20000000-0000-4000-8000-000000002222',
+    })
+
+    await waitFor(() => {
+      expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.values.description).toContain(
+        'revisi terbaru',
+      )
+    })
+    view2b.unmount()
+  })
+
+  it('checkpoints upload A before unmount when upload B is pending and fails, restoring A on return without auto-submit', async () => {
+    const user = userEvent.setup()
+    const api = createMockApiTransport()
+    const origCreateUpload = api.createBriefUpload.bind(api)
+
+    let failB!: (err: Error) => void
+    let bStarted!: () => void
+    const bStartedPromise = new Promise<void>(resolve => {
+      bStarted = resolve
+    })
+
+    vi.spyOn(api, 'createBriefUpload').mockImplementation(async (designer, service, payload) => {
+      if (payload.fileName === 'b-fail.png') {
+        bStarted()
+        return new Promise((_, reject) => {
+          failB = reject
+        })
+      }
+      return origCreateUpload(designer, service, payload)
+    })
+    const submitSpy = vi.spyOn(api, 'submitBrief')
+
+    const firstView = renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Lina')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'lina@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Ilustrasi maskot teh melati')
+
+    const fileInput = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(fileInput, [
+      new File(['aaa'], 'a-done.png', { type: 'image/png' }),
+      new File(['bbb'], 'b-fail.png', { type: 'image/png' }),
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await bStartedPromise
+
+    // User leaves page (unmounts) while B is still pending, then B fails
+    firstView.unmount()
+    failB(
+      new ApiError({
+        code: 'service_unavailable',
+        detail: 'Upload B failed.',
+        status: 503,
+        title: 'Service Unavailable',
+      }),
+    )
+
+    // Returning to Brief restores A's valid claim without auto-submitting
+    markReturnedFromAuth(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')
+    renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+
+    expect(await screen.findByText('Draf brief dipulihkan')).toBeInTheDocument()
+    expect(screen.getByText('a-done.png')).toBeInTheDocument()
+    expect(screen.getByText('Siap dipakai')).toBeInTheDocument()
+    expect(submitSpy).not.toHaveBeenCalled()
   })
 })

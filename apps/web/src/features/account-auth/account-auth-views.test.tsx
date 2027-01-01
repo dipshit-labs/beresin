@@ -644,4 +644,296 @@ describe('M01.6 Account auth views on shared #158 and #159 foundations', () => {
       expect.objectContaining({ token: 'reset-token-B' }),
     )
   })
+
+  it('prevents delayed email verification from clearing a newer signed-in session while still reconciling on unmount and StrictMode dedup', async () => {
+    const user = userEvent.setup()
+
+    function ScopeObserver() {
+      const { sessionScope } = useSessionBoundary()
+      return <output data-testid="verify-scope">{sessionScope}</output>
+    }
+
+    // 1. Delayed verification for Account A resolves after Account B signs in -> scope B stays intact
+    let resolveVerifyA!: (value: {
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }) => void
+    const confirmEmailVerification = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveVerifyA = resolve
+        }),
+    )
+    const signInWithPassword = vi.fn().mockResolvedValue({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      session: { accountId: 'acct-b-newer', emailVerified: true },
+      sessionExpiresAt: '2027-01-05T00:00:00Z',
+    })
+    const apiA = createStubAccountTransport({ confirmEmailVerification, signInWithPassword })
+    const queryClient = createAppQueryClient()
+
+    window.history.replaceState(null, '', '/auth/email-verification#token=verify-stale-a')
+    const { rerender, unmount } = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView api={apiA} />
+      </>,
+      { initialSessionScope: 'anonymous', queryClient },
+    )
+
+    await waitFor(() => {
+      expect(confirmEmailVerification).toHaveBeenCalledTimes(1)
+    })
+
+    // User leaves verification page and signs into Account B
+    rerender(
+      <NuqsTestingAdapter searchParams="">
+        <CoreAppProviders initialSessionScope="anonymous" queryClient={queryClient}>
+          <ScopeObserver />
+          <AccountEntryView api={apiA} onNavigate={vi.fn()} />
+        </CoreAppProviders>
+      </NuqsTestingAdapter>,
+    )
+
+    await user.type(screen.getByLabelText(/^Email/i), 'b@example.org')
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('verify-scope')).toHaveTextContent('acct-b-newer')
+    })
+
+    // Delayed verification response (sessionActive: false) must NOT clear B's scope
+    resolveVerifyA({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      sessionActive: false,
+      verified: true,
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('verify-scope')).toHaveTextContent('acct-b-newer')
+    })
+    unmount()
+
+    // 2. Unmount WITHOUT a newer auth operation still clears stale shared session scope
+    let resolveUnmountedVerify!: (value: {
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }) => void
+    const unmountVerifySpy = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveUnmountedVerify = resolve
+        }),
+    )
+    const apiUnmount = createStubAccountTransport({ confirmEmailVerification: unmountVerifySpy })
+    const unmountQueryClient = createAppQueryClient()
+
+    window.history.replaceState(null, '', '/auth/email-verification#token=verify-unmount-ok')
+    const unmountHarness = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView api={apiUnmount} />
+      </>,
+      { initialSessionScope: 'acct-old-a', queryClient: unmountQueryClient },
+    )
+    await waitFor(() => {
+      expect(unmountVerifySpy).toHaveBeenCalledTimes(1)
+    })
+
+    // Unmount EmailVerificationView while keeping provider alive
+    unmountHarness.rerender(
+      <NuqsTestingAdapter searchParams="">
+        <CoreAppProviders initialSessionScope="acct-old-a" queryClient={unmountQueryClient}>
+          <ScopeObserver />
+        </CoreAppProviders>
+      </NuqsTestingAdapter>,
+    )
+
+    resolveUnmountedVerify({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      sessionActive: false,
+      verified: true,
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('verify-scope')).toHaveTextContent('anonymous')
+    })
+    unmountHarness.unmount()
+
+    // 3. Remount / StrictMode dedup reuses the in-flight promise and authGen and still reconciles
+    let resolveDedupVerify!: (value: {
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }) => void
+    const dedupVerifySpy = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveDedupVerify = resolve
+        }),
+    )
+    const apiDedup = createStubAccountTransport({ confirmEmailVerification: dedupVerifySpy })
+    const dedupQueryClient = createAppQueryClient()
+
+    const dedupHarness = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView api={apiDedup} initialToken="verify-dedup-tok" />
+      </>,
+      { initialSessionScope: 'acct-dedup', queryClient: dedupQueryClient },
+    )
+    await waitFor(() => {
+      expect(dedupVerifySpy).toHaveBeenCalledTimes(1)
+    })
+
+    // Remount with a new key while the first request is still in-flight
+    dedupHarness.rerender(
+      <NuqsTestingAdapter searchParams="">
+        <CoreAppProviders initialSessionScope="acct-dedup" queryClient={dedupQueryClient}>
+          <ScopeObserver />
+          <EmailVerificationView key="remount" api={apiDedup} initialToken="verify-dedup-tok" />
+        </CoreAppProviders>
+      </NuqsTestingAdapter>,
+    )
+
+    resolveDedupVerify({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      sessionActive: false,
+      verified: true,
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Verifikasi selesai' })).toBeInTheDocument()
+    expect(dedupVerifySpy).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('verify-scope')).toHaveTextContent('anonymous')
+    dedupHarness.unmount()
+  })
+
+  it('serializes overlapping sign-out and sign-in, ignores superseded sign-out callbacks, and avoids redirecting after unmount', async () => {
+    const user = userEvent.setup()
+
+    function ScopeObserver() {
+      const { sessionScope } = useSessionBoundary()
+      return <output data-testid="signout-scope">{sessionScope}</output>
+    }
+
+    // 1. Overlapping sign-out followed by sign-in: serialized request order + superseded sign-out skipped
+    const callOrder: string[] = []
+    let resolveSignOut!: () => void
+    const signOut = vi.fn().mockImplementationOnce(() => {
+      callOrder.push('signOut:start')
+      return new Promise<void>(resolve => {
+        resolveSignOut = () => {
+          callOrder.push('signOut:end')
+          resolve()
+        }
+      })
+    })
+    const signInWithPassword = vi.fn().mockImplementationOnce(async () => {
+      callOrder.push('signIn:start')
+      return {
+        returnTo: { fallbackApplied: false, path: '/dashboard' },
+        session: { accountId: 'acct-b-signed-in', emailVerified: true },
+        sessionExpiresAt: '2027-01-05T00:00:00Z',
+      }
+    })
+    const getSession = vi.fn().mockResolvedValue({
+      accountId: 'acct-a-signed-out',
+      emailVerified: true,
+    })
+    const dashNavigate = vi.fn()
+    const entryNavigate = vi.fn()
+    const queryClient = createAppQueryClient()
+    const api = createStubAccountTransport({ getSession, signInWithPassword, signOut })
+
+    const overlapHarness = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <ClientDashboardView api={api} onNavigate={dashNavigate} />
+      </>,
+      { initialSessionScope: 'acct-a-signed-out', queryClient },
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard klien' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Keluar' }))
+    await user.click(screen.getAllByRole('button', { name: 'Keluar' }).at(-1)!)
+    await waitFor(() => {
+      expect(signOut).toHaveBeenCalledTimes(1)
+    })
+
+    // User navigates to /auth while sign-out is still pending and submits sign-in for Account B
+    overlapHarness.rerender(
+      <NuqsTestingAdapter searchParams="">
+        <CoreAppProviders initialSessionScope="acct-a-signed-out" queryClient={queryClient}>
+          <ScopeObserver />
+          <AccountEntryView api={api} onNavigate={entryNavigate} />
+        </CoreAppProviders>
+      </NuqsTestingAdapter>,
+    )
+
+    await user.type(screen.getByLabelText(/^Email/i), 'b@example.org')
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+
+    // Sign-in waits for sign-out to finish first (serialized cookie order)
+    expect(signInWithPassword).not.toHaveBeenCalled()
+
+    resolveSignOut()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('signout-scope')).toHaveTextContent('acct-b-signed-in')
+      expect(entryNavigate).toHaveBeenCalledWith('/dashboard')
+    })
+    expect(callOrder).toStrictEqual(['signOut:start', 'signOut:end', 'signIn:start'])
+    expect(dashNavigate).not.toHaveBeenCalled()
+    overlapHarness.unmount()
+
+    // 2. Unmounted sign-out without newer auth op clears shared scope but does NOT redirect
+    let resolveUnmountedSignOut!: () => void
+    const unmountedSignOut = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveUnmountedSignOut = resolve
+        }),
+    )
+    const unmountedNavigate = vi.fn()
+    const unmountedQueryClient = createAppQueryClient()
+    const unmountedApi = createStubAccountTransport({
+      getSession: vi.fn().mockResolvedValue({ accountId: 'acct-unmount', emailVerified: true }),
+      signOut: unmountedSignOut,
+    })
+
+    const unmountHarness = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <ClientDashboardView api={unmountedApi} onNavigate={unmountedNavigate} />
+      </>,
+      { initialSessionScope: 'acct-unmount', queryClient: unmountedQueryClient },
+    )
+    expect(await screen.findByRole('heading', { name: 'Dashboard klien' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Keluar' }))
+    await user.click(screen.getAllByRole('button', { name: 'Keluar' }).at(-1)!)
+    await waitFor(() => {
+      expect(unmountedSignOut).toHaveBeenCalledTimes(1)
+    })
+
+    // User leaves /dashboard before DELETE /session finishes
+    unmountHarness.rerender(
+      <NuqsTestingAdapter searchParams="">
+        <CoreAppProviders initialSessionScope="acct-unmount" queryClient={unmountedQueryClient}>
+          <ScopeObserver />
+        </CoreAppProviders>
+      </NuqsTestingAdapter>,
+    )
+
+    resolveUnmountedSignOut()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('signout-scope')).toHaveTextContent('anonymous')
+    })
+    expect(unmountedNavigate).not.toHaveBeenCalled()
+    unmountHarness.unmount()
+  })
 })

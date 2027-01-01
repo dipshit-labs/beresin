@@ -2,7 +2,7 @@
 
 import type { FormEvent } from 'react'
 
-import type { SavedBriefAttachmentClaim } from './brief-draft-storage'
+import type { BriefDraftRevision, SavedBriefAttachmentClaim } from './brief-draft-storage'
 import type { BriefFormValues } from './brief-form-helpers'
 import type {
   ApiTransport,
@@ -58,8 +58,10 @@ import {
 import { BriefReturnNotice, SavedBriefAttachmentsSection } from './brief-draft-recovery'
 import {
   ATTACHMENT_CLAIM_EXPIRY_BUFFER_MS,
-  clearBriefDraft,
+  checkpointBriefAttachmentClaim,
+  clearBriefDraftIfRevisionMatches,
   consumeReturnedFromAuth,
+  createDraftInstanceId,
   loadBriefDraft,
   mergeRestoredBriefValues,
   partitionAttachmentClaims,
@@ -558,6 +560,17 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
   const savedAttachmentsRef = useRef<readonly SavedBriefAttachmentClaim[]>([])
   const replacingIdsRef = useRef<Set<string>>(new Set())
   const uploadedClaimsRef = useRef<Map<File, CachedAttachmentClaim>>(new Map())
+  const draftRevisionRef = useRef<BriefDraftRevision>({
+    contentRevision: 0,
+    draftInstanceId: createDraftInstanceId(),
+  })
+
+  function bumpContentRevision() {
+    draftRevisionRef.current = {
+      ...draftRevisionRef.current,
+      contentRevision: draftRevisionRef.current.contentRevision + 1,
+    }
+  }
 
   function updateSavedAttachments(
     updater: (prev: readonly SavedBriefAttachmentClaim[]) => readonly SavedBriefAttachmentClaim[],
@@ -590,6 +603,10 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
           return
         }
         const restoredDraft = loadBriefDraft(designerSlug, serviceSlug)
+        draftRevisionRef.current = {
+          contentRevision: restoredDraft?.contentRevision ?? (restoredDraft ? 1 : 0),
+          draftInstanceId: restoredDraft?.draftInstanceId ?? createDraftInstanceId(),
+        }
         setValues(mergeRestoredBriefValues(data.briefQuestions, restoredDraft?.values ?? null))
         const restoredAttachments = restoredDraft?.attachments ?? []
         savedAttachmentsRef.current = restoredAttachments
@@ -628,7 +645,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     if (!draftHydrated || receipt) {
       return
     }
-    saveBriefDraft(designerSlug, serviceSlug, values, savedAttachments)
+    saveBriefDraft(designerSlug, serviceSlug, values, savedAttachments, draftRevisionRef.current)
   }, [designerSlug, draftHydrated, receipt, savedAttachments, serviceSlug, values])
 
   const displayName = formatDesignerDisplayName(designerSlug)
@@ -673,6 +690,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     key: K,
     nextValue: BriefFormValues[K],
   ) {
+    bumpContentRevision()
     setValues(prev => ({ ...prev, [key]: nextValue }))
     const errorKey = key === 'budgetInput' ? 'budget.amount' : key
     if (fieldErrors[errorKey]) {
@@ -685,6 +703,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
   }
 
   function updateAnswer(questionKey: string, nextValue: string) {
+    bumpContentRevision()
     setValues(prev => ({
       ...prev,
       answers: { ...prev.answers, [questionKey]: nextValue },
@@ -718,6 +737,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
   async function reserveAndUploadReference(
     file: File,
     index: number,
+    submissionRevision: BriefDraftRevision,
   ): Promise<CachedAttachmentClaim> {
     const contentType = resolveAttachmentContentType(file)
     if (!contentType) {
@@ -742,12 +762,25 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       expiresAtMs,
     }
     uploadedClaimsRef.current.set(file, entry)
+    checkpointBriefAttachmentClaim(
+      designerSlug,
+      serviceSlug,
+      {
+        claimExpiresAt: entry.expiresAtIso,
+        claimToken: entry.claim.claimToken,
+        contentType: entry.contentType,
+        fileId: entry.claim.fileId,
+        fileName: file.name,
+        sizeBytes: file.size,
+      },
+      submissionRevision,
+    )
     return entry
   }
 
-  async function uploadSelectedReferences(): Promise<
-    readonly { readonly claim: BriefAttachmentClaim; readonly file: File }[]
-  > {
+  async function uploadSelectedReferences(
+    submissionRevision: BriefDraftRevision,
+  ): Promise<readonly { readonly claim: BriefAttachmentClaim; readonly file: File }[]> {
     const entries: {
       readonly entry: CachedAttachmentClaim
       readonly file: File
@@ -766,14 +799,14 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
         continue
       }
 
-      const fresh = await reserveAndUploadReference(file, index)
+      const fresh = await reserveAndUploadReference(file, index, submissionRevision)
       entries.push({ entry: fresh, file, index })
     }
 
     const uploads: { readonly claim: BriefAttachmentClaim; readonly file: File }[] = []
     for (const item of entries) {
       if (item.entry.expiresAtMs - ATTACHMENT_CLAIM_EXPIRY_BUFFER_MS <= Date.now()) {
-        const refreshed = await reserveAndUploadReference(item.file, item.index)
+        const refreshed = await reserveAndUploadReference(item.file, item.index, submissionRevision)
         uploads.push({ claim: refreshed.claim, file: item.file })
       } else {
         uploads.push({ claim: item.entry.claim, file: item.file })
@@ -829,6 +862,7 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
         fileName: file.name,
         sizeBytes: file.size,
       }
+      bumpContentRevision()
       updateSavedAttachments(prev => replaceAttachmentClaim(prev, targetFileId, replacement))
       toast({
         description: `Lampiran ${file.name} diperbarui tanpa mengganti lampiran valid lainnya.`,
@@ -881,10 +915,19 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
     submitLockRef.current = true
     setSubmitting(true)
 
+    const submissionRevision: BriefDraftRevision = { ...draftRevisionRef.current }
+    saveBriefDraft(
+      designerSlug,
+      serviceSlug,
+      values,
+      savedAttachmentsRef.current,
+      submissionRevision,
+    )
+
     let submittedAttachments: readonly SubmittedAttachmentRef[] = []
 
     try {
-      const freshUploads = await uploadSelectedReferences()
+      const freshUploads = await uploadSelectedReferences(submissionRevision)
       if (!mountedRef.current) {
         return
       }
@@ -933,11 +976,13 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       }
 
       const createdReceipt = await client.submitBrief(designerSlug, serviceSlug, finalSubmission)
+      // Clear durable draft storage even if the view unmounted while submitBrief was pending,
+      // but only when the stored draft still matches this submission's revision.
+      clearBriefDraftIfRevisionMatches(designerSlug, serviceSlug, submissionRevision)
       if (!mountedRef.current) {
         return
       }
 
-      clearBriefDraft(designerSlug, serviceSlug)
       updateSavedAttachments(() => [])
       setReturnedFromAuth(false)
       setReceipt(createdReceipt)
@@ -1014,6 +1059,13 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
       }
       persistUploadedClaimsOnInterrupt()
     }
+    saveBriefDraft(
+      designerSlug,
+      serviceSlug,
+      values,
+      savedAttachmentsRef.current,
+      draftRevisionRef.current,
+    )
 
     const rejectedSavedIds = new Set(
       submittedAttachments
@@ -1267,9 +1319,10 @@ export function PublicBriefFormView({ api, designerSlug, serviceSlug }: PublicBr
                   hasError={Boolean(fieldErrors.attachments)}
                   replacingFileIds={replacingFileIds}
                   savedAttachments={savedAttachments}
-                  onRemove={fileId =>
+                  onRemove={fileId => {
+                    bumpContentRevision()
                     updateSavedAttachments(prev => prev.filter(entry => entry.fileId !== fileId))
-                  }
+                  }}
                   onReplace={(fileId, file) => void replaceExpiredSavedAttachment(fileId, file)}
                 />
 

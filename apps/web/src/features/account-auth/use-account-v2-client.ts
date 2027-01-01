@@ -8,14 +8,22 @@ import { createAccountV2Transport } from '@/lib/api/account-v2'
 import { useHttpV2Transport } from '@/providers'
 
 let latestAccountAuthOperationSeq = 0
+let sessionAuthMutationQueue: Promise<void> = Promise.resolve()
 
 /**
- * Marks the start of a new Account auth state mutation (sign-in, sign-out, verification, or
- * password reset) so stale responses from superseded in-flight requests cannot overwrite newer
- * shared session state.
+ * Marks the start of a new Account auth state mutation (sign-in, sign-out, or password reset) so
+ * stale responses from superseded in-flight requests cannot overwrite newer shared session state.
  */
 export function beginAccountAuthOperation(): number {
   latestAccountAuthOperationSeq += 1
+  return latestAccountAuthOperationSeq
+}
+
+/**
+ * Reads the current Account auth operation sequence without advancing it (used by verification
+ * flows that should reconcile unless a newer auth mutation supersedes them).
+ */
+export function getCurrentAccountAuthOperation(): number {
   return latestAccountAuthOperationSeq
 }
 
@@ -24,6 +32,20 @@ export function beginAccountAuthOperation(): number {
  */
 export function isLatestAccountAuthOperation(operationId: number): boolean {
   return operationId === latestAccountAuthOperationSeq
+}
+
+/**
+ * Serializes cookie-mutating session requests (`DELETE /api/v2/session` and `POST
+ * /api/v2/session/password`) at module level so overlapping sign-out and sign-in navigations cannot
+ * apply `Set-Cookie` headers out of order. A failed request never locks subsequent calls.
+ */
+export function runSerializedSessionAuthMutation<T>(task: () => Promise<T>): Promise<T> {
+  const next = sessionAuthMutationQueue.then(task, task)
+  sessionAuthMutationQueue = next.then(
+    () => undefined,
+    () => undefined,
+  )
+  return next
 }
 
 /**

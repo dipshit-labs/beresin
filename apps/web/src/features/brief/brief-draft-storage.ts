@@ -22,10 +22,27 @@ export interface SavedBriefAttachmentClaim {
   readonly sizeBytes: number
 }
 
+export interface BriefDraftRevision {
+  readonly contentRevision: number
+  readonly draftInstanceId: string
+}
+
 export interface SavedBriefDraft {
   readonly attachments: readonly SavedBriefAttachmentClaim[]
+  readonly contentRevision?: number
+  readonly draftInstanceId?: string
   readonly updatedAt: string
   readonly values: BriefFormValues
+}
+
+let draftInstanceCounter = 0
+
+export function createDraftInstanceId(): string {
+  draftInstanceCounter += 1
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+  return `draft-${Date.now()}-${draftInstanceCounter}`
 }
 
 export interface BriefDraftSummary {
@@ -165,6 +182,23 @@ export function hasRecoverableBriefContent(
   return Object.values(values.answers).some(answer => answer.trim().length > 0)
 }
 
+function parseDraftRevisionMeta(parsed: Record<string, unknown>): Partial<BriefDraftRevision> {
+  const draftInstanceId =
+    typeof parsed.draftInstanceId === 'string' && parsed.draftInstanceId.length > 0
+      ? parsed.draftInstanceId
+      : undefined
+  const contentRevision =
+    typeof parsed.contentRevision === 'number' &&
+    Number.isInteger(parsed.contentRevision) &&
+    parsed.contentRevision >= 0
+      ? parsed.contentRevision
+      : undefined
+  return {
+    ...(contentRevision === undefined ? {} : { contentRevision }),
+    ...(draftInstanceId ? { draftInstanceId } : {}),
+  }
+}
+
 export function loadBriefDraft(designerSlug: string, serviceSlug: string): SavedBriefDraft | null {
   const storage = getStorage()
   if (!storage) {
@@ -193,6 +227,7 @@ export function loadBriefDraft(designerSlug: string, serviceSlug: string): Saved
     }
     return {
       attachments,
+      ...parseDraftRevisionMeta(parsed),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
       values,
     }
@@ -206,6 +241,7 @@ export function saveBriefDraft(
   serviceSlug: string,
   values: BriefFormValues,
   attachments: readonly SavedBriefAttachmentClaim[],
+  revision?: BriefDraftRevision,
 ): void {
   const storage = getStorage()
   if (!storage) {
@@ -218,6 +254,12 @@ export function saveBriefDraft(
     }
     const payload: SavedBriefDraft = {
       attachments,
+      ...(revision
+        ? {
+            contentRevision: revision.contentRevision,
+            draftInstanceId: revision.draftInstanceId,
+          }
+        : {}),
       updatedAt: new Date().toISOString(),
       values,
     }
@@ -225,6 +267,77 @@ export function saveBriefDraft(
   } catch {
     // Ignore storage quota or access restrictions without blocking form entry.
   }
+}
+
+function matchesDraftRevision(draft: SavedBriefDraft, expected: BriefDraftRevision): boolean {
+  return (
+    draft.draftInstanceId === expected.draftInstanceId &&
+    draft.contentRevision === expected.contentRevision
+  )
+}
+
+/**
+ * Merges a completed attachment claim into an existing draft in `sessionStorage` without altering
+ * `values`, `draftInstanceId`, or `contentRevision`. Returns `false` if the draft was already
+ * cleared or superseded by a newer edit so late uploads never resurrect a submitted draft.
+ */
+export function checkpointBriefAttachmentClaim(
+  designerSlug: string,
+  serviceSlug: string,
+  claim: SavedBriefAttachmentClaim,
+  expectedRevision: BriefDraftRevision,
+): boolean {
+  const storage = getStorage()
+  if (!storage) {
+    return false
+  }
+  const current = loadBriefDraft(designerSlug, serviceSlug)
+  if (!current || !matchesDraftRevision(current, expectedRevision)) {
+    return false
+  }
+  if (current.attachments.some(item => item.fileId === claim.fileId)) {
+    return true
+  }
+  const nextDraft: SavedBriefDraft = {
+    ...current,
+    attachments: [...current.attachments, claim],
+    updatedAt: new Date().toISOString(),
+  }
+  try {
+    storage.setItem(draftKey(designerSlug, serviceSlug), JSON.stringify(nextDraft))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Clears the stored draft only when its `draftInstanceId` and `contentRevision` still match the
+ * submitted revision, preserving newer edits made after navigation or remount.
+ */
+export function clearBriefDraftIfRevisionMatches(
+  designerSlug: string,
+  serviceSlug: string,
+  expectedRevision: BriefDraftRevision,
+): boolean {
+  const storage = getStorage()
+  if (!storage) {
+    return false
+  }
+  const current = loadBriefDraft(designerSlug, serviceSlug)
+  if (!current) {
+    try {
+      storage.removeItem(returnMarkerKey(designerSlug, serviceSlug))
+    } catch {
+      // Ignore storage access errors.
+    }
+    return true
+  }
+  if (!matchesDraftRevision(current, expectedRevision)) {
+    return false
+  }
+  clearBriefDraft(designerSlug, serviceSlug)
+  return true
 }
 
 export function clearBriefDraft(designerSlug: string, serviceSlug: string): void {

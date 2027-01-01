@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  checkpointBriefAttachmentClaim,
   clearBriefDraft,
+  clearBriefDraftIfRevisionMatches,
   consumeReturnedFromAuth,
+  createDraftInstanceId,
   loadBriefDraft,
   markReturnedFromAuth,
   partitionAttachmentClaims,
@@ -139,5 +142,58 @@ describe('brief-draft-storage', () => {
       ),
     ).not.toThrow()
     expect(removeSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('checkpoints claims without mutating contentRevision, clears matching revisions, and prevents late uploads from resurrecting cleared drafts', () => {
+    const now = Date.parse('2026-12-30T00:00:00Z')
+    const revision = { contentRevision: 2, draftInstanceId: createDraftInstanceId() }
+    const values = {
+      answers: {},
+      budgetInput: '',
+      clientEmail: 'nala@example.org',
+      clientName: 'Nala',
+      description: 'Poster akustik dengan referensi tersimpan.',
+      preferredDeadline: '',
+    }
+    saveBriefDraft('demo-studio', 'poster-acara', values, [], revision)
+
+    const claimA = {
+      claimExpiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
+      claimToken: 'tok-a',
+      contentType: 'image/png',
+      fileId: 'file-a',
+      fileName: 'a.png',
+      sizeBytes: 1024,
+    }
+    expect(checkpointBriefAttachmentClaim('demo-studio', 'poster-acara', claimA, revision)).toBe(
+      true,
+    )
+    // Duplicate checkpoint is idempotent and keeps the same draftInstanceId & contentRevision
+    expect(checkpointBriefAttachmentClaim('demo-studio', 'poster-acara', claimA, revision)).toBe(
+      true,
+    )
+    const afterCheckpoint = loadBriefDraft('demo-studio', 'poster-acara')
+    expect(afterCheckpoint?.attachments).toHaveLength(1)
+    expect(afterCheckpoint?.contentRevision).toBe(2)
+    expect(afterCheckpoint?.draftInstanceId).toBe(revision.draftInstanceId)
+
+    // Mismatched revision does not clear
+    expect(
+      clearBriefDraftIfRevisionMatches('demo-studio', 'poster-acara', {
+        ...revision,
+        contentRevision: 1,
+      }),
+    ).toBe(false)
+    expect(loadBriefDraft('demo-studio', 'poster-acara')).not.toBeNull()
+
+    // Matching revision clears even after claim checkpoints
+    expect(clearBriefDraftIfRevisionMatches('demo-studio', 'poster-acara', revision)).toBe(true)
+    expect(loadBriefDraft('demo-studio', 'poster-acara')).toBeNull()
+
+    // Late upload after draft clearance must NOT resurrect the draft
+    expect(checkpointBriefAttachmentClaim('demo-studio', 'poster-acara', claimA, revision)).toBe(
+      false,
+    )
+    expect(loadBriefDraft('demo-studio', 'poster-acara')).toBeNull()
   })
 })

@@ -32,7 +32,11 @@ import {
   ACCOUNT_PRIMARY_LINK_CLASS,
   accountBadgeClass,
 } from './account-ui'
-import { beginAccountAuthOperation, useAccountV2Client } from './use-account-v2-client'
+import {
+  beginAccountAuthOperation,
+  isLatestAccountAuthOperation,
+  useAccountV2Client,
+} from './use-account-v2-client'
 
 export interface PasswordResetViewProps {
   readonly api?: AccountV2Transport
@@ -507,6 +511,7 @@ function PasswordResetViewContent({
     }
 
     const submitGeneration = tokenGenerationRef.current
+    const authOpId = beginAccountAuthOperation()
     setSubmitting(true)
     setLiveMessage(t('confirmForm.liveSaving'))
 
@@ -517,9 +522,10 @@ function PasswordResetViewContent({
         ...(normalizedReturnTo ? { returnTo: normalizedReturnTo } : {}),
       })
       // Password reset revoked all server sessions; invalidate local shared session state
-      // regardless of whether a newer fragment token replaced this form or the view unmounted.
-      beginAccountAuthOperation()
-      clearSessionBoundary()
+      // independent of mount/token-generation unless a newer auth mutation superseded it.
+      if (isLatestAccountAuthOperation(authOpId)) {
+        clearSessionBoundary()
+      }
 
       if (!mountedRef.current || submitGeneration !== tokenGenerationRef.current) {
         return
