@@ -24,6 +24,8 @@ tags:
     description: Structured Service pricing bases, non-binding public estimates, and authorized Commission Quote calculations.
   - name: Scheduling
     description: Deterministic scheduling feasibility, Working Day projections, peak Capacity assessments, immutable ScheduleCalculation snapshots, and Proposal send confirmation evidence checks.
+  - name: Proposals
+    description: Private Draft revisions, send previews and immutable Proposal Versions.
   - name: ServiceAuthoring
     description: Workspace default Service Policy management, authorized Service authoring and immutable Service revisions, versioned Lexical terms, and public Service detail reads.
   - name: PublicStorefront
@@ -1217,6 +1219,16 @@ paths:
           $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
+  /workspace/commissions/{commissionId}/draft:
+    $ref: '../../proposal/v2/paths.yaml#/~1workspace~1commissions~1{commissionId}~1draft'
+  /workspace/commissions/{commissionId}/proposals/preview:
+    $ref: '../../proposal/v2/paths.yaml#/~1workspace~1commissions~1{commissionId}~1proposals~1preview'
+  /workspace/commissions/{commissionId}/proposals:
+    $ref: '../../proposal/v2/paths.yaml#/~1workspace~1commissions~1{commissionId}~1proposals'
+  /workspace/commissions/{commissionId}/proposals/compare:
+    $ref: '../../proposal/v2/paths.yaml#/~1workspace~1commissions~1{commissionId}~1proposals~1compare'
+  /workspace/commissions/{commissionId}/proposals/{proposalVersionId}:
+    $ref: '../../proposal/v2/paths.yaml#/~1workspace~1commissions~1{commissionId}~1proposals~1{proposalVersionId}'
   /workspace/default-policy:
     get:
       operationId: getWorkspaceDefaultPolicy
