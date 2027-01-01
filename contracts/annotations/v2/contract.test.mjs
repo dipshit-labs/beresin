@@ -10,6 +10,8 @@ const readJson = (path, base = import.meta.url) =>
   JSON.parse(readFileSync(new URL(path, base), 'utf8'))
 
 const annotationsSchema = readJson('./schemas/annotations.schema.json')
+const agreementSchema = readJson('../../agreement/v2/schemas/agreement.schema.json')
+const proposalSchema = readJson('../../proposal/v2/schemas/proposal.schema.json')
 const conformance = readJson('./conformance-cases.json')
 
 const ajv = new Ajv2020({ allErrors: true, strict: true })
@@ -32,7 +34,21 @@ ajv.addSchema(requestFormSchema)
 ajv.addSchema(lexicalTermsSchema)
 ajv.addSchema(projectSchema)
 ajv.addSchema(serviceAuthoringSchema)
+ajv.addSchema(
+  serviceAuthoringSchema,
+  'https://schemas.beresin.example/service-authoring/v2/schemas/service-authoring.schema.json',
+)
+ajv.addSchema(
+  lexicalTermsSchema,
+  'https://schemas.beresin.example/service-authoring/v2/schemas/lexical-terms.schema.json',
+)
+ajv.addSchema(agreementSchema)
 ajv.addSchema(annotationsSchema)
+ajv.addSchema(proposalSchema)
+ajv.addSchema(
+  proposalSchema,
+  'https://schemas.beresin.example/proposal/v2/schemas/proposal.schema.json',
+)
 
 const getValidator = defName => {
   const uri = `${annotationsSchema.$id}#/$defs/${defName}`
@@ -137,6 +153,33 @@ test('paired schema fixtures pass and fail as declared', () => {
       assertRejected(entry.def, entry.value, entry.name)
     }
   }
+})
+
+test('Project handoffs retain the accepted offer and require a Hold only with dates', () => {
+  const def = 'ProjectIdentityBasis'
+  const { value: dated } = conformance.schemaCases.find(entry => entry.def === def && entry.valid)
+  assertValid(def, dated)
+  assertRejected(def, { ...dated, usedRevisions: 1 })
+  assertRejected(def, { ...dated, convertedFromHoldId: null })
+
+  const undated = structuredClone(dated)
+  undated.agreementDates = null
+  undated.convertedFromHoldId = null
+  undated.currentTerms.offerTerms.schedule = {
+    dateFlexibility: 'Start date confirmed after stakeholder review.',
+    estimatedTurnaroundWorkingDays: 7,
+    kind: 'undated',
+  }
+  assertValid(def, undated)
+  assertRejected(def, { ...undated, convertedFromHoldId: dated.convertedFromHoldId })
+
+  const label = 'x'.repeat(200)
+  undated.milestones[0].label = label
+  undated.currentTerms.offerTerms.milestones[0].label = label
+  assertValid(def, undated)
+  assertRejected('InitialMilestone', { ...undated.milestones[0], label: `${label}x` })
+  delete undated.currentTerms.offerTerms
+  assertRejected(def, undated)
 })
 
 test('mutation response preserves zero revision spend and unchanged review state', () => {

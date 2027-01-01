@@ -10,7 +10,7 @@ These checks validate the wire specification and contract invariants only. They 
 
 ## Identity basis and immutable references
 
-- **Initial `#195` `ProjectIdentityBasis` (server and Designer only).** Captures `projectId`, `agreementId`, `commissionId`, `workspaceId`, `clientAccountId`, `proposalVersion` (`ProposalVersionRef`), `status: "To Do"`, `createdAt`, `agreementDates` (`{ startDate, deliveryDate } | null`), `convertedFromHoldId` (`UUID | null`), `includedRevisionCount`, `usedRevisions: 0`, `milestones` (`[{ id, label, position, status: "Pending" }]`), and `currentTerms` (`FrozenProposalTermsSnapshot` from `contracts/service-authoring/v2`).
+- **Initial `#195` `ProjectIdentityBasis` (server and Designer only).** Use the [Agreement handoff](../../agreement/v2/schemas/agreement.schema.json#/$defs/ProjectIdentityBasis) unchanged. The exact Proposal Version includes its kind and Commission ID. Dated Projects require a converted Hold. Undated Projects have neither Agreement dates nor a converted Hold. `currentTerms` preserves the authoritative offer, including `visibleLineItems` for itemized pricing. Initial Projects have `usedRevisions: 0`.
 - **Client redaction.** Client-facing views (`ClientWorkVersionAnnotationsView`, `ClientWorkVersionComparisonView`, `ClientThreadActor`) omit `workspaceId`, policy refs (`effectivePolicyRef`, `workspaceDefaultPolicyRef`, `sourcePolicyRef`, `serviceOverridePolicyRevision`), hold IDs (`convertedFromHoldId`, `holdId`), `capacity`, `workSchedule`, `internalNotes`, `draft`, `analysis`, Vision regions, email addresses, storage keys, and signed URLs.
 - **Immutable `#198` references.**
   - `WorkVersionRef`: `{ projectId, workVersionId, version }` (UUIDs plus positive integer `version`).
