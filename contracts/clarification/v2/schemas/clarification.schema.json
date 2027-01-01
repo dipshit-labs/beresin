@@ -1,0 +1,1474 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/clarification/v2/clarification.schema.json",
+  "title": "Analysis evidence projection and Clarification lifecycle v2",
+  "description": "Authorized Designer and redacted Client projections, Citation inspection, Clarification round lifecycle, explicit rerun, and private worker citation verification contracts for issue #194 under Module #78. Reuses canonical messaging v2 and service-authoring v2 definitions without duplicating them.",
+  "$defs": {
+    "CurrencyCode": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "Money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "currency": {
+          "$ref": "#/$defs/CurrencyCode"
+        }
+      }
+    },
+    "LanguageTag": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+      "description": "BCP 47 language tag matching the conversation language."
+    },
+    "CommissionLifecycleStatus": {
+      "type": "string",
+      "enum": ["open", "agreed", "closed"]
+    },
+    "AnalysisRunStatus": {
+      "type": "string",
+      "enum": ["queued", "running", "waiting_clarification", "completed", "failed", "superseded"]
+    },
+    "SourceAttribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor", "platformRecorded"],
+      "description": "Explicit origin attribution. Off-platform Designer notes and instructions MUST attribute to designer, never client.",
+      "properties": {
+        "actor": {
+          "type": "string",
+          "enum": ["client", "designer", "system"]
+        },
+        "platformRecorded": {
+          "type": "boolean"
+        },
+        "note": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "SourceFreshnessStatus": {
+      "type": "string",
+      "enum": ["current", "superseded", "unavailable"]
+    },
+    "BoundSourceStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "freshness",
+        "attribution",
+        "explicitCorrection",
+        "reanalysisRecommended"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/SourceRef"
+        },
+        "freshness": {
+          "$ref": "#/$defs/SourceFreshnessStatus"
+        },
+        "latestRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "attribution": {
+          "$ref": "#/$defs/SourceAttribution"
+        },
+        "explicitCorrection": {
+          "type": "boolean",
+          "description": "True only when the actor explicitly corrected an earlier statement. Later text alone is never automatically authoritative."
+        },
+        "reanalysisRecommended": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "freshness": { "const": "superseded" }
+            },
+            "required": ["freshness"]
+          },
+          "then": {
+            "required": ["latestRevision"],
+            "properties": {
+              "latestRevision": true,
+              "reanalysisRecommended": { "const": true }
+            }
+          }
+        }
+      ]
+    },
+    "SafeScalar": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "type": "null" },
+        { "$ref": "#/$defs/Money" }
+      ]
+    },
+    "FieldEvidenceSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "pointer", "value"],
+      "properties": {
+        "kind": { "const": "Field" },
+        "pointer": {
+          "type": "string",
+          "format": "json-pointer",
+          "minLength": 1
+        },
+        "value": {
+          "oneOf": [
+            { "$ref": "#/$defs/SafeScalar" },
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/SafeScalar" }
+            }
+          ]
+        }
+      }
+    },
+    "BlockEvidenceSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "blockId", "quote", "passage"],
+      "properties": {
+        "kind": { "const": "Block" },
+        "blockId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "quote": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "passage": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "FileRegionEvidenceSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "left", "top", "right", "bottom", "observationLabel"],
+      "description": "Normalized coordinates matching messaging v2 FileRegion. No storage URLs, signed URLs, or credentials.",
+      "properties": {
+        "kind": { "const": "FileRegion" },
+        "page": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "left": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Coordinate"
+        },
+        "top": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Coordinate"
+        },
+        "right": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Coordinate"
+        },
+        "bottom": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Coordinate"
+        },
+        "observationLabel": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "CalculationLineEvidenceSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "pointer", "value"],
+      "properties": {
+        "kind": { "const": "CalculationLine" },
+        "pointer": {
+          "type": "string",
+          "format": "json-pointer",
+          "minLength": 1
+        },
+        "value": {
+          "oneOf": [
+            { "$ref": "#/$defs/SafeScalar" },
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/SafeScalar" }
+            }
+          ]
+        }
+      }
+    },
+    "EvidenceSnapshotValue": {
+      "oneOf": [
+        { "$ref": "#/$defs/FieldEvidenceSnapshot" },
+        { "$ref": "#/$defs/BlockEvidenceSnapshot" },
+        { "$ref": "#/$defs/FileRegionEvidenceSnapshot" },
+        { "$ref": "#/$defs/CalculationLineEvidenceSnapshot" }
+      ]
+    },
+    "VerifiedCitationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "citationId",
+        "citation",
+        "verificationStatus",
+        "sourceFreshness",
+        "attribution",
+        "verifiedSnapshot",
+        "reanalysisRecommended"
+      ],
+      "properties": {
+        "citationId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "citation": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation"
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["verified", "historical_superseded"]
+        },
+        "sourceFreshness": {
+          "$ref": "#/$defs/SourceFreshnessStatus"
+        },
+        "latestSourceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "attribution": {
+          "$ref": "#/$defs/SourceAttribution"
+        },
+        "verifiedSnapshot": {
+          "$ref": "#/$defs/EvidenceSnapshotValue"
+        },
+        "reanalysisRecommended": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "sourceFreshness": { "const": "superseded" }
+            },
+            "required": ["sourceFreshness"]
+          },
+          "then": {
+            "required": ["latestSourceRevision"],
+            "properties": {
+              "latestSourceRevision": true,
+              "verificationStatus": { "const": "historical_superseded" },
+              "reanalysisRecommended": { "const": true }
+            }
+          }
+        }
+      ]
+    },
+    "CitationInspectionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "runId",
+        "citationId",
+        "citation",
+        "verificationStatus",
+        "sourceFreshness",
+        "attribution",
+        "verifiedSnapshot",
+        "reanalysisRecommended",
+        "historicalPreserved"
+      ],
+      "properties": {
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "citationId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "citation": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation"
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["verified", "historical_superseded"]
+        },
+        "sourceFreshness": {
+          "$ref": "#/$defs/SourceFreshnessStatus"
+        },
+        "latestSourceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "attribution": {
+          "$ref": "#/$defs/SourceAttribution"
+        },
+        "verifiedSnapshot": {
+          "$ref": "#/$defs/EvidenceSnapshotValue"
+        },
+        "reanalysisRecommended": {
+          "type": "boolean"
+        },
+        "historicalPreserved": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "sourceFreshness": { "const": "superseded" }
+            },
+            "required": ["sourceFreshness"]
+          },
+          "then": {
+            "required": ["latestSourceRevision"],
+            "properties": {
+              "latestSourceRevision": true,
+              "verificationStatus": { "const": "historical_superseded" },
+              "reanalysisRecommended": { "const": true }
+            }
+          }
+        }
+      ]
+    },
+    "ProjectedFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "findingId",
+        "kind",
+        "authority",
+        "text",
+        "citationIds",
+        "createsCommitment",
+        "createsHold"
+      ],
+      "properties": {
+        "findingId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["Fact", "Calculation", "Suggestion"]
+        },
+        "authority": {
+          "type": "string",
+          "enum": ["grounded_fact", "deterministic_calculation", "advice_only"]
+        },
+        "text": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "citationIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        },
+        "createsCommitment": {
+          "type": "boolean",
+          "const": false
+        },
+        "createsHold": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "const": "Fact" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "authority": { "const": "grounded_fact" },
+              "citationIds": { "type": "array", "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "const": "Calculation" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "authority": { "const": "deterministic_calculation" },
+              "citationIds": { "type": "array", "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "const": "Suggestion" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "authority": { "const": "advice_only" }
+            }
+          }
+        }
+      ]
+    },
+    "ProjectedUnknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unknownId",
+        "topic",
+        "description",
+        "state",
+        "materialForCurrentWork",
+        "citationIds"
+      ],
+      "properties": {
+        "unknownId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "topic": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Unknown/properties/topic"
+        },
+        "description": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["missing", "partial", "conditional", "conflicting"]
+        },
+        "materialForCurrentWork": {
+          "type": "boolean"
+        },
+        "citationIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        }
+      }
+    },
+    "ProjectedSuggestedQuestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questionId", "text", "visibility", "linkedUnknownIds"],
+      "properties": {
+        "questionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "text": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "visibility": {
+          "type": "string",
+          "const": "private_until_sent"
+        },
+        "linkedUnknownIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        }
+      }
+    },
+    "PolicyOnlyFeeSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suggestionId",
+        "findingId",
+        "feeKind",
+        "includedInQuoteTotal",
+        "requiresDesignerCustomItemConfirmation",
+        "citationIds"
+      ],
+      "description": "Policy-only fee suggestion. Stays out of QuoteCalculation totals until the Designer explicitly confirms the rule and amount as a custom item.",
+      "properties": {
+        "suggestionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "findingId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "feeKind": {
+          "type": "string",
+          "enum": ["documented_policy_fee", "undocumented_fee_issue"]
+        },
+        "suggestedAmount": {
+          "$ref": "#/$defs/Money"
+        },
+        "includedInQuoteTotal": {
+          "type": "boolean",
+          "const": false
+        },
+        "requiresDesignerCustomItemConfirmation": {
+          "type": "boolean",
+          "const": true
+        },
+        "citationIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "feeKind": { "const": "documented_policy_fee" } },
+            "required": ["feeKind"]
+          },
+          "then": {
+            "properties": {
+              "citationIds": { "type": "array", "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "feeKind": { "const": "undocumented_fee_issue" } },
+            "required": ["feeKind"]
+          },
+          "then": {
+            "properties": {
+              "suggestedAmount": false
+            }
+          }
+        }
+      ]
+    },
+    "RequiredActionItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requiredActionId",
+        "kind",
+        "advisoryOnly",
+        "blocksProposalSend",
+        "resolutionMode",
+        "impliesClientConsent",
+        "description",
+        "citationIds"
+      ],
+      "description": "Concrete business requirement kept separate from advisory suggestions. M09 owns enforcement and confirmation against current terms.",
+      "properties": {
+        "requiredActionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "conflicting_mandatory_dates",
+            "usage_rights_mismatch",
+            "capacity_warning",
+            "explicit_term_resolution"
+          ]
+        },
+        "advisoryOnly": {
+          "type": "boolean",
+          "const": false
+        },
+        "blocksProposalSend": {
+          "type": "boolean"
+        },
+        "resolutionMode": {
+          "type": "string",
+          "enum": ["client_reply_or_explicit_offered_terms", "m09_explicit_confirmation"]
+        },
+        "impliesClientConsent": {
+          "type": "boolean",
+          "const": false
+        },
+        "description": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "citationIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        }
+      }
+    },
+    "DesignerAnalysisResultProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "commandId",
+        "boundSources",
+        "citations",
+        "findings",
+        "unknowns",
+        "suggestedQuestions",
+        "changeGroups",
+        "policyOnlyFeeSuggestions",
+        "requiredActions"
+      ],
+      "properties": {
+        "runId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commandId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "boundSources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/BoundSourceStatus" }
+        },
+        "citations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/VerifiedCitationRecord" }
+        },
+        "findings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProjectedFinding" }
+        },
+        "unknowns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProjectedUnknown" }
+        },
+        "suggestedQuestions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProjectedSuggestedQuestion" }
+        },
+        "changeGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/ChangeGroup"
+          }
+        },
+        "policyOnlyFeeSuggestions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PolicyOnlyFeeSuggestion" }
+        },
+        "requiredActions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RequiredActionItem" }
+        },
+        "quoteRef": {
+          "type": "object",
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef",
+          "properties": { "kind": { "const": "QuoteCalculation" } }
+        },
+        "scheduleRef": {
+          "type": "object",
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef",
+          "properties": { "kind": { "const": "ScheduleCalculation" } }
+        }
+      }
+    },
+    "AnalysisRunSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runId", "commandId", "status", "input", "startedAt"],
+      "properties": {
+        "runId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commandId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": {
+          "$ref": "#/$defs/AnalysisRunStatus"
+        },
+        "input": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput"
+        },
+        "language": {
+          "$ref": "#/$defs/LanguageTag"
+        },
+        "startedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "finishedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "failureCode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "safeFailureMessage": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": { "const": "failed" }
+            },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["failureCode", "safeFailureMessage", "finishedAt"],
+            "properties": {
+              "failureCode": true,
+              "safeFailureMessage": true,
+              "finishedAt": true
+            }
+          }
+        }
+      ]
+    },
+    "ClarificationQuestionItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questionId", "order", "origin", "text"],
+      "properties": {
+        "questionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "order": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "origin": {
+          "type": "string",
+          "enum": ["commission_agent", "designer_edited", "designer_authored"]
+        },
+        "basedOnSuggestedQuestionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "text": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "ClarificationAnswerItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questionId", "text"],
+      "properties": {
+        "questionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "text": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "ClarificationAnsweredDisposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "actor",
+        "actedAt",
+        "replyRevision",
+        "triggeredRunId",
+        "triggeredCommandId"
+      ],
+      "properties": {
+        "kind": { "const": "answered" },
+        "actor": { "const": "client" },
+        "actedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "replyRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "triggeredRunId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "triggeredCommandId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "ClarificationBypassedDisposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "actor", "actedAt"],
+      "properties": {
+        "kind": { "const": "bypassed" },
+        "actor": { "const": "designer" },
+        "actedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "reason": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "replacedByClarificationId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "ClarificationClosedDisposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "actor", "actedAt"],
+      "properties": {
+        "kind": { "const": "closed" },
+        "actor": { "const": "designer" },
+        "actedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "reason": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "ClarificationDisposition": {
+      "oneOf": [
+        { "$ref": "#/$defs/ClarificationAnsweredDisposition" },
+        { "$ref": "#/$defs/ClarificationBypassedDisposition" },
+        { "$ref": "#/$defs/ClarificationClosedDisposition" }
+      ]
+    },
+    "ClarificationRoundRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clarificationId",
+        "roundNumber",
+        "sender",
+        "status",
+        "askedAt",
+        "questions",
+        "createsCommitment",
+        "impliesClientConsent"
+      ],
+      "properties": {
+        "clarificationId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "roundNumber": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "sender": {
+          "type": "string",
+          "enum": ["commission_agent", "designer"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "answered", "bypassed", "closed"]
+        },
+        "originRunId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "originCommandId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "language": {
+          "$ref": "#/$defs/LanguageTag"
+        },
+        "askedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ClarificationQuestionItem" }
+        },
+        "replyRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "repliedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "answers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ClarificationAnswerItem" }
+        },
+        "unansweredQuestionIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        },
+        "disposition": {
+          "$ref": "#/$defs/ClarificationDisposition"
+        },
+        "createsCommitment": {
+          "type": "boolean",
+          "const": false
+        },
+        "impliesClientConsent": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "sender": { "const": "commission_agent" } },
+            "required": ["sender"]
+          },
+          "then": {
+            "required": ["originRunId", "originCommandId"],
+            "properties": {
+              "originRunId": true,
+              "originCommandId": true
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "pending" } },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "replyRevision": false,
+              "repliedAt": false,
+              "answers": false,
+              "unansweredQuestionIds": false,
+              "disposition": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "answered" } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": [
+              "replyRevision",
+              "repliedAt",
+              "answers",
+              "unansweredQuestionIds",
+              "disposition"
+            ],
+            "properties": {
+              "replyRevision": true,
+              "repliedAt": true,
+              "answers": true,
+              "unansweredQuestionIds": true,
+              "disposition": { "$ref": "#/$defs/ClarificationAnsweredDisposition" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "bypassed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["disposition"],
+            "properties": {
+              "disposition": { "$ref": "#/$defs/ClarificationBypassedDisposition" },
+              "replyRevision": false,
+              "repliedAt": false,
+              "answers": false,
+              "unansweredQuestionIds": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "closed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["disposition"],
+            "properties": {
+              "disposition": { "$ref": "#/$defs/ClarificationClosedDisposition" },
+              "replyRevision": false,
+              "repliedAt": false,
+              "answers": false,
+              "unansweredQuestionIds": false
+            }
+          }
+        }
+      ]
+    },
+    "DraftSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "draftRevision",
+        "manuallyEdited",
+        "hasUnappliedCandidate",
+        "impliesClientConsent"
+      ],
+      "properties": {
+        "draftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "manuallyEdited": {
+          "type": "boolean"
+        },
+        "hasUnappliedCandidate": {
+          "type": "boolean"
+        },
+        "impliesClientConsent": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "DesignerAnalysisProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspaceId",
+        "commissionId",
+        "commissionStatus",
+        "serviceBasis",
+        "autonomousRoundUsed",
+        "orderedCommittedReplies",
+        "runs",
+        "clarifications",
+        "newerServiceRevisionAvailable",
+        "proposalSendCoupledToInference"
+      ],
+      "properties": {
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionStatus": {
+          "$ref": "#/$defs/CommissionLifecycleStatus"
+        },
+        "serviceBasis": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/CommissionServiceBasisRecord"
+        },
+        "autonomousRoundUsed": {
+          "type": "boolean"
+        },
+        "pendingClarificationId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "orderedCommittedReplies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/ClarificationReply"
+          }
+        },
+        "activeRun": {
+          "$ref": "#/$defs/AnalysisRunSummary"
+        },
+        "runs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AnalysisRunSummary" }
+        },
+        "latestResult": {
+          "$ref": "#/$defs/DesignerAnalysisResultProjection"
+        },
+        "clarifications": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClarificationRoundRecord" }
+        },
+        "newerServiceRevisionAvailable": {
+          "type": "boolean"
+        },
+        "proposalSendCoupledToInference": {
+          "type": "boolean",
+          "const": false
+        },
+        "draftSummary": {
+          "$ref": "#/$defs/DraftSummary"
+        }
+      }
+    },
+    "ClientClarificationQuestionView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questionId", "order", "text"],
+      "properties": {
+        "questionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "order": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "text": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "ClientClarificationRoundView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clarificationId", "roundNumber", "status", "askedAt", "questions"],
+      "description": "Strictly redacted Client view of one sent Clarification round. Omits Designer reasons, origins, suggested question IDs, and analysis metadata.",
+      "properties": {
+        "clarificationId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "roundNumber": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "answered", "bypassed", "closed"]
+        },
+        "language": {
+          "$ref": "#/$defs/LanguageTag"
+        },
+        "askedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ClientClarificationQuestionView" }
+        },
+        "replyRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "repliedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "answers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ClarificationAnswerItem" }
+        },
+        "unansweredQuestionIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        },
+        "endedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "status": { "const": "pending" } },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "replyRevision": false,
+              "repliedAt": false,
+              "answers": false,
+              "unansweredQuestionIds": false,
+              "endedAt": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "answered" } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["replyRevision", "repliedAt", "answers", "unansweredQuestionIds"],
+            "properties": {
+              "replyRevision": true,
+              "repliedAt": true,
+              "answers": true,
+              "unansweredQuestionIds": true,
+              "endedAt": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "enum": ["bypassed", "closed"] } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["endedAt"],
+            "properties": {
+              "endedAt": true,
+              "replyRevision": false,
+              "repliedAt": false,
+              "answers": false,
+              "unansweredQuestionIds": false
+            }
+          }
+        }
+      ]
+    },
+    "OfferedRightsDifferenceView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intendedUseSummary", "offeredUsageRightsKind", "requiresSecondCheckbox"],
+      "properties": {
+        "intendedUseSummary": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "offeredUsageRightsKind": {
+          "type": "string",
+          "enum": ["Personal", "Commercial", "Unknown"]
+        },
+        "offeredUsageRightsTerms": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "requiresSecondCheckbox": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "ClientClarificationProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commissionId", "commissionStatus", "clarificationHistory"],
+      "description": "Strictly redacted Client projection. Excludes findings, Citations, suggestedQuestions, changeGroups, internal notes, Designer instructions, policy guidance, Service basis refs, and run/retry diagnostics.",
+      "properties": {
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionStatus": {
+          "$ref": "#/$defs/CommissionLifecycleStatus"
+        },
+        "pendingClarification": {
+          "$ref": "#/$defs/ClientClarificationRoundView"
+        },
+        "clarificationHistory": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClientClarificationRoundView" }
+        },
+        "offeredRightsDifference": {
+          "$ref": "#/$defs/OfferedRightsDifferenceView"
+        }
+      }
+    },
+    "SendDesignerClarificationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questions"],
+      "properties": {
+        "expectedDraftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "language": {
+          "$ref": "#/$defs/LanguageTag"
+        },
+        "questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text"],
+            "properties": {
+              "text": {
+                "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+              },
+              "basedOnSuggestedQuestionId": {
+                "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+              }
+            }
+          }
+        }
+      }
+    },
+    "SubmitClarificationReplyRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answers"],
+      "description": "Partial or complete reply to one exact pending Clarification round. Unanswered questions remain unanswered and are never treated as inferred answers.",
+      "properties": {
+        "answers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ClarificationAnswerItem" }
+        }
+      }
+    },
+    "ClarificationReplyAcceptedResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clarification", "reanalysisQueued"],
+      "description": "Redacted Client acknowledgment for a committed Clarification reply. Go privately records the fresh Analysis Run ID, command ID, and ordered committed replies inside the Designer projection and AnalyzeCommission command.",
+      "properties": {
+        "clarification": {
+          "$ref": "#/$defs/ClientClarificationRoundView"
+        },
+        "reanalysisQueued": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "BypassClarificationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "CloseClarificationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "RerunAnalysisRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedServiceRevision", "instructionRefs", "selectedSources"],
+      "description": "Queues a fresh Analysis Run preserving the Commission's active Service basis unless rebaseToServiceRevision is explicitly supplied by the Designer.",
+      "properties": {
+        "expectedServiceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "rebaseToServiceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "instructionRefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/VersionedSourceRef"
+          }
+        },
+        "selectedSources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/SourceRef"
+          }
+        }
+      }
+    },
+    "InternalEvidenceVerificationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "commandId", "mode", "input", "citations"],
+      "description": "Private worker-to-Go request to verify candidate Citations against exact bound source revisions and calculation snapshots before persistence.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "commandId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "mode": {
+          "type": "string",
+          "const": "CommissionAgent"
+        },
+        "input": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput"
+        },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Citation"
+          }
+        }
+      }
+    },
+    "InternalEvidenceVerificationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verified", "allValid"],
+      "properties": {
+        "verified": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/VerifiedCitationRecord" }
+        },
+        "allValid": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "ClarificationProblemCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "unauthorized",
+        "worker_authentication_required",
+        "evidence_access_denied",
+        "forbidden",
+        "not_found",
+        "commission_not_open",
+        "clarification_already_pending",
+        "clarification_not_pending",
+        "autonomous_round_exhausted",
+        "run_in_progress",
+        "stale_run_input",
+        "stale_draft",
+        "service_revision_mismatch",
+        "invalid_clarification_answer",
+        "invalid_clarification_question",
+        "invalid_citation",
+        "invalid_evidence_locator",
+        "disallowed_source_attribution",
+        "service_unavailable"
+      ]
+    },
+    "CitationRejectionReason": {
+      "type": "string",
+      "enum": [
+        "source_not_in_scope",
+        "source_revision_mismatch",
+        "locator_out_of_bounds",
+        "quote_mismatch",
+        "value_mismatch",
+        "file_region_invalid",
+        "calculation_ref_missing",
+        "disallowed_locator"
+      ]
+    },
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "code": {
+          "$ref": "#/$defs/ClarificationProblemCode"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

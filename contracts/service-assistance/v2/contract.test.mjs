@@ -6,6 +6,11 @@ import { globSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import {
+  findExcessRequiredFileFieldIndex,
+  hasInvalidFieldBounds,
+} from '../../request-form/v2/configuration-rules.mjs'
+
 const readJson = (path, base = import.meta.url) =>
   JSON.parse(readFileSync(new URL(path, base), 'utf8'))
 
@@ -31,6 +36,8 @@ ajv.addSchema(lexicalTermsSchema)
 ajv.addSchema(serviceAuthoringSchema)
 ajv.addSchema(serviceAssistanceSchema)
 
+const validateCalendarDate = ajv.getSchema(`${requestFormSchema.$id}#/$defs/CalendarDate`)
+assert.ok(validateCalendarDate, 'Missing RequestForm CalendarDate validator')
 function getDefValidator(defName) {
   const uri = `${serviceAssistanceSchema.$id}#/$defs/${defName}`
   const validate = ajv.getSchema(uri)
@@ -350,6 +357,43 @@ function evaluateProposedSuggestion(suggestion, currency, privateGuidanceSnippet
   return null
 }
 
+function hasDuplicateSuggestionIds(suggestions) {
+  const seen = new Set()
+  for (const suggestion of suggestions) {
+    if (seen.has(suggestion.suggestionId)) return true
+    seen.add(suggestion.suggestionId)
+  }
+  return false
+}
+
+function hasDuplicateIds(items, key) {
+  const seen = new Set()
+  for (const item of items) {
+    if (seen.has(item[key])) return true
+    seen.add(item[key])
+  }
+  return false
+}
+
+function validateRequestFormIdentifiersAndBounds(requestFormConfig) {
+  if (!requestFormConfig) return null
+  if (hasDuplicateIds(requestFormConfig.fields, 'fieldId')) {
+    return 'invalid_linked_form_choice'
+  }
+  for (const field of requestFormConfig.fields) {
+    if (field.answerType === 'choice' && hasDuplicateIds(field.options, 'optionId')) {
+      return 'invalid_linked_form_choice'
+    }
+    if (hasInvalidFieldBounds(field, validateCalendarDate)) {
+      return 'invalid_linked_form_choice'
+    }
+  }
+  if (findExcessRequiredFileFieldIndex(requestFormConfig.fields) !== -1) {
+    return 'invalid_linked_form_choice'
+  }
+  return null
+}
+
 function evaluateSuggestionResult(
   result,
   privateGuidanceSnippets = PRIVATE_GUIDANCE_SNIPPETS,
@@ -357,6 +401,12 @@ function evaluateSuggestionResult(
 ) {
   if (!getDefValidator('ServiceSetupSuggestionResult')(result)) {
     return problemResult(400, 'invalid_request', 'Invalid suggestion payload.')
+  }
+  if (result.setupRunId !== result.input.setupRunId) {
+    return problemResult(400, 'invalid_request', 'Result setupRunId must match input setupRunId.')
+  }
+  if (hasDuplicateSuggestionIds(result.suggestions)) {
+    return problemResult(400, 'invalid_request', 'Duplicate suggestionId in suggestion result.')
   }
   const selectedSources = result.input.selectedSources
   if (
@@ -436,6 +486,17 @@ function evaluateDecisionEntries(applyRequest, suggestionMap, currency) {
     if (hasFieldCurrencyMismatch(field, value, currency)) {
       return { error: currencyMismatchProblem() }
     }
+  }
+  const seenSuggestionIds = new Set()
+  const seenTargetFields = new Set()
+  for (const entry of applyRequest.decisions) {
+    if (seenSuggestionIds.has(entry.suggestionId) || seenTargetFields.has(entry.targetField)) {
+      return {
+        error: problemResult(422, 'invalid_suggestion_decision', 'Duplicate suggestion decision.'),
+      }
+    }
+    seenSuggestionIds.add(entry.suggestionId)
+    seenTargetFields.add(entry.targetField)
   }
   for (const entry of applyRequest.decisions) {
     const error = evaluateDecisionEntry(
@@ -519,7 +580,9 @@ function resolveEffectiveReviewedValues(applyRequest, suggestionMap, currentDraf
 function evaluateApply(applyRequest, suggestionResult, state) {
   const preconditionError = checkApplyPreconditions(applyRequest, suggestionResult, state)
   if (preconditionError) return preconditionError
-
+  if (hasDuplicateSuggestionIds(suggestionResult.suggestions)) {
+    return problemResult(400, 'invalid_request', 'Duplicate suggestionId in suggestion result.')
+  }
   const suggestionMap = new Map(suggestionResult.suggestions.map(s => [s.suggestionId, s]))
   const decisionOutcome = evaluateDecisionEntries(
     applyRequest,
@@ -532,6 +595,10 @@ function evaluateApply(applyRequest, suggestionResult, state) {
   if (unresolvedError) return unresolvedError
 
   const effective = resolveEffectiveReviewedValues(applyRequest, suggestionMap, state.currentDraft)
+  const formError = validateRequestFormIdentifiersAndBounds(effective.get('requestFormConfig'))
+  if (formError) {
+    return problemResult(422, formError, 'Invalid Request Form identifiers or bounds.')
+  }
   const linkError = validateAddOnAndFormLinks(
     effective.get('addOnGroups'),
     effective.get('requestFormConfig'),
@@ -691,6 +758,9 @@ test('rejects private guidance reads, quote_only locators, caller quotes, and fa
     if (item.locator) candidate.locator = item.locator
     Object.assign(candidate, item.extra ?? {})
     assert.equal(validate(candidate), false, item.name)
+    const rejected = evaluateSourceRead(candidate, makeState())
+    assert.equal(rejected.status, 400, item.name)
+    assert.equal(rejected.code, 'invalid_request', item.name)
   }
 })
 
@@ -867,6 +937,26 @@ test('rejects approval flags, publish/intake flags, private guidance targets, co
 
   const outOfScopeCitation = structuredClone(base)
   outOfScopeCitation.suggestions[0].evidence[0].source.id = '40000000-0000-4000-8000-000000000099'
+
+  const mismatchedRunId = structuredClone(base)
+  mismatchedRunId.setupRunId = '50000000-0000-4000-8000-000000000099'
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(mismatchedRunId), true)
+  assert.equal(evaluateSuggestionResult(mismatchedRunId).code, 'invalid_request')
+
+  const duplicateSuggestionId = structuredClone(base)
+  const addOnSuggestionId = duplicateSuggestionId.suggestions.find(
+    s => s.targetField === 'addOnGroups',
+  ).suggestionId
+  const formSuggestion = duplicateSuggestionId.suggestions.find(
+    s => s.targetField === 'requestFormConfig',
+  )
+  formSuggestion.suggestionId = addOnSuggestionId
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(duplicateSuggestionId), true)
+  assert.equal(evaluateSuggestionResult(duplicateSuggestionId).code, 'invalid_request')
+  assert.equal(
+    evaluateApply(fixtures.accepted.applyRequest, duplicateSuggestionId, makeState()).code,
+    'invalid_request',
+  )
   assert.equal(evaluateSuggestionResult(outOfScopeCitation).code, 'setup_access_denied')
 
   const absentCitationQuote = structuredClone(base)
@@ -1049,6 +1139,60 @@ test('blocks direct accept of conflict, unresolved items, stale manual edits, an
   )
   assert.equal(
     evaluateApply(discardFormKeepExisting, suggestionResult, makeState()).code,
+    'invalid_linked_form_choice',
+  )
+
+  const duplicateEditThenAccept = structuredClone(baseApply)
+  const editedAddOnDecision = duplicateEditThenAccept.decisions[addOnDecisionIdx]
+  duplicateEditThenAccept.decisions.push({
+    decision: 'accept',
+    suggestionId: editedAddOnDecision.suggestionId,
+    targetField: editedAddOnDecision.targetField,
+  })
+  assert.equal(getDefValidator('ApplyServiceSetupRequest')(duplicateEditThenAccept), true)
+  assert.equal(
+    evaluateApply(duplicateEditThenAccept, suggestionResult, makeState()).code,
+    'invalid_suggestion_decision',
+  )
+
+  const invalidFormBounds = structuredClone(baseApply)
+  const formEditIdx = invalidFormBounds.decisions.findIndex(
+    d => d.targetField === 'requestFormConfig',
+  )
+  const badBoundsForm = structuredClone(existingForm)
+  badBoundsForm.fields[0].constraints = { maxSelections: 1, minSelections: 2 }
+  invalidFormBounds.decisions[formEditIdx] = {
+    decision: 'edit',
+    editedValue: badBoundsForm,
+    suggestionId: invalidFormBounds.decisions[formEditIdx].suggestionId,
+    targetField: 'requestFormConfig',
+  }
+  assert.equal(getDefValidator('ApplyServiceSetupRequest')(invalidFormBounds), true)
+  assert.equal(
+    evaluateApply(invalidFormBounds, suggestionResult, makeState()).code,
+    'invalid_linked_form_choice',
+  )
+
+  const distinctFieldIdForm = structuredClone(baseApply)
+  const distinctIdForm = structuredClone(existingForm)
+  const distinctIdField = structuredClone(distinctIdForm.fields[0])
+  delete distinctIdField.options[0].linkedAddOnId
+  distinctIdField.fieldId = '82000000-0000-4000-8000-000000000099'
+  distinctIdForm.fields.push(distinctIdField)
+  distinctFieldIdForm.decisions[formEditIdx] = {
+    decision: 'edit',
+    editedValue: distinctIdForm,
+    suggestionId: distinctFieldIdForm.decisions[formEditIdx].suggestionId,
+    targetField: 'requestFormConfig',
+  }
+  assert.equal(getDefValidator('ApplyServiceSetupRequest')(distinctFieldIdForm), true)
+  assert.equal(evaluateApply(distinctFieldIdForm, suggestionResult, makeState()).ok, true)
+  const duplicateFieldForm = structuredClone(distinctFieldIdForm)
+  const duplicateField = duplicateFieldForm.decisions[formEditIdx].editedValue.fields[1]
+  duplicateField.fieldId = distinctIdForm.fields[0].fieldId
+  assert.equal(getDefValidator('ApplyServiceSetupRequest')(duplicateFieldForm), true)
+  assert.equal(
+    evaluateApply(duplicateFieldForm, suggestionResult, makeState()).code,
     'invalid_linked_form_choice',
   )
   const staleEdit = evaluateApply(
