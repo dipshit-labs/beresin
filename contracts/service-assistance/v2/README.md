@@ -83,7 +83,7 @@ The Designer explicitly accepts, edits, or discards suggestions through `ApplySe
 
 1. **No implicit approval or direct accept of unresolved items.** Decisions cannot `accept` a `conflict`, `missing`, or `unsupported` suggestion (`422 invalid_suggestion_decision`). Every `blocksApply: true` unresolved item requires an explicit `edit` decision or `manualOverrides` entry on an affected field (`422 unresolved_setup_conflict`).
 2. **Stale edit protection.** For `existing_service` destinations, if `destination.boundServiceRevision` differs from the current Service revision, Go returns `409 service_changed` and preserves the newer manual Service state. If `expectedPolicyRevision` differs from the current Workspace policy revision, Go returns `409 policy_changed`.
-3. **Discard isolation.** `DiscardServiceSetupRequest` marks the setup run `discarded` and leaves the Service revision, policy revision, public read, and Quote calculation unchanged.
+3. **Discard isolation.** `DiscardServiceSetupRequest` marks the setup run `discarded` and leaves the Service revision, policy revision, public read, and Quote calculation unchanged. Applying a `discarded` run returns `409 stale_setup_run`.
 4. **Provider or Guardrail failure isolation.** A failed setup run (`Timeout`, `ProviderUnavailable`, `RateLimited`, `GuardrailBlocked`, `GuardrailUnavailable`, `RetryExhausted`) leaves existing manual Service edits untouched and never blocks a normal manual catalog save.
 5. **Public projection isolation.** Before an explicit Designer draft save and a separate explicit storefront publication action, `getPublicServiceDetail` and Quote calculations remain unchanged.
 
