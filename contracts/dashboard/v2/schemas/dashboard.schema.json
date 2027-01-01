@@ -516,6 +516,18 @@
           "then": {
             "properties": {
               "commissionStatus": { "const": "Closed" },
+              "latestProposal": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["status"],
+                    "properties": {
+                      "status": { "enum": ["Superseded", "Declined", "Expired"] }
+                    }
+                  }
+                ]
+              },
               "project": { "type": "null" }
             }
           }
@@ -995,6 +1007,18 @@
           "then": {
             "properties": {
               "inboxGroup": { "const": "history" },
+              "latestProposal": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["status"],
+                    "properties": {
+                      "status": { "enum": ["Superseded", "Declined", "Expired"] }
+                    }
+                  }
+                ]
+              },
               "project": { "type": "null" },
               "hold": {
                 "oneOf": [
@@ -1043,6 +1067,17 @@
                   "suggestedFollowUpCount": { "type": "integer", "minimum": 1 }
                 }
               }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["actionReason"],
+            "properties": { "actionReason": { "const": "draft_ready" } }
+          },
+          "then": {
+            "properties": {
+              "draft": { "$ref": "#/$defs/InboxDraftSummary" }
             }
           }
         },
