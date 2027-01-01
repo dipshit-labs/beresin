@@ -1,0 +1,1434 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/scope-change/v2/scope-change.schema.json",
+  "title": "Scope change assistance and manual Change Offer handoff",
+  "description": "Private feedback analysis, cited scope-change findings, editable private Change Offer suggestions, manual handoff, and Client-redacted manual Change Offer lifecycle bound to exact #195 Project identity and #198 immutable Work Version, file, feedback, and effective terms references.",
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "description": "Calendar date (YYYY-MM-DD) in the Workspace IANA time zone."
+    },
+    "AgreementDates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startDate", "deliveryDate"],
+      "properties": {
+        "startDate": { "$ref": "#/$defs/Date" },
+        "deliveryDate": { "$ref": "#/$defs/Date" }
+      }
+    },
+    "ProposalVersionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposalVersionId", "version"],
+      "properties": {
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "WorkVersionRef": {
+      "type": "object",
+      "description": "Immutable #198 Work Version identity. Never substitute a newer version for this triple.",
+      "additionalProperties": false,
+      "required": ["projectId", "workVersionId", "version"],
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "workVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "WorkVersionFileRef": {
+      "type": "object",
+      "description": "Immutable #198 image/file reference bound to a specific Work Version for Point Annotation threads.",
+      "additionalProperties": false,
+      "required": ["projectId", "workVersionId", "version", "fileId", "fileRevision"],
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "workVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "fileId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "fileRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "EffectiveTermsBasisRef": {
+      "type": "object",
+      "description": "Immutable #198 effective terms basis. termsRevision 1 identifies the original Agreement terms; each accepted Change Offer increments termsRevision while keeping the original Agreement readable.",
+      "additionalProperties": false,
+      "required": ["projectId", "agreementId", "termsRevision"],
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "termsRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "ProjectMilestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "position", "status"],
+      "properties": {
+        "id": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "position": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "In Progress", "Done"]
+        }
+      }
+    },
+    "ProjectIdentityBasis": {
+      "type": "object",
+      "description": "Designer/server-only Project basis aligned with #195 initial identity plus #198 effectiveTermsBasis and projectRevision.",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "convertedFromHoldId",
+        "includedRevisionCount",
+        "usedRevisions",
+        "milestones",
+        "currentTerms",
+        "effectiveTermsBasis",
+        "projectRevision"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersion": { "$ref": "#/$defs/ProposalVersionRef" },
+        "status": {
+          "type": "string",
+          "enum": ["To Do", "In Progress", "Completed", "Cancelled"]
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDates" }, { "type": "null" }]
+        },
+        "convertedFromHoldId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "milestones": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProjectMilestone" }
+        },
+        "currentTerms": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+        },
+        "effectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "projectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "ClientProjectIdentityView": {
+      "type": "object",
+      "description": "Client-safe Project summary. Strictly omits workspaceId, policy refs, convertedFromHoldId, capacity, workSchedule, internalNotes, Draft, and analysis.",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "includedRevisionCount",
+        "usedRevisions",
+        "milestones",
+        "currentTermsSummary",
+        "effectiveTermsBasis",
+        "projectRevision"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersion": { "$ref": "#/$defs/ProposalVersionRef" },
+        "status": {
+          "type": "string",
+          "enum": ["To Do", "In Progress", "Completed", "Cancelled"]
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDates" }, { "type": "null" }]
+        },
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "milestones": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProjectMilestone" }
+        },
+        "currentTermsSummary": { "$ref": "#/$defs/CurrentTermsSummary" },
+        "effectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "projectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "InternalNoteRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "revision"],
+      "properties": {
+        "kind": { "const": "InternalNote" },
+        "id": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "revision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "WorkVersionCommentRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "feedbackId", "feedbackRevision", "workVersion", "authorRole"],
+      "properties": {
+        "kind": { "const": "WorkVersionComment" },
+        "feedbackId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "feedbackRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "workVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "authorRole": { "enum": ["client", "designer"] }
+      }
+    },
+    "ReviewRequestDecisionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "reviewRequestId", "feedbackRevision", "workVersion", "decision"],
+      "properties": {
+        "kind": { "const": "ReviewRequestDecision" },
+        "reviewRequestId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "feedbackRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "workVersion": { "$ref": "#/$defs/WorkVersionRef" },
+        "decision": { "enum": ["Approved", "Changes Requested"] }
+      }
+    },
+    "PointAnnotationThreadRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "feedbackId", "feedbackRevision", "file", "region"],
+      "properties": {
+        "kind": { "const": "PointAnnotationThread" },
+        "feedbackId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "feedbackRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "file": { "$ref": "#/$defs/WorkVersionFileRef" },
+        "region": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/FileRegion"
+        }
+      }
+    },
+    "FeedbackSourceRef": {
+      "description": "Authorized versioned feedback locator. A reference alone never grants access; Go verifies Project ownership, exact revision, and selection.",
+      "oneOf": [
+        { "$ref": "#/$defs/WorkVersionCommentRef" },
+        { "$ref": "#/$defs/ReviewRequestDecisionRef" },
+        { "$ref": "#/$defs/PointAnnotationThreadRef" }
+      ]
+    },
+    "FeedbackCitation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "locator"],
+      "properties": {
+        "kind": { "const": "FeedbackCitation" },
+        "source": { "$ref": "#/$defs/FeedbackSourceRef" },
+        "locator": { "type": "object" }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "source": { "$ref": "#/$defs/WorkVersionCommentRef" },
+            "locator": {
+              "oneOf": [
+                {
+                  "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Field"
+                },
+                {
+                  "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Block"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "source": { "$ref": "#/$defs/ReviewRequestDecisionRef" },
+            "locator": {
+              "oneOf": [
+                {
+                  "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Field"
+                },
+                {
+                  "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Block"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "source": { "$ref": "#/$defs/PointAnnotationThreadRef" },
+            "locator": {
+              "oneOf": [
+                {
+                  "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Block"
+                },
+                {
+                  "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/FileRegion"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "TermsCitation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "role", "pointer", "quotedValue"],
+      "properties": {
+        "kind": { "const": "TermsCitation" },
+        "source": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "role": { "enum": ["EffectiveCurrentTerms", "OriginalAgreement"] },
+        "pointer": { "type": "string", "format": "json-pointer", "minLength": 1 },
+        "quotedValue": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "CalculationCitation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "source", "locator"],
+      "properties": {
+        "kind": { "const": "CalculationCitation" },
+        "source": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef"
+        },
+        "locator": {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationLine"
+        }
+      }
+    },
+    "Citation": {
+      "oneOf": [
+        { "$ref": "#/$defs/FeedbackCitation" },
+        { "$ref": "#/$defs/TermsCitation" },
+        { "$ref": "#/$defs/CalculationCitation" }
+      ]
+    },
+    "ScopeFindingClassification": {
+      "enum": ["InScope", "Uncertain", "OutOfScope"]
+    },
+    "StatementKind": {
+      "enum": ["ExplicitRequest", "PossibleInterpretation", "UnresolvedFact"]
+    },
+    "ScopeFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "findingId",
+        "classification",
+        "statementKind",
+        "summary",
+        "citations",
+        "designerDecisionNeeded",
+        "requiresHumanDecision"
+      ],
+      "properties": {
+        "findingId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "classification": { "$ref": "#/$defs/ScopeFindingClassification" },
+        "statementKind": { "$ref": "#/$defs/StatementKind" },
+        "summary": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/Citation" }
+        },
+        "designerDecisionNeeded": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text" },
+            { "type": "null" }
+          ]
+        },
+        "requiresHumanDecision": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              { "properties": { "classification": { "const": "Uncertain" } } },
+              { "properties": { "statementKind": { "const": "UnresolvedFact" } } }
+            ]
+          },
+          "then": {
+            "properties": {
+              "requiresHumanDecision": { "const": true },
+              "designerDecisionNeeded": {
+                "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "classification": { "enum": ["InScope", "OutOfScope"] } }
+          },
+          "then": {
+            "properties": {
+              "citations": {
+                "type": "array",
+                "allOf": [
+                  {
+                    "type": "array",
+                    "contains": {
+                      "type": "object",
+                      "properties": { "kind": { "const": "FeedbackCitation" } }
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "contains": {
+                      "type": "object",
+                      "properties": { "kind": { "const": "TermsCitation" } }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Contradiction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contradictionId", "summary", "citations", "resolutionNeeded"],
+      "properties": {
+        "contradictionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "summary": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "citations": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/Citation" }
+        },
+        "resolutionNeeded": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "Unknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["topic", "description"],
+      "properties": {
+        "topic": {
+          "enum": [
+            "Scope",
+            "Price",
+            "DeliveryDate",
+            "UsageRights",
+            "Deliverables",
+            "Revisions",
+            "Other"
+          ]
+        },
+        "description": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "ScopeAssistanceMode": {
+      "enum": ["FeedbackSummary", "ScopeChangeDetection"]
+    },
+    "ScopeAnalysisRunInput": {
+      "type": "object",
+      "description": "Immutable input committed by Go for one private Project feedback assistance run. Ordered arrays are part of the binding. Contains no session data, claim tokens, credentials, signed URLs, prompts, or raw source contents.",
+      "additionalProperties": false,
+      "required": [
+        "workspaceId",
+        "commissionId",
+        "projectId",
+        "agreementId",
+        "runId",
+        "mode",
+        "effectiveTermsBasis",
+        "projectRevision",
+        "feedbackSources",
+        "selectedInternalNoteRefs"
+      ],
+      "properties": {
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "mode": { "$ref": "#/$defs/ScopeAssistanceMode" },
+        "effectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "projectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "feedbackSources": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/FeedbackSourceRef" }
+        },
+        "selectedInternalNoteRefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/InternalNoteRef" }
+        }
+      }
+    },
+    "AnalyzeProjectFeedbackCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "commandId", "input"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "commandId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "input": { "$ref": "#/$defs/ScopeAnalysisRunInput" }
+      }
+    },
+    "EvidenceLocatorRequest": {
+      "oneOf": [
+        { "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Field" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "blockId"],
+          "properties": {
+            "kind": { "const": "Block" },
+            "blockId": {
+              "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+            }
+          }
+        },
+        { "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/FileRegion" }
+      ]
+    },
+    "ProjectFeedbackEvidenceReadRequest": {
+      "type": "object",
+      "description": "Private worker-to-Go ADR 0006 read request. Scope comes strictly from trusted Mastra RequestContext.",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "commandId", "mode", "input", "source", "locator"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "commandId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "mode": { "const": "CommissionAgent" },
+        "input": { "$ref": "#/$defs/ScopeAnalysisRunInput" },
+        "source": {
+          "oneOf": [
+            { "$ref": "#/$defs/FeedbackSourceRef" },
+            { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+            { "$ref": "#/$defs/InternalNoteRef" }
+          ]
+        },
+        "locator": { "$ref": "#/$defs/EvidenceLocatorRequest" }
+      }
+    },
+    "ProjectFeedbackEvidenceReadResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "source", "locator", "content"],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "source": {
+          "oneOf": [
+            { "$ref": "#/$defs/FeedbackSourceRef" },
+            { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+            { "$ref": "#/$defs/InternalNoteRef" }
+          ]
+        },
+        "locator": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Field" },
+            { "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/Block" },
+            {
+              "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/FileRegion"
+            }
+          ]
+        },
+        "content": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "value"],
+              "properties": {
+                "kind": { "const": "Value" },
+                "value": {
+                  "oneOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array" },
+                    { "type": "object" }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "quote"],
+              "properties": {
+                "kind": { "const": "Passage" },
+                "quote": {
+                  "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "QuoteCalculationRef": {
+      "allOf": [
+        {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef"
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "const": "QuoteCalculation" } }
+        }
+      ]
+    },
+    "ScheduleCalculationRef": {
+      "allOf": [
+        {
+          "$ref": "../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/CalculationRef"
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "const": "ScheduleCalculation" } }
+        }
+      ]
+    },
+    "ProposedTermsDiff": {
+      "type": "object",
+      "description": "Proposed difference relative to effective current Project terms, aligned with Go ChangeOfferTerms (amount, scope, deliveryDate) using canonical v2 Money and Date.",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "amount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "scope": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "deliveryDate": { "$ref": "#/$defs/Date" }
+      }
+    },
+    "StaleReason": {
+      "enum": [
+        "terms_changed",
+        "feedback_changed",
+        "project_revision_changed",
+        "source_unavailable"
+      ]
+    },
+    "PrivateChangeOfferSuggestion": {
+      "type": "object",
+      "description": "Strictly private, editable AI suggestion. Go owns deterministic price and scheduling calculations; suggestions cannot invent fees or promise availability without calculation refs.",
+      "additionalProperties": false,
+      "required": [
+        "suggestionId",
+        "runId",
+        "effectiveTermsBasis",
+        "projectRevision",
+        "status",
+        "title",
+        "rationale",
+        "proposedDiff",
+        "supportingFindingIds",
+        "calculationAuthority",
+        "manualEditRevision",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "suggestionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "effectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "projectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "status": {
+          "enum": ["PrivateDraft", "Stale", "Discarded", "TransferredToManual"]
+        },
+        "title": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "rationale": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "proposedDiff": { "$ref": "#/$defs/ProposedTermsDiff" },
+        "supportingFindingIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        },
+        "quoteRef": { "$ref": "#/$defs/QuoteCalculationRef" },
+        "scheduleRef": { "$ref": "#/$defs/ScheduleCalculationRef" },
+        "calculationAuthority": { "const": "go_deterministic_required" },
+        "manualEditRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "staleReason": { "$ref": "#/$defs/StaleReason" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "Stale" } } },
+          "then": {
+            "type": "object",
+            "required": ["staleReason"],
+            "properties": { "staleReason": { "$ref": "#/$defs/StaleReason" } }
+          },
+          "else": { "not": { "required": ["staleReason"] } }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "proposedDiff": {
+                "type": "object",
+                "required": ["amount"],
+                "properties": {
+                  "amount": {
+                    "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "required": ["quoteRef"],
+            "properties": { "quoteRef": { "$ref": "#/$defs/QuoteCalculationRef" } }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "proposedDiff": {
+                "type": "object",
+                "required": ["deliveryDate"],
+                "properties": {
+                  "deliveryDate": { "$ref": "#/$defs/Date" }
+                }
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "required": ["scheduleRef"],
+            "properties": { "scheduleRef": { "$ref": "#/$defs/ScheduleCalculationRef" } }
+          }
+        }
+      ]
+    },
+    "AutonomousEffectsFlag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "termsChanged",
+        "revisionSpent",
+        "offerSent",
+        "projectCompleted",
+        "feedbackRejected"
+      ],
+      "properties": {
+        "termsChanged": { "const": false },
+        "revisionSpent": { "const": false },
+        "offerSent": { "const": false },
+        "projectCompleted": { "const": false },
+        "feedbackRejected": { "const": false }
+      }
+    },
+    "ScopeAnalysisResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "mode",
+        "effectiveTermsBasis",
+        "projectRevision",
+        "summaryText",
+        "findings",
+        "contradictions",
+        "unknowns",
+        "suggestions",
+        "autonomousEffects"
+      ],
+      "properties": {
+        "runId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "mode": { "$ref": "#/$defs/ScopeAssistanceMode" },
+        "effectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "projectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "summaryText": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "findings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ScopeFinding" }
+        },
+        "contradictions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Contradiction" }
+        },
+        "unknowns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Unknown" }
+        },
+        "suggestions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PrivateChangeOfferSuggestion" }
+        },
+        "autonomousEffects": { "$ref": "#/$defs/AutonomousEffectsFlag" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "FeedbackSummary" } } },
+          "then": {
+            "type": "object",
+            "properties": { "suggestions": { "type": "array", "maxItems": 0 } }
+          }
+        }
+      ]
+    },
+    "ScopeAnalysisEventBase": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "commandId",
+        "occurredAt",
+        "input",
+        "type",
+        "payload"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "eventId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commandId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "occurredAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "input": { "$ref": "#/$defs/ScopeAnalysisRunInput" },
+        "type": { "type": "string" },
+        "payload": { "type": "object" }
+      }
+    },
+    "ScopeAnalysisStartedEvent": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/ScopeAnalysisEventBase" },
+        {
+          "properties": {
+            "type": { "const": "ScopeAnalysisStarted" },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["runId", "mode"],
+              "properties": {
+                "runId": {
+                  "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+                },
+                "mode": { "$ref": "#/$defs/ScopeAssistanceMode" }
+              }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "ScopeAnalysisCompletedEvent": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/ScopeAnalysisEventBase" },
+        {
+          "properties": {
+            "type": { "const": "ScopeAnalysisCompleted" },
+            "payload": { "$ref": "#/$defs/ScopeAnalysisResult" }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "ScopeAnalysisFailedEvent": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/ScopeAnalysisEventBase" },
+        {
+          "properties": {
+            "type": { "const": "ScopeAnalysisFailed" },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "safeMessage", "retryable", "manualWorkflowAvailable"],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "Timeout",
+                    "ProviderUnavailable",
+                    "RateLimited",
+                    "InvalidStructuredOutput",
+                    "CorrectableGuardrailRejection",
+                    "AuthorizationDenied",
+                    "StaleInput",
+                    "HardSafetyBlock",
+                    "RetryExhausted",
+                    "InputUnavailable",
+                    "ToolFailed",
+                    "WorkflowFailed"
+                  ]
+                },
+                "safeMessage": {
+                  "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+                },
+                "retryable": { "type": "boolean" },
+                "manualWorkflowAvailable": { "const": true }
+              },
+              "if": {
+                "properties": {
+                  "code": {
+                    "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/RetryableFailureCode"
+                  }
+                }
+              },
+              "then": { "properties": { "retryable": { "const": true } } },
+              "else": { "properties": { "retryable": { "const": false } } }
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "EditPrivateSuggestionRequest": {
+      "type": "object",
+      "description": "Designer-only edit to a non-stale PrivateChangeOfferSuggestion. Never sends an offer.",
+      "additionalProperties": false,
+      "minProperties": 4,
+      "required": [
+        "expectedManualEditRevision",
+        "expectedProjectRevision",
+        "expectedEffectiveTermsBasis"
+      ],
+      "properties": {
+        "expectedManualEditRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "expectedProjectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "expectedEffectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "title": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "rationale": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "proposedDiff": { "$ref": "#/$defs/ProposedTermsDiff" }
+      }
+    },
+    "DiscardPrivateSuggestionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expectedManualEditRevision",
+        "expectedProjectRevision",
+        "expectedEffectiveTermsBasis"
+      ],
+      "properties": {
+        "expectedManualEditRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "expectedProjectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "expectedEffectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" }
+      }
+    },
+    "ManualChangeOfferHandoffRequest": {
+      "type": "object",
+      "description": "Explicit Designer handoff from a non-stale PrivateChangeOfferSuggestion to the manual Change Offer form. Does not send an offer.",
+      "additionalProperties": false,
+      "required": [
+        "suggestionId",
+        "expectedManualEditRevision",
+        "expectedProjectRevision",
+        "expectedEffectiveTermsBasis",
+        "reviewedProposedDiff"
+      ],
+      "properties": {
+        "suggestionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "expectedManualEditRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "expectedProjectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "expectedEffectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "reviewedProposedDiff": { "$ref": "#/$defs/ProposedTermsDiff" }
+      }
+    },
+    "ManualChangeOfferHandoffResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceSuggestionId",
+        "baseTermsBasis",
+        "projectRevision",
+        "prefilledTerms",
+        "offerSent",
+        "requiresExplicitDesignerSend"
+      ],
+      "properties": {
+        "sourceSuggestionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "baseTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "projectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "prefilledTerms": { "$ref": "#/$defs/ProposedTermsDiff" },
+        "offerSent": { "const": false },
+        "requiresExplicitDesignerSend": { "const": true }
+      }
+    },
+    "ManualChangeOfferSendRequest": {
+      "type": "object",
+      "description": "Separate manual send contract. Only the Designer can send a Change Offer. Strictly rejects private citations, findings, notes, or Draft fields.",
+      "additionalProperties": false,
+      "required": ["projectId", "expectedProjectRevision", "effectiveTermsBasis", "proposedTerms"],
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "expectedProjectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "effectiveTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "proposedTerms": { "$ref": "#/$defs/ProposedTermsDiff" },
+        "designerMessage": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "sourceSuggestionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id",
+          "description": "Optional private Designer audit link only. Never returned in Client views."
+        }
+      }
+    },
+    "CurrentTermsSummary": {
+      "type": "object",
+      "description": "Client-safe snapshot summary of the active effective terms without internal policy refs, workspace IDs, or private documents.",
+      "additionalProperties": false,
+      "required": [
+        "offeredTotal",
+        "scope",
+        "deliveryDate",
+        "includedRevisionCount",
+        "offeredUsageRights"
+      ],
+      "properties": {
+        "offeredTotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "scope": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "deliveryDate": {
+          "oneOf": [{ "$ref": "#/$defs/Date" }, { "type": "null" }]
+        },
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "ChangeOfferStatus": {
+      "enum": ["Pending", "Accepted", "Declined", "Superseded"]
+    },
+    "DesignerChangeOfferView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "changeOfferId",
+        "projectId",
+        "agreementId",
+        "status",
+        "baseTermsBasis",
+        "baseTermsSummary",
+        "proposedTerms",
+        "designerMessage",
+        "sentAt",
+        "decidedAt",
+        "decidedByAccountId",
+        "resultingTermsBasis",
+        "sourceSuggestionId"
+      ],
+      "properties": {
+        "changeOfferId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": { "$ref": "#/$defs/ChangeOfferStatus" },
+        "baseTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "baseTermsSummary": { "$ref": "#/$defs/CurrentTermsSummary" },
+        "proposedTerms": { "$ref": "#/$defs/ProposedTermsDiff" },
+        "designerMessage": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text" },
+            { "type": "null" }
+          ]
+        },
+        "sentAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "decidedAt": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+            { "type": "null" }
+          ]
+        },
+        "decidedByAccountId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "resultingTermsBasis": {
+          "oneOf": [{ "$ref": "#/$defs/EffectiveTermsBasisRef" }, { "type": "null" }]
+        },
+        "sourceSuggestionId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "ClientChangeOfferView": {
+      "type": "object",
+      "description": "Strictly redacted Client projection. Omits sourceSuggestionId, workspaceId, citations, findings, contradictions, unknowns, analysisRunId, internalNotes, policyRefs, convertedFromHoldId, capacity, workSchedule, and private Draft data.",
+      "additionalProperties": false,
+      "required": [
+        "changeOfferId",
+        "projectId",
+        "agreementId",
+        "status",
+        "baseTermsBasis",
+        "baseTermsSummary",
+        "proposedTerms",
+        "designerMessage",
+        "sentAt",
+        "decidedAt",
+        "resultingTermsBasis"
+      ],
+      "properties": {
+        "changeOfferId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": { "$ref": "#/$defs/ChangeOfferStatus" },
+        "baseTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "baseTermsSummary": { "$ref": "#/$defs/CurrentTermsSummary" },
+        "proposedTerms": { "$ref": "#/$defs/ProposedTermsDiff" },
+        "designerMessage": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text" },
+            { "type": "null" }
+          ]
+        },
+        "sentAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "decidedAt": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+            { "type": "null" }
+          ]
+        },
+        "resultingTermsBasis": {
+          "oneOf": [{ "$ref": "#/$defs/EffectiveTermsBasisRef" }, { "type": "null" }]
+        }
+      }
+    },
+    "ClientChangeOfferDecisionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "changeOfferId",
+        "expectedProjectRevision",
+        "expectedBaseTermsBasis",
+        "decision"
+      ],
+      "properties": {
+        "changeOfferId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "expectedProjectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "expectedBaseTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "decision": { "enum": ["Accept", "Decline"] }
+      }
+    },
+    "ChangeOfferDecisionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "changeOffer",
+        "projectRevision",
+        "currentTermsBasis",
+        "originalAgreementTermsBasis",
+        "effectiveAgreementDates",
+        "appliedTermsDelta"
+      ],
+      "properties": {
+        "changeOffer": { "$ref": "#/$defs/ClientChangeOfferView" },
+        "projectRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "currentTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "originalAgreementTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" },
+        "effectiveAgreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDates" }, { "type": "null" }]
+        },
+        "appliedTermsDelta": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "appliedTermsDelta": { "const": true } } },
+          "then": {
+            "type": "object",
+            "properties": {
+              "changeOffer": {
+                "type": "object",
+                "properties": {
+                  "status": { "const": "Accepted" },
+                  "resultingTermsBasis": { "$ref": "#/$defs/EffectiveTermsBasisRef" }
+                }
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "changeOffer": {
+                "type": "object",
+                "properties": {
+                  "status": { "const": "Declined" },
+                  "resultingTermsBasis": { "type": "null" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ScopeChangeErrorCode": {
+      "enum": [
+        "invalid_request",
+        "unauthorized",
+        "worker_authentication_required",
+        "forbidden",
+        "not_found",
+        "scope_access_denied",
+        "stale_basis",
+        "stale_feedback_evidence",
+        "stale_suggestion",
+        "stale_run_input",
+        "manual_edit_conflict",
+        "invalid_evidence_locator",
+        "change_offer_pending",
+        "change_offer_not_pending",
+        "currency_mismatch",
+        "invalid_date_range",
+        "calculation_required",
+        "quote_calculation_mismatch",
+        "schedule_calculation_mismatch",
+        "inference_unavailable",
+        "screening_blocked",
+        "service_unavailable"
+      ]
+    },
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": { "type": "string", "format": "uri-reference" },
+        "title": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Text"
+        },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "code": { "$ref": "#/$defs/ScopeChangeErrorCode" },
+        "detail": { "type": "string" },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
