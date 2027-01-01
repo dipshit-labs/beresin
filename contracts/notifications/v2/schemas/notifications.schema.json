@@ -1,0 +1,1077 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/notifications/v2/notifications.schema.json",
+  "title": "Authorized live events, timeline, and notification recovery contract (v2 draft)",
+  "description": "Draft JSON Schema 2020-12 definitions for committed Activity Timeline events, durable in-app Notifications, SSE stream frames, cursor catch-up responses, read-state updates, role-scoped destinations, and RFC 9457 problem payloads. Transport, retention, coalescing, and destination fragment conventions are proposals pending Team Lead approval.",
+  "$defs": {
+    "SchemaVersion": {
+      "type": "integer",
+      "const": 2
+    },
+    "RoleScope": {
+      "type": "string",
+      "enum": ["designer", "client"]
+    },
+    "ActorRole": {
+      "type": "string",
+      "enum": ["designer", "client", "system"]
+    },
+    "NotificationClass": {
+      "type": "string",
+      "enum": ["action", "attention", "activity"]
+    },
+    "ResolutionStatus": {
+      "type": "string",
+      "enum": ["open", "resolved"]
+    },
+    "ResolvedOutcome": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "declined",
+        "changes_requested",
+        "replied",
+        "bypassed",
+        "superseded",
+        "expired",
+        "replaced",
+        "approved",
+        "returned",
+        "rerun_started",
+        "commission_closed"
+      ]
+    },
+    "ConflictProtection": {
+      "type": "string",
+      "enum": ["preserve_unsaved_input", "reconcile_only"],
+      "description": "Directs clients never to overwrite dirty local drafts or form inputs when applying an incoming event or reconnect catch-up."
+    },
+    "TargetKind": {
+      "type": "string",
+      "enum": [
+        "brief",
+        "analysis_run",
+        "clarification",
+        "proposal_version",
+        "agreement",
+        "commission",
+        "milestone",
+        "work_version",
+        "work_version_comment",
+        "point_annotation",
+        "review_request",
+        "change_offer",
+        "final_delivery"
+      ]
+    },
+    "DesignerOnlyEventType": {
+      "type": "string",
+      "enum": ["analysis.started", "analysis.completed", "analysis.failed"]
+    },
+    "ClientVisibleEventType": {
+      "type": "string",
+      "enum": [
+        "brief.submitted",
+        "clarification.sent",
+        "clarification.replied",
+        "clarification.bypassed",
+        "proposal.sent",
+        "proposal.superseded",
+        "proposal.expired",
+        "proposal.declined",
+        "proposal.changes_requested",
+        "proposal.accepted",
+        "commission.closed",
+        "project.milestone_updated",
+        "work_version.published",
+        "work_version.comment_added",
+        "point_annotation.changed",
+        "review.requested",
+        "review.replaced",
+        "review.approved",
+        "review.changes_requested",
+        "change_offer.sent",
+        "change_offer.superseded",
+        "change_offer.expired",
+        "change_offer.declined",
+        "change_offer.accepted",
+        "final_delivery.submitted",
+        "final_delivery.superseded",
+        "final_delivery.returned",
+        "final_delivery.accepted"
+      ]
+    },
+    "EventType": {
+      "oneOf": [
+        { "$ref": "#/$defs/DesignerOnlyEventType" },
+        { "$ref": "#/$defs/ClientVisibleEventType" }
+      ]
+    },
+    "ClientActionEventType": {
+      "type": "string",
+      "enum": [
+        "clarification.sent",
+        "proposal.sent",
+        "review.requested",
+        "change_offer.sent",
+        "final_delivery.submitted"
+      ]
+    },
+    "ClientActivityEventType": {
+      "type": "string",
+      "enum": [
+        "brief.submitted",
+        "clarification.replied",
+        "clarification.bypassed",
+        "proposal.superseded",
+        "proposal.expired",
+        "proposal.declined",
+        "proposal.changes_requested",
+        "proposal.accepted",
+        "commission.closed",
+        "project.milestone_updated",
+        "work_version.published",
+        "work_version.comment_added",
+        "point_annotation.changed",
+        "review.replaced",
+        "review.approved",
+        "review.changes_requested",
+        "change_offer.superseded",
+        "change_offer.expired",
+        "change_offer.declined",
+        "change_offer.accepted",
+        "final_delivery.superseded",
+        "final_delivery.returned",
+        "final_delivery.accepted"
+      ]
+    },
+    "DesignerAttentionEventType": {
+      "type": "string",
+      "enum": [
+        "brief.submitted",
+        "analysis.failed",
+        "clarification.replied",
+        "proposal.expired",
+        "proposal.declined",
+        "proposal.changes_requested",
+        "proposal.accepted",
+        "review.approved",
+        "review.changes_requested",
+        "change_offer.expired",
+        "change_offer.declined",
+        "change_offer.accepted",
+        "final_delivery.returned",
+        "final_delivery.accepted"
+      ]
+    },
+    "DesignerActivityEventType": {
+      "type": "string",
+      "enum": [
+        "analysis.started",
+        "analysis.completed",
+        "clarification.sent",
+        "clarification.bypassed",
+        "proposal.sent",
+        "proposal.superseded",
+        "commission.closed",
+        "project.milestone_updated",
+        "work_version.published",
+        "work_version.comment_added",
+        "point_annotation.changed",
+        "review.requested",
+        "review.replaced",
+        "change_offer.sent",
+        "change_offer.superseded",
+        "final_delivery.submitted",
+        "final_delivery.superseded"
+      ]
+    },
+    "AnalysisFailureCode": {
+      "type": "string",
+      "enum": [
+        "Timeout",
+        "ProviderUnavailable",
+        "RateLimited",
+        "InvalidStructuredOutput",
+        "CorrectableGuardrailRejection",
+        "AuthorizationDenied",
+        "StaleInput",
+        "HardSafetyBlock",
+        "RetryExhausted",
+        "InputUnavailable",
+        "ToolFailed",
+        "WorkflowFailed"
+      ],
+      "description": "Mirrors safe failure codes in contracts/messaging/v2/schemas/CommissionAnalysisFailed.schema.json. Raw provider errors, Guardrail feedback, and stack traces are forbidden."
+    },
+    "OpaqueCursor": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 512,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Proposed base64url opaque cursor signed by Go and bound to recipient accountId, roleScope, optional workspaceId, and monotonic sequence. Pagination cursors (nextCursor) also encode the pinned snapshotSequence and page boundary keyset."
+    },
+    "ThreadKey": {
+      "type": "string",
+      "pattern": "^commission:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "Proposed thread grouping key keeping pre-agreement Commission and post-agreement Project notifications in one thread."
+    },
+    "ClientDestinationPath": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^/commissions/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:#[a-z][a-z0-9-]{0,63})?$"
+    },
+    "DesignerDestinationPath": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^/workspace/(?:inbox|projects)/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:#[a-z][a-z0-9-]{0,63})?$"
+    },
+    "DestinationPath": {
+      "oneOf": [
+        { "$ref": "#/$defs/ClientDestinationPath" },
+        { "$ref": "#/$defs/DesignerDestinationPath" }
+      ]
+    },
+    "Destination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "commissionId", "targetKind"],
+      "properties": {
+        "path": { "$ref": "#/$defs/DestinationPath" },
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "projectId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "targetKind": { "$ref": "#/$defs/TargetKind" },
+        "targetId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" }
+      },
+      "if": {
+        "properties": {
+          "path": { "type": "string", "pattern": "^/workspace/projects/" }
+        }
+      },
+      "then": {
+        "required": ["projectId"],
+        "properties": { "projectId": true }
+      }
+    },
+    "TargetRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/TargetKind" },
+        "id": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "revision": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision" }
+      }
+    },
+    "ActorSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "displayName"],
+      "properties": {
+        "role": { "$ref": "#/$defs/ActorRole" },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "SafeSummary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 280,
+      "pattern": "\\S"
+    },
+    "NotificationResolution": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "type": "string", "const": "open" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "outcome", "resolvedAt", "resolvedByEventId"],
+          "properties": {
+            "status": { "type": "string", "const": "resolved" },
+            "outcome": { "$ref": "#/$defs/ResolvedOutcome" },
+            "resolvedAt": {
+              "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+            },
+            "resolvedByEventId": {
+              "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+            },
+            "supersededByTargetId": {
+              "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+            }
+          }
+        }
+      ]
+    },
+    "EventDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Allowlisted minimal metadata per committed event. Private fields (prompts, hidden reasoning, Internal Notes, private Citations, hidden Quote detail, raw provider errors, Guardrail feedback, stack traces, session data, emails) are prohibited.",
+      "properties": {
+        "failureCode": { "$ref": "#/$defs/AnalysisFailureCode" },
+        "decisionNote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "replacesTargetId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "replacedByTargetId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "revisionConsumed": { "type": "boolean" },
+        "commissionStatus": {
+          "type": "string",
+          "enum": ["Open", "Agreed", "Completed", "Closed"]
+        },
+        "projectStatus": {
+          "type": "string",
+          "enum": ["To Do", "In Progress", "In Review", "Completed"]
+        },
+        "safeCount": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        }
+      }
+    },
+    "TimelineEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "sequence",
+        "cursor",
+        "roleScope",
+        "commissionId",
+        "threadKey",
+        "eventType",
+        "occurredAt",
+        "actor",
+        "target",
+        "destination",
+        "summary",
+        "conflictProtection"
+      ],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "eventId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "sequence": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "cursor": { "$ref": "#/$defs/OpaqueCursor" },
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "projectId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "threadKey": { "$ref": "#/$defs/ThreadKey" },
+        "eventType": { "$ref": "#/$defs/EventType" },
+        "occurredAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "actor": { "$ref": "#/$defs/ActorSummary" },
+        "target": { "$ref": "#/$defs/TargetRef" },
+        "destination": { "$ref": "#/$defs/Destination" },
+        "summary": { "$ref": "#/$defs/SafeSummary" },
+        "conflictProtection": { "$ref": "#/$defs/ConflictProtection" },
+        "supersedesEventId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "resolution": { "$ref": "#/$defs/NotificationResolution" },
+        "detail": { "$ref": "#/$defs/EventDetail" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "roleScope": { "const": "client" } } },
+          "then": {
+            "properties": {
+              "workspaceId": false,
+              "eventType": { "$ref": "#/$defs/ClientVisibleEventType" },
+              "destination": {
+                "type": "object",
+                "properties": {
+                  "path": { "$ref": "#/$defs/ClientDestinationPath" }
+                }
+              },
+              "detail": {
+                "type": "object",
+                "properties": { "failureCode": false }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "roleScope": { "const": "designer" } } },
+          "then": {
+            "required": ["workspaceId"],
+            "properties": {
+              "workspaceId": true,
+              "destination": {
+                "type": "object",
+                "properties": {
+                  "path": { "$ref": "#/$defs/DesignerDestinationPath" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "eventType": { "const": "analysis.failed" } } },
+          "then": {
+            "required": ["detail"],
+            "properties": {
+              "detail": {
+                "type": "object",
+                "required": ["failureCode"],
+                "properties": { "failureCode": true }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "NotificationItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "notificationId",
+        "accountId",
+        "roleScope",
+        "threadKey",
+        "commissionId",
+        "classification",
+        "eventId",
+        "eventType",
+        "sequence",
+        "occurredAt",
+        "updatedAt",
+        "summary",
+        "target",
+        "destination",
+        "read",
+        "coalescedCount"
+      ],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "notificationId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "accountId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "threadKey": { "$ref": "#/$defs/ThreadKey" },
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "projectId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "classification": { "$ref": "#/$defs/NotificationClass" },
+        "eventId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "eventType": { "$ref": "#/$defs/EventType" },
+        "sequence": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "occurredAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "updatedAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "summary": { "$ref": "#/$defs/SafeSummary" },
+        "target": { "$ref": "#/$defs/TargetRef" },
+        "destination": { "$ref": "#/$defs/Destination" },
+        "read": { "type": "boolean" },
+        "readAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" },
+        "resolution": { "$ref": "#/$defs/NotificationResolution" },
+        "coalescedCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "read": { "const": true } } },
+          "then": { "required": ["readAt"], "properties": { "readAt": true } },
+          "else": { "properties": { "readAt": false } }
+        },
+        {
+          "if": { "properties": { "roleScope": { "const": "client" } } },
+          "then": {
+            "properties": {
+              "workspaceId": false,
+              "eventType": { "$ref": "#/$defs/ClientVisibleEventType" },
+              "destination": {
+                "type": "object",
+                "properties": {
+                  "path": { "$ref": "#/$defs/ClientDestinationPath" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "roleScope": { "const": "designer" } } },
+          "then": {
+            "required": ["workspaceId"],
+            "properties": {
+              "workspaceId": true,
+              "destination": {
+                "type": "object",
+                "properties": {
+                  "path": { "$ref": "#/$defs/DesignerDestinationPath" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "classification": { "const": "action" } } },
+          "then": {
+            "required": ["resolution"],
+            "properties": {
+              "resolution": true,
+              "coalescedCount": { "const": 1 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "classification": { "const": "attention" } } },
+          "then": {
+            "properties": {
+              "coalescedCount": { "const": 1 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "classification": { "const": "activity" } } },
+          "then": {
+            "properties": { "resolution": false }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "roleScope": { "const": "client" },
+              "eventType": { "$ref": "#/$defs/ClientActionEventType" }
+            }
+          },
+          "then": { "properties": { "classification": { "const": "action" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "roleScope": { "const": "client" },
+              "eventType": { "$ref": "#/$defs/ClientActivityEventType" }
+            }
+          },
+          "then": { "properties": { "classification": { "const": "activity" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "roleScope": { "const": "designer" },
+              "eventType": { "$ref": "#/$defs/DesignerAttentionEventType" }
+            }
+          },
+          "then": { "properties": { "classification": { "const": "attention" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "roleScope": { "const": "designer" },
+              "eventType": { "$ref": "#/$defs/DesignerActivityEventType" }
+            }
+          },
+          "then": { "properties": { "classification": { "const": "activity" } } }
+        }
+      ]
+    },
+    "NotificationThreadGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "threadKey",
+        "commissionId",
+        "roleScope",
+        "threadTitle",
+        "latestEventAt",
+        "unreadCount",
+        "openActionCount",
+        "items"
+      ],
+      "properties": {
+        "threadKey": { "$ref": "#/$defs/ThreadKey" },
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "projectId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "threadTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "latestEventAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "unreadCount": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "openActionCount": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "highestUnreadClass": { "$ref": "#/$defs/NotificationClass" },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/NotificationItem" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "unreadCount": { "const": 0 } } },
+          "then": { "properties": { "highestUnreadClass": false } },
+          "else": {
+            "required": ["highestUnreadClass"],
+            "properties": { "highestUnreadClass": true }
+          }
+        },
+        {
+          "if": { "properties": { "roleScope": { "const": "designer" } } },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "roleScope": { "const": "designer" } }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "roleScope": { "const": "client" } }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "EventCatchUpResponse": {
+      "description": "Ordered Timeline-only catch-up response. Events do not carry notification read or readAt state; on reconnect (even with a valid cursor), clients open the stream while buffering live frames, refresh GET /notifications, and reconcile buffered and subsequent notification frames monotonically.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "roleScope",
+        "events",
+        "nextCursor",
+        "hasMore",
+        "authoritativeRevision",
+        "resyncRequired"
+      ],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TimelineEvent" }
+        },
+        "nextCursor": { "$ref": "#/$defs/OpaqueCursor" },
+        "hasMore": { "type": "boolean" },
+        "authoritativeRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "resyncRequired": { "type": "boolean", "const": false }
+      },
+      "if": { "properties": { "roleScope": { "const": "designer" } } },
+      "then": {
+        "required": ["workspaceId"],
+        "properties": {
+          "workspaceId": true,
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "roleScope": { "const": "designer" } }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "workspaceId": false,
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "roleScope": { "const": "client" } }
+            }
+          }
+        }
+      }
+    },
+    "TimelineResponse": {
+      "description": "Paginated committed Activity Timeline evaluated at the shared server-pinned snapshotCursor. Pass nextCursor as afterCursor on subsequent pages to keep membership and order stable at that snapshot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "roleScope",
+        "commissionId",
+        "events",
+        "hasMore",
+        "snapshotCursor",
+        "authoritativeRevision"
+      ],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "commissionId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "projectId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TimelineEvent" }
+        },
+        "nextCursor": { "$ref": "#/$defs/OpaqueCursor" },
+        "hasMore": { "type": "boolean" },
+        "snapshotCursor": { "$ref": "#/$defs/OpaqueCursor" },
+        "authoritativeRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "roleScope": { "const": "designer" } } },
+          "then": {
+            "required": ["workspaceId"],
+            "properties": {
+              "workspaceId": true,
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "roleScope": { "const": "designer" } }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "workspaceId": false,
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "roleScope": { "const": "client" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "hasMore": { "const": true } } },
+          "then": { "required": ["nextCursor"], "properties": { "nextCursor": true } }
+        }
+      ]
+    },
+    "NotificationsListResponse": {
+      "description": "Paginated grouped notifications evaluated at the shared server-pinned snapshotCursor. Pass nextCursor as afterCursor on subsequent pages to freeze group membership, latestEventAt, and sort order at that snapshot. Reconcile buffered and subsequent live notification frames monotonically onto the refreshed list.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "roleScope",
+        "groups",
+        "totalUnreadCount",
+        "totalOpenActionCount",
+        "hasMore",
+        "snapshotCursor"
+      ],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "groups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/NotificationThreadGroup" }
+        },
+        "totalUnreadCount": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "totalOpenActionCount": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "nextCursor": { "$ref": "#/$defs/OpaqueCursor" },
+        "hasMore": { "type": "boolean" },
+        "snapshotCursor": { "$ref": "#/$defs/OpaqueCursor" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "roleScope": { "const": "designer" } } },
+          "then": {
+            "required": ["workspaceId"],
+            "properties": {
+              "workspaceId": true,
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "roleScope": { "const": "designer" },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": { "roleScope": { "const": "designer" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "workspaceId": false,
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "roleScope": { "const": "client" },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": { "roleScope": { "const": "client" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "hasMore": { "const": true } } },
+          "then": { "required": ["nextCursor"], "properties": { "nextCursor": true } }
+        }
+      ]
+    },
+    "MarkNotificationReadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roleScope", "markAs"],
+      "properties": {
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "markAs": { "type": "string", "const": "read" }
+      },
+      "if": { "properties": { "roleScope": { "const": "designer" } } },
+      "then": { "required": ["workspaceId"], "properties": { "workspaceId": true } },
+      "else": { "properties": { "workspaceId": false } }
+    },
+    "MarkThreadReadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roleScope", "threadKey", "upToSequence"],
+      "properties": {
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "threadKey": { "$ref": "#/$defs/ThreadKey" },
+        "upToSequence": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        }
+      },
+      "if": { "properties": { "roleScope": { "const": "designer" } } },
+      "then": { "required": ["workspaceId"], "properties": { "workspaceId": true } },
+      "else": { "properties": { "workspaceId": false } }
+    },
+    "MarkAllReadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roleScope", "upToSequence"],
+      "properties": {
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "upToSequence": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        }
+      },
+      "if": { "properties": { "roleScope": { "const": "designer" } } },
+      "then": { "required": ["workspaceId"], "properties": { "workspaceId": true } },
+      "else": { "properties": { "workspaceId": false } }
+    },
+    "MarkReadResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "roleScope", "affectedCount", "totalUnreadCount", "updatedAt"],
+      "properties": {
+        "schemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "roleScope": { "$ref": "#/$defs/RoleScope" },
+        "workspaceId": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+        "affectedCount": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "totalUnreadCount": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "updatedAt": { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant" }
+      },
+      "if": { "properties": { "roleScope": { "const": "designer" } } },
+      "then": { "required": ["workspaceId"], "properties": { "workspaceId": true } },
+      "else": { "properties": { "workspaceId": false } }
+    },
+    "ScopeInvalidationReason": {
+      "type": "string",
+      "enum": ["signed_out", "session_revoked", "role_switched", "access_revoked"]
+    },
+    "StreamFrame": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["frame", "id", "data"],
+          "properties": {
+            "frame": { "type": "string", "const": "activity" },
+            "id": { "$ref": "#/$defs/OpaqueCursor" },
+            "data": { "$ref": "#/$defs/TimelineEvent" }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Delivers new notifications and live cross-tab read-state updates (read: true with readAt) for monotonic reconciliation.",
+          "additionalProperties": false,
+          "required": ["frame", "id", "data"],
+          "properties": {
+            "frame": { "type": "string", "const": "notification" },
+            "id": { "$ref": "#/$defs/OpaqueCursor" },
+            "data": { "$ref": "#/$defs/NotificationItem" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["frame", "data"],
+          "properties": {
+            "frame": { "type": "string", "const": "resync_required" },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reason", "snapshotCursor", "retentionWindowDays"],
+              "properties": {
+                "reason": { "type": "string", "enum": ["cursor_expired", "gap_detected"] },
+                "snapshotCursor": { "$ref": "#/$defs/OpaqueCursor" },
+                "retentionWindowDays": { "type": "integer", "minimum": 1, "maximum": 365 }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["frame", "data"],
+          "properties": {
+            "frame": { "type": "string", "const": "scope_invalidated" },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reason", "clearCachedState"],
+              "properties": {
+                "reason": { "$ref": "#/$defs/ScopeInvalidationReason" },
+                "clearCachedState": { "type": "boolean", "const": true }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["frame", "data"],
+          "properties": {
+            "frame": { "type": "string", "const": "heartbeat" },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["serverTime", "nextHeartbeatSeconds"],
+              "properties": {
+                "serverTime": {
+                  "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+                },
+                "nextHeartbeatSeconds": { "type": "integer", "minimum": 5, "maximum": 120 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ProblemCode": {
+      "type": "string",
+      "enum": [
+        "unauthorized",
+        "forbidden",
+        "not_found",
+        "invalid_cursor",
+        "cursor_expired",
+        "scope_mismatch",
+        "cross_origin_forbidden",
+        "bad_request",
+        "rate_limited",
+        "service_unavailable"
+      ]
+    },
+    "NotificationProblem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title", "status", "code"],
+          "properties": {
+            "type": { "type": "string", "format": "uri-reference" },
+            "title": { "type": "string", "minLength": 1 },
+            "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+            "code": {
+              "allOf": [{ "$ref": "#/$defs/ProblemCode" }, { "not": { "const": "cursor_expired" } }]
+            },
+            "detail": { "type": "string" }
+          }
+        },
+        { "$ref": "#/$defs/CursorExpiredProblem" }
+      ]
+    },
+    "CursorExpiredProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "title",
+        "status",
+        "code",
+        "resyncRequired",
+        "snapshotCursor",
+        "retentionWindowDays"
+      ],
+      "properties": {
+        "type": { "type": "string", "format": "uri-reference" },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "type": "integer", "const": 410 },
+        "code": { "type": "string", "const": "cursor_expired" },
+        "detail": { "type": "string" },
+        "resyncRequired": { "type": "boolean", "const": true },
+        "snapshotCursor": { "$ref": "#/$defs/OpaqueCursor" },
+        "retentionWindowDays": { "type": "integer", "minimum": 1, "maximum": 365 }
+      }
+    }
+  }
+}
