@@ -45,6 +45,16 @@ const conformance = readJson('./conformance-cases.json')
 const forbiddenKeys = new Set(conformance.forbiddenProjectionKeys)
 const SECRET_VALUE_PATTERN = /Bearer\s+[\w.-]+|https?:\/\/[^\s"']+|s3:\/\/[^\s"']+/i
 const ZERO_RETRY_CODES = new Set(['AuthorizationDenied', 'StaleInput', 'HardSafetyBlock'])
+const ZERO_RETRY_STEP_OUTCOMES = new Map([
+  ['AuthorizationDenied', 'Denied'],
+  ['StaleInput', 'Stale'],
+  ['HardSafetyBlock', 'HardBlock'],
+])
+const UNCHARGED_VISION_OUTCOMES = new Set(['Denied', 'Stale', 'VisionLimitExceeded'])
+const EXPECTED_OUTPUT_KIND = new Map([
+  ['CommissionAnalysisCompleted', 'CompletedRecommendation'],
+  ['CommissionClarificationNeeded', 'ClarificationQuestions'],
+])
 
 function scanForbiddenProjectionFields(value, path = '$') {
   if (typeof value === 'string') {
@@ -127,23 +137,32 @@ function checkRetryStep(step, ledgerByAttemptId, seenAttemptIds, name) {
 
 function recordVisionStep(step, counts, name) {
   counts.scopedTools += 1
-  if (step.outcome === 'Succeeded') {
+  if (UNCHARGED_VISION_OUTCOMES.has(step.outcome)) {
+    assert.equal(
+      step.visionInspectionNumber,
+      undefined,
+      `${name}: ${step.outcome} Vision inspection must not reserve a slot`,
+    )
+    if (step.outcome === 'VisionLimitExceeded') {
+      assert.equal(
+        counts.visionInspections,
+        3,
+        `${name}: VisionLimitExceeded requires 3 prior inspections`,
+      )
+    }
+    return
+  }
+  if (step.visionInspectionNumber !== undefined) {
     counts.visionInspections += 1
     assert.equal(
       step.visionInspectionNumber,
       counts.visionInspections,
       `${name}: Vision inspection numbers must increment without skipping`,
     )
-  } else if (step.outcome === 'VisionLimitExceeded') {
-    assert.equal(
-      counts.visionInspections,
-      3,
-      `${name}: VisionLimitExceeded requires 3 prior inspections`,
-    )
   }
 }
 
-function recordInferenceStep(step, counts, proposalLimits, ledger, name) {
+function recordInferenceStep(step, counts, proposalLimits, ledger, steps, name) {
   if (step.outcome === 'StepCapExceeded') {
     assert.equal(
       counts.ordinarySteps,
@@ -151,8 +170,16 @@ function recordInferenceStep(step, counts, proposalLimits, ledger, name) {
       `${name}: StepCapExceeded requires ordinary step cap to be reached`,
     )
     assert.equal(
-      ledger.extraAttempts.length,
-      0,
+      ledger.extraAttempts.some(attempt => attempt.operationId === step.operationId),
+      false,
+      `${name}: StepCapExceeded must spend zero extra inference calls`,
+    )
+    assert.equal(
+      steps.some(
+        candidate =>
+          candidate.stepKind === 'ExtraInferenceAttempt' && candidate.sequence > step.sequence,
+      ),
+      false,
       `${name}: StepCapExceeded must spend zero extra inference calls`,
     )
     return
@@ -181,7 +208,7 @@ function countSteps(scenario, proposalLimits) {
     counts.maxDelivery = Math.max(counts.maxDelivery, step.deliveryNumber)
 
     if (step.stepKind === 'InferenceStep') {
-      recordInferenceStep(step, counts, proposalLimits, ledger, name)
+      recordInferenceStep(step, counts, proposalLimits, ledger, steps, name)
     }
     if (step.stepKind === 'InitialScreening') counts.initialScreenings += 1
     if (step.stepKind === 'ScopedToolCall') counts.scopedTools += 1
@@ -242,30 +269,181 @@ function checkAccountingMatches(accounting, counts, ledger, name) {
   )
 }
 
-function checkGatesAndOutcome(scenario) {
-  const { flags, ledger, name, projection, screeningChecks, terminalEvent } = scenario
-  const inputPassed = screeningChecks.some(
-    c => c.stage === 'InitialInput' && c.verdict === 'Passed',
-  )
-  const outputPassed = screeningChecks.some(
-    c => c.stage === 'AutonomousOutput' && c.verdict === 'Passed',
-  )
-  const hardBlocked = screeningChecks.some(c => c.verdict === 'HardBlock')
-  const riskyChecks = screeningChecks.filter(c => c.stage === 'RiskyToolResult')
-
-  if (flags.mainModelDispatched) {
-    assert.ok(inputPassed, `${name}: main model dispatched without Passed InitialInput screening`)
+function findCheckStep(check, steps) {
+  if (check.retryAttemptId) {
+    return steps.find(
+      step =>
+        step.stepKind === 'ExtraInferenceAttempt' && step.retryAttemptId === check.retryAttemptId,
+    )
   }
-  if (flags.riskyToolResultConsumed) {
+  return steps.find(
+    step => step.stepKind === 'InitialScreening' && step.operationId === check.operationId,
+  )
+}
+
+function isMainModelDispatchStep(step, nonInferenceOpIds) {
+  if (step.stepKind === 'InferenceStep') return step.outcome !== 'StepCapExceeded'
+  return step.stepKind === 'ExtraInferenceAttempt' && !nonInferenceOpIds.has(step.operationId)
+}
+
+function checkRetryActivities(projection, steps, name) {
+  for (const activity of projection.activities) {
+    if (activity.activityKind !== 'RetryAttempt') continue
+    const step = steps.find(
+      candidate =>
+        candidate.stepKind === 'ExtraInferenceAttempt' &&
+        candidate.retryAttemptId === activity.attemptId,
+    )
+    assert.ok(step, `${name}: RetryAttempt activity missing matching ExtraInferenceAttempt step`)
+    const expectedStatus =
+      step.outcome === 'Succeeded'
+        ? 'Succeeded'
+        : step.outcome === 'Timeout'
+          ? 'OutcomeUnknown'
+          : 'Failed'
+    assert.equal(
+      activity.status,
+      expectedStatus,
+      `${name}: RetryAttempt activity status must reflect step outcome ${step.outcome}`,
+    )
+  }
+}
+
+function checkToolResultConsumptions(
+  consumptions,
+  steps,
+  screeningChecks,
+  nonInferenceOpIds,
+  name,
+) {
+  for (const consumption of consumptions) {
+    const toolStep = steps.find(step => step.operationId === consumption.toolOperationId)
     assert.ok(
-      riskyChecks.length > 0 && riskyChecks.every(c => c.verdict === 'Passed'),
+      toolStep &&
+        (toolStep.stepKind === 'ScopedToolCall' || toolStep.stepKind === 'VisionInspection') &&
+        toolStep.outcome === 'Succeeded',
+      `${name}: consumed risky tool result must reference a succeeded tool step`,
+    )
+    const consumerStep = steps.find(step => step.sequence === consumption.consumerStepSequence)
+    assert.ok(
+      consumerStep &&
+        isMainModelDispatchStep(consumerStep, nonInferenceOpIds) &&
+        toolStep.sequence < consumerStep.sequence,
+      `${name}: risky tool result consumer must be a later main model dispatch step`,
+    )
+    const matchingChecks = screeningChecks
+      .filter(check => {
+        if (check.stage !== 'RiskyToolResult' || check.target.tool !== toolStep.tool) return false
+        if (
+          toolStep.stepKind === 'VisionInspection' &&
+          check.target.evidenceKind !== 'ImageObservation'
+        ) {
+          return false
+        }
+        const checkStep = findCheckStep(check, steps)
+        return (
+          checkStep &&
+          checkStep.sequence > toolStep.sequence &&
+          checkStep.sequence < consumerStep.sequence
+        )
+      })
+      .map(check => ({ check, checkStep: findCheckStep(check, steps) }))
+      .toSorted((a, b) => a.checkStep.sequence - b.checkStep.sequence)
+    const latest = matchingChecks.at(-1)
+    assert.ok(
+      latest && latest.check.verdict === 'Passed' && latest.checkStep.outcome === 'Passed',
       `${name}: risky tool result consumed without Passed RiskyToolResult screening`,
     )
   }
-  if (flags.autonomousOutputPublished) {
-    assert.ok(outputPassed, `${name}: autonomous output published without Passed AutonomousOutput`)
-    assert.ok(!hardBlocked, `${name}: autonomous output published despite HardBlock`)
+}
+
+function checkGatesAndOutcome(scenario) {
+  const {
+    flags,
+    ledger,
+    name,
+    projection,
+    screeningChecks,
+    steps,
+    terminalEvent,
+    toolResultConsumptions = [],
+  } = scenario
+  const nonInferenceOpIds = new Set(
+    steps
+      .filter(
+        step =>
+          step.stepKind === 'InitialScreening' ||
+          step.stepKind === 'ScopedToolCall' ||
+          step.stepKind === 'VisionInspection',
+      )
+      .map(step => step.operationId),
+  )
+  const mainDispatchSteps = steps.filter(step => isMainModelDispatchStep(step, nonInferenceOpIds))
+  const hardBlocked = screeningChecks.some(check => check.verdict === 'HardBlock')
+
+  if (mainDispatchSteps.length > 0) {
+    const firstDispatchSeq = mainDispatchSteps[0].sequence
+    const inputPassedBeforeDispatch = screeningChecks.some(check => {
+      if (check.stage !== 'InitialInput' || check.verdict !== 'Passed') return false
+      const checkStep = findCheckStep(check, steps)
+      return checkStep && checkStep.outcome === 'Passed' && checkStep.sequence < firstDispatchSeq
+    })
+    assert.ok(
+      inputPassedBeforeDispatch,
+      `${name}: main model dispatched without Passed InitialInput screening`,
+    )
   }
+
+  checkToolResultConsumptions(
+    toolResultConsumptions,
+    steps,
+    screeningChecks,
+    nonInferenceOpIds,
+    name,
+  )
+  if (flags.riskyToolResultConsumed && toolResultConsumptions.length === 0) {
+    assert.fail(`${name}: risky tool result consumed without Passed RiskyToolResult screening`)
+  }
+
+  const expectedOutputKind = EXPECTED_OUTPUT_KIND.get(terminalEvent.type)
+  if (expectedOutputKind) {
+    assert.ok(!hardBlocked, `${name}: autonomous output published despite HardBlock`)
+    const lastDispatchSeq = mainDispatchSteps.at(-1)?.sequence ?? 0
+    const outputChecks = screeningChecks
+      .filter(
+        check =>
+          check.stage === 'AutonomousOutput' && check.target.outputKind === expectedOutputKind,
+      )
+      .map(check => ({ check, checkStep: findCheckStep(check, steps) }))
+      .filter(entry => entry.checkStep)
+      .toSorted((a, b) => a.checkStep.sequence - b.checkStep.sequence)
+    const latestOutput = outputChecks.at(-1)
+    assert.ok(
+      latestOutput &&
+        latestOutput.check.verdict === 'Passed' &&
+        latestOutput.checkStep.outcome === 'Passed' &&
+        latestOutput.checkStep.sequence > lastDispatchSeq,
+      `${name}: autonomous output published without Passed AutonomousOutput`,
+    )
+  }
+
+  assert.equal(
+    flags.mainModelDispatched,
+    mainDispatchSteps.length > 0,
+    `${name}: flags.mainModelDispatched must match recorded steps`,
+  )
+  assert.equal(
+    flags.riskyToolResultConsumed,
+    toolResultConsumptions.length > 0,
+    `${name}: flags.riskyToolResultConsumed must match toolResultConsumptions`,
+  )
+  assert.equal(
+    flags.autonomousOutputPublished,
+    Boolean(expectedOutputKind),
+    `${name}: flags.autonomousOutputPublished must match terminal event`,
+  )
+
+  checkRetryActivities(projection, steps, name)
 
   if (terminalEvent.type === 'CommissionAnalysisFailed') {
     const { code } = terminalEvent.payload
@@ -282,11 +460,30 @@ function checkGatesAndOutcome(scenario) {
       `${name}: no autonomous content may be sent on failure`,
     )
     if (ZERO_RETRY_CODES.has(code)) {
-      assert.equal(
-        ledger.extraAttempts.length,
-        0,
-        `${name}: ${code} must spend zero extra inference calls`,
+      const terminalOutcome = ZERO_RETRY_STEP_OUTCOMES.get(code)
+      const terminalSteps = steps.filter(
+        step =>
+          step.outcome === terminalOutcome ||
+          screeningChecks.some(
+            check => check.operationId === step.operationId && check.reasonCode === code,
+          ),
       )
+      if (terminalSteps.length === 0) {
+        assert.equal(
+          ledger.extraAttempts.length,
+          0,
+          `${name}: ${code} must spend zero extra inference calls`,
+        )
+      } else {
+        const firstTerminalSeq = Math.min(...terminalSteps.map(step => step.sequence))
+        assert.equal(
+          steps.some(
+            step => step.stepKind === 'ExtraInferenceAttempt' && step.sequence > firstTerminalSeq,
+          ),
+          false,
+          `${name}: ${code} must spend zero extra inference calls`,
+        )
+      }
     }
   }
 
@@ -391,6 +588,173 @@ test('rejects unscreened input dispatch, unscreened risky tool consumption, and 
   assert.throws(
     () => checkExecutionScenario(unscreenedOutput, limits),
     /autonomous output published without Passed AutonomousOutput/,
+  )
+})
+
+test('rejects mismatched output targets, bypassed flags, and wrong tool check targets', () => {
+  const base = conformance.scenarios.find(s => s.name === 'safeCompletedWithVision')
+  const limits = conformance.profileProposal.proposedOrdinaryLimits
+
+  const wrongOutputKind = structuredClone(base)
+  wrongOutputKind.flags.autonomousOutputPublished = false
+  wrongOutputKind.screeningChecks = wrongOutputKind.screeningChecks.map(check =>
+    check.stage === 'AutonomousOutput'
+      ? { ...check, target: { ...check.target, outputKind: 'ClarificationQuestions' } }
+      : check,
+  )
+  assert.throws(
+    () => checkExecutionScenario(wrongOutputKind, limits),
+    /autonomous output published without Passed AutonomousOutput/,
+  )
+
+  const bypassedInputFlag = structuredClone(base)
+  bypassedInputFlag.flags.mainModelDispatched = false
+  bypassedInputFlag.screeningChecks = bypassedInputFlag.screeningChecks.filter(
+    check => check.stage !== 'InitialInput',
+  )
+  assert.throws(
+    () => checkExecutionScenario(bypassedInputFlag, limits),
+    /main model dispatched without Passed InitialInput screening/,
+  )
+
+  const wrongToolTarget = structuredClone(base)
+  wrongToolTarget.screeningChecks = wrongToolTarget.screeningChecks.map(check =>
+    check.stage === 'RiskyToolResult' && check.target.tool === 'ReadBriefEvidence'
+      ? { ...check, target: { ...check.target, tool: 'CalculateRunQuote' } }
+      : check,
+  )
+  assert.throws(
+    () => checkExecutionScenario(wrongToolTarget, limits),
+    /risky tool result consumed without Passed RiskyToolResult screening/,
+  )
+})
+
+test('counts reserved Vision slots on timeout while keeping denied and stale uncharged', () => {
+  const limits = conformance.profileProposal.proposedOrdinaryLimits
+  const scenario = structuredClone(
+    conformance.scenarios.find(s => s.name === 'ordinaryStepCapAndVisionCapSeparateFromRetries'),
+  )
+  scenario.steps[1].outcome = 'Timeout'
+  scenario.steps.splice(1, 0, {
+    deliveryNumber: 1,
+    operationId: '90000000-0000-4000-8000-000000000380',
+    outcome: 'Denied',
+    retryBudgetSlotUsed: false,
+    sequence: 2,
+    stepKind: 'VisionInspection',
+    tool: 'InspectReferenceImage',
+    toolOrigin: 'Model',
+  })
+  scenario.steps.forEach((step, index) => {
+    step.sequence = index + 1
+  })
+  scenario.projection.accounting.scopedToolCallsUsed = 5
+  checkExecutionScenario(scenario, limits)
+
+  const deniedWithSlot = structuredClone(scenario)
+  deniedWithSlot.steps[1].visionInspectionNumber = 1
+  assert.throws(() => checkExecutionScenario(deniedWithSlot, limits))
+})
+
+test('preserves earlier retry charges before HardSafetyBlock and StepCapExceeded', () => {
+  const limits = conformance.profileProposal.proposedOrdinaryLimits
+
+  const hardBlockAfterRepair = structuredClone(
+    conformance.scenarios.find(s => s.name === 'correctableRepairAndOutputPass'),
+  )
+  const hardBlockFailure = structuredClone(
+    conformance.scenarios.find(s => s.name === 'hardSafetyBlockOnRiskyToolResult').terminalEvent
+      .payload,
+  )
+  hardBlockAfterRepair.screeningChecks[2] = {
+    ...hardBlockAfterRepair.screeningChecks[2],
+    reasonCode: 'HardSafetyBlock',
+    verdict: 'HardBlock',
+  }
+  hardBlockAfterRepair.steps[4].outcome = 'HardBlock'
+  hardBlockAfterRepair.terminalEvent = {
+    ...hardBlockAfterRepair.terminalEvent,
+    type: 'CommissionAnalysisFailed',
+    payload: hardBlockFailure,
+  }
+  hardBlockAfterRepair.projection.status = 'Failed'
+  hardBlockAfterRepair.projection.terminalOutcome = {
+    failure: hardBlockFailure,
+    kind: 'Failed',
+    terminalReasonCategory: 'HardSafetyBlock',
+  }
+  hardBlockAfterRepair.flags.autonomousOutputPublished = false
+  checkExecutionScenario(hardBlockAfterRepair, limits)
+
+  const stepCapAfterRepair = structuredClone(
+    conformance.scenarios.find(s => s.name === 'ordinaryStepCapExhausted'),
+  )
+  const priorAttemptId = '80000000-0000-4000-8000-000000000390'
+  const priorOpId = stepCapAfterRepair.steps[1].operationId
+  stepCapAfterRepair.ledger.extraAttempts.push({
+    attemptId: priorAttemptId,
+    operationId: priorOpId,
+    origin: 'Provider',
+    reason: 'Timeout',
+  })
+  stepCapAfterRepair.steps.splice(2, 0, {
+    deliveryNumber: 1,
+    operationId: priorOpId,
+    outcome: 'Succeeded',
+    retryAttemptId: priorAttemptId,
+    retryBudgetSlotUsed: true,
+    retryOrigin: 'Provider',
+    retryReason: 'Timeout',
+    sequence: 3,
+    stepKind: 'ExtraInferenceAttempt',
+  })
+  stepCapAfterRepair.steps.forEach((step, index) => {
+    step.sequence = index + 1
+  })
+  stepCapAfterRepair.projection.accounting.sharedExtraAttemptsUsed = 1
+  stepCapAfterRepair.projection.accounting.sharedExtraAttemptsRemaining = 1
+  checkExecutionScenario(stepCapAfterRepair, limits)
+
+  const retryOnStepCap = structuredClone(stepCapAfterRepair)
+  const capAttemptId = '80000000-0000-4000-8000-000000000391'
+  const capOpId = retryOnStepCap.steps.at(-1).operationId
+  retryOnStepCap.ledger.extraAttempts.push({
+    attemptId: capAttemptId,
+    operationId: capOpId,
+    origin: 'Provider',
+    reason: 'Timeout',
+  })
+  retryOnStepCap.steps.push({
+    deliveryNumber: 1,
+    operationId: capOpId,
+    outcome: 'Timeout',
+    retryAttemptId: capAttemptId,
+    retryBudgetSlotUsed: true,
+    retryOrigin: 'Provider',
+    retryReason: 'Timeout',
+    sequence: retryOnStepCap.steps.length + 1,
+    stepKind: 'ExtraInferenceAttempt',
+  })
+  retryOnStepCap.projection.accounting.sharedExtraAttemptsUsed = 2
+  retryOnStepCap.projection.accounting.sharedExtraAttemptsRemaining = 0
+  assert.throws(
+    () => checkExecutionScenario(retryOnStepCap, limits),
+    /StepCapExceeded must spend zero extra inference calls/,
+  )
+})
+
+test('rejects RetryAttempt activity status that contradicts its step outcome', () => {
+  const limits = conformance.profileProposal.proposedOrdinaryLimits
+  const scenario = structuredClone(
+    conformance.scenarios.find(s => s.name === 'unavailableOutputScreeningExhaustsBudget'),
+  )
+  const retryActivity = scenario.projection.activities.find(
+    activity => activity.attemptId === '80000000-0000-4000-8000-000000000302',
+  )
+  retryActivity.status = 'OutcomeUnknown'
+  assert.throws(
+    () => checkExecutionScenario(scenario, limits),
+    /RetryAttempt activity status must reflect step outcome ProviderUnavailable/,
   )
 })
 
