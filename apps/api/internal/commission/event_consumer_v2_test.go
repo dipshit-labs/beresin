@@ -16,6 +16,7 @@ import (
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
+	"github.com/dipshit-labs/beresin/apps/api/internal/scheduling"
 )
 
 type v2ConsumerHarness struct {
@@ -1797,4 +1798,1142 @@ func TestV2EventConsumerIgnoresMismatchedCommandInputOrder(t *testing.T) {
 	run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
 	require.NoError(t, err)
 	require.Equal(t, "Queued", run.Status)
+}
+
+func (h v2ConsumerHarness) configureMonToFriScheduleWorkspace(
+	t *testing.T,
+	ctx context.Context,
+	workspaceID uuid.UUID,
+	softLimit *int64,
+	exceptionsJSON string,
+) {
+	t.Helper()
+	if exceptionsJSON == "" {
+		exceptionsJSON = "[]"
+	}
+	_, err := h.iso.Pool.Exec(ctx, `
+		UPDATE workspaces
+		SET time_zone = 'Asia/Jakarta',
+		    working_hours = '[
+		      {"dayOfWeek":"monday","startTime":"09:00","endTime":"17:00"},
+		      {"dayOfWeek":"tuesday","startTime":"09:00","endTime":"17:00"},
+		      {"dayOfWeek":"wednesday","startTime":"09:00","endTime":"17:00"},
+		      {"dayOfWeek":"thursday","startTime":"09:00","endTime":"17:00"},
+		      {"dayOfWeek":"friday","startTime":"09:00","endTime":"17:00"}
+		    ]'::jsonb,
+		    calendar_exceptions = $2::jsonb,
+		    capacity_soft_limit = $3
+		WHERE id = $1
+	`, workspaceID, exceptionsJSON, softLimit)
+	require.NoError(t, err)
+}
+
+func (h v2ConsumerHarness) calculateScheduleSnapshot(
+	t *testing.T,
+	ctx context.Context,
+	committed commission.CommittedV2AnalysisRun,
+	now time.Time,
+	proposedStart string,
+	proposedDelivery *string,
+	turnaroundDays int64,
+) scheduling.AuthorizedScheduleResult {
+	t.Helper()
+	body := map[string]any{
+		"commandId":                      committed.CommandID,
+		"mode":                           "CommissionAgent",
+		"input":                          extractRunInput(t, committed.Payload),
+		"projectionOrigin":               "proposed_start",
+		"proposedStartDate":              proposedStart,
+		"estimatedTurnaroundWorkingDays": turnaroundDays,
+	}
+	if proposedDelivery != nil {
+		body["proposedDeliveryDate"] = *proposedDelivery
+	}
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	var req commission.RunScheduleRequest
+	require.NoError(t, json.Unmarshal(raw, &req))
+
+	store := h.store.WithScheduleClock(func() time.Time { return now })
+	result, err := store.CalculateRunSchedule(ctx, committed.Deployment, req)
+	require.NoError(t, err)
+	return result
+}
+
+func scheduleCompletedPayload(
+	briefID, blockID, serviceID uuid.UUID,
+	scheduleRef map[string]any,
+	pointers []string,
+) map[string]any {
+	base := validV2CompletedPayload(briefID, blockID, serviceID)
+	citations := make([]any, 0, len(pointers))
+	for _, pointer := range pointers {
+		citations = append(citations, map[string]any{
+			"source":  scheduleRef,
+			"locator": map[string]any{"kind": "CalculationLine", "pointer": pointer},
+		})
+	}
+	findings := base["findings"].([]any)
+	findings = append(findings, map[string]any{
+		"kind":      "Calculation",
+		"text":      "Deterministic schedule feasibility evaluated peak Capacity and delivery dates from the bound snapshot.",
+		"citations": citations,
+	})
+	base["findings"] = findings
+	if scheduleRef != nil {
+		base["scheduleRef"] = scheduleRef
+	}
+	return base
+}
+
+func TestV2EventConsumerVerifiesAuthorizedScheduleCitationsAndPreservesImmutability(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	t.Run("applies matching scheduleRef and valid Schedule CalculationLine Citations even after later calendar edits", func(t *testing.T) {
+		t.Parallel()
+		h := newV2ConsumerHarness(t)
+		g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-valid", 1)
+		// Set preferred_deadline to 2027-01-07 (before 2027-01-08 delivery) via Brief revision 2
+		// so deadlineAssessment.conflicts is non-empty and positively verifiable.
+		_, err := h.iso.Pool.Exec(ctx, `UPDATE briefs SET version = 2, preferred_deadline = DATE '2027-01-07' WHERE id = $1`, g.briefID)
+		require.NoError(t, err)
+		g.briefVersion = 2
+
+		softLimit := int64(2)
+		h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &softLimit, `[
+			{"kind":"timed","startsAt":"2027-01-05T12:00:00+07:00","endsAt":"2027-01-05T13:00:00+07:00"},
+			{"kind":"all_day","startDate":"2027-01-06","endDate":"2027-01-06"},
+			{"kind":"timed","startsAt":"2027-01-12T12:00:00+07:00","endsAt":"2027-01-12T13:00:00+07:00"}
+		]`)
+		// Two external work items overlapping 2027-01-07 push peak Capacity to 3 (over soft limit 2)
+		// and yield feasible alternatives within the 90-day search window.
+		_, err = h.iso.Pool.Exec(ctx, `
+			INSERT INTO workspace_calendar_items (id, workspace_id, item_kind, periods)
+			VALUES
+				($1, $3, 'external_work', '[{"kind":"all_day","startDate":"2027-01-07","endDate":"2027-01-08"}]'::jsonb),
+				($2, $3, 'external_work', '[{"kind":"all_day","startDate":"2027-01-07","endDate":"2027-01-07"}]'::jsonb)
+		`, uuid.New(), uuid.New(), g.workspaceID)
+		require.NoError(t, err)
+
+		committed := h.commitInitial(t, g, true, true)
+		blockID := h.briefBlockID(t, g.briefID, 2)
+
+		evalTime := time.Date(2027, 1, 4, 2, 0, 0, 0, time.UTC) // 2027-01-04T09:00:00+07:00
+		proposedDelivery := "2027-01-08"
+		snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", &proposedDelivery, 4)
+		require.Equal(t, int64(3), snap.Capacity.PeakCount)
+		require.Equal(t, scheduling.RiskStateOverCapacity, snap.Capacity.RiskState)
+		require.Equal(t, scheduling.AlternativeOutcomeFound, snap.Alternatives.Outcome)
+		require.NotEmpty(t, snap.DeadlineAssessment.Conflicts)
+		require.NotEmpty(t, snap.Alternatives.Items)
+		require.NotEmpty(t, snap.Alternatives.Items[0].BusiestDates)
+		require.NotEmpty(t, snap.Alternatives.Items[0].PartialWorkingDates)
+		require.Equal(t, int64(1), snap.Turnaround.PartialWorkingDaysCount)
+
+		// Mutate Workspace calendar AFTER the snapshot was persisted: raise soft limit,
+		// clear calendar exceptions, change working hours, and remove all external work items.
+		newSoftLimit := int64(10)
+		_, err = h.iso.Pool.Exec(ctx, `
+			UPDATE workspaces
+			SET working_hours = '[{"dayOfWeek":"monday","startTime":"10:00","endTime":"14:00"}]'::jsonb,
+			    calendar_exceptions = '[]'::jsonb,
+			    capacity_soft_limit = $2
+			WHERE id = $1
+		`, g.workspaceID, newSoftLimit)
+		require.NoError(t, err)
+		_, err = h.iso.Pool.Exec(ctx, `DELETE FROM workspace_calendar_items WHERE workspace_id = $1`, g.workspaceID)
+		require.NoError(t, err)
+
+		// Publish completion citing canonical ScheduleCalculation pointers from the original snapshot.
+		pointers := []string{
+			"/capacity/peakCount",
+			"/capacity/busiestDates",
+			"/capacity/busiestDates/0",
+			"/capacity/riskState",
+			"/capacity/softLimit",
+			"/capacity/dailyBreakdown/0/totalCount",
+			"/capacity/dailyBreakdown/3/externalWorkCount",
+			"/dates/clientPreferredDeadline",
+			"/dates/proposedStartDate",
+			"/dates/proposedDeliveryDate",
+			"/dates/projectedDeliveryDate",
+			"/dates/earliestFeasibleDeliveryDate",
+			"/dates/evaluatedRange/startDate",
+			"/dates/evaluatedRange/endDate",
+			"/turnaround/estimatedTurnaroundWorkingDays",
+			"/turnaround/partialWorkingDaysCount",
+			"/turnaround/partialWorkingDates/0",
+			"/turnaround/skippedUnavailableDates/0",
+			"/deadlineAssessment/hasDeadlineConflict",
+			"/deadlineAssessment/conflicts/0",
+			"/deadlineAssessment/preferredDeadlineMetByProjectedDelivery",
+			"/deadlineAssessment/preferredDeadlineMetByProposedDelivery",
+			"/alternatives/outcome",
+			"/alternatives/items/0/startDate",
+			"/alternatives/items/0/deliveryDate",
+			"/alternatives/items/0/busiestDates/0",
+			"/alternatives/items/0/partialWorkingDates/0",
+			"/alternatives/items/0/meetsPreferredDeadline",
+		}
+		schedRef := map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID}
+		payload := scheduleCompletedPayload(g.briefID, blockID, g.serviceID, schedRef, pointers)
+		// Align Brief citations in base fixture to revision 2.
+		for _, rawCite := range payload["findings"].([]any)[0].(map[string]any)["citations"].([]any) {
+			rawCite.(map[string]any)["source"].(map[string]any)["revision"] = 2
+		}
+		eventID := h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:05:00Z", payload)
+		h.consumeExpectClaimed(t)
+
+		run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Completed", run.Status)
+		require.Nil(t, run.Failure)
+		require.NotEmpty(t, run.Recommendation)
+
+		var rec struct {
+			ScheduleRef *struct {
+				Kind string    `json:"kind"`
+				ID   uuid.UUID `json:"id"`
+			} `json:"scheduleRef"`
+		}
+		require.NoError(t, json.Unmarshal(run.Recommendation, &rec))
+		require.NotNil(t, rec.ScheduleRef)
+		require.Equal(t, "ScheduleCalculation", rec.ScheduleRef.Kind)
+		require.Equal(t, snap.CalculationID, rec.ScheduleRef.ID)
+
+		// Verify the original persisted snapshot remained unchanged despite live calendar edits.
+		var stored scheduling.AuthorizedScheduleResult
+		require.NoError(t, h.iso.Pool.QueryRow(ctx, `
+			SELECT snapshot FROM run_schedule_calculations WHERE id = $1
+		`, snap.CalculationID).Scan(&stored))
+		require.Equal(t, int64(3), stored.Capacity.PeakCount)
+		require.NotNil(t, stored.Capacity.SoftLimit)
+		require.Equal(t, int64(2), *stored.Capacity.SoftLimit)
+		require.Equal(t, snap.Dates.ProjectedDeliveryDate, stored.Dates.ProjectedDeliveryDate)
+
+		// Verify Draft creation preserves authoritative policy without inventing dates or price,
+		// and zero Proposal/Hold/Project/Calendar mutations occurred.
+		var draftTerms commission.DraftTerms
+		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT terms FROM drafts WHERE commission_id = $1`, g.commissionID).Scan(&draftTerms))
+		require.Nil(t, draftTerms.Amount)
+		require.Nil(t, draftTerms.StartDate)
+		require.Nil(t, draftTerms.DeliveryDate)
+
+		var evStatus string
+		var processed bool
+		var counts [4]int
+		require.NoError(t, h.iso.Pool.QueryRow(ctx, `
+			SELECT e.status,
+			       EXISTS (SELECT 1 FROM processed_events WHERE event_id = e.id),
+			       (SELECT count(*) FROM proposal_versions WHERE commission_id = $2),
+			       (SELECT count(*) FROM holds WHERE commission_id = $2),
+			       (SELECT count(*) FROM projects WHERE commission_id = $2),
+			       (SELECT count(*) FROM workspace_calendar_items WHERE workspace_id = $3)
+			FROM agent_events e WHERE e.id = $1
+		`, eventID, g.commissionID, g.workspaceID).Scan(&evStatus, &processed, &counts[0], &counts[1], &counts[2], &counts[3]))
+		require.Equal(t, "Completed", evStatus)
+		require.True(t, processed)
+		require.Equal(t, [4]int{0, 0, 0, 0}, counts)
+	})
+
+	t.Run("accepts nullable canonical fields (softLimit null and earliestFeasibleDeliveryDate null) and valid scheduleRef without Schedule citations", func(t *testing.T) {
+		t.Parallel()
+		h := newV2ConsumerHarness(t)
+
+		// Case A: softLimit = null (warnings_disabled) citing /capacity/softLimit.
+		gNullLimit := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-null-limit", 1)
+		h.configureMonToFriScheduleWorkspace(t, ctx, gNullLimit.workspaceID, nil, "[]")
+		cNullLimit := h.commitInitial(t, gNullLimit, true, true)
+		blockNullLimit := h.briefBlockID(t, gNullLimit.briefID, 1)
+		snapNullLimit := h.calculateScheduleSnapshot(t, ctx, cNullLimit, time.Date(2027, 1, 4, 2, 0, 0, 0, time.UTC), "2027-01-04", nil, 3)
+		require.Nil(t, snapNullLimit.Capacity.SoftLimit)
+		require.Equal(t, scheduling.RiskStateWarningsDisabled, snapNullLimit.Capacity.RiskState)
+
+		h.publishV2Event(t, cNullLimit, "CommissionAnalysisCompleted", "2027-01-04T02:06:00Z",
+			scheduleCompletedPayload(gNullLimit.briefID, blockNullLimit, gNullLimit.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snapNullLimit.CalculationID},
+				[]string{"/capacity/softLimit", "/capacity/riskState", "/dates/projectedDeliveryDate", "/alternatives/outcome"}))
+		h.consumeExpectClaimed(t)
+
+		runNullLimit, err := h.store.ReadV2Analysis(ctx, gNullLimit.workspaceID, gNullLimit.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Completed", runNullLimit.Status)
+		require.Nil(t, runNullLimit.Failure)
+
+		// Case B: no feasible alternative in 90-day window (earliestFeasibleDeliveryDate = null).
+		gNoAlt := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-no-alt", 1)
+		limitOne := int64(1)
+		h.configureMonToFriScheduleWorkspace(t, ctx, gNoAlt.workspaceID, &limitOne, "[]")
+		_, err = h.iso.Pool.Exec(ctx, `
+			INSERT INTO workspace_calendar_items (id, workspace_id, item_kind, periods)
+			VALUES ($1, $2, 'external_work', '[{"kind":"all_day","startDate":"2027-01-04","endDate":"2027-04-30"}]'::jsonb)
+		`, uuid.New(), gNoAlt.workspaceID)
+		require.NoError(t, err)
+		cNoAlt := h.commitInitial(t, gNoAlt, true, true)
+		blockNoAlt := h.briefBlockID(t, gNoAlt.briefID, 1)
+		snapNoAlt := h.calculateScheduleSnapshot(t, ctx, cNoAlt, time.Date(2027, 1, 4, 2, 0, 0, 0, time.UTC), "2027-01-04", nil, 3)
+		require.Equal(t, scheduling.AlternativeOutcomeNoneInWindow, snapNoAlt.Alternatives.Outcome)
+		require.Nil(t, snapNoAlt.Dates.EarliestFeasibleDeliveryDate)
+
+		h.publishV2Event(t, cNoAlt, "CommissionAnalysisCompleted", "2027-01-04T02:07:00Z",
+			scheduleCompletedPayload(gNoAlt.briefID, blockNoAlt, gNoAlt.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snapNoAlt.CalculationID},
+				[]string{"/dates/earliestFeasibleDeliveryDate", "/alternatives/outcome", "/capacity/peakCount"}))
+		h.consumeExpectClaimed(t)
+
+		runNoAlt, err := h.store.ReadV2Analysis(ctx, gNoAlt.workspaceID, gNoAlt.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Completed", runNoAlt.Status)
+		require.Nil(t, runNoAlt.Failure)
+
+		// Case C: valid scheduleRef with Brief-only findings (no ScheduleCalculation citations).
+		gRefOnly := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-ref-only", 1)
+		limitTwo := int64(2)
+		h.configureMonToFriScheduleWorkspace(t, ctx, gRefOnly.workspaceID, &limitTwo, "[]")
+		cRefOnly := h.commitInitial(t, gRefOnly, true, true)
+		blockRefOnly := h.briefBlockID(t, gRefOnly.briefID, 1)
+		snapRefOnly := h.calculateScheduleSnapshot(t, ctx, cRefOnly, time.Date(2027, 1, 4, 2, 0, 0, 0, time.UTC), "2027-01-04", nil, 2)
+
+		briefOnlyWithRef := validV2CompletedPayload(gRefOnly.briefID, blockRefOnly, gRefOnly.serviceID)
+		briefOnlyWithRef["scheduleRef"] = map[string]any{"kind": "ScheduleCalculation", "id": snapRefOnly.CalculationID}
+		h.publishV2Event(t, cRefOnly, "CommissionAnalysisCompleted", "2027-01-04T02:08:00Z", briefOnlyWithRef)
+		h.consumeExpectClaimed(t)
+
+		runRefOnly, err := h.store.ReadV2Analysis(ctx, gRefOnly.workspaceID, gRefOnly.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Completed", runRefOnly.Status)
+		require.Nil(t, runRefOnly.Failure)
+	})
+
+	t.Run("accepts Schedule completion bound to non-nil draftRevision without overwriting existing Designer Draft", func(t *testing.T) {
+		t.Parallel()
+		h := newV2ConsumerHarness(t)
+		g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-draft-rev", 1)
+		limit := int64(2)
+		h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+
+		existingScope := "Designer authored Draft v1 scope"
+		existingAmount := int64(450000)
+		saved, err := h.store.SaveDraft(ctx, g.workspaceID, g.commissionID, 0, commission.DraftTerms{
+			Currency: "IDR", Amount: &existingAmount, Scope: &existingScope,
+		}, nil)
+		require.NoError(t, err)
+		require.Equal(t, int32(1), saved.Revision)
+
+		committed := h.commitRunWithDraftRevision(t, ctx, g, 1)
+		blockID := h.briefBlockID(t, g.briefID, 1)
+		snap := h.calculateScheduleSnapshot(t, ctx, committed, time.Date(2027, 1, 4, 2, 0, 0, 0, time.UTC), "2027-01-04", nil, 3)
+		require.NotNil(t, snap.DraftRevision)
+		require.Equal(t, int64(1), *snap.DraftRevision)
+
+		h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:09:00Z",
+			scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID},
+				[]string{"/capacity/peakCount", "/dates/projectedDeliveryDate"}))
+		h.consumeExpectClaimed(t)
+
+		run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Completed", run.Status)
+		require.Nil(t, run.Failure)
+		require.NotEmpty(t, run.Recommendation)
+
+		var rev int32
+		var terms commission.DraftTerms
+		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT revision, terms FROM drafts WHERE commission_id = $1`, g.commissionID).Scan(&rev, &terms))
+		require.Equal(t, int32(1), rev)
+		require.Equal(t, existingScope, *terms.Scope)
+		require.Equal(t, existingAmount, *terms.Amount)
+	})
+}
+
+func (h v2ConsumerHarness) commitRunWithDraftRevision(
+	t *testing.T,
+	ctx context.Context,
+	g seededV2BusinessGraph,
+	draftRevision int32,
+) commission.CommittedV2AnalysisRun {
+	t.Helper()
+	runID, cmdID := uuid.New(), uuid.New()
+	rawInput, err := json.Marshal(map[string]any{
+		"workspaceId":     g.workspaceID,
+		"commissionId":    g.commissionID,
+		"runId":           runID,
+		"briefVersion":    g.briefVersion,
+		"serviceId":       g.serviceID,
+		"serviceRevision": 1,
+		"draftRevision":   draftRevision,
+		"replies":         []any{},
+		"instructionRefs": []any{},
+		"selectedSources": []any{
+			map[string]any{"kind": "Brief", "id": g.briefID, "revision": g.briefVersion},
+			map[string]any{"kind": "ServicePolicy", "id": g.serviceID, "revision": 1},
+		},
+		"autonomousRoundAvailable": false,
+	})
+	require.NoError(t, err)
+	cmdPayload, err := json.Marshal(map[string]any{"schemaVersion": 2, "commandId": cmdID, "input": json.RawMessage(rawInput)})
+	require.NoError(t, err)
+	_, err = h.iso.Pool.Exec(ctx, `
+		INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status)
+		VALUES ($1, $2, $3, $4, 'Running')
+	`, runID, g.commissionID, g.workspaceID, g.briefVersion)
+	require.NoError(t, err)
+	_, err = h.iso.Pool.Exec(ctx, `
+		INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload, persisted_mode, deployment, fixture_generation)
+		VALUES ($1, 'AnalyzeCommission', 2, $2, $3, $4, $5::jsonb, 'CommissionAgent', $6, $7)
+	`, cmdID, runID, g.commissionID, g.workspaceID, cmdPayload, h.deployment, h.generation)
+	require.NoError(t, err)
+	return commission.CommittedV2AnalysisRun{
+		CommandID: cmdID, RunID: runID, WorkspaceID: g.workspaceID, CommissionID: g.commissionID,
+		Deployment: h.deployment, FixtureGeneration: h.generation, PersistedMode: "CommissionAgent", Payload: cmdPayload,
+	}
+}
+
+func (h v2ConsumerHarness) insertRunQuoteSnapshot(t *testing.T, ctx context.Context, commandID uuid.UUID) uuid.UUID {
+	t.Helper()
+	quoteID := uuid.New()
+	_, err := h.iso.Pool.Exec(ctx, `
+		INSERT INTO public.run_quote_calculations (id, command_id, snapshot)
+		VALUES ($1::uuid, $2::uuid, jsonb_build_object(
+			'calculationId', $1::uuid,
+			'quoteRef', jsonb_build_object('kind', 'QuoteCalculation', 'id', $1::uuid),
+			'totalAmount', 350000
+		))
+	`, quoteID, commandID)
+	require.NoError(t, err)
+	return quoteID
+}
+
+func TestV2EventConsumerRejectsUnverifiedAndMismatchedScheduleCitations(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	evalTime := time.Date(2027, 1, 4, 2, 0, 0, 0, time.UTC)
+
+	t.Run("rejects missing, invented, omitted scheduleRef, and mismatched same-command snapshots", func(t *testing.T) {
+		t.Parallel()
+		type caseSpec struct {
+			name  string
+			build func(t *testing.T, h v2ConsumerHarness, g seededV2BusinessGraph, committed commission.CommittedV2AnalysisRun, blockID uuid.UUID) map[string]any
+		}
+
+		cases := []caseSpec{
+			{
+				name: "invented scheduleRef UUID without Schedule citations",
+				build: func(t *testing.T, _ v2ConsumerHarness, g seededV2BusinessGraph, _ commission.CommittedV2AnalysisRun, blockID uuid.UUID) map[string]any {
+					p := validV2CompletedPayload(g.briefID, blockID, g.serviceID)
+					p["scheduleRef"] = map[string]any{"kind": "ScheduleCalculation", "id": uuid.New()}
+					return p
+				},
+			},
+			{
+				name: "invented scheduleRef UUID with matching Schedule citation",
+				build: func(t *testing.T, _ v2ConsumerHarness, g seededV2BusinessGraph, _ commission.CommittedV2AnalysisRun, blockID uuid.UUID) map[string]any {
+					fakeRef := map[string]any{"kind": "ScheduleCalculation", "id": uuid.New()}
+					return scheduleCompletedPayload(g.briefID, blockID, g.serviceID, fakeRef, []string{"/capacity/peakCount"})
+				},
+			},
+			{
+				name: "ScheduleCalculation citation when top-level scheduleRef is omitted",
+				build: func(t *testing.T, h v2ConsumerHarness, g seededV2BusinessGraph, committed commission.CommittedV2AnalysisRun, blockID uuid.UUID) map[string]any {
+					snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+					p := scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+						map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID},
+						[]string{"/capacity/peakCount"})
+					delete(p, "scheduleRef")
+					return p
+				},
+			},
+			{
+				name: "mismatched scheduleRef vs ScheduleCalculation citation across two real same-command snapshots",
+				build: func(t *testing.T, h v2ConsumerHarness, g seededV2BusinessGraph, committed commission.CommittedV2AnalysisRun, blockID uuid.UUID) map[string]any {
+					snap1 := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+					snap2 := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-05", nil, 4)
+					require.NotEqual(t, snap1.CalculationID, snap2.CalculationID)
+					p := scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+						map[string]any{"kind": "ScheduleCalculation", "id": snap2.CalculationID},
+						[]string{"/capacity/peakCount"})
+					p["scheduleRef"] = map[string]any{"kind": "ScheduleCalculation", "id": snap1.CalculationID}
+					return p
+				},
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				h := newV2ConsumerHarness(t)
+				g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-miss-"+uuid.NewString()[:8], 1)
+				limit := int64(2)
+				h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+				committed := h.commitInitial(t, g, true, true)
+				blockID := h.briefBlockID(t, g.briefID, 1)
+
+				h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:10:00Z",
+					tc.build(t, h, g, committed, blockID))
+				h.consumeExpectClaimed(t)
+
+				run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+				require.NoError(t, err)
+				require.Equal(t, "Failed", run.Status)
+				require.NotNil(t, run.Failure)
+				require.Equal(t, "InvalidStructuredOutput", run.Failure.Code)
+				require.Empty(t, run.Recommendation)
+
+				var draftCount int
+				require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT count(*) FROM drafts WHERE commission_id = $1`, g.commissionID).Scan(&draftCount))
+				require.Zero(t, draftCount)
+			})
+		}
+	})
+
+	t.Run("rejects foreign Workspace, foreign Commission, and other-run snapshots without disclosure", func(t *testing.T) {
+		t.Parallel()
+		h := newV2ConsumerHarness(t)
+		limit := int64(2)
+
+		// Foreign Workspace snapshot.
+		gA := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-ws-a", 1)
+		gB := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-ws-b", 1)
+		h.configureMonToFriScheduleWorkspace(t, ctx, gA.workspaceID, &limit, "[]")
+		h.configureMonToFriScheduleWorkspace(t, ctx, gB.workspaceID, &limit, "[]")
+		cA := h.commitInitial(t, gA, true, true)
+		cB := h.commitInitial(t, gB, true, true)
+		blockA := h.briefBlockID(t, gA.briefID, 1)
+		snapB := h.calculateScheduleSnapshot(t, ctx, cB, evalTime, "2027-01-04", nil, 3)
+
+		h.publishV2Event(t, cA, "CommissionAnalysisCompleted", "2027-01-04T02:11:00Z",
+			scheduleCompletedPayload(gA.briefID, blockA, gA.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snapB.CalculationID},
+				[]string{"/capacity/peakCount"}))
+		h.consumeExpectClaimed(t)
+
+		runA, err := h.store.ReadV2Analysis(ctx, gA.workspaceID, gA.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Failed", runA.Status)
+		require.Equal(t, "InvalidStructuredOutput", runA.Failure.Code)
+		require.Empty(t, runA.Recommendation)
+		runAJSON, err := json.Marshal(runA)
+		require.NoError(t, err)
+		require.NotContains(t, string(runAJSON), snapB.CalculationID.String())
+		require.NotContains(t, string(runAJSON), gB.workspaceID.String())
+		require.NotContains(t, string(runAJSON), gB.commissionID.String())
+
+		// Same Workspace, different Commission snapshot.
+		gSameWS := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-same-ws", 1)
+		h.configureMonToFriScheduleWorkspace(t, ctx, gSameWS.workspaceID, &limit, "[]")
+		cComm1 := h.commitInitial(t, gSameWS, true, true)
+		snapComm1 := h.calculateScheduleSnapshot(t, ctx, cComm1, evalTime, "2027-01-04", nil, 3)
+
+		comm2ID := uuid.New()
+		brief2ID := uuid.New()
+		_, err = h.iso.Pool.Exec(ctx, `
+			INSERT INTO commissions (id, workspace_id, service_id, service_title_snapshot)
+			VALUES ($1, $2, $3, 'Packaging Illustration')
+		`, comm2ID, gSameWS.workspaceID, gSameWS.serviceID)
+		require.NoError(t, err)
+		_, err = h.iso.Pool.Exec(ctx, `
+			INSERT INTO briefs (id, commission_id, version, client_name, client_email, description, preferred_deadline, budget_amount, budget_currency)
+			VALUES ($1, $2, 1, 'Dina Kusuma', 'dina@example.test', $3, DATE '2027-02-10', 350000, 'IDR')
+		`, brief2ID, comm2ID, v2BriefPassage)
+		require.NoError(t, err)
+		gComm2 := gSameWS
+		gComm2.commissionID = comm2ID
+		gComm2.briefID = brief2ID
+		cComm2 := h.commitInitial(t, gComm2, true, true)
+		blockComm2 := h.briefBlockID(t, brief2ID, 1)
+
+		h.publishV2Event(t, cComm2, "CommissionAnalysisCompleted", "2027-01-04T02:11:10Z",
+			scheduleCompletedPayload(brief2ID, blockComm2, gSameWS.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snapComm1.CalculationID},
+				[]string{"/capacity/peakCount"}))
+		h.consumeExpectClaimed(t)
+
+		runComm2, err := h.store.ReadV2Analysis(ctx, gSameWS.workspaceID, comm2ID)
+		require.NoError(t, err)
+		require.Equal(t, "Failed", runComm2.Status)
+		require.Equal(t, "InvalidStructuredOutput", runComm2.Failure.Code)
+		require.Empty(t, runComm2.Recommendation)
+
+		// Same Commission, earlier Run/Command snapshot cited by newer Run.
+		gRuns := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-other-run", 1)
+		h.configureMonToFriScheduleWorkspace(t, ctx, gRuns.workspaceID, &limit, "[]")
+		cRun1 := h.commitInitial(t, gRuns, true, true)
+		snapRun1 := h.calculateScheduleSnapshot(t, ctx, cRun1, evalTime, "2027-01-04", nil, 3)
+
+		// Fail Run 1 cleanly, then start Run 2 on the same Commission and try to cite Run 1's snapshot.
+		h.publishV2Event(t, cRun1, "CommissionAnalysisFailed", "2027-01-04T02:11:20Z", map[string]any{
+			"code": "RetryExhausted", "safeMessage": "Analysis could not finish. You can continue manually.", "retryable": false,
+		})
+		h.consumeExpectClaimed(t)
+
+		run2ID, cmd2ID := uuid.New(), uuid.New()
+		run2Input, err := json.Marshal(map[string]any{
+			"workspaceId": gRuns.workspaceID, "commissionId": gRuns.commissionID, "runId": run2ID,
+			"briefVersion": 1, "serviceId": gRuns.serviceID, "serviceRevision": 1,
+			"replies": []any{}, "instructionRefs": []any{},
+			"selectedSources": []any{
+				map[string]any{"kind": "Brief", "id": gRuns.briefID, "revision": 1},
+				map[string]any{"kind": "ServicePolicy", "id": gRuns.serviceID, "revision": 1},
+			},
+			"autonomousRoundAvailable": true,
+		})
+		require.NoError(t, err)
+		cmd2Payload, err := json.Marshal(map[string]any{"schemaVersion": 2, "commandId": cmd2ID, "input": json.RawMessage(run2Input)})
+		require.NoError(t, err)
+		_, err = h.iso.Pool.Exec(ctx, `
+			INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status, created_at)
+			VALUES ($1, $2, $3, 1, 'Queued', clock_timestamp() + interval '1 second')
+		`, run2ID, gRuns.commissionID, gRuns.workspaceID)
+		require.NoError(t, err)
+		_, err = h.iso.Pool.Exec(ctx, `
+			INSERT INTO agent_commands (id, command_type, schema_version, run_id, commission_id, workspace_id, payload, persisted_mode, deployment, fixture_generation)
+			VALUES ($1, 'AnalyzeCommission', 2, $2, $3, $4, $5::jsonb, 'CommissionAgent', $6, $7)
+		`, cmd2ID, run2ID, gRuns.commissionID, gRuns.workspaceID, cmd2Payload, h.deployment, h.generation)
+		require.NoError(t, err)
+
+		cRun2 := commission.CommittedV2AnalysisRun{
+			CommandID: cmd2ID, RunID: run2ID, WorkspaceID: gRuns.workspaceID, CommissionID: gRuns.commissionID,
+			Deployment: h.deployment, FixtureGeneration: h.generation, PersistedMode: "CommissionAgent", Payload: cmd2Payload,
+		}
+		blockRuns := h.briefBlockID(t, gRuns.briefID, 1)
+		h.publishV2Event(t, cRun2, "CommissionAnalysisCompleted", "2027-01-04T02:11:30Z",
+			scheduleCompletedPayload(gRuns.briefID, blockRuns, gRuns.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snapRun1.CalculationID},
+				[]string{"/capacity/peakCount"}))
+		h.consumeExpectClaimed(t)
+
+		run2, err := h.store.ReadV2Analysis(ctx, gRuns.workspaceID, gRuns.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, run2ID, run2.ID)
+		require.Equal(t, "Failed", run2.Status)
+		require.Equal(t, "InvalidStructuredOutput", run2.Failure.Code)
+		require.Empty(t, run2.Recommendation)
+	})
+
+	t.Run("rejects nonexistent, mismatched, disallowed, out-of-range, omitted, and malformed Schedule CalculationLine pointers", func(t *testing.T) {
+		t.Parallel()
+		// Share one migrated harness across distinct seeded Workspaces; full pointer unit
+		// matrix also runs without PostgreSQL in internal/scheduling/citations_test.go.
+		h := newV2ConsumerHarness(t)
+		badPointers := []struct {
+			name    string
+			pointer string
+		}{
+			{name: "quote pointer totalAmount on schedule snapshot", pointer: "/totalAmount"},
+			{name: "nonexistent capacity field", pointer: "/capacity/nonexistent"},
+			{name: "metadata quoteRef pointer", pointer: "/quoteRef"},
+			{name: "metadata commissionId pointer", pointer: "/commissionId"},
+			{name: "whole capacity object dump", pointer: "/capacity"},
+			{name: "whole dailyBreakdown element dump", pointer: "/capacity/dailyBreakdown/0"},
+			{name: "omitted optional proposedDeliveryDate", pointer: "/dates/proposedDeliveryDate"},
+			{name: "out-of-range dailyBreakdown index", pointer: "/capacity/dailyBreakdown/99/totalCount"},
+			{name: "out-of-range empty alternatives item", pointer: "/alternatives/items/0/deliveryDate"},
+			{name: "leading zero array index 01", pointer: "/capacity/dailyBreakdown/01/totalCount"},
+			{name: "RFC6901 append dash array index", pointer: "/capacity/dailyBreakdown/-/totalCount"},
+			{name: "trailing slash on valid pointer", pointer: "/capacity/peakCount/"},
+		}
+
+		for _, tc := range badPointers {
+			t.Run(tc.name, func(t *testing.T) {
+				g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-ptr-"+uuid.NewString()[:8], 1)
+				limit := int64(2)
+				h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+				committed := h.commitInitial(t, g, true, true)
+				blockID := h.briefBlockID(t, g.briefID, 1)
+
+				// Omit proposedDeliveryDate, within capacity (so alternatives.items is [] and partialWorkingDates is []).
+				snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+				require.Nil(t, snap.Dates.ProposedDeliveryDate)
+				require.Empty(t, snap.Alternatives.Items)
+				require.Empty(t, snap.Turnaround.PartialWorkingDates)
+
+				h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:12:00Z",
+					scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+						map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID},
+						[]string{tc.pointer}))
+				h.consumeExpectClaimed(t)
+
+				run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+				require.NoError(t, err)
+				require.Equal(t, "Failed", run.Status, "pointer %q must be rejected", tc.pointer)
+				require.NotNil(t, run.Failure)
+				require.Equal(t, "InvalidStructuredOutput", run.Failure.Code)
+				require.Empty(t, run.Recommendation)
+
+				var draftCount int
+				require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT count(*) FROM drafts WHERE commission_id = $1`, g.commissionID).Scan(&draftCount))
+				require.Zero(t, draftCount)
+			})
+		}
+
+		t.Run("omitted clientPreferredDeadline when Brief has NULL preferred_deadline", func(t *testing.T) {
+			g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-no-deadline", 1)
+			// Create a fresh Brief without preferred_deadline before committing the run.
+			_, err := h.iso.Pool.Exec(ctx, `
+				UPDATE briefs SET version = 2, preferred_deadline = NULL WHERE id = $1
+			`, g.briefID)
+			require.NoError(t, err)
+			g.briefVersion = 2
+			limit := int64(2)
+			h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+			committed := h.commitInitial(t, g, true, true)
+			blockID := h.briefBlockID(t, g.briefID, 2)
+			snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+			require.Nil(t, snap.Dates.ClientPreferredDeadline)
+
+			payload := scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID},
+				[]string{"/dates/clientPreferredDeadline"})
+			// Strip the Brief /preferredDeadline citation from the base fixture and align Brief revision to 2.
+			findings := payload["findings"].([]any)
+			findings[0].(map[string]any)["citations"] = []any{
+				map[string]any{
+					"source":  map[string]any{"kind": "Brief", "id": g.briefID, "revision": 2},
+					"locator": map[string]any{"kind": "Block", "blockId": blockID, "quote": v2BriefPassage},
+				},
+			}
+			h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:12:30Z", payload)
+			h.consumeExpectClaimed(t)
+
+			run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+			require.NoError(t, err)
+			require.Equal(t, "Failed", run.Status)
+			require.Equal(t, "InvalidStructuredOutput", run.Failure.Code)
+		})
+	})
+
+	t.Run("rejects schema-invalid Schedule citation carrying revision or Field locator", func(t *testing.T) {
+		t.Parallel()
+		for _, variant := range []string{"revision_on_schedule_source", "field_locator_on_schedule_source"} {
+			t.Run(variant, func(t *testing.T) {
+				t.Parallel()
+				h := newV2ConsumerHarness(t)
+				g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-schema-"+uuid.NewString()[:8], 1)
+				limit := int64(2)
+				h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+				committed := h.commitInitial(t, g, true, true)
+				blockID := h.briefBlockID(t, g.briefID, 1)
+				snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+
+				source := map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID}
+				locator := map[string]any{"kind": "CalculationLine", "pointer": "/capacity/peakCount"}
+				if variant == "revision_on_schedule_source" {
+					source["revision"] = 1
+				} else {
+					locator = map[string]any{"kind": "Field", "pointer": "/capacity/peakCount"}
+				}
+
+				payload := validV2CompletedPayload(g.briefID, blockID, g.serviceID)
+				payload["scheduleRef"] = map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID}
+				payload["findings"] = append(payload["findings"].([]any), map[string]any{
+					"kind":      "Calculation",
+					"text":      "Invalid schedule citation shape.",
+					"citations": []any{map[string]any{"source": source, "locator": locator}},
+				})
+
+				eventID := h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:13:00Z", payload)
+				h.consumeExpectClaimed(t)
+
+				var evStatus string
+				require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT status FROM agent_events WHERE id = $1`, eventID).Scan(&evStatus))
+				require.Equal(t, "DeadLettered", evStatus)
+
+				run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+				require.NoError(t, err)
+				require.Equal(t, "Failed", run.Status)
+				require.Equal(t, "InvalidStructuredOutput", run.Failure.Code)
+			})
+		}
+	})
+
+	t.Run("preserves stale-run, late-event, retired-generation, Quote-rejection, and unsupported-evidence rules", func(t *testing.T) {
+		t.Parallel()
+		limit := int64(2)
+
+		// 1. Stale Brief, Service, and Draft revisions after real Schedule snapshot -> StaleInput, zero Draft overwrite.
+		t.Run("stale Brief, Service, and Draft revisions settle as StaleInput", func(t *testing.T) {
+			t.Parallel()
+			h := newV2ConsumerHarness(t)
+
+			// 1a. Stale Brief revision.
+			gBrief := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-stale-brief", 1)
+			h.configureMonToFriScheduleWorkspace(t, ctx, gBrief.workspaceID, &limit, "[]")
+			cBrief := h.commitInitial(t, gBrief, true, true)
+			blockBrief := h.briefBlockID(t, gBrief.briefID, 1)
+			snapBrief := h.calculateScheduleSnapshot(t, ctx, cBrief, evalTime, "2027-01-04", nil, 3)
+
+			_, err := h.iso.Pool.Exec(ctx, `UPDATE briefs SET version = 2, description = 'Updated Brief v2.' WHERE id = $1`, gBrief.briefID)
+			require.NoError(t, err)
+
+			h.publishV2Event(t, cBrief, "CommissionAnalysisCompleted", "2027-01-04T02:14:00Z",
+				scheduleCompletedPayload(gBrief.briefID, blockBrief, gBrief.serviceID,
+					map[string]any{"kind": "ScheduleCalculation", "id": snapBrief.CalculationID},
+					[]string{"/capacity/peakCount"}))
+			h.consumeExpectClaimed(t)
+
+			runBrief, err := h.store.ReadV2Analysis(ctx, gBrief.workspaceID, gBrief.commissionID)
+			require.NoError(t, err)
+			require.Equal(t, "Failed", runBrief.Status)
+			require.Equal(t, "StaleInput", runBrief.Failure.Code)
+			var drafts int
+			require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT count(*) FROM drafts WHERE commission_id = $1`, gBrief.commissionID).Scan(&drafts))
+			require.Zero(t, drafts)
+
+			// 1b. Stale Service revision.
+			gSvc := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-stale-svc", 1)
+			h.configureMonToFriScheduleWorkspace(t, ctx, gSvc.workspaceID, &limit, "[]")
+			cSvc := h.commitInitial(t, gSvc, true, true)
+			blockSvc := h.briefBlockID(t, gSvc.briefID, 1)
+			snapSvc := h.calculateScheduleSnapshot(t, ctx, cSvc, evalTime, "2027-01-04", nil, 3)
+
+			_, err = h.iso.Pool.Exec(ctx, `UPDATE services SET title = 'Updated Service title' WHERE id = $1`, gSvc.serviceID)
+			require.NoError(t, err)
+
+			h.publishV2Event(t, cSvc, "CommissionAnalysisCompleted", "2027-01-04T02:14:02Z",
+				scheduleCompletedPayload(gSvc.briefID, blockSvc, gSvc.serviceID,
+					map[string]any{"kind": "ScheduleCalculation", "id": snapSvc.CalculationID},
+					[]string{"/capacity/peakCount"}))
+			h.consumeExpectClaimed(t)
+
+			runSvc, err := h.store.ReadV2Analysis(ctx, gSvc.workspaceID, gSvc.commissionID)
+			require.NoError(t, err)
+			require.Equal(t, "Failed", runSvc.Status)
+			require.Equal(t, "StaleInput", runSvc.Failure.Code)
+
+			// 1c. Stale Draft revision (Designer bumps Draft 1 -> 2 after Schedule snapshot was calculated).
+			gDraft := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-stale-draft", 1)
+			h.configureMonToFriScheduleWorkspace(t, ctx, gDraft.workspaceID, &limit, "[]")
+			scope1 := "Draft v1"
+			_, err = h.store.SaveDraft(ctx, gDraft.workspaceID, gDraft.commissionID, 0, commission.DraftTerms{Currency: "IDR", Scope: &scope1}, nil)
+			require.NoError(t, err)
+			cDraft := h.commitRunWithDraftRevision(t, ctx, gDraft, 1)
+			blockDraft := h.briefBlockID(t, gDraft.briefID, 1)
+			snapDraft := h.calculateScheduleSnapshot(t, ctx, cDraft, evalTime, "2027-01-04", nil, 3)
+
+			scope2 := "Designer edited Draft v2"
+			_, err = h.store.SaveDraft(ctx, gDraft.workspaceID, gDraft.commissionID, 1, commission.DraftTerms{Currency: "IDR", Scope: &scope2}, nil)
+			require.NoError(t, err)
+
+			h.publishV2Event(t, cDraft, "CommissionAnalysisCompleted", "2027-01-04T02:14:04Z",
+				scheduleCompletedPayload(gDraft.briefID, blockDraft, gDraft.serviceID,
+					map[string]any{"kind": "ScheduleCalculation", "id": snapDraft.CalculationID},
+					[]string{"/capacity/peakCount"}))
+			h.consumeExpectClaimed(t)
+
+			runDraft, err := h.store.ReadV2Analysis(ctx, gDraft.workspaceID, gDraft.commissionID)
+			require.NoError(t, err)
+			require.Equal(t, "Failed", runDraft.Status)
+			require.Equal(t, "StaleInput", runDraft.Failure.Code)
+			var draftRev int32
+			var draftTerms commission.DraftTerms
+			require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT revision, terms FROM drafts WHERE commission_id = $1`, gDraft.commissionID).Scan(&draftRev, &draftTerms))
+			require.Equal(t, int32(2), draftRev)
+			require.Equal(t, scope2, *draftTerms.Scope)
+		})
+
+		// 2. Superseded run ignores late Schedule completion without touching newer run or creating Draft.
+		t.Run("superseded run ignores late Schedule completion", func(t *testing.T) {
+			t.Parallel()
+			h := newV2ConsumerHarness(t)
+			g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-superseded", 1)
+			h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+			committed := h.commitInitial(t, g, true, true)
+			blockID := h.briefBlockID(t, g.briefID, 1)
+			snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+
+			_, err := h.iso.Pool.Exec(ctx, `
+				INSERT INTO agent_runs (id, commission_id, workspace_id, brief_version, status, created_at)
+				VALUES ($1, $2, $3, 1, 'Queued', clock_timestamp() + interval '5 seconds')
+			`, uuid.New(), g.commissionID, g.workspaceID)
+			require.NoError(t, err)
+
+			h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:14:10Z",
+				scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+					map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID},
+					[]string{"/capacity/peakCount"}))
+			h.consumeExpectClaimed(t)
+
+			var oldStatus string
+			var drafts int
+			require.NoError(t, h.iso.Pool.QueryRow(ctx, `
+				SELECT (SELECT status FROM agent_runs WHERE id = $1),
+				       (SELECT count(*) FROM drafts WHERE commission_id = $2)
+			`, committed.RunID, g.commissionID).Scan(&oldStatus, &drafts))
+			require.Equal(t, "Queued", oldStatus)
+			require.Zero(t, drafts)
+		})
+
+		// 3. Retired generation drains Schedule completion with zero effects and zero processed_events.
+		t.Run("retired generation applies zero effects", func(t *testing.T) {
+			t.Parallel()
+			h := newV2ConsumerHarness(t)
+			g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-retired-gen", 1)
+			h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+			committed := h.commitInitial(t, g, true, true)
+			blockID := h.briefBlockID(t, g.briefID, 1)
+			snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+
+			eventID := h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:14:20Z",
+				scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+					map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID},
+					[]string{"/capacity/peakCount"}))
+
+			_, err := h.iso.Pool.Exec(ctx, `
+				UPDATE analysis_queue_generations SET fixture_generation = $2 WHERE deployment = $1
+			`, h.deployment, h.generation+1)
+			require.NoError(t, err)
+
+			h.consumeExpectClaimed(t)
+			run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+			require.NoError(t, err)
+			require.Equal(t, "Queued", run.Status)
+			var drafts, processed int
+			require.NoError(t, h.iso.Pool.QueryRow(ctx, `
+				SELECT (SELECT count(*) FROM drafts WHERE commission_id = $1),
+				       (SELECT count(*) FROM processed_events WHERE event_id = $2)
+			`, g.commissionID, eventID).Scan(&drafts, &processed))
+			require.Zero(t, drafts)
+			require.Zero(t, processed)
+		})
+
+		// 4. Existing Quote rejection (#171 out of scope) & unsupported evidence remain rejected
+		//    even when paired with a valid ScheduleCalculation snapshot.
+		t.Run("preserves Quote rejection and rejects unsupported evidence alongside valid Schedule snapshot", func(t *testing.T) {
+			t.Parallel()
+			h := newV2ConsumerHarness(t)
+
+			// 4a. Real persisted run_quote_calculations row + valid scheduleRef MUST still be rejected (#171 not implemented here).
+			gQuote := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-keep-quote-rej", 1)
+			h.configureMonToFriScheduleWorkspace(t, ctx, gQuote.workspaceID, &limit, "[]")
+			cQuote := h.commitInitial(t, gQuote, true, true)
+			blockQuote := h.briefBlockID(t, gQuote.briefID, 1)
+			snapQuote := h.calculateScheduleSnapshot(t, ctx, cQuote, evalTime, "2027-01-04", nil, 3)
+
+			quoteID := h.insertRunQuoteSnapshot(t, ctx, cQuote.CommandID)
+
+			payloadWithQuote := scheduleCompletedPayload(gQuote.briefID, blockQuote, gQuote.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snapQuote.CalculationID},
+				[]string{"/capacity/peakCount"})
+			payloadWithQuote["quoteRef"] = map[string]any{"kind": "QuoteCalculation", "id": quoteID}
+			payloadWithQuote["findings"] = append(payloadWithQuote["findings"].([]any), map[string]any{
+				"kind": "Calculation",
+				"text": "Quote total is IDR 350000.",
+				"citations": []any{
+					map[string]any{
+						"source":  map[string]any{"kind": "QuoteCalculation", "id": quoteID},
+						"locator": map[string]any{"kind": "CalculationLine", "pointer": "/totalAmount"},
+					},
+				},
+			})
+			h.publishV2Event(t, cQuote, "CommissionAnalysisCompleted", "2027-01-04T02:14:30Z", payloadWithQuote)
+			h.consumeExpectClaimed(t)
+
+			runQuote, err := h.store.ReadV2Analysis(ctx, gQuote.workspaceID, gQuote.commissionID)
+			require.NoError(t, err)
+			require.Equal(t, "Failed", runQuote.Status)
+			require.Equal(t, "InvalidStructuredOutput", runQuote.Failure.Code)
+
+			// 4b. QuoteCalculation citation without top-level quoteRef alongside valid scheduleRef is also rejected.
+			gQuoteCiteOnly := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-quote-cite-only", 1)
+			h.configureMonToFriScheduleWorkspace(t, ctx, gQuoteCiteOnly.workspaceID, &limit, "[]")
+			cQuoteCiteOnly := h.commitInitial(t, gQuoteCiteOnly, true, true)
+			blockQuoteCiteOnly := h.briefBlockID(t, gQuoteCiteOnly.briefID, 1)
+			snapQuoteCiteOnly := h.calculateScheduleSnapshot(t, ctx, cQuoteCiteOnly, evalTime, "2027-01-04", nil, 3)
+
+			quoteCiteID := h.insertRunQuoteSnapshot(t, ctx, cQuoteCiteOnly.CommandID)
+
+			payloadQuoteCiteOnly := scheduleCompletedPayload(gQuoteCiteOnly.briefID, blockQuoteCiteOnly, gQuoteCiteOnly.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snapQuoteCiteOnly.CalculationID},
+				[]string{"/capacity/peakCount"})
+			payloadQuoteCiteOnly["findings"] = append(payloadQuoteCiteOnly["findings"].([]any), map[string]any{
+				"kind": "Calculation",
+				"text": "Quote total without quoteRef.",
+				"citations": []any{
+					map[string]any{
+						"source":  map[string]any{"kind": "QuoteCalculation", "id": quoteCiteID},
+						"locator": map[string]any{"kind": "CalculationLine", "pointer": "/totalAmount"},
+					},
+				},
+			})
+			h.publishV2Event(t, cQuoteCiteOnly, "CommissionAnalysisCompleted", "2027-01-04T02:14:35Z", payloadQuoteCiteOnly)
+			h.consumeExpectClaimed(t)
+
+			runQuoteCiteOnly, err := h.store.ReadV2Analysis(ctx, gQuoteCiteOnly.workspaceID, gQuoteCiteOnly.commissionID)
+			require.NoError(t, err)
+			require.Equal(t, "Failed", runQuoteCiteOnly.Status)
+			require.Equal(t, "InvalidStructuredOutput", runQuoteCiteOnly.Failure.Code)
+
+			// 4c. Unsupported File citation paired with valid Schedule snapshot is rejected.
+			gUnsup := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-unsup-file", 1)
+			h.configureMonToFriScheduleWorkspace(t, ctx, gUnsup.workspaceID, &limit, "[]")
+			cUnsup := h.commitInitial(t, gUnsup, true, true)
+			blockUnsup := h.briefBlockID(t, gUnsup.briefID, 1)
+			snapUnsup := h.calculateScheduleSnapshot(t, ctx, cUnsup, evalTime, "2027-01-04", nil, 3)
+
+			payloadWithFile := scheduleCompletedPayload(gUnsup.briefID, blockUnsup, gUnsup.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snapUnsup.CalculationID},
+				[]string{"/capacity/peakCount"})
+			payloadWithFile["findings"] = append(payloadWithFile["findings"].([]any), map[string]any{
+				"kind": "Fact",
+				"text": "Unsupported file region citation.",
+				"citations": []any{
+					map[string]any{
+						"source":  map[string]any{"kind": "File", "id": gUnsup.fileID, "revision": 1},
+						"locator": map[string]any{"kind": "FileRegion", "left": 0.1, "top": 0.1, "right": 0.5, "bottom": 0.5},
+					},
+				},
+			})
+			h.publishV2Event(t, cUnsup, "CommissionAnalysisCompleted", "2027-01-04T02:14:40Z", payloadWithFile)
+			h.consumeExpectClaimed(t)
+
+			runUnsup, err := h.store.ReadV2Analysis(ctx, gUnsup.workspaceID, gUnsup.commissionID)
+			require.NoError(t, err)
+			require.Equal(t, "Failed", runUnsup.Status)
+			require.Equal(t, "InvalidStructuredOutput", runUnsup.Failure.Code)
+		})
+	})
+}
+
+func TestV2EventConsumerScheduleCitationAtomicityReplayAndCompetingConsumers(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	evalTime := time.Date(2027, 1, 4, 2, 0, 0, 0, time.UTC)
+
+	t.Run("competing consumers and duplicate replay apply verified Schedule completion once without overwriting Designer edits", func(t *testing.T) {
+		t.Parallel()
+		h := newV2ConsumerHarness(t)
+		g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-conc-replay", 1)
+		limit := int64(2)
+		h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+		committed := h.commitInitial(t, g, true, true)
+		blockID := h.briefBlockID(t, g.briefID, 1)
+		snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+
+		const sameInstant = "2027-01-04T02:20:00.250Z"
+		h.publishV2Event(t, committed, "CommissionAnalysisStarted", sameInstant, map[string]any{})
+		toolID := h.publishV2Event(t, committed, "CommissionToolCallRecorded", sameInstant, map[string]any{
+			"tool": "CalculateSchedule", "origin": "Application", "status": "Succeeded",
+			"durationMs": 19, "summary": map[string]any{"kind": "Calculation"}, "warnings": []string{},
+		})
+		compID := h.publishV2Event(t, committed, "CommissionAnalysisCompleted", sameInstant,
+			scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID},
+				[]string{"/capacity/peakCount", "/dates/projectedDeliveryDate", "/alternatives/outcome"}))
+
+		var wg sync.WaitGroup
+		errCh := make(chan error, 4)
+		for range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					claimed, err := h.consumer.ConsumeNext(ctx)
+					if err != nil {
+						errCh <- err
+						return
+					}
+					if !claimed {
+						return
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		close(errCh)
+		for err := range errCh {
+			require.NoError(t, err)
+		}
+		h.consumeAll(t)
+
+		run, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Completed", run.Status)
+		require.Len(t, run.ToolCalls, 1)
+		require.Equal(t, toolID, run.ToolCalls[0].EventID)
+		require.NotEmpty(t, run.Recommendation)
+
+		// Designer edits Draft after verified completion.
+		editedScope := "Designer confirmed schedule and updated scope"
+		editedAmount := int64(520000)
+		saved, err := h.store.SaveDraft(ctx, g.workspaceID, g.commissionID, 1, commission.DraftTerms{
+			Currency: "IDR", Amount: &editedAmount, Scope: &editedScope,
+		}, nil)
+		require.NoError(t, err)
+		require.Equal(t, int32(2), saved.Revision)
+
+		// Replay the exact Completed and ToolCall events and publish a late Failed event.
+		_, err = h.iso.Pool.Exec(ctx, `
+			UPDATE agent_events SET status = 'Pending', available_at = clock_timestamp()
+			WHERE id = ANY($1::uuid[])
+		`, []uuid.UUID{toolID, compID})
+		require.NoError(t, err)
+		h.publishV2Event(t, committed, "CommissionAnalysisFailed", "2027-01-04T02:20:10Z", map[string]any{
+			"code": "WorkflowFailed", "safeMessage": "Analysis could not finish. You can continue manually.", "retryable": false,
+		})
+		require.Equal(t, 3, h.consumeAll(t))
+
+		runAfter, err := h.store.ReadV2Analysis(ctx, g.workspaceID, g.commissionID)
+		require.NoError(t, err)
+		require.Equal(t, "Completed", runAfter.Status)
+		require.Nil(t, runAfter.Failure)
+		require.Len(t, runAfter.ToolCalls, 1)
+
+		var draftRev int32
+		var terms commission.DraftTerms
+		require.NoError(t, h.iso.Pool.QueryRow(ctx, `SELECT revision, terms FROM drafts WHERE commission_id = $1`, g.commissionID).Scan(&draftRev, &terms))
+		require.Equal(t, int32(2), draftRev)
+		require.Equal(t, editedScope, *terms.Scope)
+		require.Equal(t, editedAmount, *terms.Amount)
+	})
+
+	t.Run("failed Schedule completion rolls back processed_events atomically and retries cleanly", func(t *testing.T) {
+		t.Parallel()
+		h := newV2ConsumerHarness(t)
+		g := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-atomic-rollback", 1)
+		limit := int64(2)
+		h.configureMonToFriScheduleWorkspace(t, ctx, g.workspaceID, &limit, "[]")
+		committed := h.commitInitial(t, g, true, true)
+		blockID := h.briefBlockID(t, g.briefID, 1)
+		snap := h.calculateScheduleSnapshot(t, ctx, committed, evalTime, "2027-01-04", nil, 3)
+
+		eventID := h.publishV2Event(t, committed, "CommissionAnalysisCompleted", "2027-01-04T02:21:00Z",
+			scheduleCompletedPayload(g.briefID, blockID, g.serviceID,
+				map[string]any{"kind": "ScheduleCalculation", "id": snap.CalculationID},
+				[]string{"/capacity/peakCount", "/dates/projectedDeliveryDate"}))
+
+		_, err := h.iso.Pool.Exec(ctx, `ALTER TABLE drafts ADD CONSTRAINT reject_v2_sched_draft CHECK (false)`)
+		require.NoError(t, err)
+
+		h.consumeExpectClaimed(t)
+		var status string
+		var processed bool
+		var draftCount int
+		require.NoError(t, h.iso.Pool.QueryRow(ctx, `
+			SELECT e.status,
+			       EXISTS (SELECT 1 FROM processed_events WHERE event_id = e.id),
+			       (SELECT count(*) FROM drafts WHERE commission_id = $2)
+			FROM agent_events e WHERE e.id = $1
+		`, eventID, g.commissionID).Scan(&status, &processed, &draftCount))
+		require.Equal(t, "Pending", status)
+		require.False(t, processed)
+		require.Zero(t, draftCount)
+
+		_, err = h.iso.Pool.Exec(ctx, `ALTER TABLE drafts DROP CONSTRAINT reject_v2_sched_draft`)
+		require.NoError(t, err)
+		_, err = h.iso.Pool.Exec(ctx, `UPDATE agent_events SET available_at = clock_timestamp() WHERE id = $1`, eventID)
+		require.NoError(t, err)
+
+		h.consumeExpectClaimed(t)
+		require.NoError(t, h.iso.Pool.QueryRow(ctx, `
+			SELECT e.status,
+			       EXISTS (SELECT 1 FROM processed_events WHERE event_id = e.id),
+			       (SELECT count(*) FROM drafts WHERE commission_id = $2)
+			FROM agent_events e WHERE e.id = $1
+		`, eventID, g.commissionID).Scan(&status, &processed, &draftCount))
+		require.Equal(t, "Completed", status)
+		require.True(t, processed)
+		require.Equal(t, 1, draftCount)
+	})
 }
