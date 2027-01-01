@@ -279,10 +279,8 @@ jobs:
 
       - name: Require existing hosted journeys on the PR merge revision
         if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git diff --exit-code --no-renames --diff-filter=D "$BASE_SHA" HEAD -- 'apps/web/e2e/0[456]-*.spec.ts'
+          git diff --exit-code --no-renames --diff-filter=D HEAD^1 HEAD -- 'apps/web/e2e/0[456]-*.spec.ts'
 
       - name: Setup workspace
         uses: ./.github/actions/setup-pnpm

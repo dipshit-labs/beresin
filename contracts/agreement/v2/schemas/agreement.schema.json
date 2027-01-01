@@ -411,7 +411,12 @@
           "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
         },
         "terms": {
-          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+            },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
         },
         "hold": {
           "oneOf": [{ "$ref": "#/$defs/HoldSummary" }, { "type": "null" }]
@@ -547,7 +552,12 @@
           ]
         },
         "terms": {
-          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+            },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
         }
       },
       "if": {
@@ -606,7 +616,10 @@
           "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
         },
         "terms": {
-          "$ref": "#/$defs/ClientTermsProjection"
+          "oneOf": [
+            { "$ref": "#/$defs/ClientTermsProjection" },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
         }
       }
     },
@@ -621,7 +634,7 @@
         "label": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 120,
+          "maxLength": 200,
           "pattern": "\\S"
         },
         "position": {
@@ -702,7 +715,12 @@
           }
         },
         "currentTerms": {
-          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+            },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
         }
       },
       "if": {
@@ -774,7 +792,10 @@
           }
         },
         "currentTerms": {
-          "$ref": "#/$defs/ClientTermsProjection"
+          "oneOf": [
+            { "$ref": "#/$defs/ClientTermsProjection" },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
         }
       }
     },
