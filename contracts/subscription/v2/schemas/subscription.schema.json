@@ -565,21 +565,9 @@
       ],
       "properties": {
         "localDate": { "$ref": "#/$defs/Date" },
-        "workingMinutesBefore": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1500
-        },
-        "unavailableMinutesDeduped": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1500
-        },
-        "workingMinutesRemaining": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1500
-        },
+        "workingMinutesBefore": { "$ref": "#/$defs/NonnegativeInteger" },
+        "unavailableMinutesDeduped": { "$ref": "#/$defs/NonnegativeInteger" },
+        "workingMinutesRemaining": { "$ref": "#/$defs/NonnegativeInteger" },
         "countsAsWorkingDay": { "type": "boolean" },
         "availability": { "$ref": "#/$defs/DayAvailabilityKind" }
       }
@@ -737,6 +725,7 @@
         "sequence": { "$ref": "#/$defs/NonnegativeInteger" },
         "title": { "$ref": "#/$defs/PrefixedFeedTitle" },
         "interval": { "$ref": "#/$defs/SchedulingInterval" },
+        "occurrenceDate": { "$ref": "#/$defs/Date" },
         "intervalIndex": {
           "type": "integer",
           "minimum": 0,
@@ -765,6 +754,7 @@
             "properties": {
               "status": { "const": "tentative" },
               "transparency": { "const": "opaque" },
+              "occurrenceDate": false,
               "sourceRef": {
                 "type": "object",
                 "properties": { "kind": { "const": "Hold" } }
@@ -784,6 +774,7 @@
             "properties": {
               "status": { "const": "confirmed" },
               "transparency": { "const": "opaque" },
+              "occurrenceDate": false,
               "sourceRef": {
                 "type": "object",
                 "properties": { "kind": { "const": "Project" } }
@@ -802,6 +793,7 @@
             "properties": {
               "status": { "const": "confirmed" },
               "transparency": { "const": "opaque" },
+              "occurrenceDate": false,
               "sourceRef": {
                 "type": "object",
                 "properties": { "kind": { "const": "ExternalWork" } }
@@ -838,6 +830,7 @@
             "properties": {
               "status": { "const": "confirmed" },
               "transparency": { "const": "transparent" },
+              "occurrenceDate": false,
               "sourceRef": {
                 "type": "object",
                 "properties": { "kind": { "const": "Reminder" } }

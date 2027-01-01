@@ -73,7 +73,7 @@ All error responses return RFC 9457 `Problem` JSON with `Cache-Control: no-store
 - Timed intervals include `startsAt` and exclude `endsAt`. An exact `00:00:00` local end on date `D` does not count on date `D`.
 - Overnight timed intervals split at local midnight across DST boundaries.
 - On spring-forward days (23 local hours, for example `America/New_York` `2027-03-14`), a nonexistent local time advances by the pre-transition offset (`dstAdjustment: "spring_forward_shifted"`), matching #77.
-- On fall-back days (25 local hours, for example `America/New_York` `2027-11-07`), a repeated local time resolves to the first (DST) occurrence (`dstAdjustment: "fall_back_first_offset"`), matching #77.
+- On fall-back days (25 local hours for 1-hour shifts such as `America/New_York` `2027-11-07`, or 26 local hours / 1,560 elapsed minutes for 2-hour shifts such as `Antarctica/Troll` `2027-10-31`), a repeated local time resolves to the first (DST) occurrence (`dstAdjustment: "fall_back_first_offset"`), matching #77.
 
 ### Private subscription feed allowlist, identity, and lifecycle
 
@@ -85,10 +85,12 @@ All error responses return RFC 9457 `Problem` JSON with `Cache-Control: no-store
   - `project_work`, `external_work`, `unavailable_time`: `status: "confirmed"`, `transparency: "opaque"`.
   - `reminder`: `status: "confirmed"`, `transparency: "transparent"`.
 - `FeedDeadlineMarkerEvent` carries `transparency: "transparent"`, `countsTowardCapacity: false`, and `countsAsWorkingTime: false`. `occursAt` is required only for `proposal_expiry`.
+- Recurring `unavailable_time` series project as separate concrete occurrences inside the feed `range`. Skipped occurrences are omitted, and overridden occurrences emit their replacement `interval` while keeping the original `occurrenceDate`.
 - Event identity (`eventUid`) is deterministic so updates replace rather than duplicate events on subscriber refresh:
-  - Work and calendar entries: `<entryId>.p<intervalIndex>@beresin.calendar`.
+  - Work and one-off calendar entries (including non-recurring `unavailable_time`): `<entryId>.p<intervalIndex>@beresin.calendar`.
+  - Recurring `unavailable_time` occurrences: `<entryId>.occ-<occurrenceDate>@beresin.calendar`, where `<occurrenceDate>` is the original scheduled local date (`YYYY-MM-DD`) in the Workspace `timeZone`, not an override's moved start date or time.
   - Deadline markers: `marker-<markerId>@beresin.calendar`.
-- Updating an entry keeps `eventUid`, increments `sequence`, and advances `lastModified`.
+- Updating an entry or overriding a recurring occurrence keeps `eventUid`, increments `sequence`, and advances `lastModified`.
 - Expired, released, or locked Holds disappear from the active feed snapshot.
 - When a Proposal Version is accepted, the superseded Hold disappears and the new Project appears with its own `entryId`. The feed never emits both as active simultaneously.
 - Feed reads never create commitments, alter Capacity, or modify the Calendar.
@@ -124,7 +126,7 @@ The following defaults are proposed for Team Lead confirmation before backend an
 
 1. **Expansion bounds.** Cap recurrence expansion queries at `366` inclusive calendar days and `400` expanded occurrences per response (`truncated: true` if capped), with `RecurrenceRule.interval` capped at `52`.
 2. **Monthly day overflow.** For `monthly` rules with `dayOfMonth` 29, 30, or 31 in shorter months, propose skipping months that lack that date rather than clamping to month end.
-3. **Split event UID scheme.** Use `<entryId>.p<intervalIndex>@beresin.calendar` for split Work Schedule intervals and `marker-<markerId>@beresin.calendar` for deadline markers. Evaluate whether stable per-interval UUIDs are preferable if individual intervals are frequently inserted or reordered.
+3. **Split event UID scheme.** Use `<entryId>.p<intervalIndex>@beresin.calendar` for split Work Schedule intervals and one-off entries, `<entryId>.occ-<occurrenceDate>@beresin.calendar` for recurring `unavailable_time` occurrences, and `marker-<markerId>@beresin.calendar` for deadline markers. Evaluate whether stable per-interval UUIDs are preferable if individual intervals are frequently inserted or reordered.
 4. **Hold removal representation.** Omit expired, released, and locked Holds from the active feed snapshot rather than emitting `STATUS:CANCELLED` tombstones.
 5. **Feed token endpoint status.** Return a uniform `404 subscription_not_found` for unknown, rotated, and revoked bearer tokens (rather than `410`) to avoid distinguishing revoked URLs from nonexistent tokens.
 6. **Feed caching policy.** Send `Cache-Control: private, no-store` on active and error feed responses so intermediary caches cannot replay revoked data. Backend owns any server-side projection cache keyed by token digest and `calendarRevision`.
@@ -135,7 +137,7 @@ The following defaults are proposed for Team Lead confirmation before backend an
 
 ## Verification
 
-Run the focused contract suite directly without installing dependencies:
+Install repository dependencies first (`pnpm install`), then run the focused contract suite:
 
 ```sh
 node --test contracts/subscription/v2/contract.test.mjs
