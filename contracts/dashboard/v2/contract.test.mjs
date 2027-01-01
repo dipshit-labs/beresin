@@ -99,11 +99,15 @@ function assertProposalDecisionIdentity(item, label) {
   )
 }
 
-function assertInboxCrossFieldInvariants(response, label) {
+function assertPageBound(response, label) {
   assert.ok(
     response.items.length <= response.page.limit,
     `${label}: items length must not exceed page.limit`,
   )
+}
+
+function assertInboxCrossFieldInvariants(response, label) {
+  assertPageBound(response, label)
 
   for (const item of response.items) {
     if (response.appliedFilters.view !== 'all') {
@@ -209,10 +213,7 @@ test('2. Every Dashboard schema compiles strictly and validates valid empty, mul
   for (const [name, payload] of Object.entries(conformance.validDashboardResponses)) {
     assertValid('ClientDashboardResponse', payload, name)
     assertNoLeaks(payload, name)
-    assert.ok(
-      payload.items.length <= payload.page.limit,
-      `${name}: items length must not exceed page.limit`,
-    )
+    assertPageBound(payload, name)
     for (const item of payload.items) {
       if (payload.appliedFilters.scope !== 'all') {
         assert.equal(
@@ -751,4 +752,87 @@ test('6. Designer Inbox rejects agreed items in action queue, merged waiting sta
   for (const [label, payload] of rejectedInboxCases) {
     assertRejected('WorkspaceInboxResponse', payload, label)
   }
+})
+
+test('7. Conformance rules translate v2 Proposal decisions and enforce dynamic page.limit bounds', () => {
+  const decisionMap = {
+    decline: 'Decline',
+    request_changes: 'RequestChanges',
+  }
+  const translateDecision = (upstream, proposalVersionId, version) => {
+    const mapped = decisionMap[upstream.decision]
+    assert.ok(mapped, `Unsupported v2 decision: ${upstream.decision}`)
+    return {
+      decision: mapped,
+      declinedAt: upstream.declinedAt,
+      proposalVersionId,
+      version,
+      ...(upstream.note !== undefined ? { note: upstream.note } : {}),
+    }
+  }
+
+  const v2Decline = { decision: 'decline', declinedAt: '2026-12-20T09:30:00Z' }
+  const v2RequestChanges = {
+    decision: 'request_changes',
+    declinedAt: '2026-12-20T09:30:00Z',
+    note: 'Mohon sesuaikan jadwal pengiriman.',
+  }
+  const proposalVersionId = '60000000-0000-4000-8000-000000000099'
+
+  assertValid(
+    'ProposalDecisionSummary',
+    translateDecision(v2Decline, proposalVersionId, 1),
+    'v2 decline translated to Decline',
+  )
+  assertValid(
+    'ProposalDecisionSummary',
+    translateDecision(v2RequestChanges, proposalVersionId, 2),
+    'v2 request_changes translated to RequestChanges',
+  )
+  assertRejected(
+    'ProposalDecisionSummary',
+    { proposalVersionId, version: 1, ...v2Decline },
+    'raw v2 snake_case decline',
+  )
+  assertRejected(
+    'ProposalDecisionSummary',
+    { proposalVersionId, version: 2, ...v2RequestChanges },
+    'raw v2 snake_case request_changes',
+  )
+
+  const dashboardBase = conformance.validDashboardResponses.multiDesignerActiveAndHistory
+  assert.doesNotThrow(() =>
+    assertPageBound(
+      {
+        ...dashboardBase,
+        items: dashboardBase.items.slice(0, 1),
+        page: { ...dashboardBase.page, limit: 1 },
+      },
+      'dashboard 1 item limit 1',
+    ),
+  )
+  assert.throws(() =>
+    assertPageBound(
+      {
+        ...dashboardBase,
+        items: dashboardBase.items.slice(0, 2),
+        page: { ...dashboardBase.page, limit: 1 },
+      },
+      'dashboard 2 items limit 1',
+    ),
+  )
+
+  const inboxBase = conformance.validInboxResponses.defaultActionRequired
+  assert.doesNotThrow(() =>
+    assertPageBound(
+      { ...inboxBase, items: inboxBase.items.slice(0, 1), page: { ...inboxBase.page, limit: 1 } },
+      'inbox 1 item limit 1',
+    ),
+  )
+  assert.throws(() =>
+    assertPageBound(
+      { ...inboxBase, items: inboxBase.items.slice(0, 2), page: { ...inboxBase.page, limit: 1 } },
+      'inbox 2 items limit 1',
+    ),
+  )
 })
