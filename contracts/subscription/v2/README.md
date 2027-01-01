@@ -91,7 +91,7 @@ All error responses return RFC 9457 `Problem` JSON with `Cache-Control: no-store
   - Work and one-off calendar entries (including non-recurring `unavailable_time`): `<entryId>.p<intervalIndex>@beresin.calendar`.
   - Recurring `unavailable_time` occurrences: `<entryId>.occ-<occurrenceDate>@beresin.calendar`, where `<occurrenceDate>` is the original scheduled local date (`YYYY-MM-DD`) in the Workspace `timeZone`, not an override's moved start date or time.
   - Deadline markers: `marker-<markerId>@beresin.calendar`.
-- Updating an entry or overriding a recurring occurrence keeps `eventUid`, increments `sequence`, and advances `lastModified`.
+- Updating an entry or overriding a recurring occurrence keeps `eventUid`, increments `sequence`, and advances `lastModified`. For recurring series, a shared revision change alone does not advance an unaffected occurrence's `sequence` or `lastModified`.
 - Expired, released, or locked Holds disappear from the active feed snapshot.
 - When a Proposal Version is accepted, the superseded Hold disappears and the new Project appears with its own `entryId`. The feed never emits both as active simultaneously.
 - Feed reads never create commitments, alter Capacity, or modify the Calendar.

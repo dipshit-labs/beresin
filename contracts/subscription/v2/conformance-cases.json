@@ -817,6 +817,35 @@
       }
     },
     {
+      "id": "split-reset-response-work-schedule-rejected",
+      "schema": "SplitWorkScheduleResetResponse",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "work_schedule",
+        "intervals": [
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-05",
+            "endDate": "2027-02-06"
+          }
+        ],
+        "projectedLocalDates": ["2027-02-05", "2027-02-06"],
+        "agreementDates": null,
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-21T05:00:00Z"
+      }
+    },
+    {
       "id": "split-work-schedule-empty-intervals",
       "schema": "SplitWorkScheduleReplaceRequest",
       "value": {

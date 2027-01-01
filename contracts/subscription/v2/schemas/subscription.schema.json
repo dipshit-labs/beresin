@@ -262,7 +262,17 @@
     },
     "SplitWorkScheduleResetResponse": {
       "oneOf": [
-        { "$ref": "#/$defs/SplitProjectWorkEntry" },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/SplitProjectWorkEntry" },
+            {
+              "type": "object",
+              "properties": {
+                "intervalSource": { "const": "agreement_dates" }
+              }
+            }
+          ]
+        },
         { "$ref": "#/$defs/UndatedProjectWorkResetReceipt" }
       ]
     },
