@@ -162,7 +162,7 @@ function recordVisionStep(step, counts, name) {
   }
 }
 
-function recordInferenceStep(step, counts, proposalLimits, ledger, steps, name) {
+function recordInferenceStep(step, counts, proposalLimits, ledger, steps, spentRetrySlots, name) {
   if (step.outcome === 'StepCapExceeded') {
     assert.equal(
       counts.ordinarySteps,
@@ -184,6 +184,7 @@ function recordInferenceStep(step, counts, proposalLimits, ledger, steps, name) 
     )
     return
   }
+  assert.ok(spentRetrySlots < 2, `${name}: inference dispatch after both retry slots are exhausted`)
   counts.ordinarySteps += 1
 }
 
@@ -200,6 +201,7 @@ function countSteps(scenario, proposalLimits) {
     visionInspections: 0,
   }
   let lastSequence = 0
+  let spentRetrySlots = 0
 
   for (const step of steps) {
     assertValid(validateStep, step, `${name}.step[${step.sequence}]`)
@@ -208,13 +210,18 @@ function countSteps(scenario, proposalLimits) {
     counts.maxDelivery = Math.max(counts.maxDelivery, step.deliveryNumber)
 
     if (step.stepKind === 'InferenceStep') {
-      recordInferenceStep(step, counts, proposalLimits, ledger, steps, name)
+      recordInferenceStep(step, counts, proposalLimits, ledger, steps, spentRetrySlots, name)
     }
     if (step.stepKind === 'InitialScreening') counts.initialScreenings += 1
     if (step.stepKind === 'ScopedToolCall') counts.scopedTools += 1
     if (step.stepKind === 'VisionInspection') recordVisionStep(step, counts, name)
     if (step.stepKind === 'ExtraInferenceAttempt') {
+      assert.ok(
+        spentRetrySlots < 2,
+        `${name}: inference dispatch after both retry slots are exhausted`,
+      )
       checkRetryStep(step, ledgerByAttemptId, seenAttemptIds, name)
+      if (step.retryBudgetSlotUsed) spentRetrySlots += 1
     }
   }
 
@@ -296,7 +303,7 @@ function checkRetryActivities(projection, steps, name) {
     )
     assert.ok(step, `${name}: RetryAttempt activity missing matching ExtraInferenceAttempt step`)
     const expectedStatus =
-      step.outcome === 'Succeeded'
+      step.outcome === 'Succeeded' || step.outcome === 'Passed'
         ? 'Succeeded'
         : step.outcome === 'Timeout'
           ? 'OutcomeUnknown'
@@ -305,6 +312,68 @@ function checkRetryActivities(projection, steps, name) {
       activity.status,
       expectedStatus,
       `${name}: RetryAttempt activity status must reflect step outcome ${step.outcome}`,
+    )
+  }
+}
+
+function checkProjectionMatchesChecks(projection, screeningChecks, steps, name) {
+  for (const summary of projection.screeningSummary) {
+    const stageChecks = screeningChecks
+      .filter(check => check.stage === summary.stage)
+      .map(check => ({ check, checkStep: findCheckStep(check, steps) }))
+      .toSorted((a, b) => a.checkStep.sequence - b.checkStep.sequence)
+    if (stageChecks.length === 0) {
+      assert.equal(summary.status, 'NotRun', `${name}: ${summary.stage} summary must be NotRun`)
+      assert.equal(summary.attemptCount, 0, `${name}: ${summary.stage} attemptCount must be 0`)
+      assert.equal(
+        summary.blockedDispatchOrOutput,
+        false,
+        `${name}: ${summary.stage} blockedDispatchOrOutput must be false when NotRun`,
+      )
+      continue
+    }
+    const latestVerdict = stageChecks.at(-1).check.verdict
+    const expectedBlocked = latestVerdict === 'HardBlock' || latestVerdict === 'Unavailable'
+    assert.equal(
+      summary.attemptCount,
+      stageChecks.length,
+      `${name}: ${summary.stage} attemptCount must match recorded screening checks`,
+    )
+    assert.equal(
+      summary.status,
+      latestVerdict,
+      `${name}: ${summary.stage} status must match latest recorded screening check`,
+    )
+    assert.equal(
+      summary.blockedDispatchOrOutput,
+      expectedBlocked,
+      `${name}: ${summary.stage} blockedDispatchOrOutput must match latest verdict ${latestVerdict}`,
+    )
+  }
+
+  for (const activity of projection.activities) {
+    if (activity.activityKind !== 'Screening') continue
+    const matched = screeningChecks.find(
+      check => findCheckStep(check, steps)?.sequence === activity.sequence,
+    )
+    assert.ok(
+      matched,
+      `${name}: Screening activity #${activity.sequence} missing matching screening check`,
+    )
+    assert.equal(
+      activity.stage,
+      matched.stage,
+      `${name}: Screening activity #${activity.sequence} stage mismatch`,
+    )
+    assert.equal(
+      activity.attemptNumber,
+      matched.attemptNumber,
+      `${name}: Screening activity #${activity.sequence} attemptNumber mismatch`,
+    )
+    assert.equal(
+      activity.verdict,
+      matched.verdict,
+      `${name}: Screening activity #${activity.sequence} verdict must match recorded check`,
     )
   }
 }
@@ -516,6 +585,7 @@ function checkExecutionScenario(scenario, proposalLimits) {
   const counts = countSteps(scenario, proposalLimits)
   checkAccountingMatches(projection.accounting, counts, ledger, name)
   checkGatesAndOutcome(scenario)
+  checkProjectionMatchesChecks(projection, scenario.screeningChecks, scenario.steps, name)
 }
 
 test('profile proposal manifest keeps settled caps separate from unapproved roles and limits', () => {
@@ -648,6 +718,9 @@ test('counts reserved Vision slots on timeout while keeping denied and stale unc
   scenario.steps.forEach((step, index) => {
     step.sequence = index + 1
   })
+  scenario.projection.activities.find(
+    activity => activity.activityKind === 'Screening' && activity.stage === 'AutonomousOutput',
+  ).sequence = 8
   scenario.projection.accounting.scopedToolCallsUsed = 5
   checkExecutionScenario(scenario, limits)
 
@@ -683,8 +756,38 @@ test('preserves earlier retry charges before HardSafetyBlock and StepCapExceeded
     kind: 'Failed',
     terminalReasonCategory: 'HardSafetyBlock',
   }
+  const outputSummary = hardBlockAfterRepair.projection.screeningSummary.find(
+    entry => entry.stage === 'AutonomousOutput',
+  )
+  outputSummary.blockedDispatchOrOutput = true
+  outputSummary.status = 'HardBlock'
+  const finalScreeningActivity = hardBlockAfterRepair.projection.activities.find(
+    activity => activity.activityKind === 'Screening' && activity.sequence === 5,
+  )
+  finalScreeningActivity.verdict = 'HardBlock'
   hardBlockAfterRepair.flags.autonomousOutputPublished = false
   checkExecutionScenario(hardBlockAfterRepair, limits)
+
+  const staleSummary = structuredClone(hardBlockAfterRepair)
+  staleSummary.projection.screeningSummary.find(
+    entry => entry.stage === 'AutonomousOutput',
+  ).status = 'Passed'
+  staleSummary.projection.screeningSummary.find(
+    entry => entry.stage === 'AutonomousOutput',
+  ).blockedDispatchOrOutput = false
+  assert.throws(
+    () => checkExecutionScenario(staleSummary, limits),
+    /AutonomousOutput status must match latest recorded screening check/,
+  )
+
+  const staleActivity = structuredClone(hardBlockAfterRepair)
+  staleActivity.projection.activities.find(
+    activity => activity.activityKind === 'Screening' && activity.sequence === 5,
+  ).verdict = 'Passed'
+  assert.throws(
+    () => checkExecutionScenario(staleActivity, limits),
+    /Screening activity #5 verdict must match recorded check/,
+  )
 
   const stepCapAfterRepair = structuredClone(
     conformance.scenarios.find(s => s.name === 'ordinaryStepCapExhausted'),
@@ -755,6 +858,40 @@ test('rejects RetryAttempt activity status that contradicts its step outcome', (
   assert.throws(
     () => checkExecutionScenario(scenario, limits),
     /RetryAttempt activity status must reflect step outcome ProviderUnavailable/,
+  )
+
+  const passedRepeat = structuredClone(
+    conformance.scenarios.find(s => s.name === 'unavailableOutputScreeningExhaustsBudget'),
+  )
+  passedRepeat.steps[4].outcome = 'Passed'
+  assertValid(getScreeningValidator('StepRecord'), passedRepeat.steps[4], 'passedRepeat.step[5]')
+  passedRepeat.projection.activities[4].status = 'Succeeded'
+  checkRetryActivities(passedRepeat.projection, passedRepeat.steps, passedRepeat.name)
+
+  passedRepeat.projection.activities[4].status = 'Failed'
+  assert.throws(
+    () => checkRetryActivities(passedRepeat.projection, passedRepeat.steps, passedRepeat.name),
+    /RetryAttempt activity status must reflect step outcome Passed/,
+  )
+})
+
+test('rejects further inference dispatch after both retry slots are exhausted', () => {
+  const limits = conformance.profileProposal.proposedOrdinaryLimits
+  const scenario = structuredClone(
+    conformance.scenarios.find(s => s.name === 'retryCapExhaustedAcrossRedelivery'),
+  )
+  scenario.steps.push({
+    deliveryNumber: 2,
+    operationId: '90000000-0000-4000-8000-000000000379',
+    outcome: 'Succeeded',
+    retryBudgetSlotUsed: false,
+    sequence: 5,
+    stepKind: 'InferenceStep',
+  })
+  scenario.projection.accounting.ordinaryStepsUsed = 2
+  assert.throws(
+    () => checkExecutionScenario(scenario, limits),
+    /inference dispatch after both retry slots are exhausted/,
   )
 })
 
