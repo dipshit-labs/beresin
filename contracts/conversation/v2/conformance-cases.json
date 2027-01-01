@@ -1060,6 +1060,139 @@
         "id": "99999999-9999-4999-8999-999999999903",
         "revision": 1
       }
+    },
+    {
+      "name": "duplicateGroupIds",
+      "expectedCode": "invalid_change_group_reference",
+      "groups": [
+        {
+          "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd21",
+          "dependsOn": ["dddddddd-dddd-4ddd-8ddd-dddddddddd22"],
+          "terms": {
+            "summary": "First definition participating in a cycle."
+          }
+        },
+        {
+          "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd22",
+          "dependsOn": ["dddddddd-dddd-4ddd-8ddd-dddddddddd21"],
+          "terms": {
+            "summary": "Cycle partner."
+          }
+        },
+        {
+          "changeGroupId": "dddddddd-dddd-4ddd-8ddd-dddddddddd21",
+          "dependsOn": [],
+          "terms": {
+            "summary": "Duplicate group ID attempting to overwrite dependencies."
+          }
+        }
+      ]
+    },
+    {
+      "name": "acceptRejectedGroupAfterReject",
+      "expectedCode": "stale_edit_group",
+      "groupStatuses": {
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd13": "Rejected"
+      },
+      "request": {
+        "idempotencyKey": "12345678-1234-4123-8123-123456789004",
+        "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+        "expectedDraftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "acceptGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd13"],
+        "rejectGroupIds": []
+      }
+    },
+    {
+      "name": "acceptStaleGroup",
+      "expectedCode": "stale_edit_group",
+      "groupStatuses": {
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd13": "Stale"
+      },
+      "request": {
+        "idempotencyKey": "12345678-1234-4123-8123-123456789005",
+        "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+        "expectedDraftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "acceptGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd13"],
+        "rejectGroupIds": []
+      }
+    },
+    {
+      "name": "acceptSupersededGroup",
+      "expectedCode": "stale_edit_group",
+      "groupStatuses": {
+        "dddddddd-dddd-4ddd-8ddd-dddddddddd13": "Superseded"
+      },
+      "request": {
+        "idempotencyKey": "12345678-1234-4123-8123-123456789006",
+        "batchId": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+        "expectedDraftBasis": {
+          "commissionId": "22222222-2222-4222-8222-222222222201",
+          "draftRevision": 2
+        },
+        "acceptGroupIds": ["dddddddd-dddd-4ddd-8ddd-dddddddddd13"],
+        "rejectGroupIds": []
+      }
+    },
+    {
+      "name": "unavailableBriefRevisionReferenced",
+      "expectedCode": "source_access_denied",
+      "sourceRef": {
+        "kind": "Brief",
+        "id": "55555555-5555-4555-8555-555555555501",
+        "revision": 999
+      }
+    },
+    {
+      "name": "revokedBriefReferenced",
+      "expectedCode": "source_access_denied",
+      "sourceStates": [
+        {
+          "source": {
+            "kind": "Brief",
+            "id": "55555555-5555-4555-8555-555555555501",
+            "revision": 2
+          },
+          "selectionState": "revoked",
+          "selectedByDesigner": false
+        }
+      ],
+      "sourceRef": {
+        "kind": "Brief",
+        "id": "55555555-5555-4555-8555-555555555501",
+        "revision": 2
+      }
+    },
+    {
+      "name": "summaryExcludedAfterInternalNoteDeselected",
+      "expectedCode": "internal_note_not_selected",
+      "summarySourceUpdate": {
+        "source": {
+          "kind": "InternalNote",
+          "id": "66666666-6666-4666-8666-666666666601",
+          "revision": 1
+        },
+        "selectionState": "unselected",
+        "selectedByDesigner": false
+      }
+    },
+    {
+      "name": "summaryExcludedAfterInternalNoteRevoked",
+      "expectedCode": "source_access_denied",
+      "summarySourceUpdate": {
+        "source": {
+          "kind": "InternalNote",
+          "id": "66666666-6666-4666-8666-666666666601",
+          "revision": 1
+        },
+        "selectionState": "revoked",
+        "selectedByDesigner": false
+      }
     }
   ],
   "schemaRejections": [
