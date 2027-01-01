@@ -1,0 +1,1137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/dashboard/v2/dashboard.schema.json",
+  "title": "Client Dashboard and Designer Inbox read projections",
+  "description": "Canonical JSON Schema Draft 2020-12 definitions for authenticated HTTP v2 read projections of the Client Dashboard and Designer Workspace Inbox. Excludes authentication, session creation, Workspace provisioning, setup, Brief submission, and Commission/Proposal/Project mutations.",
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "description": "Calendar date in the owning Workspace time zone."
+    },
+    "CommissionStatus": {
+      "type": "string",
+      "enum": ["Open", "Agreed", "Completed", "Closed"]
+    },
+    "ProjectStatus": {
+      "type": "string",
+      "enum": ["To Do", "In Progress", "In Review", "Completed"]
+    },
+    "AgentRunStatus": {
+      "type": "string",
+      "enum": ["Queued", "Running", "WaitingClarification", "Completed", "Failed"]
+    },
+    "ProposalVersionStatus": {
+      "type": "string",
+      "enum": ["Valid", "Accepted", "Superseded", "Declined", "Expired"]
+    },
+    "ProposalDeclineDecision": {
+      "type": "string",
+      "enum": ["Decline", "RequestChanges"]
+    },
+    "HoldStatus": {
+      "type": "string",
+      "enum": ["Active", "Locked", "Released"]
+    },
+    "ClientDisplayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "OpaqueCursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[A-Za-z0-9._~-]+$",
+      "description": "Opaque server-issued keyset pagination cursor scoped to the caller, route, and applied filters."
+    },
+    "PageLimit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 20,
+      "description": "Maximum number of items returned in one page. Proposed default 20 and maximum 50 pending Lead approval."
+    },
+    "PaginationMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limit", "hasMore", "nextCursor"],
+      "properties": {
+        "limit": { "$ref": "#/$defs/PageLimit" },
+        "hasMore": { "type": "boolean" },
+        "nextCursor": {
+          "oneOf": [{ "$ref": "#/$defs/OpaqueCursor" }, { "type": "null" }]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["hasMore"],
+            "properties": { "hasMore": { "const": true } }
+          },
+          "then": {
+            "properties": { "nextCursor": { "$ref": "#/$defs/OpaqueCursor" } }
+          },
+          "else": {
+            "properties": { "nextCursor": { "type": "null" } }
+          }
+        }
+      ]
+    },
+    "ClientCommissionPath": {
+      "type": "string",
+      "format": "uri-reference",
+      "pattern": "^/commissions/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "Stable in-app Client destination for an owned Commission."
+    },
+    "WorkspaceCommissionPath": {
+      "type": "string",
+      "format": "uri-reference",
+      "pattern": "^/workspace/inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "Stable in-app Designer destination for a Workspace Commission."
+    },
+    "WorkspaceProjectPath": {
+      "type": "string",
+      "format": "uri-reference",
+      "pattern": "^/workspace/projects/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "Stable in-app Designer destination for an agreed Workspace Project."
+    },
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "PendingClarificationSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clarificationId", "sentAt"],
+      "properties": {
+        "clarificationId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "sentAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "ProposalVersionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposalVersionId", "version", "status", "sentAt", "expiresAt", "offeredTotal"],
+      "properties": {
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "status": { "$ref": "#/$defs/ProposalVersionStatus" },
+        "sentAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "expiresAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "offeredTotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        }
+      }
+    },
+    "ProposalDecisionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposalVersionId", "version", "decision", "declinedAt"],
+      "properties": {
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "decision": { "$ref": "#/$defs/ProposalDeclineDecision" },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "\\S"
+        },
+        "declinedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["decision"],
+            "properties": { "decision": { "const": "RequestChanges" } }
+          },
+          "then": {
+            "required": ["note"],
+            "properties": { "note": { "type": "string" } }
+          }
+        }
+      ]
+    },
+    "ClientDashboardScope": {
+      "type": "string",
+      "enum": ["active", "history", "all"],
+      "default": "all"
+    },
+    "ClientDashboardQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": { "$ref": "#/$defs/ClientDashboardScope" },
+        "cursor": { "$ref": "#/$defs/OpaqueCursor" },
+        "limit": { "$ref": "#/$defs/PageLimit" }
+      }
+    },
+    "ClientCommissionActivity": {
+      "type": "string",
+      "enum": ["active", "history"]
+    },
+    "ClientCommissionState": {
+      "type": "string",
+      "enum": [
+        "awaiting_designer",
+        "clarification_needed",
+        "proposal_pending",
+        "proposal_declined",
+        "changes_requested",
+        "agreed",
+        "completed",
+        "closed"
+      ]
+    },
+    "ClientDesignerSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publicDisplayName", "profilePublished", "profilePath"],
+      "properties": {
+        "publicDisplayName": {
+          "$ref": "../../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicDisplayName"
+        },
+        "profilePublished": { "type": "boolean" },
+        "profilePath": {
+          "oneOf": [
+            {
+              "$ref": "../../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CanonicalProfilePath"
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["profilePublished"],
+            "properties": { "profilePublished": { "const": true } }
+          },
+          "then": {
+            "properties": {
+              "profilePath": {
+                "$ref": "../../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CanonicalProfilePath"
+              }
+            }
+          },
+          "else": {
+            "properties": { "profilePath": { "type": "null" } }
+          }
+        }
+      ]
+    },
+    "ClientProjectSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "status"],
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": { "$ref": "#/$defs/ProjectStatus" }
+      }
+    },
+    "ClientDashboardItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "commissionStatus",
+        "activityState",
+        "clientState",
+        "destinationPath",
+        "serviceTitle",
+        "designer",
+        "submittedAt",
+        "updatedAt",
+        "pendingClarification",
+        "latestProposal",
+        "latestProposalDecision",
+        "project"
+      ],
+      "properties": {
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionStatus": { "$ref": "#/$defs/CommissionStatus" },
+        "activityState": { "$ref": "#/$defs/ClientCommissionActivity" },
+        "clientState": { "$ref": "#/$defs/ClientCommissionState" },
+        "destinationPath": { "$ref": "#/$defs/ClientCommissionPath" },
+        "serviceTitle": {
+          "$ref": "../../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CatalogServiceName"
+        },
+        "designer": { "$ref": "#/$defs/ClientDesignerSummary" },
+        "submittedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "pendingClarification": {
+          "oneOf": [{ "$ref": "#/$defs/PendingClarificationSummary" }, { "type": "null" }]
+        },
+        "latestProposal": {
+          "oneOf": [{ "$ref": "#/$defs/ProposalVersionSummary" }, { "type": "null" }]
+        },
+        "latestProposalDecision": {
+          "oneOf": [{ "$ref": "#/$defs/ProposalDecisionSummary" }, { "type": "null" }]
+        },
+        "project": {
+          "oneOf": [{ "$ref": "#/$defs/ClientProjectSummary" }, { "type": "null" }]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["commissionStatus"],
+            "properties": { "commissionStatus": { "const": "Open" } }
+          },
+          "then": {
+            "properties": {
+              "activityState": { "const": "active" },
+              "project": { "type": "null" }
+            }
+          },
+          "else": {
+            "properties": {
+              "activityState": { "const": "history" },
+              "pendingClarification": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["clientState"],
+            "properties": { "clientState": { "const": "clarification_needed" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Open" },
+              "pendingClarification": { "type": "object" },
+              "latestProposal": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["status"],
+                    "properties": {
+                      "status": { "enum": ["Superseded", "Declined", "Expired"] }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["clientState"],
+            "properties": { "clientState": { "const": "proposal_pending" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Open" },
+              "pendingClarification": { "type": "null" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Valid" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["clientState"],
+            "properties": { "clientState": { "const": "proposal_declined" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Open" },
+              "pendingClarification": { "type": "null" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Declined" } }
+              },
+              "latestProposalDecision": {
+                "type": "object",
+                "required": ["decision"],
+                "properties": { "decision": { "const": "Decline" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["clientState"],
+            "properties": { "clientState": { "const": "changes_requested" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Open" },
+              "pendingClarification": { "type": "null" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Declined" } }
+              },
+              "latestProposalDecision": {
+                "type": "object",
+                "required": ["decision", "note"],
+                "properties": {
+                  "decision": { "const": "RequestChanges" },
+                  "note": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["clientState"],
+            "properties": { "clientState": { "const": "awaiting_designer" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Open" },
+              "pendingClarification": { "type": "null" },
+              "latestProposal": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["status"],
+                    "properties": { "status": { "enum": ["Superseded", "Expired"] } }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["clientState"],
+            "properties": { "clientState": { "const": "agreed" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Agreed" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Accepted" } }
+              },
+              "project": {
+                "type": "object",
+                "required": ["status"],
+                "properties": {
+                  "status": { "enum": ["To Do", "In Progress", "In Review"] }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["clientState"],
+            "properties": { "clientState": { "const": "completed" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Completed" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Accepted" } }
+              },
+              "project": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Completed" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["clientState"],
+            "properties": { "clientState": { "const": "closed" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Closed" },
+              "project": { "type": "null" }
+            }
+          }
+        }
+      ]
+    },
+    "ClientDashboardResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "page", "appliedFilters"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClientDashboardItem" }
+        },
+        "page": { "$ref": "#/$defs/PaginationMeta" },
+        "appliedFilters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scope"],
+          "properties": {
+            "scope": { "$ref": "#/$defs/ClientDashboardScope" }
+          }
+        }
+      }
+    },
+    "InboxView": {
+      "type": "string",
+      "enum": ["action_required", "waiting_client", "history", "all"],
+      "default": "action_required"
+    },
+    "InboxGroup": {
+      "type": "string",
+      "enum": ["action_required", "waiting_client", "history"]
+    },
+    "InboxActionReason": {
+      "type": "string",
+      "enum": [
+        "changes_requested",
+        "proposal_declined",
+        "analysis_failed",
+        "follow_up_suggested",
+        "draft_ready",
+        "proposal_expired",
+        "needs_triage"
+      ]
+    },
+    "InboxWaitingReason": {
+      "type": "string",
+      "enum": ["waiting_clarification", "waiting_proposal"]
+    },
+    "InboxWaitingFilter": {
+      "type": "string",
+      "enum": ["all", "waiting_clarification", "waiting_proposal"],
+      "default": "all"
+    },
+    "InboxQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "view": { "$ref": "#/$defs/InboxView" },
+        "waitingReason": { "$ref": "#/$defs/InboxWaitingFilter" },
+        "cursor": { "$ref": "#/$defs/OpaqueCursor" },
+        "limit": { "$ref": "#/$defs/PageLimit" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["waitingReason"],
+            "properties": {
+              "waitingReason": { "enum": ["waiting_clarification", "waiting_proposal"] }
+            }
+          },
+          "then": {
+            "required": ["view"],
+            "properties": {
+              "view": { "const": "waiting_client" }
+            }
+          }
+        }
+      ]
+    },
+    "InboxCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actionRequired",
+        "failedAnalyses",
+        "followUpsSuggested",
+        "waitingClarification",
+        "waitingProposal",
+        "history",
+        "all"
+      ],
+      "properties": {
+        "actionRequired": { "type": "integer", "minimum": 0 },
+        "failedAnalyses": { "type": "integer", "minimum": 0 },
+        "followUpsSuggested": { "type": "integer", "minimum": 0 },
+        "waitingClarification": { "type": "integer", "minimum": 0 },
+        "waitingProposal": { "type": "integer", "minimum": 0 },
+        "history": { "type": "integer", "minimum": 0 },
+        "all": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "InboxServiceBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["serviceId", "serviceRevision", "serviceTitle", "newerServiceRevisionAvailable"],
+      "properties": {
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "serviceTitle": {
+          "$ref": "../../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/CatalogServiceName"
+        },
+        "newerServiceRevisionAvailable": { "type": "boolean" }
+      }
+    },
+    "InboxAnalysisSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runId", "status", "invalidated", "suggestedFollowUpCount", "failure"],
+      "properties": {
+        "runId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": { "$ref": "#/$defs/AgentRunStatus" },
+        "invalidated": { "type": "boolean" },
+        "suggestedFollowUpCount": { "type": "integer", "minimum": 0 },
+        "failure": {
+          "oneOf": [
+            {
+              "$ref": "../../../messaging/v2/schemas/CommissionAnalysisFailed.schema.json#/properties/payload"
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["status"],
+            "properties": { "status": { "const": "Failed" } }
+          },
+          "then": {
+            "properties": { "failure": { "type": "object" } }
+          },
+          "else": {
+            "properties": { "failure": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "required": ["invalidated"],
+            "properties": { "invalidated": { "const": true } }
+          },
+          "then": {
+            "properties": { "suggestedFollowUpCount": { "const": 0 } }
+          }
+        }
+      ]
+    },
+    "InboxDraftSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["draftRevision", "updatedAt"],
+      "properties": {
+        "draftRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "InboxHoldSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "holdId",
+        "proposalVersionId",
+        "status",
+        "startDate",
+        "deliveryDate",
+        "expiresAt"
+      ],
+      "properties": {
+        "holdId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": { "$ref": "#/$defs/HoldStatus" },
+        "startDate": { "$ref": "#/$defs/Date" },
+        "deliveryDate": { "$ref": "#/$defs/Date" },
+        "expiresAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "InboxProjectSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "status", "destinationPath"],
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": { "$ref": "#/$defs/ProjectStatus" },
+        "destinationPath": { "$ref": "#/$defs/WorkspaceProjectPath" }
+      }
+    },
+    "InboxItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "commissionStatus",
+        "inboxGroup",
+        "actionReason",
+        "waitingReason",
+        "destinationPath",
+        "clientDisplayName",
+        "serviceBasis",
+        "submittedAt",
+        "updatedAt",
+        "analysis",
+        "pendingClarification",
+        "draft",
+        "latestProposal",
+        "latestProposalDecision",
+        "hold",
+        "project"
+      ],
+      "properties": {
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionStatus": { "$ref": "#/$defs/CommissionStatus" },
+        "inboxGroup": { "$ref": "#/$defs/InboxGroup" },
+        "actionReason": {
+          "oneOf": [{ "$ref": "#/$defs/InboxActionReason" }, { "type": "null" }]
+        },
+        "waitingReason": {
+          "oneOf": [{ "$ref": "#/$defs/InboxWaitingReason" }, { "type": "null" }]
+        },
+        "destinationPath": { "$ref": "#/$defs/WorkspaceCommissionPath" },
+        "clientDisplayName": { "$ref": "#/$defs/ClientDisplayName" },
+        "serviceBasis": { "$ref": "#/$defs/InboxServiceBasis" },
+        "submittedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "analysis": { "$ref": "#/$defs/InboxAnalysisSummary" },
+        "pendingClarification": {
+          "oneOf": [{ "$ref": "#/$defs/PendingClarificationSummary" }, { "type": "null" }]
+        },
+        "draft": {
+          "oneOf": [{ "$ref": "#/$defs/InboxDraftSummary" }, { "type": "null" }]
+        },
+        "latestProposal": {
+          "oneOf": [{ "$ref": "#/$defs/ProposalVersionSummary" }, { "type": "null" }]
+        },
+        "latestProposalDecision": {
+          "oneOf": [{ "$ref": "#/$defs/ProposalDecisionSummary" }, { "type": "null" }]
+        },
+        "hold": {
+          "oneOf": [{ "$ref": "#/$defs/InboxHoldSummary" }, { "type": "null" }]
+        },
+        "project": {
+          "oneOf": [{ "$ref": "#/$defs/InboxProjectSummary" }, { "type": "null" }]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["inboxGroup"],
+            "properties": { "inboxGroup": { "const": "action_required" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Open" },
+              "actionReason": { "$ref": "#/$defs/InboxActionReason" },
+              "waitingReason": { "type": "null" },
+              "pendingClarification": { "type": "null" },
+              "project": { "type": "null" },
+              "latestProposal": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["status"],
+                    "properties": {
+                      "status": { "enum": ["Superseded", "Declined", "Expired"] }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["inboxGroup"],
+            "properties": { "inboxGroup": { "const": "waiting_client" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Open" },
+              "actionReason": { "type": "null" },
+              "waitingReason": { "$ref": "#/$defs/InboxWaitingReason" },
+              "project": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["waitingReason"],
+            "properties": { "waitingReason": { "const": "waiting_clarification" } }
+          },
+          "then": {
+            "properties": {
+              "inboxGroup": { "const": "waiting_client" },
+              "pendingClarification": { "type": "object" },
+              "latestProposal": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["status"],
+                    "properties": {
+                      "status": { "enum": ["Superseded", "Declined", "Expired"] }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["waitingReason"],
+            "properties": { "waitingReason": { "const": "waiting_proposal" } }
+          },
+          "then": {
+            "properties": {
+              "inboxGroup": { "const": "waiting_client" },
+              "pendingClarification": { "type": "null" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Valid" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["inboxGroup"],
+            "properties": { "inboxGroup": { "const": "history" } }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "enum": ["Agreed", "Completed", "Closed"] },
+              "actionReason": { "type": "null" },
+              "waitingReason": { "type": "null" },
+              "pendingClarification": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["commissionStatus"],
+            "properties": { "commissionStatus": { "const": "Agreed" } }
+          },
+          "then": {
+            "properties": {
+              "inboxGroup": { "const": "history" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Accepted" } }
+              },
+              "project": {
+                "type": "object",
+                "required": ["status"],
+                "properties": {
+                  "status": { "enum": ["To Do", "In Progress", "In Review"] }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["commissionStatus"],
+            "properties": { "commissionStatus": { "const": "Completed" } }
+          },
+          "then": {
+            "properties": {
+              "inboxGroup": { "const": "history" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Accepted" } }
+              },
+              "project": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Completed" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["commissionStatus"],
+            "properties": { "commissionStatus": { "const": "Closed" } }
+          },
+          "then": {
+            "properties": {
+              "inboxGroup": { "const": "history" },
+              "project": { "type": "null" },
+              "hold": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["status"],
+                    "properties": { "status": { "const": "Released" } }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["actionReason"],
+            "properties": { "actionReason": { "const": "analysis_failed" } }
+          },
+          "then": {
+            "properties": {
+              "analysis": {
+                "type": "object",
+                "required": ["status", "invalidated", "failure"],
+                "properties": {
+                  "status": { "const": "Failed" },
+                  "invalidated": { "const": false },
+                  "failure": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["actionReason"],
+            "properties": { "actionReason": { "const": "follow_up_suggested" } }
+          },
+          "then": {
+            "properties": {
+              "analysis": {
+                "type": "object",
+                "required": ["invalidated", "suggestedFollowUpCount"],
+                "properties": {
+                  "invalidated": { "const": false },
+                  "suggestedFollowUpCount": { "type": "integer", "minimum": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["actionReason"],
+            "properties": { "actionReason": { "const": "proposal_declined" } }
+          },
+          "then": {
+            "properties": {
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Declined" } }
+              },
+              "latestProposalDecision": {
+                "type": "object",
+                "required": ["decision"],
+                "properties": { "decision": { "const": "Decline" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["actionReason"],
+            "properties": { "actionReason": { "const": "changes_requested" } }
+          },
+          "then": {
+            "properties": {
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Declined" } }
+              },
+              "latestProposalDecision": {
+                "type": "object",
+                "required": ["decision", "note"],
+                "properties": {
+                  "decision": { "const": "RequestChanges" },
+                  "note": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["actionReason"],
+            "properties": { "actionReason": { "const": "proposal_expired" } }
+          },
+          "then": {
+            "properties": {
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Expired" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["hold"],
+            "properties": {
+              "hold": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Active" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "const": "Open" },
+              "waitingReason": { "const": "waiting_proposal" },
+              "latestProposal": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Valid" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["hold"],
+            "properties": {
+              "hold": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "const": "Locked" } }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "commissionStatus": { "enum": ["Agreed", "Completed"] }
+            }
+          }
+        }
+      ]
+    },
+    "WorkspaceInboxResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workspaceId", "counts", "items", "page", "appliedFilters"],
+      "properties": {
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "counts": { "$ref": "#/$defs/InboxCounts" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InboxItem" }
+        },
+        "page": { "$ref": "#/$defs/PaginationMeta" },
+        "appliedFilters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["view", "waitingReason"],
+          "properties": {
+            "view": { "$ref": "#/$defs/InboxView" },
+            "waitingReason": { "$ref": "#/$defs/InboxWaitingFilter" }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": ["waitingReason"],
+                "properties": {
+                  "waitingReason": { "enum": ["waiting_clarification", "waiting_proposal"] }
+                }
+              },
+              "then": {
+                "properties": { "view": { "const": "waiting_client" } }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
