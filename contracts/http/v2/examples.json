@@ -13194,5 +13194,1633 @@
       "status": 401,
       "code": "unauthorized"
     }
+  },
+  {
+    "name": "Client without Workspace receives not_started setup state without workspaceId",
+    "schema": "NotStartedWorkspaceSetupState",
+    "valid": true,
+    "value": {
+      "status": "not_started",
+      "workspaceProvisioned": false
+    }
+  },
+  {
+    "name": "NotStartedWorkspaceSetupState rejects leaked workspaceId",
+    "schema": "NotStartedWorkspaceSetupState",
+    "valid": false,
+    "value": {
+      "status": "not_started",
+      "workspaceProvisioned": false,
+      "workspaceId": "01950f42-0000-7000-8000-000000000501"
+    }
+  },
+  {
+    "name": "NotStartedWorkspaceSetupState rejects workspaceProvisioned true",
+    "schema": "NotStartedWorkspaceSetupState",
+    "valid": false,
+    "value": {
+      "status": "not_started",
+      "workspaceProvisioned": true
+    }
+  },
+  {
+    "name": "Valid empty StartWorkspaceSetupRequest",
+    "schema": "StartWorkspaceSetupRequest",
+    "valid": true,
+    "value": {}
+  },
+  {
+    "name": "StartWorkspaceSetupRequest rejects caller-supplied accountId",
+    "schema": "StartWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "accountId": "01950f42-0000-7000-8000-000000000001"
+    }
+  },
+  {
+    "name": "StartWorkspaceSetupRequest rejects caller-supplied published flag",
+    "schema": "StartWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "published": true
+    }
+  },
+  {
+    "name": "Fresh POST /workspace/setup 201 creates one Workspace with default Capacity 2 and all exposure flags off",
+    "schema": "WorkspaceSetupProvisionCreatedResult",
+    "valid": true,
+    "value": {
+      "outcome": "created",
+      "setup": {
+        "status": "in_progress",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 1,
+        "currentStep": "identity",
+        "completedSteps": [],
+        "identity": {
+          "publicDisplayName": null,
+          "designerSlug": null,
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            },
+            {
+              "dayOfWeek": "tuesday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            },
+            {
+              "dayOfWeek": "wednesday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            },
+            {
+              "dayOfWeek": "thursday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            },
+            {
+              "dayOfWeek": "friday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 2,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {},
+        "firstService": null,
+        "readiness": {
+          "readyToComplete": false,
+          "profileReady": false,
+          "schedulingReady": true,
+          "firstServiceReady": false,
+          "missingFields": [
+            "identity.publicDisplayName",
+            "identity.designerSlug",
+            "firstServiceDraft.slug",
+            "firstServiceDraft.name",
+            "firstServiceDraft.summary",
+            "firstServiceDraft.basePrice",
+            "firstServiceDraft.baseEstimatedTurnaroundWorkingDays",
+            "firstServiceDraft.addOnGroups",
+            "firstServiceDraft.policyConfiguration",
+            "firstServiceDraft.serviceAgentGuidance",
+            "firstServiceDraft.requestFormConfig"
+          ]
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:00:00Z",
+        "completedAt": null
+      }
+    }
+  },
+  {
+    "name": "Fresh provisioning 201 rejects non-default capacitySoftLimit 3",
+    "schema": "WorkspaceSetupProvisionCreatedResult",
+    "valid": false,
+    "value": {
+      "outcome": "created",
+      "setup": {
+        "status": "in_progress",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 1,
+        "currentStep": "identity",
+        "completedSteps": [],
+        "identity": {
+          "publicDisplayName": null,
+          "designerSlug": null,
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 3,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {},
+        "firstService": null,
+        "readiness": {
+          "readyToComplete": false,
+          "profileReady": false,
+          "schedulingReady": true,
+          "firstServiceReady": false,
+          "missingFields": ["identity.publicDisplayName"]
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:00:00Z",
+        "completedAt": null
+      }
+    }
+  },
+  {
+    "name": "Fresh provisioning 201 rejects profilePublished true",
+    "schema": "WorkspaceSetupProvisionCreatedResult",
+    "valid": false,
+    "value": {
+      "outcome": "created",
+      "setup": {
+        "status": "in_progress",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 1,
+        "currentStep": "identity",
+        "completedSteps": [],
+        "identity": {
+          "publicDisplayName": null,
+          "designerSlug": null,
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 2,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {},
+        "firstService": null,
+        "readiness": {
+          "readyToComplete": false,
+          "profileReady": false,
+          "schedulingReady": true,
+          "firstServiceReady": false,
+          "missingFields": ["identity.publicDisplayName"]
+        },
+        "publicationState": {
+          "profilePublished": true,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:00:00Z",
+        "completedAt": null
+      }
+    }
+  },
+  {
+    "name": "Fresh provisioning 201 rejects setupRevision 2",
+    "schema": "WorkspaceSetupProvisionCreatedResult",
+    "valid": false,
+    "value": {
+      "outcome": "created",
+      "setup": {
+        "status": "in_progress",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 2,
+        "currentStep": "identity",
+        "completedSteps": [],
+        "identity": {
+          "publicDisplayName": null,
+          "designerSlug": null,
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 2,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {},
+        "firstService": null,
+        "readiness": {
+          "readyToComplete": false,
+          "profileReady": false,
+          "schedulingReady": true,
+          "firstServiceReady": false,
+          "missingFields": ["identity.publicDisplayName"]
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:00:00Z",
+        "completedAt": null
+      }
+    }
+  },
+  {
+    "name": "Repeat or concurrent POST /workspace/setup 200 preserves existing Workspace and replacement Capacity 3",
+    "schema": "WorkspaceSetupProvisionExistingResult",
+    "valid": true,
+    "value": {
+      "outcome": "existing",
+      "setup": {
+        "status": "in_progress",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 3,
+        "currentStep": "first_service",
+        "completedSteps": ["identity", "working_hours", "capacity"],
+        "identity": {
+          "publicDisplayName": "Studio Raka",
+          "designerSlug": "studio-raka",
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "10:00",
+              "endTime": "18:00"
+            },
+            {
+              "dayOfWeek": "tuesday",
+              "startTime": "10:00",
+              "endTime": "18:00"
+            },
+            {
+              "dayOfWeek": "wednesday",
+              "startTime": "10:00",
+              "endTime": "18:00"
+            },
+            {
+              "dayOfWeek": "thursday",
+              "startTime": "10:00",
+              "endTime": "18:00"
+            },
+            {
+              "dayOfWeek": "friday",
+              "startTime": "10:00",
+              "endTime": "18:00"
+            }
+          ],
+          "capacitySoftLimit": 3,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {
+          "name": "Ilustrasi Avatar"
+        },
+        "firstService": null,
+        "readiness": {
+          "readyToComplete": false,
+          "profileReady": true,
+          "schedulingReady": true,
+          "firstServiceReady": false,
+          "missingFields": [
+            "firstServiceDraft.slug",
+            "firstServiceDraft.summary",
+            "firstServiceDraft.basePrice",
+            "firstServiceDraft.baseEstimatedTurnaroundWorkingDays",
+            "firstServiceDraft.addOnGroups",
+            "firstServiceDraft.policyConfiguration",
+            "firstServiceDraft.serviceAgentGuidance",
+            "firstServiceDraft.requestFormConfig"
+          ]
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:15:00Z",
+        "completedAt": null
+      }
+    }
+  },
+  {
+    "name": "Repeat POST /workspace/setup 200 on completed Workspace preserves stable IDs without duplicating",
+    "schema": "WorkspaceSetupProvisionExistingResult",
+    "valid": true,
+    "value": {
+      "outcome": "existing",
+      "setup": {
+        "status": "completed",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 6,
+        "currentStep": "review",
+        "completedSteps": ["identity", "working_hours", "capacity", "first_service", "review"],
+        "identity": {
+          "publicDisplayName": "Studio Raka",
+          "designerSlug": "studio-raka",
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": null,
+          "warningsEnabled": false
+        },
+        "firstServiceDraft": {
+          "slug": "ilustrasi-avatar",
+          "name": "Ilustrasi Avatar",
+          "summary": "Custom avatar illustration for personal branding and social channels.",
+          "basePrice": {
+            "currency": "IDR",
+            "amount": 500000
+          },
+          "baseEstimatedTurnaroundWorkingDays": 4,
+          "addOnGroups": [],
+          "policyConfiguration": {
+            "includedRevisionCount": { "mode": "inherit" },
+            "offeredUsageRights": { "mode": "inherit" },
+            "termsDocument": { "mode": "inherit" },
+            "privatePolicyGuidance": { "mode": "inherit" }
+          },
+          "serviceAgentGuidance": null,
+          "requestFormConfig": {
+            "schemaVersion": 2,
+            "fields": []
+          }
+        },
+        "firstService": {
+          "serviceId": "01950f42-0000-7000-8000-000000000601",
+          "serviceRevision": 1,
+          "canonicalServicePath": "/designers/studio-raka/services/ilustrasi-avatar",
+          "lifecycleState": "draft",
+          "published": false,
+          "serviceIntakeOpen": false
+        },
+        "readiness": {
+          "readyToComplete": true,
+          "profileReady": true,
+          "schedulingReady": true,
+          "firstServiceReady": true,
+          "missingFields": []
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:30:00Z",
+        "completedAt": "2026-04-01T02:30:00Z"
+      }
+    }
+  },
+  {
+    "name": "WorkspaceSetupProvisionExistingResult rejects outcome created",
+    "schema": "WorkspaceSetupProvisionExistingResult",
+    "valid": false,
+    "value": {
+      "outcome": "created",
+      "setup": {
+        "status": "in_progress",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 1,
+        "currentStep": "identity",
+        "completedSteps": [],
+        "identity": {
+          "publicDisplayName": null,
+          "designerSlug": null,
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 2,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {},
+        "firstService": null,
+        "readiness": {
+          "readyToComplete": false,
+          "profileReady": false,
+          "schedulingReady": true,
+          "firstServiceReady": false,
+          "missingFields": ["identity.publicDisplayName"]
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:00:00Z",
+        "completedAt": null
+      }
+    }
+  },
+  {
+    "name": "Resumed setup state with disabled Capacity warnings survives reload and sign-out",
+    "schema": "InProgressWorkspaceSetupState",
+    "valid": true,
+    "value": {
+      "status": "in_progress",
+      "workspaceProvisioned": true,
+      "workspaceId": "01950f42-0000-7000-8000-000000000501",
+      "setupRevision": 4,
+      "currentStep": "first_service",
+      "completedSteps": ["identity", "working_hours", "capacity"],
+      "identity": {
+        "publicDisplayName": "Studio Raka",
+        "designerSlug": "studio-raka",
+        "currency": "IDR"
+      },
+      "scheduling": {
+        "timeZone": "Asia/Jakarta",
+        "workingHours": [
+          {
+            "dayOfWeek": "monday",
+            "startTime": "09:00",
+            "endTime": "17:00"
+          }
+        ],
+        "capacitySoftLimit": null,
+        "warningsEnabled": false
+      },
+      "firstServiceDraft": {
+        "slug": "ilustrasi-avatar",
+        "name": "Ilustrasi Avatar"
+      },
+      "firstService": null,
+      "readiness": {
+        "readyToComplete": false,
+        "profileReady": true,
+        "schedulingReady": true,
+        "firstServiceReady": false,
+        "missingFields": [
+          "firstServiceDraft.summary",
+          "firstServiceDraft.basePrice",
+          "firstServiceDraft.baseEstimatedTurnaroundWorkingDays",
+          "firstServiceDraft.addOnGroups",
+          "firstServiceDraft.policyConfiguration",
+          "firstServiceDraft.serviceAgentGuidance",
+          "firstServiceDraft.requestFormConfig"
+        ]
+      },
+      "publicationState": {
+        "profilePublished": false,
+        "workspaceIntakeOpen": false,
+        "firstServicePublished": false,
+        "firstServiceIntakeOpen": false
+      },
+      "updatedAt": "2026-04-01T02:20:00Z",
+      "completedAt": null
+    }
+  },
+  {
+    "name": "InProgressWorkspaceSetupState ready for review and completion with empty missingFields",
+    "schema": "InProgressWorkspaceSetupState",
+    "valid": true,
+    "value": {
+      "status": "in_progress",
+      "workspaceProvisioned": true,
+      "workspaceId": "01950f42-0000-7000-8000-000000000501",
+      "setupRevision": 5,
+      "currentStep": "review",
+      "completedSteps": ["identity", "working_hours", "capacity", "first_service"],
+      "identity": {
+        "publicDisplayName": "Studio Raka",
+        "designerSlug": "studio-raka",
+        "currency": "IDR"
+      },
+      "scheduling": {
+        "timeZone": "Asia/Jakarta",
+        "workingHours": [
+          {
+            "dayOfWeek": "monday",
+            "startTime": "09:00",
+            "endTime": "17:00"
+          }
+        ],
+        "capacitySoftLimit": 2,
+        "warningsEnabled": true
+      },
+      "firstServiceDraft": {
+        "slug": "ilustrasi-avatar",
+        "name": "Ilustrasi Avatar",
+        "summary": "Custom avatar illustration for personal branding and social channels.",
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "addOnGroups": [],
+        "policyConfiguration": {
+          "includedRevisionCount": { "mode": "inherit" },
+          "offeredUsageRights": { "mode": "inherit" },
+          "termsDocument": { "mode": "inherit" },
+          "privatePolicyGuidance": { "mode": "inherit" }
+        },
+        "serviceAgentGuidance": null,
+        "requestFormConfig": {
+          "schemaVersion": 2,
+          "fields": []
+        }
+      },
+      "firstService": null,
+      "readiness": {
+        "readyToComplete": true,
+        "profileReady": true,
+        "schedulingReady": true,
+        "firstServiceReady": true,
+        "missingFields": []
+      },
+      "publicationState": {
+        "profilePublished": false,
+        "workspaceIntakeOpen": false,
+        "firstServicePublished": false,
+        "firstServiceIntakeOpen": false
+      },
+      "updatedAt": "2026-04-01T02:25:00Z",
+      "completedAt": null
+    }
+  },
+  {
+    "name": "WorkspaceSetupScheduling rejects capacitySoftLimit null with warningsEnabled true",
+    "schema": "WorkspaceSetupScheduling",
+    "valid": false,
+    "value": {
+      "timeZone": "Asia/Jakarta",
+      "workingHours": [
+        {
+          "dayOfWeek": "monday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        }
+      ],
+      "capacitySoftLimit": null,
+      "warningsEnabled": true
+    }
+  },
+  {
+    "name": "WorkspaceSetupScheduling rejects capacitySoftLimit 2 with warningsEnabled false",
+    "schema": "WorkspaceSetupScheduling",
+    "valid": false,
+    "value": {
+      "timeZone": "Asia/Jakarta",
+      "workingHours": [
+        {
+          "dayOfWeek": "monday",
+          "startTime": "09:00",
+          "endTime": "17:00"
+        }
+      ],
+      "capacitySoftLimit": 2,
+      "warningsEnabled": false
+    }
+  },
+  {
+    "name": "WorkspaceSetupReadiness rejects readyToComplete true with missing fields",
+    "schema": "WorkspaceSetupReadiness",
+    "valid": false,
+    "value": {
+      "readyToComplete": true,
+      "profileReady": true,
+      "schedulingReady": true,
+      "firstServiceReady": true,
+      "missingFields": ["firstServiceDraft.summary"]
+    }
+  },
+  {
+    "name": "WorkspaceSetupReadiness rejects readyToComplete true with profileReady false",
+    "schema": "WorkspaceSetupReadiness",
+    "valid": false,
+    "value": {
+      "readyToComplete": true,
+      "profileReady": false,
+      "schedulingReady": true,
+      "firstServiceReady": true,
+      "missingFields": []
+    }
+  },
+  {
+    "name": "WorkspaceSetupReadiness rejects readyToComplete false with empty missingFields",
+    "schema": "WorkspaceSetupReadiness",
+    "valid": false,
+    "value": {
+      "readyToComplete": false,
+      "profileReady": true,
+      "schedulingReady": true,
+      "firstServiceReady": true,
+      "missingFields": []
+    }
+  },
+  {
+    "name": "InProgressWorkspaceSetupState rejects non-null completedAt",
+    "schema": "InProgressWorkspaceSetupState",
+    "valid": false,
+    "value": {
+      "status": "in_progress",
+      "workspaceProvisioned": true,
+      "workspaceId": "01950f42-0000-7000-8000-000000000501",
+      "setupRevision": 2,
+      "currentStep": "identity",
+      "completedSteps": [],
+      "identity": {
+        "publicDisplayName": "Studio Raka",
+        "designerSlug": null,
+        "currency": "IDR"
+      },
+      "scheduling": {
+        "timeZone": "Asia/Jakarta",
+        "workingHours": [
+          {
+            "dayOfWeek": "monday",
+            "startTime": "09:00",
+            "endTime": "17:00"
+          }
+        ],
+        "capacitySoftLimit": 2,
+        "warningsEnabled": true
+      },
+      "firstServiceDraft": {},
+      "firstService": null,
+      "readiness": {
+        "readyToComplete": false,
+        "profileReady": false,
+        "schedulingReady": true,
+        "firstServiceReady": false,
+        "missingFields": ["identity.designerSlug"]
+      },
+      "publicationState": {
+        "profilePublished": false,
+        "workspaceIntakeOpen": false,
+        "firstServicePublished": false,
+        "firstServiceIntakeOpen": false
+      },
+      "updatedAt": "2026-04-01T02:10:00Z",
+      "completedAt": "2026-04-01T02:10:00Z"
+    }
+  },
+  {
+    "name": "InProgressWorkspaceSetupState rejects workspaceIntakeOpen true",
+    "schema": "InProgressWorkspaceSetupState",
+    "valid": false,
+    "value": {
+      "status": "in_progress",
+      "workspaceProvisioned": true,
+      "workspaceId": "01950f42-0000-7000-8000-000000000501",
+      "setupRevision": 2,
+      "currentStep": "identity",
+      "completedSteps": [],
+      "identity": {
+        "publicDisplayName": "Studio Raka",
+        "designerSlug": null,
+        "currency": "IDR"
+      },
+      "scheduling": {
+        "timeZone": "Asia/Jakarta",
+        "workingHours": [
+          {
+            "dayOfWeek": "monday",
+            "startTime": "09:00",
+            "endTime": "17:00"
+          }
+        ],
+        "capacitySoftLimit": 2,
+        "warningsEnabled": true
+      },
+      "firstServiceDraft": {},
+      "firstService": null,
+      "readiness": {
+        "readyToComplete": false,
+        "profileReady": false,
+        "schedulingReady": true,
+        "firstServiceReady": false,
+        "missingFields": ["identity.designerSlug"]
+      },
+      "publicationState": {
+        "profilePublished": false,
+        "workspaceIntakeOpen": true,
+        "firstServicePublished": false,
+        "firstServiceIntakeOpen": false
+      },
+      "updatedAt": "2026-04-01T02:10:00Z",
+      "completedAt": null
+    }
+  },
+  {
+    "name": "Valid partial UpdateWorkspaceSetupRequest saving identity and step progress",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": true,
+    "value": {
+      "expectedSetupRevision": 1,
+      "currentStep": "working_hours",
+      "completedSteps": ["identity"],
+      "identity": {
+        "publicDisplayName": "Studio Raka",
+        "designerSlug": "studio-raka"
+      }
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceSetupRequest replacing Capacity soft limit with 3",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": true,
+    "value": {
+      "expectedSetupRevision": 2,
+      "currentStep": "first_service",
+      "completedSteps": ["identity", "working_hours", "capacity"],
+      "scheduling": {
+        "capacitySoftLimit": 3
+      }
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceSetupRequest disabling Capacity warnings with null",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": true,
+    "value": {
+      "expectedSetupRevision": 3,
+      "scheduling": {
+        "capacitySoftLimit": null
+      }
+    }
+  },
+  {
+    "name": "Valid UpdateWorkspaceSetupRequest saving complete M04-aligned firstServiceDraft",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": true,
+    "value": {
+      "expectedSetupRevision": 4,
+      "currentStep": "review",
+      "completedSteps": ["identity", "working_hours", "capacity", "first_service"],
+      "firstServiceDraft": {
+        "slug": "ilustrasi-avatar",
+        "name": "Ilustrasi Avatar",
+        "summary": "Custom avatar illustration for personal branding and social channels.",
+        "basePrice": {
+          "currency": "IDR",
+          "amount": 500000
+        },
+        "baseEstimatedTurnaroundWorkingDays": 4,
+        "addOnGroups": [],
+        "policyConfiguration": {
+          "includedRevisionCount": { "mode": "inherit" },
+          "offeredUsageRights": { "mode": "inherit" },
+          "termsDocument": { "mode": "inherit" },
+          "privatePolicyGuidance": { "mode": "inherit" }
+        },
+        "serviceAgentGuidance": null,
+        "requestFormConfig": {
+          "schemaVersion": 2,
+          "fields": []
+        }
+      }
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects expectedSetupRevision-only empty patch",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 1
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects missing expectedSetupRevision",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "currentStep": "working_hours"
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects empty identity sub-patch",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 1,
+      "identity": {}
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects empty firstServiceDraft sub-patch",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 1,
+      "firstServiceDraft": {}
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects empty workingHours array",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 2,
+      "scheduling": {
+        "workingHours": []
+      }
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects capacitySoftLimit 0",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 2,
+      "scheduling": {
+        "capacitySoftLimit": 0
+      }
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects caller-supplied warningsEnabled",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 2,
+      "scheduling": {
+        "capacitySoftLimit": 3,
+        "warningsEnabled": false
+      }
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects caller-supplied serviceIntakeOpen in firstServiceDraft",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 4,
+      "firstServiceDraft": {
+        "serviceIntakeOpen": true
+      }
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects injected publicationState",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 4,
+      "publicationState": {
+        "profilePublished": true,
+        "workspaceIntakeOpen": true,
+        "firstServicePublished": true,
+        "firstServiceIntakeOpen": true
+      }
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects injected foreign workspaceId",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 1,
+      "workspaceId": "01950f42-0000-7000-8000-000000000999",
+      "currentStep": "working_hours"
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects duplicate completedSteps",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 1,
+      "completedSteps": ["identity", "identity"]
+    }
+  },
+  {
+    "name": "UpdateWorkspaceSetupRequest rejects null currentStep",
+    "schema": "UpdateWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 1,
+      "currentStep": null
+    }
+  },
+  {
+    "name": "Valid CompleteWorkspaceSetupRequest",
+    "schema": "CompleteWorkspaceSetupRequest",
+    "valid": true,
+    "value": {
+      "expectedSetupRevision": 5
+    }
+  },
+  {
+    "name": "CompleteWorkspaceSetupRequest rejects missing expectedSetupRevision",
+    "schema": "CompleteWorkspaceSetupRequest",
+    "valid": false,
+    "value": {}
+  },
+  {
+    "name": "CompleteWorkspaceSetupRequest rejects injected published flag",
+    "schema": "CompleteWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 5,
+      "published": true
+    }
+  },
+  {
+    "name": "CompleteWorkspaceSetupRequest rejects injected serviceIntakeOpen",
+    "schema": "CompleteWorkspaceSetupRequest",
+    "valid": false,
+    "value": {
+      "expectedSetupRevision": 5,
+      "serviceIntakeOpen": true
+    }
+  },
+  {
+    "name": "First POST /workspace/setup/complete creates one draft Service with all exposure flags false",
+    "schema": "WorkspaceSetupCompleteResult",
+    "valid": true,
+    "value": {
+      "outcome": "completed",
+      "setup": {
+        "status": "completed",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 6,
+        "currentStep": "review",
+        "completedSteps": ["identity", "working_hours", "capacity", "first_service", "review"],
+        "identity": {
+          "publicDisplayName": "Studio Raka",
+          "designerSlug": "studio-raka",
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 2,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {
+          "slug": "ilustrasi-avatar",
+          "name": "Ilustrasi Avatar",
+          "summary": "Custom avatar illustration for personal branding and social channels.",
+          "basePrice": {
+            "currency": "IDR",
+            "amount": 500000
+          },
+          "baseEstimatedTurnaroundWorkingDays": 4,
+          "addOnGroups": [],
+          "policyConfiguration": {
+            "includedRevisionCount": { "mode": "inherit" },
+            "offeredUsageRights": { "mode": "inherit" },
+            "termsDocument": { "mode": "inherit" },
+            "privatePolicyGuidance": { "mode": "inherit" }
+          },
+          "serviceAgentGuidance": null,
+          "requestFormConfig": {
+            "schemaVersion": 2,
+            "fields": []
+          }
+        },
+        "firstService": {
+          "serviceId": "01950f42-0000-7000-8000-000000000601",
+          "serviceRevision": 1,
+          "canonicalServicePath": "/designers/studio-raka/services/ilustrasi-avatar",
+          "lifecycleState": "draft",
+          "published": false,
+          "serviceIntakeOpen": false
+        },
+        "readiness": {
+          "readyToComplete": true,
+          "profileReady": true,
+          "schedulingReady": true,
+          "firstServiceReady": true,
+          "missingFields": []
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:30:00Z",
+        "completedAt": "2026-04-01T02:30:00Z"
+      }
+    }
+  },
+  {
+    "name": "Idempotent replay of POST /workspace/setup/complete returns existing IDs even after later M03 publication",
+    "schema": "WorkspaceSetupCompleteResult",
+    "valid": true,
+    "value": {
+      "outcome": "existing",
+      "setup": {
+        "status": "completed",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 6,
+        "currentStep": "review",
+        "completedSteps": ["identity", "working_hours", "capacity", "first_service", "review"],
+        "identity": {
+          "publicDisplayName": "Studio Raka",
+          "designerSlug": "studio-raka",
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 2,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {
+          "slug": "ilustrasi-avatar",
+          "name": "Ilustrasi Avatar",
+          "summary": "Custom avatar illustration for personal branding and social channels.",
+          "basePrice": {
+            "currency": "IDR",
+            "amount": 500000
+          },
+          "baseEstimatedTurnaroundWorkingDays": 4,
+          "addOnGroups": [],
+          "policyConfiguration": {
+            "includedRevisionCount": { "mode": "inherit" },
+            "offeredUsageRights": { "mode": "inherit" },
+            "termsDocument": { "mode": "inherit" },
+            "privatePolicyGuidance": { "mode": "inherit" }
+          },
+          "serviceAgentGuidance": null,
+          "requestFormConfig": {
+            "schemaVersion": 2,
+            "fields": []
+          }
+        },
+        "firstService": {
+          "serviceId": "01950f42-0000-7000-8000-000000000601",
+          "serviceRevision": 1,
+          "canonicalServicePath": "/designers/studio-raka/services/ilustrasi-avatar",
+          "lifecycleState": "published",
+          "published": true,
+          "serviceIntakeOpen": true
+        },
+        "readiness": {
+          "readyToComplete": true,
+          "profileReady": true,
+          "schedulingReady": true,
+          "firstServiceReady": true,
+          "missingFields": []
+        },
+        "publicationState": {
+          "profilePublished": true,
+          "workspaceIntakeOpen": true,
+          "firstServicePublished": true,
+          "firstServiceIntakeOpen": true
+        },
+        "updatedAt": "2026-04-01T02:30:00Z",
+        "completedAt": "2026-04-01T02:30:00Z"
+      }
+    }
+  },
+  {
+    "name": "First setup completion rejects published Profile or open Intake",
+    "schema": "WorkspaceSetupCompleteResult",
+    "valid": false,
+    "value": {
+      "outcome": "completed",
+      "setup": {
+        "status": "completed",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 6,
+        "currentStep": "review",
+        "completedSteps": ["identity", "working_hours", "capacity", "first_service"],
+        "identity": {
+          "publicDisplayName": "Studio Raka",
+          "designerSlug": "studio-raka",
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 2,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {},
+        "firstService": {
+          "serviceId": "01950f42-0000-7000-8000-000000000601",
+          "serviceRevision": 1,
+          "canonicalServicePath": "/designers/studio-raka/services/ilustrasi-avatar",
+          "lifecycleState": "draft",
+          "published": false,
+          "serviceIntakeOpen": false
+        },
+        "readiness": {
+          "readyToComplete": true,
+          "profileReady": true,
+          "schedulingReady": true,
+          "firstServiceReady": true,
+          "missingFields": []
+        },
+        "publicationState": {
+          "profilePublished": true,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:30:00Z",
+        "completedAt": "2026-04-01T02:30:00Z"
+      }
+    }
+  },
+  {
+    "name": "First setup completion rejects published first Service lifecycleState",
+    "schema": "WorkspaceSetupCompleteResult",
+    "valid": false,
+    "value": {
+      "outcome": "completed",
+      "setup": {
+        "status": "completed",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 6,
+        "currentStep": "review",
+        "completedSteps": ["identity", "working_hours", "capacity", "first_service"],
+        "identity": {
+          "publicDisplayName": "Studio Raka",
+          "designerSlug": "studio-raka",
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 2,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {},
+        "firstService": {
+          "serviceId": "01950f42-0000-7000-8000-000000000601",
+          "serviceRevision": 1,
+          "canonicalServicePath": "/designers/studio-raka/services/ilustrasi-avatar",
+          "lifecycleState": "published",
+          "published": true,
+          "serviceIntakeOpen": false
+        },
+        "readiness": {
+          "readyToComplete": true,
+          "profileReady": true,
+          "schedulingReady": true,
+          "firstServiceReady": true,
+          "missingFields": []
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:30:00Z",
+        "completedAt": "2026-04-01T02:30:00Z"
+      }
+    }
+  },
+  {
+    "name": "CompletedWorkspaceSetupState rejects null completedAt",
+    "schema": "CompletedWorkspaceSetupState",
+    "valid": false,
+    "value": {
+      "status": "completed",
+      "workspaceProvisioned": true,
+      "workspaceId": "01950f42-0000-7000-8000-000000000501",
+      "setupRevision": 6,
+      "currentStep": "review",
+      "completedSteps": ["identity", "working_hours", "capacity", "first_service"],
+      "identity": {
+        "publicDisplayName": "Studio Raka",
+        "designerSlug": "studio-raka",
+        "currency": "IDR"
+      },
+      "scheduling": {
+        "timeZone": "Asia/Jakarta",
+        "workingHours": [
+          {
+            "dayOfWeek": "monday",
+            "startTime": "09:00",
+            "endTime": "17:00"
+          }
+        ],
+        "capacitySoftLimit": 2,
+        "warningsEnabled": true
+      },
+      "firstServiceDraft": {},
+      "firstService": {
+        "serviceId": "01950f42-0000-7000-8000-000000000601",
+        "serviceRevision": 1,
+        "canonicalServicePath": "/designers/studio-raka/services/ilustrasi-avatar",
+        "lifecycleState": "draft",
+        "published": false,
+        "serviceIntakeOpen": false
+      },
+      "readiness": {
+        "readyToComplete": true,
+        "profileReady": true,
+        "schedulingReady": true,
+        "firstServiceReady": true,
+        "missingFields": []
+      },
+      "publicationState": {
+        "profilePublished": false,
+        "workspaceIntakeOpen": false,
+        "firstServicePublished": false,
+        "firstServiceIntakeOpen": false
+      },
+      "updatedAt": "2026-04-01T02:30:00Z",
+      "completedAt": null
+    }
+  },
+  {
+    "name": "CompletedWorkspaceSetupState rejects null firstService",
+    "schema": "CompletedWorkspaceSetupState",
+    "valid": false,
+    "value": {
+      "status": "completed",
+      "workspaceProvisioned": true,
+      "workspaceId": "01950f42-0000-7000-8000-000000000501",
+      "setupRevision": 6,
+      "currentStep": "review",
+      "completedSteps": ["identity", "working_hours", "capacity", "first_service"],
+      "identity": {
+        "publicDisplayName": "Studio Raka",
+        "designerSlug": "studio-raka",
+        "currency": "IDR"
+      },
+      "scheduling": {
+        "timeZone": "Asia/Jakarta",
+        "workingHours": [
+          {
+            "dayOfWeek": "monday",
+            "startTime": "09:00",
+            "endTime": "17:00"
+          }
+        ],
+        "capacitySoftLimit": 2,
+        "warningsEnabled": true
+      },
+      "firstServiceDraft": {},
+      "firstService": null,
+      "readiness": {
+        "readyToComplete": true,
+        "profileReady": true,
+        "schedulingReady": true,
+        "firstServiceReady": true,
+        "missingFields": []
+      },
+      "publicationState": {
+        "profilePublished": false,
+        "workspaceIntakeOpen": false,
+        "firstServicePublished": false,
+        "firstServiceIntakeOpen": false
+      },
+      "updatedAt": "2026-04-01T02:30:00Z",
+      "completedAt": "2026-04-01T02:30:00Z"
+    }
+  },
+  {
+    "name": "Stale setup save returns 409 setup_revision_conflict with authoritative currentSetup for recovery",
+    "schema": "SetupRevisionConflictProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "setup_revision_conflict",
+      "detail": "The setup state changed in another tab or session. Reload the latest saved state before saving again.",
+      "currentSetupRevision": 4,
+      "currentSetup": {
+        "status": "in_progress",
+        "workspaceProvisioned": true,
+        "workspaceId": "01950f42-0000-7000-8000-000000000501",
+        "setupRevision": 4,
+        "currentStep": "first_service",
+        "completedSteps": ["identity", "working_hours", "capacity"],
+        "identity": {
+          "publicDisplayName": "Studio Raka",
+          "designerSlug": "studio-raka",
+          "currency": "IDR"
+        },
+        "scheduling": {
+          "timeZone": "Asia/Jakarta",
+          "workingHours": [
+            {
+              "dayOfWeek": "monday",
+              "startTime": "09:00",
+              "endTime": "17:00"
+            }
+          ],
+          "capacitySoftLimit": 3,
+          "warningsEnabled": true
+        },
+        "firstServiceDraft": {
+          "name": "Ilustrasi Avatar"
+        },
+        "firstService": null,
+        "readiness": {
+          "readyToComplete": false,
+          "profileReady": true,
+          "schedulingReady": true,
+          "firstServiceReady": false,
+          "missingFields": [
+            "firstServiceDraft.slug",
+            "firstServiceDraft.summary",
+            "firstServiceDraft.basePrice",
+            "firstServiceDraft.baseEstimatedTurnaroundWorkingDays",
+            "firstServiceDraft.addOnGroups",
+            "firstServiceDraft.policyConfiguration",
+            "firstServiceDraft.serviceAgentGuidance",
+            "firstServiceDraft.requestFormConfig"
+          ]
+        },
+        "publicationState": {
+          "profilePublished": false,
+          "workspaceIntakeOpen": false,
+          "firstServicePublished": false,
+          "firstServiceIntakeOpen": false
+        },
+        "updatedAt": "2026-04-01T02:20:00Z",
+        "completedAt": null
+      }
+    }
+  },
+  {
+    "name": "SetupRevisionConflictProblem rejects missing currentSetup",
+    "schema": "SetupRevisionConflictProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "setup_revision_conflict",
+      "currentSetupRevision": 4
+    }
+  },
+  {
+    "name": "WorkspaceSetupConflictProblem accepts non-disclosing designer_slug_conflict",
+    "schema": "WorkspaceSetupConflictProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "designer_slug_conflict",
+      "detail": "That public link is unavailable. Choose a different slug."
+    }
+  },
+  {
+    "name": "WorkspaceSetupConflictProblem accepts workspace_setup_completed",
+    "schema": "WorkspaceSetupConflictProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "workspace_setup_completed",
+      "detail": "Setup is already complete. Edit your Workspace from Settings or Services."
+    }
+  },
+  {
+    "name": "WorkspaceSetupConflictProblem accepts idempotency_key_conflict",
+    "schema": "WorkspaceSetupConflictProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "idempotency_key_conflict"
+    }
+  },
+  {
+    "name": "WorkspaceSetupConflictProblem accepts revision_exhausted",
+    "schema": "WorkspaceSetupConflictProblem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "revision_exhausted"
+    }
+  },
+  {
+    "name": "WorkspaceSetupConflictProblem rejects setup_revision_conflict without currentSetup",
+    "schema": "WorkspaceSetupConflictProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "code": "setup_revision_conflict"
+    }
+  },
+  {
+    "name": "WorkspaceSetupConflictProblem rejects HTTP 422 status",
+    "schema": "WorkspaceSetupConflictProblem",
+    "valid": false,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "setup_incomplete"
+    }
+  },
+  {
+    "name": "Workspace setup 401 unauthorized denial without disclosure",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unauthorized",
+      "status": 401,
+      "code": "unauthorized"
+    }
+  },
+  {
+    "name": "Workspace setup 403 cross_origin_forbidden CSRF denial",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "cross_origin_forbidden"
+    }
+  },
+  {
+    "name": "Workspace setup 403 forbidden authority denial without disclosure",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Forbidden",
+      "status": 403,
+      "code": "forbidden"
+    }
+  },
+  {
+    "name": "Workspace setup 404 not_found denial without disclosure",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Not Found",
+      "status": 404,
+      "code": "not_found"
+    }
+  },
+  {
+    "name": "Workspace setup 422 invalid_time_zone correctable error",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_time_zone",
+      "errors": [
+        {
+          "pointer": "/scheduling/timeZone",
+          "message": "Choose a valid IANA time zone."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Workspace setup 422 invalid_working_hours correctable error",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_working_hours",
+      "errors": [
+        {
+          "pointer": "/scheduling/workingHours/0/endTime",
+          "message": "End time must be after start time."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Workspace setup 422 invalid_capacity_soft_limit correctable error",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "invalid_capacity_soft_limit",
+      "errors": [
+        {
+          "pointer": "/scheduling/capacitySoftLimit",
+          "message": "Use a whole number of 1 or higher, or turn warnings off."
+        }
+      ]
+    }
+  },
+  {
+    "name": "Workspace setup completion 422 setup_incomplete omits body errors pointer array",
+    "schema": "Problem",
+    "valid": true,
+    "value": {
+      "type": "about:blank",
+      "title": "Unprocessable Content",
+      "status": 422,
+      "code": "setup_incomplete",
+      "detail": "Finish required studio identity, scheduling, and first Service fields before completing setup."
+    }
   }
 ]

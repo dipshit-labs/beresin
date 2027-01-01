@@ -505,3 +505,342 @@ test('Brief validation Problem examples align across BriefMissingRequiredFieldPr
     )
   }
 })
+
+test('WorkspaceSetup operations enforce session scope, CSRF, idempotency, no-store, no Set-Cookie, and shared error responses', () => {
+  const expectedOps = [
+    {
+      conflictRef: null,
+      has422: false,
+      idempotent: false,
+      method: 'get',
+      mutating: false,
+      operationId: 'getWorkspaceSetup',
+      path: '/workspace/setup',
+    },
+    {
+      conflictRef: '#/components/responses/Conflict',
+      has422: false,
+      idempotent: true,
+      method: 'post',
+      mutating: true,
+      operationId: 'startWorkspaceSetup',
+      path: '/workspace/setup',
+    },
+    {
+      conflictRef: '#/components/responses/WorkspaceSetupConflict',
+      has422: true,
+      idempotent: false,
+      method: 'patch',
+      mutating: true,
+      operationId: 'updateWorkspaceSetup',
+      path: '/workspace/setup',
+    },
+    {
+      conflictRef: '#/components/responses/WorkspaceSetupConflict',
+      has422: true,
+      idempotent: true,
+      method: 'post',
+      mutating: true,
+      operationId: 'completeWorkspaceSetup',
+      path: '/workspace/setup/complete',
+    },
+  ]
+
+  assert.ok(
+    bundle.tags?.some(tag => tag.name === 'WorkspaceSetup'),
+    'expected WorkspaceSetup tag in public HTTP v2 OpenAPI',
+  )
+
+  for (const spec of expectedOps) {
+    const op = bundle.paths?.[spec.path]?.[spec.method]
+    assert.ok(op, `missing ${spec.method.toUpperCase()} ${spec.path}`)
+    assert.equal(op.operationId, spec.operationId)
+    assert.deepEqual(op.tags, ['WorkspaceSetup'])
+    assert.deepEqual(op.security, [{ accountSession: [] }])
+
+    const params = [...(bundle.paths[spec.path].parameters ?? []), ...(op.parameters ?? [])]
+    for (const rawParam of params) {
+      const param = resolveRef(bundle, rawParam)
+      assert.notEqual(
+        param.in,
+        'path',
+        `${spec.operationId} must stay session-scoped with no path ID parameter`,
+      )
+      assert.equal(
+        ['accountId', 'workspaceId', 'serviceId'].includes(param.name),
+        false,
+        `${spec.operationId} must not accept caller-selected ${param.name}`,
+      )
+    }
+
+    if (spec.idempotent) {
+      assert.ok(
+        op.parameters?.some(param => param.$ref === '#/components/parameters/IdempotencyKey'),
+        `${spec.operationId} must require shared IdempotencyKey header`,
+      )
+    }
+
+    if (spec.mutating) {
+      assert.match(
+        op.description,
+        /cross-site request forgery.*first/i,
+        `${spec.operationId} must check CSRF/same-origin first`,
+      )
+      assert.match(op.description, /403 cross_origin_forbidden/)
+    }
+
+    assert.ok(
+      op.responses?.['503']?.$ref === '#/components/responses/Unavailable',
+      `${spec.operationId} must reuse shared Unavailable 503 response`,
+    )
+    if (spec.has422) {
+      assert.equal(
+        op.responses?.['422']?.$ref,
+        '#/components/responses/Unprocessable',
+        `${spec.operationId} must reuse shared Unprocessable 422 response`,
+      )
+    }
+    if (spec.conflictRef) {
+      assert.equal(
+        op.responses?.['409']?.$ref,
+        spec.conflictRef,
+        `${spec.operationId} must reference ${spec.conflictRef} on 409`,
+      )
+    }
+
+    for (const [status, rawResponse] of Object.entries(op.responses ?? {})) {
+      const response = resolveRef(bundle, rawResponse)
+      const cacheControl = resolveRef(bundle, response.headers?.['Cache-Control'])
+      assert.equal(
+        cacheControl?.required,
+        true,
+        `${spec.operationId} response ${status} must require Cache-Control`,
+      )
+      assert.equal(
+        cacheControl?.schema?.const,
+        'no-store',
+        `${spec.operationId} response ${status} must send Cache-Control: no-store`,
+      )
+      assert.equal(
+        'Set-Cookie' in (response.headers ?? {}),
+        false,
+        `${spec.operationId} response ${status} must not set or alter cookies`,
+      )
+    }
+  }
+
+  assert.equal(
+    bundle.paths['/workspace/setup'].get.responses['404'],
+    undefined,
+    'getWorkspaceSetup returns 200 not_started for Clients without a Workspace instead of 404',
+  )
+  assert.equal(
+    bundle.paths['/workspace/setup'].patch.responses['404']?.$ref,
+    '#/components/responses/NotFound',
+  )
+  assert.equal(
+    bundle.paths['/workspace/setup/complete'].post.responses['404']?.$ref,
+    '#/components/responses/NotFound',
+  )
+})
+
+test('WorkspaceSetup schemas align directly with M03, M04, M07, and approved Setup B steps', () => {
+  const schemas = bundle.components.schemas
+
+  assert.deepEqual(schemas.WorkspaceSetupStep.enum, [
+    'identity',
+    'working_hours',
+    'capacity',
+    'first_service',
+    'review',
+  ])
+
+  // M04 alignment: first-Service draft mirrors CreateWorkspaceServiceRequest minus serviceIntakeOpen
+  const createServiceFields = Object.keys(schemas.CreateWorkspaceServiceRequest.properties)
+    .filter(field => field !== 'serviceIntakeOpen')
+    .sort()
+  const draftFields = Object.keys(schemas.WorkspaceSetupFirstServiceDraft.properties).sort()
+  assert.deepEqual(draftFields, createServiceFields)
+  assert.equal(schemas.WorkspaceSetupFirstServiceDraft.properties.serviceIntakeOpen, undefined)
+  assert.equal(schemas.WorkspaceSetupFirstServiceDraft.additionalProperties, false)
+
+  const expectedMissingFields = [
+    'identity.publicDisplayName',
+    'identity.designerSlug',
+    'scheduling.timeZone',
+    'scheduling.workingHours',
+    'scheduling.capacitySoftLimit',
+    ...createServiceFields.map(field => `firstServiceDraft.${field}`),
+  ].sort()
+  assert.deepEqual([...schemas.WorkspaceSetupMissingField.enum].sort(), expectedMissingFields)
+
+  // M07 alignment: timeZone, workingHours, and capacitySoftLimit reuse scheduling schemas (default 2)
+  assert.equal(
+    schemas.WorkspaceSetupScheduling.properties.timeZone.$ref,
+    '#/components/schemas/IanaTimeZone',
+  )
+  assert.equal(
+    schemas.WorkspaceSetupScheduling.properties.workingHours.items.$ref,
+    '#/components/schemas/WorkingPeriod',
+  )
+  assert.equal(
+    schemas.WorkspaceSetupScheduling.properties.capacitySoftLimit.$ref,
+    '#/components/schemas/CapacitySoftLimit',
+  )
+  assert.equal(schemas.CapacitySoftLimit.default, 2)
+  assert.equal(
+    schemas.WorkspaceSetupSchedulingPatch.properties.warningsEnabled,
+    undefined,
+    'warningsEnabled must be server-derived so callers cannot submit contradictory capacity flags',
+  )
+
+  // M03 alignment: public identity, canonical service path, and separate lifecycle/exposure flags
+  assert.equal(
+    schemas.WorkspaceSetupIdentity.properties.publicDisplayName.oneOf[0].$ref,
+    '#/components/schemas/PublicDisplayName',
+  )
+  assert.equal(
+    schemas.WorkspaceSetupIdentity.properties.designerSlug.oneOf[0].$ref,
+    '#/components/schemas/Slug',
+  )
+  assert.equal(
+    schemas.WorkspaceSetupCreatedFirstService.properties.canonicalServicePath.$ref,
+    '#/components/schemas/CanonicalServicePath',
+  )
+  assert.deepEqual(schemas.WorkspaceSetupCreatedFirstService.properties.lifecycleState.enum, [
+    'draft',
+    'published',
+    'archived',
+  ])
+})
+
+test('WorkspaceSetup examples satisfy union alignment, readiness consistency, revision recovery, and no-disclosure rules', () => {
+  const validateSetupState = getValidator('WorkspaceSetupState')
+  const validateConflict = getValidator('WorkspaceSetupConflictProblem')
+  const validateRevisionConflict = getValidator('SetupRevisionConflictProblem')
+  const validateProblem = getValidator('Problem')
+
+  const stateSchemas = new Set([
+    'NotStartedWorkspaceSetupState',
+    'InProgressWorkspaceSetupState',
+    'CompletedWorkspaceSetupState',
+  ])
+
+  const stateExamples = examples.filter(entry => entry.valid && stateSchemas.has(entry.schema))
+  assert.ok(stateExamples.length >= 3)
+  for (const { name, value } of stateExamples) {
+    assert.equal(validateSetupState(value), true, `${name}: must validate in WorkspaceSetupState`)
+    if (value.readiness) {
+      const missing = value.readiness.missingFields
+      assert.equal(
+        value.readiness.profileReady,
+        !missing.some(field => field.startsWith('identity.')),
+        `${name}: profileReady must match identity missingFields`,
+      )
+      assert.equal(
+        value.readiness.schedulingReady,
+        !missing.some(field => field.startsWith('scheduling.')),
+        `${name}: schedulingReady must match scheduling missingFields`,
+      )
+      assert.equal(
+        value.readiness.firstServiceReady,
+        !missing.some(field => field.startsWith('firstServiceDraft.')),
+        `${name}: firstServiceReady must match firstServiceDraft missingFields`,
+      )
+    }
+  }
+
+  const created = examples.find(
+    entry => entry.valid && entry.schema === 'WorkspaceSetupProvisionCreatedResult',
+  ).value
+  const existingInProgress = examples.find(
+    entry =>
+      entry.valid &&
+      entry.schema === 'WorkspaceSetupProvisionExistingResult' &&
+      entry.value.setup.status === 'in_progress',
+  ).value
+  const resumedDisabledWarnings = examples.find(
+    entry =>
+      entry.valid &&
+      entry.schema === 'InProgressWorkspaceSetupState' &&
+      entry.value.scheduling.capacitySoftLimit === null,
+  ).value
+  const completed = examples.find(
+    entry =>
+      entry.valid &&
+      entry.schema === 'WorkspaceSetupCompleteResult' &&
+      entry.value.outcome === 'completed',
+  ).value
+  const replayed = examples.find(
+    entry =>
+      entry.valid &&
+      entry.schema === 'WorkspaceSetupCompleteResult' &&
+      entry.value.outcome === 'existing',
+  ).value
+
+  // Stable identifiers survive start, repeat/retry, disabled warnings, completion, and replay
+  const workspaceId = created.setup.workspaceId
+  assert.equal(existingInProgress.setup.workspaceId, workspaceId)
+  assert.equal(resumedDisabledWarnings.workspaceId, workspaceId)
+  assert.equal(completed.setup.workspaceId, workspaceId)
+  assert.equal(replayed.setup.workspaceId, workspaceId)
+  assert.equal(replayed.setup.firstService.serviceId, completed.setup.firstService.serviceId)
+  assert.equal(
+    replayed.setup.firstService.serviceRevision,
+    completed.setup.firstService.serviceRevision,
+  )
+  assert.equal(replayed.setup.completedAt, completed.setup.completedAt)
+
+  // Capacity default, replacement, and disabled warnings
+  assert.equal(created.setup.scheduling.capacitySoftLimit, 2)
+  assert.equal(created.setup.scheduling.warningsEnabled, true)
+  assert.equal(existingInProgress.setup.scheduling.capacitySoftLimit, 3)
+  assert.equal(existingInProgress.setup.scheduling.warningsEnabled, true)
+  assert.equal(resumedDisabledWarnings.scheduling.capacitySoftLimit, null)
+  assert.equal(resumedDisabledWarnings.scheduling.warningsEnabled, false)
+
+  // Conflict alignment and recovery revision match
+  const revConflicts = examples.filter(
+    entry => entry.valid && entry.schema === 'SetupRevisionConflictProblem',
+  )
+  assert.ok(revConflicts.length >= 1)
+  for (const { name, value } of revConflicts) {
+    assert.equal(validateConflict(value), true, `${name}: must match WorkspaceSetupConflictProblem`)
+    assert.equal(
+      value.currentSetupRevision,
+      value.currentSetup.setupRevision,
+      `${name}: currentSetupRevision must match currentSetup.setupRevision`,
+    )
+    assert.equal(validateSetupState(value.currentSetup), true)
+  }
+
+  const nonRevisionConflicts = examples.filter(
+    entry =>
+      entry.valid &&
+      entry.schema === 'WorkspaceSetupConflictProblem' &&
+      entry.value.code !== 'setup_revision_conflict',
+  )
+  assert.ok(nonRevisionConflicts.length >= 4)
+  for (const { name, value } of nonRevisionConflicts) {
+    assert.equal(validateProblem(value), true, `${name}: must match shared Problem`)
+    assert.equal(
+      validateRevisionConflict(value),
+      false,
+      `${name}: must not match SetupRevisionConflictProblem`,
+    )
+    assert.equal(value.currentSetup, undefined, `${name}: must not disclose setup state`)
+    assert.equal(value.workspaceId, undefined, `${name}: must not disclose workspaceId`)
+  }
+
+  // Denial examples carry no private identifiers
+  const denialExamples = examples.filter(
+    entry => entry.valid && entry.name.startsWith('Workspace setup 40'),
+  )
+  assert.ok(denialExamples.length >= 4)
+  for (const { name, value } of denialExamples) {
+    assert.equal(validateProblem(value), true, `${name}: must match shared Problem`)
+    for (const forbidden of ['workspaceId', 'accountId', 'serviceId', 'email', 'currentSetup']) {
+      assert.equal(value[forbidden], undefined, `${name}: must not disclose ${forbidden}`)
+    }
+  }
+})

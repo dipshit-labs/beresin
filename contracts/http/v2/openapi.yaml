@@ -28,6 +28,8 @@ tags:
     description: Workspace default Service Policy management, authorized Service authoring and immutable Service revisions, versioned Lexical terms, and public Service detail reads.
   - name: PublicStorefront
     description: Owner Profile, portfolio, Service storefront state, public Designer Profile reads, slug history and alias resolution, and direct public Service presentation around getPublicServiceDetail.
+  - name: WorkspaceSetup
+    description: Deliberate, idempotent personal Workspace provisioning and resumable Designer setup with first-Service readiness and zero implicit publication or Intake opening.
 paths:
   /accounts:
     post:
@@ -1850,6 +1852,201 @@ paths:
           $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
+  /workspace/setup:
+    get:
+      operationId: getWorkspaceSetup
+      summary: Read the authenticated Account's personal Workspace setup state
+      tags: [WorkspaceSetup]
+      security:
+        - accountSession: []
+      description: |
+        Return the authenticated Account's current personal Workspace setup state, including durable progress, stable `workspaceId`, optimistic concurrency `setupRevision`, saved identity, Working Hours, Capacity, partial first-Service draft, created first-Service reference after completion, current M03/M04/M07 `readiness`, and explicit `publicationState`.
+
+        This operation is strictly read-only. An Account without a Workspace remains a Client and receives `200` with `status: "not_started"` and `workspaceProvisioned: false` without creating a Workspace, reserving a slug, creating a Service, or altering the session.
+
+        Derive the owning Account strictly from the verified `account_session` cookie. Never accept an Account or Workspace selector in path, query, or body parameters. Return `401 unauthorized` when no valid session is present and `403 forbidden` when the Account lacks setup authority. Never disclose Account email, legal name, OAuth subject, password hashes, or foreign Workspace or Service state. Every response sends `Cache-Control: no-store` and omits `Set-Cookie`.
+      responses:
+        '200':
+          description: Current setup state (`not_started`, `in_progress`, or `completed`) for the authenticated Account.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSetupState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    post:
+      operationId: startWorkspaceSetup
+      summary: Deliberately and idempotently provision the Account's single personal Workspace setup
+      tags: [WorkspaceSetup]
+      security:
+        - accountSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      description: |
+        Enforce cross-site request forgery and same-origin protection first, before validating the `Idempotency-Key`, reading setup state, or provisioning. Return `403 cross_origin_forbidden` with `Cache-Control: no-store` and no `Set-Cookie` on violation.
+
+        Require a valid `account_session` cookie (`401 unauthorized` when missing, invalid, expired, or revoked) and one UUIDv4 `Idempotency-Key` header (`400 invalid_idempotency_key` when missing, repeated, or malformed). Reject any caller-supplied request body fields (`accountId`, `workspaceId`, `designerSlug`, `published`, `workspaceIntakeOpen`, `serviceIntakeOpen`, or unknown properties) with `400 invalid_request`.
+
+        Provision at most one personal Workspace per Account (`UNIQUE(account_id)` in PostgreSQL). On first deliberate start for an Account without a Workspace, atomically create the personal Workspace and setup record at `setupRevision: 1` with `status: "in_progress"`, `currentStep: "identity"`, `completedSteps: []`, `identity.publicDisplayName: null`, `identity.designerSlug: null`, `identity.currency: "IDR"`, `scheduling.timeZone: "Asia/Jakarta"`, default Monday–Friday `09:00`–`17:00` `workingHours`, `scheduling.capacitySoftLimit: 2`, `scheduling.warningsEnabled: true`, empty `firstServiceDraft: {}`, `firstService: null`, and all publication and Intake flags set to `false`. Never populate `publicDisplayName` from Account email, legal name, or OAuth subject. Return `201` with `outcome: "created"`.
+
+        On repeat starts, retries with the same `Idempotency-Key`, concurrent start races for the same Account, or returning after sign-out when the Account already owns a Workspace (whether `in_progress` or `completed`), return `200` with `outcome: "existing"` and the existing durable `setup` state without creating a second Workspace or Service, resetting progress, or changing `setupRevision`. Reuse of the same `Idempotency-Key` with a different operation or request payload returns `409 idempotency_key_conflict`.
+
+        Starting setup never publishes the Designer Profile, never publishes a Service, never opens Workspace or Service Intake, and never alters other Accounts. Every response sends `Cache-Control: no-store` and omits `Set-Cookie`.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartWorkspaceSetupRequest'
+      responses:
+        '201':
+          description: Personal Workspace and setup record created for the first time with default Capacity 2 and all publication and Intake flags off.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSetupProvisionCreatedResult'
+        '200':
+          description: Existing personal Workspace setup returned idempotently without creating a duplicate Workspace or Service.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSetupProvisionExistingResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+    patch:
+      operationId: updateWorkspaceSetup
+      summary: Save partial resumable Workspace setup progress with optimistic concurrency
+      tags: [WorkspaceSetup]
+      security:
+        - accountSession: []
+      description: |
+        Enforce cross-site request forgery and same-origin protection first (`403 cross_origin_forbidden` on violation). Require a valid `account_session` cookie (`401 unauthorized` when missing, invalid, expired, or revoked). Return `403 forbidden` when the Account lacks setup authority and `404 not_found` when the Account has not yet deliberately started setup.
+
+        Partially update the authenticated owner's `in_progress` Workspace setup. Omitted sections and omitted fields remain unchanged; explicit `null` clears nullable draft or identity fields (`identity.publicDisplayName`, `identity.designerSlug`, or optional fields inside `firstServiceDraft`). Setting `scheduling.capacitySoftLimit` to `null` disables Capacity overload warnings (`warningsEnabled: false`) while keeping calculations visible; setting an integer `>= 1` enables or replaces the soft limit (`warningsEnabled: true`). Both settings persist across reload, interruption, sign-out, and return.
+
+        Require `expectedSetupRevision` plus at least one mutable field (`currentStep`, `completedSteps`, `identity`, `scheduling`, or `firstServiceDraft`). Reject malformed JSON, empty patches, `expectedSetupRevision`-only patches, empty section objects, unknown fields, caller-supplied read-only or exposure fields (`accountId`, `workspaceId`, `setupRevision`, `status`, `warningsEnabled`, `published`, `workspaceIntakeOpen`, `serviceIntakeOpen`, `profilePublished`, `firstServicePublished`, `firstServiceId`, `completedAt`), duplicate `completedSteps`, and `null` on non-nullable fields with `400 invalid_request`.
+
+        Before mutating any row, enforce: `409 workspace_setup_completed` when setup is already completed (subsequent edits use `PATCH /api/v2/workspace/profile`, `PATCH /api/v2/workspace/default-policy`, and `PATCH /api/v2/workspace/services/{serviceId}`), `409 setup_revision_conflict` with `currentSetupRevision` and authoritative `currentSetup` when `expectedSetupRevision` is stale so newer saved progress is never overwritten, `409 designer_slug_conflict` when `identity.designerSlug` matches another Workspace's current or retired slug without disclosing the owning Workspace, and `409 revision_exhausted` when incrementing `setupRevision` would exceed `9007199254740991`.
+
+        Return `422` using the shared `Problem` schema with JSON Pointers under the request body for correctable domain errors: `invalid_time_zone` (unknown IANA zone or `"Local"`), `invalid_working_hours` (empty array, `endTime <= startTime`, or overlapping periods on the same day), `invalid_capacity_soft_limit` (below 1 or non-integer), `invalid_setup_value` (invalid or `N.A.` ISO 4217 currency, blank display name, invalid slug, invalid turnaround days, negative money, or malformed first-Service draft fields), and M04 Service authoring codes (`currency_mismatch`, `unsupported_lexical_node`, `unsupported_dynamic_field`, `invalid_terms_document`, `invalid_policy_configuration`, `invalid_linked_form_choice`). Rejected saves never mutate state or advance `setupRevision`.
+
+        On success with at least one changed value, commit durably and increment `setupRevision` by 1. A no-op patch matching the currently saved state returns `200` with unchanged `setupRevision` and `updatedAt`. Recompute `readiness` against M03, M04, and M07 on every save. Saving setup never publishes the Profile or Service and never opens Intake. Every response sends `Cache-Control: no-store` and omits `Set-Cookie`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkspaceSetupRequest'
+      responses:
+        '200':
+          description: Updated durable Workspace setup state with recomputed readiness and unchanged no-exposure publication flags.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InProgressWorkspaceSetupState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WorkspaceSetupConflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/setup/complete:
+    post:
+      operationId: completeWorkspaceSetup
+      summary: Idempotently finalize setup and create the first unpublished Service without opening Intake
+      tags: [WorkspaceSetup]
+      security:
+        - accountSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      description: |
+        Enforce cross-site request forgery and same-origin protection first (`403 cross_origin_forbidden` on violation). Require a valid `account_session` cookie (`401 unauthorized` when missing, invalid, expired, or revoked), one UUIDv4 `Idempotency-Key` header (`400 invalid_idempotency_key` when missing, repeated, or malformed), and `expectedSetupRevision`. Reject unknown or exposure fields (`published`, `workspaceIntakeOpen`, `serviceIntakeOpen`, `accountId`, `workspaceId`, `firstServiceId`) with `400 invalid_request`. Return `403 forbidden` when the Account lacks setup authority and `404 not_found` when setup has not been started.
+
+        If setup is already `completed` (retry with the same `Idempotency-Key`, concurrent completion race loser, or repeat call after return), return `200` with `outcome: "existing"` and the exact same `workspaceId`, `firstService.serviceId`, `firstService.serviceRevision`, `setupRevision`, and `completedAt` without creating a second Service or mutating publication or Intake flags. Reuse of the same `Idempotency-Key` with a different `expectedSetupRevision` or operation returns `409 idempotency_key_conflict`.
+
+        While setup is `in_progress`, check `expectedSetupRevision` first and return `409 setup_revision_conflict` with `currentSetupRevision` and authoritative `currentSetup` if stale so newer saved progress is never lost or finalized prematurely. Return `409 revision_exhausted` if incrementing `setupRevision` would exceed `9007199254740991`.
+
+        Re-validate all readiness rules across M03 (explicit `publicDisplayName`, valid globally unique `designerSlug`), M07 (valid IANA `timeZone`, non-empty non-overlapping `workingHours`, `capacitySoftLimit` of `null` or integer `>= 1`), and M04 (all required `CreateWorkspaceServiceRequest` fields present and valid except `serviceIntakeOpen`, which is locked to `false`; matching Workspace currency; valid terms resolution within 40,000 Unicode code points; valid linked form choices). Return `409 designer_slug_conflict` on slug collision without disclosing the owning Workspace, and `422 setup_incomplete` (omitting `errors` because missing fields reside in saved setup state rather than the request body; callers read `readiness.missingFields` from `GET /api/v2/workspace/setup`) or the matching M04/M07 `422` problem code when values are missing or invalid. Rejected completions leave setup `in_progress` and create no Service.
+
+        On first successful completion, atomically commit Workspace settings, create exactly one first Service at `serviceRevision: 1` with `lifecycleState: "draft"`, `published: false`, and `serviceIntakeOpen: false`, keep the Designer Profile `published: false` and `workspaceIntakeOpen: false`, record `firstService.serviceId` stably, set `status: "completed"` and `completedAt`, increment `setupRevision` by 1, and return `200` with `outcome: "completed"`. Setup completion is strictly separate from publishing the Profile (`PATCH /api/v2/workspace/profile`), publishing the Service, or opening Service Intake (`PATCH /api/v2/workspace/services/{serviceId}/storefront`). Every response sends `Cache-Control: no-store` and omits `Set-Cookie`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteWorkspaceSetupRequest'
+      responses:
+        '200':
+          description: Setup completed with one unpublished draft Service and Intake closed, or existing completed state returned idempotently.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceSetupCompleteResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WorkspaceSetupConflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
 components:
   securitySchemes:
     accountSession:
@@ -2024,6 +2221,15 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/CapacityConfirmationProblem'
+    WorkspaceSetupConflict:
+      description: Workspace setup conflicted because `expectedSetupRevision` is stale (returning `currentSetupRevision` and `currentSetup` for recovery), the setup is already completed, a designer slug collides with another Workspace, an `Idempotency-Key` was reused with different input, or `setupRevision` would overflow.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/WorkspaceSetupConflictProblem'
     Unprocessable:
       description: The request was parsed but its values violate domain rules.
       headers:
@@ -5356,3 +5562,561 @@ components:
       $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/UpdateWorkspaceServiceStorefrontRequest'
     PublicDesignerProfile:
       $ref: '../../public-storefront/v2/schemas/public-storefront.schema.json#/$defs/PublicDesignerProfile'
+    WorkspaceSetupStep:
+      type: string
+      enum: [identity, working_hours, capacity, first_service, review]
+      description: Approved five-step resumable personal Workspace setup sequence from M02.1 (#99 Setup B).
+    WorkspaceSetupMissingField:
+      type: string
+      enum:
+        - identity.publicDisplayName
+        - identity.designerSlug
+        - scheduling.timeZone
+        - scheduling.workingHours
+        - scheduling.capacitySoftLimit
+        - firstServiceDraft.slug
+        - firstServiceDraft.name
+        - firstServiceDraft.summary
+        - firstServiceDraft.basePrice
+        - firstServiceDraft.baseEstimatedTurnaroundWorkingDays
+        - firstServiceDraft.addOnGroups
+        - firstServiceDraft.policyConfiguration
+        - firstServiceDraft.serviceAgentGuidance
+        - firstServiceDraft.requestFormConfig
+      description: Canonical field path missing or not yet valid across M03 Profile identity, M07 scheduling, and M04 first-Service authoring.
+    WorkspaceSetupCurrencyCode:
+      $ref: '../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/CurrencyCode'
+    StartWorkspaceSetupRequest:
+      type: object
+      additionalProperties: false
+      maxProperties: 0
+      description: Optional empty request body for deliberate personal Workspace setup start. Rejects caller-supplied identity, Workspace, or publication fields.
+    WorkspaceSetupIdentity:
+      type: object
+      additionalProperties: false
+      required: [publicDisplayName, designerSlug, currency]
+      description: Explicitly authored Workspace identity and currency saved during setup. Never falls back to Account email, legal name, or OAuth subject.
+      properties:
+        publicDisplayName:
+          oneOf:
+            - $ref: '#/components/schemas/PublicDisplayName'
+            - type: 'null'
+        designerSlug:
+          oneOf:
+            - $ref: '#/components/schemas/Slug'
+            - type: 'null'
+        currency:
+          $ref: '#/components/schemas/WorkspaceSetupCurrencyCode'
+    WorkspaceSetupIdentityPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Partial identity update during setup. Omitted fields stay unchanged; explicit null clears publicDisplayName or designerSlug.
+      properties:
+        publicDisplayName:
+          oneOf:
+            - $ref: '#/components/schemas/PublicDisplayName'
+            - type: 'null'
+        designerSlug:
+          oneOf:
+            - $ref: '#/components/schemas/Slug'
+            - type: 'null'
+        currency:
+          $ref: '#/components/schemas/WorkspaceSetupCurrencyCode'
+    WorkspaceSetupScheduling:
+      type: object
+      additionalProperties: false
+      required: [timeZone, workingHours, capacitySoftLimit, warningsEnabled]
+      description: Working Hours and Capacity settings reusing M07 scheduling types. Defaults to Asia/Jakarta, Mon-Fri 09:00-17:00, and capacitySoftLimit 2 (warningsEnabled true). Setting capacitySoftLimit to null disables warnings (warningsEnabled false) while keeping calculations visible.
+      properties:
+        timeZone:
+          $ref: '#/components/schemas/IanaTimeZone'
+        workingHours:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WorkingPeriod'
+        capacitySoftLimit:
+          $ref: '#/components/schemas/CapacitySoftLimit'
+        warningsEnabled:
+          type: boolean
+      if:
+        required: [capacitySoftLimit]
+        properties:
+          capacitySoftLimit:
+            type: 'null'
+      then:
+        properties:
+          warningsEnabled:
+            const: false
+      else:
+        properties:
+          warningsEnabled:
+            const: true
+    WorkspaceSetupSchedulingPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Partial scheduling update during setup. Accepts capacitySoftLimit only; warningsEnabled is derived server-side so contradictory states cannot be submitted.
+      properties:
+        timeZone:
+          $ref: '#/components/schemas/IanaTimeZone'
+        workingHours:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WorkingPeriod'
+        capacitySoftLimit:
+          $ref: '#/components/schemas/CapacitySoftLimit'
+    WorkspaceSetupFirstServiceDraft:
+      type: object
+      additionalProperties: false
+      description: Partial draft mirroring CreateWorkspaceServiceRequest fields (excluding serviceIntakeOpen, which stays false during setup). Omitted fields stay unchanged on PATCH; explicit null clears a field while drafting.
+      properties:
+        slug:
+          oneOf:
+            - $ref: '#/components/schemas/Slug'
+            - type: 'null'
+        name:
+          oneOf:
+            - $ref: '#/components/schemas/ServiceName'
+            - type: 'null'
+        summary:
+          oneOf:
+            - $ref: '#/components/schemas/ServiceSummary'
+            - type: 'null'
+        basePrice:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+        baseEstimatedTurnaroundWorkingDays:
+          oneOf:
+            - $ref: '#/components/schemas/BaseTurnaroundWorkingDays'
+            - type: 'null'
+        addOnGroups:
+          oneOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/AuthorizedAddOnGroup'
+            - type: 'null'
+        policyConfiguration:
+          oneOf:
+            - $ref: '#/components/schemas/ServicePolicyConfiguration'
+            - type: 'null'
+        serviceAgentGuidance:
+          $ref: '#/components/schemas/NullableAgentGuidance'
+        requestFormConfig:
+          oneOf:
+            - $ref: '#/components/schemas/ServiceRequestFormAuthoringConfig'
+            - type: 'null'
+    WorkspaceSetupFirstServiceDraftPatch:
+      allOf:
+        - $ref: '#/components/schemas/WorkspaceSetupFirstServiceDraft'
+        - type: object
+          minProperties: 1
+    WorkspaceSetupReadiness:
+      type: object
+      additionalProperties: false
+      required:
+        - readyToComplete
+        - profileReady
+        - schedulingReady
+        - firstServiceReady
+        - missingFields
+      description: Server-computed setup completion readiness derived from M03 Profile identity, M07 scheduling, and M04 first-Service authoring rules.
+      properties:
+        readyToComplete:
+          type: boolean
+        profileReady:
+          type: boolean
+        schedulingReady:
+          type: boolean
+        firstServiceReady:
+          type: boolean
+        missingFields:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/WorkspaceSetupMissingField'
+      if:
+        required: [readyToComplete]
+        properties:
+          readyToComplete:
+            const: true
+      then:
+        properties:
+          profileReady:
+            const: true
+          schedulingReady:
+            const: true
+          firstServiceReady:
+            const: true
+          missingFields:
+            maxItems: 0
+      else:
+        properties:
+          missingFields:
+            minItems: 1
+    WorkspaceSetupPublicationState:
+      type: object
+      additionalProperties: false
+      required:
+        - profilePublished
+        - workspaceIntakeOpen
+        - firstServicePublished
+        - firstServiceIntakeOpen
+      description: Explicit M03 Profile, Workspace Intake, Service publication, and Service Intake flags kept separate from setup completion.
+      properties:
+        profilePublished:
+          type: boolean
+        workspaceIntakeOpen:
+          type: boolean
+        firstServicePublished:
+          type: boolean
+        firstServiceIntakeOpen:
+          type: boolean
+    WorkspaceSetupNoExposurePublicationState:
+      type: object
+      additionalProperties: false
+      required:
+        - profilePublished
+        - workspaceIntakeOpen
+        - firstServicePublished
+        - firstServiceIntakeOpen
+      description: Strict no-exposure state enforced on initial provisioning and first setup completion. Neither Profile nor Service is published and neither Intake is opened.
+      properties:
+        profilePublished:
+          type: boolean
+          const: false
+        workspaceIntakeOpen:
+          type: boolean
+          const: false
+        firstServicePublished:
+          type: boolean
+          const: false
+        firstServiceIntakeOpen:
+          type: boolean
+          const: false
+    WorkspaceSetupCreatedFirstService:
+      type: object
+      additionalProperties: false
+      required:
+        - serviceId
+        - serviceRevision
+        - canonicalServicePath
+        - lifecycleState
+        - published
+        - serviceIntakeOpen
+      description: Stable identifier and current storefront lifecycle summary for the single first Service created by setup completion.
+      properties:
+        serviceId:
+          $ref: '#/components/schemas/Id'
+        serviceRevision:
+          $ref: '#/components/schemas/Revision'
+        canonicalServicePath:
+          $ref: '#/components/schemas/CanonicalServicePath'
+        lifecycleState:
+          type: string
+          enum: [draft, published, archived]
+        published:
+          type: boolean
+        serviceIntakeOpen:
+          type: boolean
+    NotStartedWorkspaceSetupState:
+      type: object
+      additionalProperties: false
+      required: [status, workspaceProvisioned]
+      description: Returned for an authenticated Account that owns no personal Workspace. The Account remains a Client until starting setup deliberately.
+      properties:
+        status:
+          type: string
+          const: not_started
+        workspaceProvisioned:
+          type: boolean
+          const: false
+    InProgressWorkspaceSetupState:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - workspaceProvisioned
+        - workspaceId
+        - setupRevision
+        - currentStep
+        - completedSteps
+        - identity
+        - scheduling
+        - firstServiceDraft
+        - firstService
+        - readiness
+        - publicationState
+        - updatedAt
+        - completedAt
+      description: Durable resumable setup state for a provisioned personal Workspace before completion.
+      properties:
+        status:
+          type: string
+          const: in_progress
+        workspaceProvisioned:
+          type: boolean
+          const: true
+        workspaceId:
+          $ref: '#/components/schemas/Id'
+        setupRevision:
+          $ref: '#/components/schemas/Revision'
+        currentStep:
+          $ref: '#/components/schemas/WorkspaceSetupStep'
+        completedSteps:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/WorkspaceSetupStep'
+        identity:
+          $ref: '#/components/schemas/WorkspaceSetupIdentity'
+        scheduling:
+          $ref: '#/components/schemas/WorkspaceSetupScheduling'
+        firstServiceDraft:
+          $ref: '#/components/schemas/WorkspaceSetupFirstServiceDraft'
+        firstService:
+          type: 'null'
+        readiness:
+          $ref: '#/components/schemas/WorkspaceSetupReadiness'
+        publicationState:
+          $ref: '#/components/schemas/WorkspaceSetupNoExposurePublicationState'
+        updatedAt:
+          $ref: '#/components/schemas/Timestamp'
+        completedAt:
+          type: 'null'
+    CompletedWorkspaceSetupState:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - workspaceProvisioned
+        - workspaceId
+        - setupRevision
+        - currentStep
+        - completedSteps
+        - identity
+        - scheduling
+        - firstServiceDraft
+        - firstService
+        - readiness
+        - publicationState
+        - updatedAt
+        - completedAt
+      description: Durable completed setup state with stable workspaceId and firstService.serviceId. Readiness is complete; publicationState reflects current M03 flags (all false immediately upon completion).
+      properties:
+        status:
+          type: string
+          const: completed
+        workspaceProvisioned:
+          type: boolean
+          const: true
+        workspaceId:
+          $ref: '#/components/schemas/Id'
+        setupRevision:
+          $ref: '#/components/schemas/Revision'
+        currentStep:
+          $ref: '#/components/schemas/WorkspaceSetupStep'
+        completedSteps:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/WorkspaceSetupStep'
+        identity:
+          $ref: '#/components/schemas/WorkspaceSetupIdentity'
+        scheduling:
+          $ref: '#/components/schemas/WorkspaceSetupScheduling'
+        firstServiceDraft:
+          $ref: '#/components/schemas/WorkspaceSetupFirstServiceDraft'
+        firstService:
+          $ref: '#/components/schemas/WorkspaceSetupCreatedFirstService'
+        readiness:
+          type: object
+          additionalProperties: false
+          required:
+            - readyToComplete
+            - profileReady
+            - schedulingReady
+            - firstServiceReady
+            - missingFields
+          properties:
+            readyToComplete:
+              type: boolean
+              const: true
+            profileReady:
+              type: boolean
+              const: true
+            schedulingReady:
+              type: boolean
+              const: true
+            firstServiceReady:
+              type: boolean
+              const: true
+            missingFields:
+              type: array
+              maxItems: 0
+              items:
+                $ref: '#/components/schemas/WorkspaceSetupMissingField'
+        publicationState:
+          $ref: '#/components/schemas/WorkspaceSetupPublicationState'
+        updatedAt:
+          $ref: '#/components/schemas/Timestamp'
+        completedAt:
+          $ref: '#/components/schemas/Timestamp'
+    WorkspaceSetupState:
+      description: Authenticated Account's personal Workspace setup state.
+      oneOf:
+        - $ref: '#/components/schemas/NotStartedWorkspaceSetupState'
+        - $ref: '#/components/schemas/InProgressWorkspaceSetupState'
+        - $ref: '#/components/schemas/CompletedWorkspaceSetupState'
+    WorkspaceSetupProvisionCreatedResult:
+      type: object
+      additionalProperties: false
+      required: [outcome, setup]
+      description: Result of first deliberate Workspace setup provisioning (HTTP 201). Enforces initial setupRevision 1, default capacitySoftLimit 2 with warningsEnabled true, and all publication and Intake flags off.
+      properties:
+        outcome:
+          type: string
+          const: created
+        setup:
+          allOf:
+            - $ref: '#/components/schemas/InProgressWorkspaceSetupState'
+            - type: object
+              properties:
+                setupRevision:
+                  const: 1
+                scheduling:
+                  type: object
+                  properties:
+                    capacitySoftLimit:
+                      const: 2
+                    warningsEnabled:
+                      const: true
+    WorkspaceSetupProvisionExistingResult:
+      type: object
+      additionalProperties: false
+      required: [outcome, setup]
+      description: Result of an idempotent repeat, retry, or concurrent start when the Account already owns a personal Workspace (HTTP 200).
+      properties:
+        outcome:
+          type: string
+          const: existing
+        setup:
+          oneOf:
+            - $ref: '#/components/schemas/InProgressWorkspaceSetupState'
+            - $ref: '#/components/schemas/CompletedWorkspaceSetupState'
+    UpdateWorkspaceSetupRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedSetupRevision]
+      minProperties: 2
+      description: Partial save request for resumable setup. Requires expectedSetupRevision plus at least one mutable field. Rejects unknown, read-only, or exposure fields.
+      properties:
+        expectedSetupRevision:
+          $ref: '#/components/schemas/Revision'
+        currentStep:
+          $ref: '#/components/schemas/WorkspaceSetupStep'
+        completedSteps:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/WorkspaceSetupStep'
+        identity:
+          $ref: '#/components/schemas/WorkspaceSetupIdentityPatch'
+        scheduling:
+          $ref: '#/components/schemas/WorkspaceSetupSchedulingPatch'
+        firstServiceDraft:
+          $ref: '#/components/schemas/WorkspaceSetupFirstServiceDraftPatch'
+    CompleteWorkspaceSetupRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedSetupRevision]
+      description: Idempotent setup completion request. Rejects publication, Intake, Account, Workspace, or Service identifier overrides.
+      properties:
+        expectedSetupRevision:
+          $ref: '#/components/schemas/Revision'
+    WorkspaceSetupCompleteResult:
+      description: Result of POST /api/v2/workspace/setup/complete. First completion strictly guarantees all publication and Intake flags are false and the created first Service is draft. Idempotent replay returns outcome existing with the same stable IDs without mutating publication or Intake flags.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [outcome, setup]
+          properties:
+            outcome:
+              type: string
+              const: completed
+            setup:
+              allOf:
+                - $ref: '#/components/schemas/CompletedWorkspaceSetupState'
+                - type: object
+                  properties:
+                    publicationState:
+                      $ref: '#/components/schemas/WorkspaceSetupNoExposurePublicationState'
+                    firstService:
+                      type: object
+                      properties:
+                        serviceRevision:
+                          const: 1
+                        lifecycleState:
+                          const: draft
+                        published:
+                          const: false
+                        serviceIntakeOpen:
+                          const: false
+        - type: object
+          additionalProperties: false
+          required: [outcome, setup]
+          properties:
+            outcome:
+              type: string
+              const: existing
+            setup:
+              $ref: '#/components/schemas/CompletedWorkspaceSetupState'
+    SetupRevisionConflictProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+        - currentSetupRevision
+        - currentSetup
+      description: RFC 9457 409 problem returned to the authenticated owner when expectedSetupRevision is stale, carrying currentSetupRevision and authoritative currentSetup for recovery without losing newer saved progress.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 409
+        code:
+          type: string
+          const: setup_revision_conflict
+        detail:
+          type: string
+          minLength: 1
+        currentSetupRevision:
+          $ref: '#/components/schemas/Revision'
+        currentSetup:
+          oneOf:
+            - $ref: '#/components/schemas/InProgressWorkspaceSetupState'
+            - $ref: '#/components/schemas/CompletedWorkspaceSetupState'
+    WorkspaceSetupConflictProblem:
+      description: RFC 9457 409 problem returned by PATCH /api/v2/workspace/setup and POST /api/v2/workspace/setup/complete. Stale expectedSetupRevision returns SetupRevisionConflictProblem with currentSetup for recovery; other 409 conflicts (designer_slug_conflict, workspace_setup_completed, idempotency_key_conflict, revision_exhausted) use the standard Problem shape.
+      oneOf:
+        - $ref: '#/components/schemas/SetupRevisionConflictProblem'
+        - allOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: object
+              properties:
+                status:
+                  const: 409
+                code:
+                  not:
+                    const: setup_revision_conflict
