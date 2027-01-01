@@ -27,7 +27,8 @@
     },
     "ProposalDeclineDecision": {
       "type": "string",
-      "enum": ["Decline", "RequestChanges"]
+      "enum": ["Decline", "RequestChanges"],
+      "description": "PascalCase projection value matching HTTP v1. Translates from proposal/v2 ProposalDeclineSummary.decision: \"decline\" -> \"Decline\", \"request_changes\" -> \"RequestChanges\"."
     },
     "HoldStatus": {
       "type": "string",
@@ -542,6 +543,7 @@
         "items": {
           "type": "array",
           "maxItems": 50,
+          "description": "Enforces the global 50-item ceiling. Standard JSON Schema Draft 2020-12 cannot compare array length to sibling page.limit without unrolling 50 branches; callers enforce items.length <= page.limit in conformance checks.",
           "items": { "$ref": "#/$defs/ClientDashboardItem" }
         },
         "page": { "$ref": "#/$defs/PaginationMeta" },
@@ -1193,6 +1195,7 @@
         "items": {
           "type": "array",
           "maxItems": 50,
+          "description": "Enforces the global 50-item ceiling. Standard JSON Schema Draft 2020-12 cannot compare array length to sibling page.limit without unrolling 50 branches; callers enforce items.length <= page.limit in conformance checks.",
           "items": { "$ref": "#/$defs/InboxItem" }
         },
         "page": { "$ref": "#/$defs/PaginationMeta" },
