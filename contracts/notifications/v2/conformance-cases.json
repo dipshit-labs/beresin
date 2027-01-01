@@ -1113,6 +1113,16 @@
       }
     },
     {
+      "label": "incomplete cursor_expired problem rejected by NotificationProblem",
+      "schema": "NotificationProblem",
+      "payload": {
+        "type": "about:blank",
+        "title": "Expired",
+        "status": 410,
+        "code": "cursor_expired"
+      }
+    },
+    {
       "label": "thread group unreadCount 0 with highestUnreadClass rejected",
       "schema": "NotificationThreadGroup",
       "payload": {

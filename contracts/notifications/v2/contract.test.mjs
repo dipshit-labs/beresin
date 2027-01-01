@@ -127,10 +127,9 @@ function checkCatchUpOrder(events) {
     if (i > 0) {
       const prev = events[i - 1]
       if (prev.eventId !== event.eventId) {
-        assert.equal(
-          event.sequence,
-          prev.sequence + 1,
-          `Gap or regression between seq ${prev.sequence} and ${event.sequence}`,
+        assert.ok(
+          event.sequence > prev.sequence,
+          `Non-increasing sequence between seq ${prev.sequence} and ${event.sequence}`,
         )
       }
     }
@@ -196,6 +195,7 @@ test('3. Accepted payloads validate strictly with zero forbidden private fields'
   assertValid('MarkReadResponse', accepted.markReadResponse)
   assertValid('TimelineResponse', accepted.timelineSnapshotResponse)
   assertValid('CursorExpiredProblem', accepted.cursorExpiredProblem)
+  assertValid('NotificationProblem', accepted.cursorExpiredProblem)
   assertValid('NotificationProblem', accepted.deniedRecipientProblem)
   assertValid('NotificationProblem', accepted.unauthorizedProblem)
   assertValid('NotificationProblem', accepted.scopeMismatchProblem)
@@ -268,11 +268,16 @@ test('6. Rejected payloads fail their target schema definitions', () => {
   }
 })
 
-test('7. Semantic invariants reject gaps, mutated duplicates, and cross-scope aggregates', () => {
+test('7. Semantic invariants allow filtered gaps and reject non-increasing sequences, mutated duplicates, and cross-scope aggregates', () => {
   const [first, second] = conformance.accepted.clientCatchUpResponse.events
+  assert.doesNotThrow(() => checkCatchUpOrder([first, { ...second, sequence: first.sequence + 2 }]))
   assert.throws(
-    () => checkCatchUpOrder([first, { ...second, sequence: first.sequence + 3 }]),
-    /Gap or regression/,
+    () => checkCatchUpOrder([first, { ...second, sequence: first.sequence }]),
+    /Non-increasing sequence/,
+  )
+  assert.throws(
+    () => checkCatchUpOrder([first, { ...second, sequence: first.sequence - 1 }]),
+    /Non-increasing sequence/,
   )
   assert.throws(
     () => checkCatchUpOrder([first, { ...first, summary: 'Mutated duplicate' }]),

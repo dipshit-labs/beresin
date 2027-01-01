@@ -130,7 +130,7 @@
       "minLength": 16,
       "maxLength": 512,
       "pattern": "^[A-Za-z0-9_-]+$",
-      "description": "Proposed base64url opaque cursor signed by Go and bound to recipient accountId, roleScope, optional workspaceId, and monotonic sequence."
+      "description": "Proposed base64url opaque cursor signed by Go and bound to recipient accountId, roleScope, optional workspaceId, and monotonic sequence. Pagination cursors (nextCursor) also encode the pinned snapshotSequence and page boundary keyset."
     },
     "ThreadKey": {
       "type": "string",
@@ -518,6 +518,7 @@
       "else": { "required": ["highestUnreadClass"], "properties": { "highestUnreadClass": true } }
     },
     "EventCatchUpResponse": {
+      "description": "Ordered Timeline-only catch-up response. Events do not carry notification read or readAt state; on reconnect (even with a valid cursor), clients open the stream while buffering live frames, refresh GET /notifications, and reconcile buffered and subsequent notification frames monotonically.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -550,6 +551,7 @@
       "else": { "properties": { "workspaceId": false } }
     },
     "TimelineResponse": {
+      "description": "Paginated committed Activity Timeline pinned to snapshotCursor. Pass nextCursor as afterCursor on subsequent pages to keep membership and order stable at that snapshot.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -591,6 +593,7 @@
       ]
     },
     "NotificationsListResponse": {
+      "description": "Paginated grouped notifications pinned to snapshotCursor. Pass nextCursor as afterCursor on subsequent pages to freeze group membership, latestEventAt, and sort order at that snapshot. Reconcile buffered and subsequent live notification frames monotonically onto the refreshed list.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -714,6 +717,7 @@
         },
         {
           "type": "object",
+          "description": "Delivers new notifications and live cross-tab read-state updates (read: true with readAt) for monotonic reconciliation.",
           "additionalProperties": false,
           "required": ["frame", "id", "data"],
           "properties": {
@@ -794,16 +798,23 @@
       ]
     },
     "NotificationProblem": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "title", "status", "code"],
-      "properties": {
-        "type": { "type": "string", "format": "uri-reference" },
-        "title": { "type": "string", "minLength": 1 },
-        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
-        "code": { "$ref": "#/$defs/ProblemCode" },
-        "detail": { "type": "string" }
-      }
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title", "status", "code"],
+          "properties": {
+            "type": { "type": "string", "format": "uri-reference" },
+            "title": { "type": "string", "minLength": 1 },
+            "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+            "code": {
+              "allOf": [{ "$ref": "#/$defs/ProblemCode" }, { "not": { "const": "cursor_expired" } }]
+            },
+            "detail": { "type": "string" }
+          }
+        },
+        { "$ref": "#/$defs/CursorExpiredProblem" }
+      ]
     },
     "CursorExpiredProblem": {
       "type": "object",
