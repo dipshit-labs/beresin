@@ -547,7 +547,13 @@
       "expect": {
         "httpStatus": 200,
         "projection": "client",
-        "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602"
+        "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "availableActions": {
+          "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602",
+          "canAcceptProposal": true,
+          "canDeclineProposal": true,
+          "canRequestChanges": true
+        }
       }
     },
     {
@@ -568,7 +574,13 @@
       "expect": {
         "httpStatus": 200,
         "projection": "client",
-        "actionableProposalVersionId": null
+        "actionableProposalVersionId": null,
+        "availableActions": {
+          "actionableProposalVersionId": null,
+          "canAcceptProposal": false,
+          "canDeclineProposal": false,
+          "canRequestChanges": false
+        }
       }
     },
     {
@@ -1195,6 +1207,35 @@
         "code": "proposal_version_not_actionable",
         "agreementCount": 0,
         "projectCount": 0
+      }
+    },
+    {
+      "name": "dated_read_without_matching_active_hold_allows_decline_only",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401"
+      },
+      "state": "open_dated_missing_hold_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "projection": "client",
+        "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "availableActions": {
+          "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602",
+          "canAcceptProposal": false,
+          "canDeclineProposal": true,
+          "canRequestChanges": true
+        }
       }
     },
     {
