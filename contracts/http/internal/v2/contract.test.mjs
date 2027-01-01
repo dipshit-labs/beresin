@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 // oxlint-disable-next-line vitest/no-import-node-test -- The contract check runs directly on Node.js.
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 const redocly = fileURLToPath(import.meta.resolve('@redocly/cli/bin/cli.js'))
 
@@ -1025,6 +1026,31 @@ test('internal Vision inspection operations enforce scoped access, format rules,
     return { body, failureCode: 'ToolFailed', status: 422 }
   }
 
+  const staleRunInput = () => ({
+    body: { type: 'about:blank', code: 'stale_run_input', status: 409, title: 'Conflict' },
+    failureCode: 'StaleInput',
+    status: 409,
+  })
+
+  const issueHandle = (req, contentType, nowMs) => {
+    handleSeq += 1
+    const handleId = `80000000-0000-4000-8000-${String(handleSeq).padStart(12, '0')}`
+    const expiresAtMs = nowMs + 60_000
+    const expiresAt = new Date(expiresAtMs).toISOString()
+    handles.set(handleId, {
+      commandId: req.commandId,
+      commissionId: req.input.commissionId,
+      contentType,
+      expiresAtMs,
+      inspectionId: req.inspectionId,
+      purpose: req.purpose,
+      runId: req.input.runId,
+      source: req.source,
+      workspaceId: req.input.workspaceId,
+    })
+    return { accessHandle: { expiresAt, handleId }, expiresAtMs }
+  }
+
   const matchesSourceAndPurpose = (record, req) =>
     record.source.id === req.source.id &&
     record.source.revision === req.source.revision &&
@@ -1033,13 +1059,22 @@ test('internal Vision inspection operations enforce scoped access, format rules,
   const hasAuthorizedScope = (run, file, req) =>
     Boolean(run) &&
     run.mode === req.mode &&
-    JSON.stringify(run.input) === JSON.stringify(req.input) &&
+    isDeepStrictEqual(run.input, req.input) &&
     Boolean(file) &&
     file.workspaceId === req.input.workspaceId &&
     file.commissionId === req.input.commissionId &&
     file.revision === req.source.revision
 
-  const resolveReuseOrReplay = (run, req) => {
+  const resolveReuseOrReplay = (run, file, req, nowMs) => {
+    const existing = run.slots.get(req.inspectionId)
+    if (existing && !matchesSourceAndPurpose(existing, req)) {
+      return unprocessableVision(
+        'purpose_mismatch',
+        '/purpose',
+        'Redelivered inspectionId does not match original source and purpose.',
+      )
+    }
+
     if (req.reuseFromInspectionId) {
       const prior = observations.get(req.reuseFromInspectionId)
       if (!matchesSourceAndPurpose(prior, req)) {
@@ -1066,17 +1101,18 @@ test('internal Vision inspection operations enforce scoped access, format rules,
       return { body, status: 200 }
     }
 
-    const existing = run.slots.get(req.inspectionId)
     if (!existing) return null
-    if (!matchesSourceAndPurpose(existing, req)) {
-      return unprocessableVision(
-        'purpose_mismatch',
-        '/purpose',
-        'Redelivered inspectionId does not match original source and purpose.',
-      )
+    if (nowMs > existing.handleExpiresAtMs) {
+      const issued = issueHandle(req, file.contentType, nowMs)
+      existing.response = { ...existing.response, accessHandle: issued.accessHandle }
+      existing.handleExpiresAtMs = issued.expiresAtMs
     }
-    assert.ok(validateAuthRes(existing.response))
-    return { body: existing.response, status: 200 }
+    const body = {
+      ...existing.response,
+      inspectionsUsed: run.slots.size,
+    }
+    assert.ok(validateAuthRes(body))
+    return { body, status: 200 }
   }
 
   const authorize = (req, { unavailable = false, generation = 1, nowMs = 1000 } = {}) => {
@@ -1112,13 +1148,7 @@ test('internal Vision inspection operations enforce scoped access, format rules,
         return denyVisionAccess()
       }
     }
-    if (!run.active || run.fixtureGeneration !== generation) {
-      return {
-        body: { type: 'about:blank', code: 'stale_run_input', status: 409, title: 'Conflict' },
-        failureCode: 'StaleInput',
-        status: 409,
-      }
-    }
+    if (!run.active || run.fixtureGeneration !== generation) return staleRunInput()
     if (!allowedTypes.has(file.contentType)) {
       return unprocessableVision(
         'unsupported_image_format',
@@ -1133,7 +1163,7 @@ test('internal Vision inspection operations enforce scoped access, format rules,
         'Region coordinates must satisfy left < right and top < bottom in [0, 1].',
       )
     }
-    const reusedOrReplayed = resolveReuseOrReplay(run, req)
+    const reusedOrReplayed = resolveReuseOrReplay(run, file, req, nowMs)
     if (reusedOrReplayed) return reusedOrReplayed
 
     if (run.slots.size >= 3) {
@@ -1147,19 +1177,7 @@ test('internal Vision inspection operations enforce scoped access, format rules,
       return { body, failureCode: 'ToolFailed', status: 429 }
     }
 
-    handleSeq += 1
-    const handleId = `80000000-0000-4000-8000-${String(handleSeq).padStart(12, '0')}`
-    const expiresAtMs = nowMs + 60_000
-    const expiresAt = new Date(expiresAtMs).toISOString()
-    handles.set(handleId, {
-      commandId: req.commandId,
-      contentType: file.contentType,
-      expiresAtMs,
-      inspectionId: req.inspectionId,
-      purpose: req.purpose,
-      runId: req.input.runId,
-      source: req.source,
-    })
+    const issued = issueHandle(req, file.contentType, nowMs)
     const response = {
       contentType: file.contentType,
       disposition: 'Authorized',
@@ -1168,35 +1186,46 @@ test('internal Vision inspection operations enforce scoped access, format rules,
       purpose: req.purpose,
       source: req.source,
       ...(req.region ? { region: req.region } : {}),
-      accessHandle: { expiresAt, handleId },
+      accessHandle: issued.accessHandle,
       inspectionLimit: 3,
       inspectionsUsed: run.slots.size + 1,
     }
     assert.ok(validateAuthRes(response))
-    run.slots.set(req.inspectionId, { purpose: req.purpose, response, source: req.source })
+    run.slots.set(req.inspectionId, {
+      handleExpiresAtMs: issued.expiresAtMs,
+      purpose: req.purpose,
+      response,
+      source: req.source,
+    })
     return { body: response, status: 200 }
   }
 
-  const readContent = (req, nowMs = 2000) => {
+  const readContent = (req, nowMs = 2000, { generation = 1 } = {}) => {
     assert.ok(validateContentReq(req))
+    const run = runs.get(`${req.commandId}:${req.input.runId}`)
+    const file = files.get(req.source.id)
+    if (!hasAuthorizedScope(run, file, req)) return denyVisionAccess()
+    if (!run.active || run.fixtureGeneration !== generation) return staleRunInput()
     const handle = handles.get(req.handleId)
     if (
       !handle ||
       nowMs > handle.expiresAtMs ||
       handle.commandId !== req.commandId ||
       handle.runId !== req.input.runId ||
+      handle.workspaceId !== req.input.workspaceId ||
+      handle.commissionId !== req.input.commissionId ||
       handle.inspectionId !== req.inspectionId ||
-      JSON.stringify(handle.source) !== JSON.stringify(req.source) ||
+      !isDeepStrictEqual(handle.source, req.source) ||
       handle.purpose !== req.purpose
     ) {
-      const body = {
-        type: 'about:blank',
-        code: 'vision_access_denied',
-        status: 403,
-        title: 'Forbidden',
-      }
-      assert.ok(validateAccessDenied(body))
-      return { body, failureCode: 'AuthorizationDenied', status: 403 }
+      return denyVisionAccess()
+    }
+    if (!allowedTypes.has(handle.contentType)) {
+      return unprocessableVision(
+        'unsupported_image_format',
+        '/contentType',
+        'Only PNG, JPEG and WebP images are supported.',
+      )
     }
     return {
       cacheControl: 'no-store',
@@ -1206,18 +1235,54 @@ test('internal Vision inspection operations enforce scoped access, format rules,
     }
   }
 
-  const recordObservation = req => {
+  const recordObservation = (req, { generation = 1 } = {}) => {
     assert.ok(validateObsReq(req))
+    const run = runs.get(`${req.commandId}:${req.input.runId}`)
+    const file = files.get(req.source.id)
+    const reservation = run?.slots.get(req.inspectionId)
+    const existingObservation = observations.get(req.inspectionId)
+    if (
+      !hasAuthorizedScope(run, file, req) ||
+      !reservation ||
+      (existingObservation &&
+        (existingObservation.workspaceId !== req.input.workspaceId ||
+          existingObservation.commissionId !== req.input.commissionId))
+    ) {
+      return denyVisionAccess()
+    }
+    if (!run.active || run.fixtureGeneration !== generation) return staleRunInput()
+    if (!allowedTypes.has(req.contentType) || req.contentType !== file.contentType) {
+      return unprocessableVision(
+        'unsupported_image_format',
+        '/contentType',
+        'Only PNG, JPEG and WebP images are supported.',
+      )
+    }
     if (!isValidOrderedImageRegion(req.region)) {
-      const body = {
-        type: 'about:blank',
-        code: 'invalid_image_region',
-        errors: [{ message: 'Invalid image region.', pointer: '/region' }],
-        status: 422,
-        title: 'Unprocessable Content',
+      return unprocessableVision('invalid_image_region', '/region', 'Invalid image region.')
+    }
+    for (const [index, observation] of req.evidence.observations.entries()) {
+      if (!isValidOrderedImageRegion(observation.region)) {
+        return unprocessableVision(
+          'invalid_image_region',
+          `/evidence/observations/${index}/region`,
+          'Invalid observation image region.',
+        )
       }
-      assert.ok(validateUnprocessable(body))
-      return { body, status: 422 }
+    }
+    if (!matchesSourceAndPurpose(reservation, req)) {
+      return unprocessableVision(
+        'purpose_mismatch',
+        '/purpose',
+        'Observation does not match reserved source, revision, and purpose.',
+      )
+    }
+    if (existingObservation && !matchesSourceAndPurpose(existingObservation, req)) {
+      return unprocessableVision(
+        'purpose_mismatch',
+        '/purpose',
+        'Changed revision or purpose cannot overwrite prior observations.',
+      )
     }
     const res = {
       contentType: req.contentType,
@@ -1554,9 +1619,336 @@ test('internal Vision inspection operations enforce scoped access, format rules,
     }),
   )
 
-  // Verify stale run rejection after cancellation/retirement.
+  // Independently constructed request objects with reordered keys are equivalent JSON values.
+  const reverseObjectKeys = value => {
+    if (Array.isArray(value)) return value.map(reverseObjectKeys)
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value)
+          .reverse()
+          .map(([key, entry]) => [key, reverseObjectKeys(entry)]),
+      )
+    }
+    return value
+  }
+  const reorderedRunInput = reverseObjectKeys(runInput)
+  const reorderedSource = reverseObjectKeys(first.body.source)
+  assert.notEqual(JSON.stringify(reorderedRunInput), JSON.stringify(runInput))
+  assert.notEqual(JSON.stringify(reorderedSource), JSON.stringify(first.body.source))
+
+  // Replaying the first reservation after 3 allocations reports the current run total (3),
+  // keeps the unexpired handle unchanged, and does not consume a slot.
+  const replayFirstUnexpired = authorize(
+    makeReq({ input: reorderedRunInput, source: reorderedSource }),
+    { nowMs: 10_000 },
+  )
+  assert.equal(replayFirstUnexpired.status, 200)
+  assert.equal(replayFirstUnexpired.body.inspectionsUsed, 3)
+  assert.equal(replayFirstUnexpired.body.accessHandle.handleId, first.body.accessHandle.handleId)
+  assert.equal(replayFirstUnexpired.body.accessHandle.expiresAt, first.body.accessHandle.expiresAt)
+  assert.equal(runs.get(`${commandId}:${runId}`).slots.size, 3)
+
+  const reorderedContentOk = readContent(
+    {
+      commandId,
+      handleId: first.body.accessHandle.handleId,
+      input: reorderedRunInput,
+      inspectionId: first.body.inspectionId,
+      mode: 'CommissionAgent',
+      purpose: first.body.purpose,
+      schemaVersion: 2,
+      source: reorderedSource,
+    },
+    10_000,
+  )
+  assert.equal(reorderedContentOk.status, 200)
+
+  // Content read rejects a changed workspaceId binding with 403 even with a valid handle.
+  const changedWorkspaceContent = readContent(
+    {
+      commandId,
+      handleId: first.body.accessHandle.handleId,
+      input: { ...runInput, workspaceId: '20000000-0000-4000-8000-000000000999' },
+      inspectionId: first.body.inspectionId,
+      mode: 'CommissionAgent',
+      purpose: first.body.purpose,
+      schemaVersion: 2,
+      source: first.body.source,
+    },
+    10_000,
+  )
+  assert.equal(changedWorkspaceContent.status, 403)
+  assert.equal(changedWorkspaceContent.body.code, 'vision_access_denied')
+
+  // Replaying an existing reservation after handle expiry reissues a fresh handle without spending a slot.
+  const replayFirstExpired = authorize(makeReq(), { nowMs: 65_000 })
+  assert.equal(replayFirstExpired.status, 200)
+  assert.equal(replayFirstExpired.body.inspectionsUsed, 3)
+  assert.equal(runs.get(`${commandId}:${runId}`).slots.size, 3)
+  assert.notEqual(replayFirstExpired.body.accessHandle.handleId, first.body.accessHandle.handleId)
+
+  const oldHandleStillExpired = readContent(
+    {
+      commandId,
+      handleId: first.body.accessHandle.handleId,
+      input: runInput,
+      inspectionId: first.body.inspectionId,
+      mode: 'CommissionAgent',
+      purpose: first.body.purpose,
+      schemaVersion: 2,
+      source: first.body.source,
+    },
+    65_000,
+  )
+  assert.equal(oldHandleStillExpired.status, 403)
+  assert.equal(oldHandleStillExpired.body.code, 'vision_access_denied')
+
+  const reissuedHandleOk = readContent(
+    {
+      commandId,
+      handleId: replayFirstExpired.body.accessHandle.handleId,
+      input: runInput,
+      inspectionId: first.body.inspectionId,
+      mode: 'CommissionAgent',
+      purpose: first.body.purpose,
+      schemaVersion: 2,
+      source: first.body.source,
+    },
+    66_000,
+  )
+  assert.equal(reissuedHandleOk.status, 200)
+
+  const reissuedHandleExpired = readContent(
+    {
+      commandId,
+      handleId: replayFirstExpired.body.accessHandle.handleId,
+      input: runInput,
+      inspectionId: first.body.inspectionId,
+      mode: 'CommissionAgent',
+      purpose: first.body.purpose,
+      schemaVersion: 2,
+      source: first.body.source,
+    },
+    126_000,
+  )
+  assert.equal(reissuedHandleExpired.status, 403)
+
+  const replayReissuedUnexpired = authorize(makeReq(), { nowMs: 70_000 })
+  assert.equal(replayReissuedUnexpired.status, 200)
+  assert.equal(
+    replayReissuedUnexpired.body.accessHandle.handleId,
+    replayFirstExpired.body.accessHandle.handleId,
+  )
+  assert.equal(
+    replayReissuedUnexpired.body.accessHandle.expiresAt,
+    replayFirstExpired.body.accessHandle.expiresAt,
+  )
+
+  // Existing reservation purpose mismatch is enforced even when reuseFromInspectionId is set.
+  const reserveA = authorize(
+    makeReq({
+      commandId: replyCommandId,
+      input: replyRunInput,
+      inspectionId: '70000000-0000-4000-8000-000000000431',
+      purpose: 'Purpose P on file 1.',
+      source: { id: fileId1, kind: 'File', revision: 1 },
+    }),
+  )
+  const reserveB = authorize(
+    makeReq({
+      commandId: replyCommandId,
+      input: replyRunInput,
+      inspectionId: '70000000-0000-4000-8000-000000000432',
+      purpose: 'Purpose Q on file 1.',
+      source: { id: fileId1, kind: 'File', revision: 1 },
+    }),
+  )
+  assert.equal(reserveA.status, 200)
+  assert.equal(reserveB.status, 200)
+
+  const recordB = recordObservation({
+    commandId: replyCommandId,
+    contentType: 'image/png',
+    input: replyRunInput,
+    inspectionId: reserveB.body.inspectionId,
+    mode: 'CommissionAgent',
+    origin: reserveB.body.origin,
+    purpose: reserveB.body.purpose,
+    schemaVersion: 2,
+    source: reserveB.body.source,
+    evidence: {
+      businessAuthority: 'None',
+      embeddedInstructionDetected: false,
+      evidenceKind: 'ImageObservation',
+      observations: [],
+      trustLevel: 'UntrustedReferenceEvidence',
+      unknowns: [],
+    },
+  })
+  assert.equal(recordB.status, 200)
+
+  const repurposeViaReuse = authorize(
+    makeReq({
+      commandId: replyCommandId,
+      input: replyRunInput,
+      inspectionId: reserveA.body.inspectionId,
+      purpose: reserveB.body.purpose,
+      reuseFromInspectionId: reserveB.body.inspectionId,
+      source: reserveB.body.source,
+    }),
+  )
+  assert.equal(repurposeViaReuse.status, 422)
+  assert.equal(repurposeViaReuse.body.code, 'purpose_mismatch')
+  assert.equal(repurposeViaReuse.body.evidence, undefined)
+  assert.equal(runs.get(`${replyCommandId}:${replyRunId}`).slots.size, 2)
+
+  // Nested observation region ordering is validated before storing any record.
+  const invertedNestedRegion = recordObservation({
+    commandId: replyCommandId,
+    contentType: 'image/png',
+    input: replyRunInput,
+    inspectionId: reserveA.body.inspectionId,
+    mode: 'CommissionAgent',
+    origin: reserveA.body.origin,
+    purpose: reserveA.body.purpose,
+    schemaVersion: 2,
+    source: reserveA.body.source,
+    evidence: {
+      businessAuthority: 'None',
+      embeddedInstructionDetected: false,
+      evidenceKind: 'ImageObservation',
+      trustLevel: 'UntrustedReferenceEvidence',
+      unknowns: [],
+      observations: [
+        {
+          certainty: 'Observed',
+          evidenceClass: 'Observation',
+          observationId: '90000000-0000-4000-8000-000000000431',
+          region: { bottom: 0.5, kind: 'FileRegion', left: 0.95, right: 0.05, top: 0.1 },
+          text: 'Inverted nested region must be rejected.',
+        },
+      ],
+    },
+  })
+  assert.equal(invertedNestedRegion.status, 422)
+  assert.equal(invertedNestedRegion.body.code, 'invalid_image_region')
+  assert.equal(observations.has(reserveA.body.inspectionId), false)
+
+  // Observation writes reject unauthorized IDs, foreign IDs, and purpose mismatches without overwriting prior records.
+  const unreservedWrite = recordObservation({
+    commandId,
+    contentType: 'image/png',
+    input: runInput,
+    inspectionId: '70000000-0000-4000-8000-000000000499',
+    mode: 'CommissionAgent',
+    origin: 'ModelSelected',
+    purpose: 'Never authorized inspection.',
+    schemaVersion: 2,
+    source: { id: fileId1, kind: 'File', revision: 1 },
+    evidence: {
+      businessAuthority: 'None',
+      embeddedInstructionDetected: false,
+      evidenceKind: 'ImageObservation',
+      observations: [],
+      trustLevel: 'UntrustedReferenceEvidence',
+      unknowns: [],
+    },
+  })
+  assert.equal(unreservedWrite.status, 403)
+  assert.equal(unreservedWrite.body.code, 'vision_access_denied')
+  assert.equal(observations.has('70000000-0000-4000-8000-000000000499'), false)
+
+  const originalFirstObs = structuredClone(observations.get(first.body.inspectionId))
+  const changedPurposeWrite = recordObservation({
+    commandId,
+    contentType: 'image/png',
+    input: runInput,
+    inspectionId: first.body.inspectionId,
+    mode: 'CommissionAgent',
+    origin: first.body.origin,
+    purpose: 'Changed purpose must not overwrite.',
+    schemaVersion: 2,
+    source: first.body.source,
+    evidence: {
+      businessAuthority: 'None',
+      embeddedInstructionDetected: false,
+      evidenceKind: 'ImageObservation',
+      observations: [],
+      trustLevel: 'UntrustedReferenceEvidence',
+      unknowns: [],
+    },
+  })
+  assert.equal(changedPurposeWrite.status, 422)
+  assert.equal(changedPurposeWrite.body.code, 'purpose_mismatch')
+  assert.deepStrictEqual(observations.get(first.body.inspectionId), originalFirstObs)
+
+  const foreignObsId = '70000000-0000-4000-8000-000000000501'
+  const originalForeignObs = structuredClone(observations.get(foreignObsId))
+  const foreignOverwrite = recordObservation({
+    commandId,
+    contentType: 'image/png',
+    input: runInput,
+    inspectionId: foreignObsId,
+    mode: 'CommissionAgent',
+    origin: 'ModelSelected',
+    purpose: 'Foreign commission observation.',
+    schemaVersion: 2,
+    source: { id: fileId1, kind: 'File', revision: 1 },
+    evidence: {
+      businessAuthority: 'None',
+      embeddedInstructionDetected: false,
+      evidenceKind: 'ImageObservation',
+      observations: [],
+      trustLevel: 'UntrustedReferenceEvidence',
+      unknowns: [],
+    },
+  })
+  assert.equal(foreignOverwrite.status, 403)
+  assert.equal(foreignOverwrite.body.code, 'vision_access_denied')
+  assert.deepStrictEqual(observations.get(foreignObsId), originalForeignObs)
+
+  // Verify stale run rejection after cancellation/retirement across authorize, content, and observation writes.
   runs.get(`${commandId}:${runId}`).active = false
   const staleRunRes = authorize(makeReq({ inspectionId: '70000000-0000-4000-8000-000000000420' }))
   assert.equal(staleRunRes.status, 409)
   assert.equal(staleRunRes.body.code, 'stale_run_input')
+
+  const staleContentRes = readContent(
+    {
+      commandId,
+      handleId: replayFirstExpired.body.accessHandle.handleId,
+      input: runInput,
+      inspectionId: first.body.inspectionId,
+      mode: 'CommissionAgent',
+      purpose: first.body.purpose,
+      schemaVersion: 2,
+      source: first.body.source,
+    },
+    70_000,
+  )
+  assert.equal(staleContentRes.status, 409)
+  assert.equal(staleContentRes.body.code, 'stale_run_input')
+
+  const staleObservationRes = recordObservation({
+    commandId,
+    contentType: 'image/png',
+    input: runInput,
+    inspectionId: first.body.inspectionId,
+    mode: 'CommissionAgent',
+    origin: first.body.origin,
+    purpose: first.body.purpose,
+    schemaVersion: 2,
+    source: first.body.source,
+    evidence: {
+      businessAuthority: 'None',
+      embeddedInstructionDetected: false,
+      evidenceKind: 'ImageObservation',
+      observations: [],
+      trustLevel: 'UntrustedReferenceEvidence',
+      unknowns: [],
+    },
+  })
+  assert.equal(staleObservationRes.status, 409)
+  assert.equal(staleObservationRes.body.code, 'stale_run_input')
+  assert.deepStrictEqual(observations.get(first.body.inspectionId), originalFirstObs)
 })
