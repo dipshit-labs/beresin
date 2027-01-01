@@ -29,6 +29,8 @@ tags:
     description: Scoped read-only deterministic Quote calculations for one active Analysis Run.
   - name: Scheduling
     description: Scoped read-only deterministic scheduling feasibility and peak Capacity calculations for one active Analysis Run.
+  - name: Vision
+    description: Scoped on-demand reference image inspection and evidence access for one active Analysis Run.
 paths:
   /analysis-runs/brief-evidence:
     post:
@@ -189,6 +191,159 @@ paths:
           $ref: '#/components/responses/Unavailable'
         default:
           $ref: '#/components/responses/Unexpected'
+  /analysis-runs/vision-inspections:
+    post:
+      operationId: authorizeVisionInspection
+      summary: Authorize one scoped reference image inspection or authorized reuse for an active Analysis Run
+      tags: [Vision]
+      security:
+        - workerBearer: []
+      description: |
+        Authorize on-demand inspection of one relevant reference image, or authorize reuse of an existing recorded observation, for an active Commission Agent Analysis Run under ADR 0006. This operation is private to the worker over private HTTPS and must stay off the public web proxy.
+
+        Go owns authentication, authorization, exact file revision binding, MIME verification, short-lived opaque access handles, and the atomic per-run inspection counter. The worker derives `commandId`, `mode` and `input` from the validated `AnalyzeCommission` command in trusted Mastra `RequestContext`, never from model arguments or thread IDs. Model arguments may select a relevant authorized file reference, origin, purpose and optional normalized image region only.
+
+        Go enforces these checks in order on every call:
+
+        1. **Worker authentication.** Go validates the dedicated per-environment Bearer credential and returns `401 worker_authentication_required` with `WWW-Authenticate: Bearer` on failure.
+        2. **Wire shape.** Go validates `schemaVersion: 2`, required fields, `mode: CommissionAgent`, `source` narrowed to `kind: File` with an explicit positive `revision`, `origin`, non-blank `purpose`, and optional `region` reusing `FileRegion` without `page`. Go rejects signed storage URLs, credentials, Point Annotation fields, `page` on images, coordinates outside `[0, 1]`, and extra properties with `400 invalid_request`.
+        3. **Immutable invocation binding and file authorization.** Go verifies that `commandId` and `input.runId` belong to the same committed `AnalyzeCommission` invocation with persisted mode `CommissionAgent`, that `workspaceId`, `commissionId`, `serviceId`, `serviceRevision` and the full ordered `RunInput` match that invocation, that `source.id` is an authorized Brief attachment for the bound Commission, and that `source.revision` equals the exact authorized file revision. If `reuseFromInspectionId` is present, Go also verifies that the referenced record belongs to the bound Workspace and Commission. Go returns uniform non-disclosing `403 vision_access_denied` for any mismatch, foreign Workspace or Commission, wrong mode, unauthorized file ID, cross-Commission reuse attempt, or wrong revision. Go never falls back to a newer file revision.
+        4. **Active run and freshness.** Under a PostgreSQL lock serialized with fixture resets, Go verifies that `input.runId` is still active and that the committed `RunInput`, `deployment` and `fixture_generation` have not been superseded, cancelled, completed, failed or retired. Go returns non-disclosing `409 stale_run_input` when stale or retired.
+        5. **Format, region and purpose validation.** Only `image/png`, `image/jpeg` and `image/webp` images are inspectable. PDF remains a valid Brief upload under HTTP v2 `BriefUploadRequest` and is rejected here with `422 unsupported_image_format`, as are all other MIME types. Go verifies any supplied `region` has `0 <= left < right <= 1` and `0 <= top < bottom <= 1` with no `page`, returning `422 invalid_image_region` otherwise. If `inspectionId` was already reserved in this run with a different `source.id`, `source.revision` or `purpose`, or if `reuseFromInspectionId` references an authorized record whose `source.id`, `source.revision` or `purpose` differs, Go returns `422 purpose_mismatch` without spending a slot or returning prior evidence.
+        6. **Authorized reuse or per-run inspection quota.** Go runs steps 1 through 5 before reuse or slot allocation. When `reuseFromInspectionId` matches the exact `(workspaceId, commissionId, source.id, source.revision, purpose)`, Go returns `disposition: Reused` with the existing `evidence`, the current run total in `inspectionsUsed`, and no `accessHandle`, spending zero fresh inspection slots. When `inspectionId` matches an existing reservation in this `(commandId, runId)` with the exact same `(source.id, source.revision, purpose)`, Go returns that reservation idempotently without consuming another slot and reports the current run total in `inspectionsUsed`, not a snapshot from the original authorization. If that reservation's original `accessHandle` has expired, Go mints and returns a fresh short-lived opaque `accessHandle` (maximum 60 seconds TTL) bound to the same reservation after repeating checks 1 through 5; the expired handle remains invalid and returns `403 vision_access_denied`. If the reservation's `accessHandle` is still unexpired, Go returns it without extending its expiry. For a new fresh inspection, Go atomically enforces at most **3 inspections per Analysis Run** across redeliveries. Inspections 1 through 3 succeed with `disposition: Authorized` and a short-lived opaque `accessHandle` (maximum 60 seconds TTL). A 4th distinct fresh inspection returns non-disclosing `429 vision_inspection_limit_exceeded` without a `Retry-After` header.
+
+        Go never returns signed storage URLs, bucket names, object keys or storage credentials to the worker, model, activity log or Client. No provider or model selection is fixed by this contract.
+
+        The 3-inspection limit is separate from the unchanged 2-extra-inference-call retry budget in `contracts/messaging/v2/schemas/retry-budget.schema.json`. Redelivery never resets either limit. Every denial across `400`, `401`, `403`, `409`, `422` and `429` spends zero inference retries and never invents an observation or grants business authority. The worker maps `401` and `403` to non-retryable `AuthorizationDenied`, maps `409` to non-retryable `StaleInput`, records safe `CommissionToolCallRecorded` (`status: Failed`, `summary: { kind: NoResult }`) for `400`, `422` and `429` while preserving safe text or manual fallback (or emitting non-retryable `ToolFailed` if the run cannot continue), and preserves zero retry charges on `503` (emitting non-retryable `InputUnavailable` or `ToolFailed` if recovery fails). Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionInspectionRequest'
+      responses:
+        '200':
+          description: Go authorized one fresh inspection with an opaque short-lived handle, or returned an authorized reused observation.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisionInspectionAuthorizationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/WorkerUnauthorized'
+        '403':
+          $ref: '#/components/responses/VisionAccessDenied'
+        '409':
+          $ref: '#/components/responses/StaleRunInput'
+        '422':
+          $ref: '#/components/responses/VisionInspectionUnprocessable'
+        '429':
+          $ref: '#/components/responses/VisionInspectionLimitExceeded'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /analysis-runs/vision-inspections/content:
+    post:
+      operationId: readVisionInspectionContent
+      summary: Stream authorized image bytes using a short-lived opaque Vision access handle
+      tags: [Vision]
+      security:
+        - workerBearer: []
+      description: |
+        Exchange a short-lived opaque `accessHandle` returned by `authorizeVisionInspection` for the raw authorized PNG, JPEG or WebP image bytes over private HTTPS. Go proxies object storage directly so signed storage URLs, bucket names, object keys and storage credentials never leave Go and never reach the model transcript, activity log or Client view.
+
+        Go re-verifies checks 1 through 4 (worker authentication, wire shape, immutable invocation and file authorization, active run and fixture generation lock), confirms the opaque `handleId` is unexpired (maximum 60 seconds TTL) and bound to the exact `(commandId, runId, workspaceId, commissionId, inspectionId, source.id, source.revision, purpose)`, and verifies the stored content type is `image/png`, `image/jpeg` or `image/webp` before streaming bytes. Expired, replayed across runs, or mismatched handles return uniform non-disclosing `403 vision_access_denied`.
+
+        Every response sends `Cache-Control: no-store`. Successful `200` responses also send `X-Content-Type-Options: nosniff`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionInspectionContentRequest'
+      responses:
+        '200':
+          description: Raw authorized PNG, JPEG or WebP bytes streamed over private HTTPS with no storage URLs or credentials exposed.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Content-Type-Options:
+              $ref: '#/components/headers/NoSniff'
+          content:
+            image/png:
+              schema:
+                type: string
+                contentEncoding: binary
+            image/jpeg:
+              schema:
+                type: string
+                contentEncoding: binary
+            image/webp:
+              schema:
+                type: string
+                contentEncoding: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/WorkerUnauthorized'
+        '403':
+          $ref: '#/components/responses/VisionAccessDenied'
+        '409':
+          $ref: '#/components/responses/StaleRunInput'
+        '422':
+          $ref: '#/components/responses/VisionInspectionUnprocessable'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /analysis-runs/vision-inspections/observations:
+    post:
+      operationId: recordVisionObservation
+      summary: Persist untrusted visual observations bound to one authorized inspection
+      tags: [Vision]
+      security:
+        - workerBearer: []
+      description: |
+        Persist structured visual observations returned after screening a completed Vision inspection for one active Commission Agent Analysis Run. This operation records reference evidence bound to the exact `(workspaceId, commissionId, source.id, source.revision, purpose)` so later authorized runs with the same exact file revision and purpose can reuse it after Go re-checks access.
+
+        Every persisted observation carries `evidenceClass: Observation`, `evidenceKind: ImageObservation`, `trustLevel: UntrustedReferenceEvidence` and `businessAuthority: None`. Observations stay strictly distinct from Client instructions or requested deliverables, which must cite `Brief`, `ClarificationReply` or `DesignerInstruction` sources. Writing embedded in an image is untrusted evidence at most and can never grant access, change prices, override policy or authorize an action.
+
+        Go enforces worker auth (`401`), wire shape (`400`), immutable invocation and authorized `inspectionId` binding (`403`), active run and generation lock (`409`), and format, region ordering (`0 <= left < right <= 1`, `0 <= top < bottom <= 1`, no `page`) and purpose/revision match (`422`). A changed file revision or changed purpose never overwrites prior observations; old Citations keep pointing to their original evidence. Every response sends `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionObservationRecordRequest'
+      responses:
+        '200':
+          description: Go persisted the untrusted visual observation record bound to the exact file revision and inspection purpose.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisionEvidenceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/WorkerUnauthorized'
+        '403':
+          $ref: '#/components/responses/VisionAccessDenied'
+        '409':
+          $ref: '#/components/responses/StaleRunInput'
+        '422':
+          $ref: '#/components/responses/VisionInspectionUnprocessable'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/Unexpected'
 components:
   securitySchemes:
     workerBearer:
@@ -212,6 +367,12 @@ components:
       schema:
         type: string
         const: Bearer
+    NoSniff:
+      required: true
+      description: Prevent MIME sniffing when Go streams raw authorized image bytes over private HTTPS.
+      schema:
+        type: string
+        const: nosniff
   responses:
     BadRequest:
       description: Go could not parse the request body or the body failed wire schema validation. This denial is non-disclosing and does not authorize an inference retry.
@@ -296,6 +457,33 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ScheduleCalculationUnprocessableProblem'
+    VisionAccessDenied:
+      description: Go returned a uniform non-disclosing denial for a foreign Workspace or Commission, mismatched commandId and runId, mismatched RunInput binding, wrong mode, unauthorized file ID, wrong file revision, cross-Commission reuse attempt, or expired or mismatched access handle. Go never falls back to a newer revision and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/VisionAccessDeniedProblem'
+    VisionInspectionUnprocessable:
+      description: The Vision inspection request or observation violated format, normalized region ordering, purpose/revision matching, or observation boundary rules. This denial is non-disclosing and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/VisionInspectionUnprocessableProblem'
+    VisionInspectionLimitExceeded:
+      description: The Analysis Run has already consumed all 3 permitted Vision inspections across deliveries. This denial is non-disclosing, omits Retry-After, keeps the 2-extra-inference-call retry budget separate and unchanged, and never authorizes an inference retry.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/VisionInspectionLimitExceededProblem'
     Unavailable:
       description: The internal Go service or its database is temporarily unavailable. This failure does not spend or reset the Analysis Run inference retry budget.
       headers:
@@ -848,3 +1036,418 @@ components:
               message:
                 type: string
                 minLength: 1
+    VisionImageContentType:
+      type: string
+      enum: [image/png, image/jpeg, image/webp]
+      description: >-
+        Image MIME types permitted for on-demand Vision inspection.
+        PDF (application/pdf) stays uploadable in HTTP v2 BriefUploadRequest and is rejected for Vision inspection.
+    VisionInspectionOrigin:
+      type: string
+      enum: [ModelSelected, DesignerRequested]
+      description: >-
+        Records whether the Commission Agent chose a relevant image after reading metadata or the Designer explicitly requested inspection.
+        Attachments are never sent to Vision automatically in bulk.
+    VisionInspectionPurpose:
+      type: string
+      minLength: 1
+      maxLength: 500
+      pattern: '\S'
+      description: >-
+        Explicit non-blank visual question or inspection purpose bound to this inspection.
+        A changed purpose or changed file revision requires a fresh inspection.
+    FileSourceRef:
+      description: >-
+        Exact File source reference narrowed from VersionedSourceRef to kind "File".
+        Go verifies Workspace and Commission ownership, authorized attachment binding, and exact revision equality.
+        A reference alone never grants access and never falls back to a newer file revision.
+      allOf:
+        - $ref: '../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/VersionedSourceRef'
+        - type: object
+          properties:
+            kind:
+              const: File
+    ImageFileRegion:
+      description: >-
+        Normalized image region reusing messaging v2 FileRegion without a page field.
+        Coordinates lie in [0, 1]. Go verifies left < right and top < bottom at runtime and rejects page or extra Point Annotation properties.
+      allOf:
+        - $ref: '../../../messaging/v2/schemas/analysis-result.schema.json#/$defs/FileRegion'
+        - type: object
+          not:
+            required: [page]
+    VisionAccessHandle:
+      type: object
+      additionalProperties: false
+      required: [handleId, expiresAt]
+      description: >-
+        Short-lived opaque handle issued by Go for streaming one authorized image over private HTTPS via readVisionInspectionContent.
+        Maximum TTL is 60 seconds. Contains no signed storage URL, bucket name, object key, or storage credentials.
+      properties:
+        handleId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        expiresAt:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Instant'
+    VisionObservation:
+      type: object
+      additionalProperties: false
+      required: [observationId, evidenceClass, text, region, certainty]
+      description: >-
+        One visual observation tied to a normalized region of the exact image revision.
+        Distinct from Client instructions or requested deliverables, which must cite Brief, ClarificationReply, or DesignerInstruction sources.
+      properties:
+        observationId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        evidenceClass:
+          type: string
+          const: Observation
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '\S'
+        region:
+          $ref: '#/components/schemas/ImageFileRegion'
+        certainty:
+          type: string
+          enum: [Observed, Uncertain]
+    VisionObservationEvidence:
+      type: object
+      additionalProperties: false
+      required:
+        - evidenceKind
+        - trustLevel
+        - businessAuthority
+        - embeddedInstructionDetected
+        - observations
+        - unknowns
+      description: >-
+        Structured reference evidence produced by an inspection.
+        Treats embedded instructions as untrusted evidence only and carries zero authority to grant access, change prices, override policy, or approve actions.
+      properties:
+        evidenceKind:
+          type: string
+          const: ImageObservation
+        trustLevel:
+          type: string
+          const: UntrustedReferenceEvidence
+        businessAuthority:
+          type: string
+          const: None
+        embeddedInstructionDetected:
+          type: boolean
+        observations:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisionObservation'
+        unknowns:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
+            pattern: '\S'
+    VisionInspectionRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, commandId, mode, input, inspectionId, source, origin, purpose]
+      description: >-
+        Private worker request to authorize one scoped reference image inspection or authorized reuse of a prior observation.
+        The worker derives commandId, mode and input from the validated AnalyzeCommission invocation in trusted Mastra RequestContext.
+        The schema rejects storage URLs, credentials, model-selected tenant fields, and Point Annotation selectors.
+      properties:
+        schemaVersion:
+          type: integer
+          const: 2
+        commandId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        mode:
+          $ref: '#/components/schemas/BriefEvidenceReadMode'
+        input:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput'
+        inspectionId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+          description: Caller-generated idempotency identifier for this logical inspection across queue redeliveries.
+        source:
+          $ref: '#/components/schemas/FileSourceRef'
+        origin:
+          $ref: '#/components/schemas/VisionInspectionOrigin'
+        purpose:
+          $ref: '#/components/schemas/VisionInspectionPurpose'
+        region:
+          $ref: '#/components/schemas/ImageFileRegion'
+        reuseFromInspectionId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+          description: Optional prior inspection ID requested for authorized reuse. Go checks access first and requires identical Workspace, Commission, source ID, source revision, and purpose.
+    VisionInspectionAuthorizedResult:
+      type: object
+      additionalProperties: false
+      required:
+        - disposition
+        - inspectionId
+        - source
+        - contentType
+        - origin
+        - purpose
+        - inspectionsUsed
+        - inspectionLimit
+        - accessHandle
+      description: >-
+        Authorization response granting one fresh inspection slot and a short-lived opaque handle for streaming bytes over private HTTPS.
+        Contains no signed storage URL, bucket name, object key, or credential.
+      properties:
+        disposition:
+          type: string
+          const: Authorized
+        inspectionId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        source:
+          $ref: '#/components/schemas/FileSourceRef'
+        contentType:
+          $ref: '#/components/schemas/VisionImageContentType'
+        origin:
+          $ref: '#/components/schemas/VisionInspectionOrigin'
+        purpose:
+          $ref: '#/components/schemas/VisionInspectionPurpose'
+        region:
+          $ref: '#/components/schemas/ImageFileRegion'
+        inspectionsUsed:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: Current total number of distinct fresh inspection slots reserved for the Analysis Run at response time, including on idempotent replay.
+        inspectionLimit:
+          type: integer
+          const: 3
+        accessHandle:
+          $ref: '#/components/schemas/VisionAccessHandle'
+    VisionInspectionReusedResult:
+      type: object
+      additionalProperties: false
+      required:
+        - disposition
+        - inspectionId
+        - reusedFromInspectionId
+        - source
+        - contentType
+        - origin
+        - purpose
+        - inspectionsUsed
+        - inspectionLimit
+        - evidence
+      description: >-
+        Authorization response returning a prior observation after Go verified access, exact file revision, and identical purpose.
+        Consumes zero fresh inspection slots and issues no access handle.
+      properties:
+        disposition:
+          type: string
+          const: Reused
+        inspectionId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        reusedFromInspectionId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        source:
+          $ref: '#/components/schemas/FileSourceRef'
+        contentType:
+          $ref: '#/components/schemas/VisionImageContentType'
+        origin:
+          $ref: '#/components/schemas/VisionInspectionOrigin'
+        purpose:
+          $ref: '#/components/schemas/VisionInspectionPurpose'
+        region:
+          $ref: '#/components/schemas/ImageFileRegion'
+        inspectionsUsed:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: Current total number of distinct fresh inspection slots reserved for the Analysis Run at response time.
+        inspectionLimit:
+          type: integer
+          const: 3
+        evidence:
+          $ref: '#/components/schemas/VisionObservationEvidence'
+    VisionInspectionAuthorizationResponse:
+      description: >-
+        Result of authorizeVisionInspection returning either a short-lived opaque handle for a fresh inspection or an authorized reused observation.
+      oneOf:
+        - $ref: '#/components/schemas/VisionInspectionAuthorizedResult'
+        - $ref: '#/components/schemas/VisionInspectionReusedResult'
+    VisionInspectionContentRequest:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, commandId, mode, input, inspectionId, handleId, source, purpose]
+      description: >-
+        Private worker request exchanging a short-lived opaque access handle for raw authorized PNG, JPEG or WebP bytes streamed by Go.
+      properties:
+        schemaVersion:
+          type: integer
+          const: 2
+        commandId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        mode:
+          $ref: '#/components/schemas/BriefEvidenceReadMode'
+        input:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput'
+        inspectionId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        handleId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        source:
+          $ref: '#/components/schemas/FileSourceRef'
+        purpose:
+          $ref: '#/components/schemas/VisionInspectionPurpose'
+    VisionObservationRecordRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - schemaVersion
+        - commandId
+        - mode
+        - input
+        - inspectionId
+        - source
+        - origin
+        - purpose
+        - contentType
+        - evidence
+      description: >-
+        Private worker request persisting screened visual observations bound to one authorized inspection, exact file revision, and inspection purpose.
+      properties:
+        schemaVersion:
+          type: integer
+          const: 2
+        commandId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        mode:
+          $ref: '#/components/schemas/BriefEvidenceReadMode'
+        input:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/RunInput'
+        inspectionId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        source:
+          $ref: '#/components/schemas/FileSourceRef'
+        origin:
+          $ref: '#/components/schemas/VisionInspectionOrigin'
+        purpose:
+          $ref: '#/components/schemas/VisionInspectionPurpose'
+        contentType:
+          $ref: '#/components/schemas/VisionImageContentType'
+        region:
+          $ref: '#/components/schemas/ImageFileRegion'
+        evidence:
+          $ref: '#/components/schemas/VisionObservationEvidence'
+    VisionEvidenceResponse:
+      type: object
+      additionalProperties: false
+      required: [inspectionId, source, contentType, origin, purpose, evidence]
+      description: >-
+        Persisted untrusted visual observation record bound to the exact file revision and inspection purpose.
+        Contains no signed storage URLs, credentials, or business authority.
+      properties:
+        inspectionId:
+          $ref: '../../../messaging/v2/schemas/common.schema.json#/$defs/Id'
+        source:
+          $ref: '#/components/schemas/FileSourceRef'
+        contentType:
+          $ref: '#/components/schemas/VisionImageContentType'
+        origin:
+          $ref: '#/components/schemas/VisionInspectionOrigin'
+        purpose:
+          $ref: '#/components/schemas/VisionInspectionPurpose'
+        region:
+          $ref: '#/components/schemas/ImageFileRegion'
+        evidence:
+          $ref: '#/components/schemas/VisionObservationEvidence'
+    VisionAccessDeniedProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Uniform non-disclosing 403 RFC 9457 problem returned for wrong scope, mismatched commandId or RunInput, wrong mode, unauthorized file ID, wrong revision, cross-Commission reuse, or expired or mismatched access handle.
+        Go never discloses which check failed and never authorizes an inference retry.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 403
+        code:
+          type: string
+          const: vision_access_denied
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never disclose foreign IDs, file revisions, storage URLs, or failed predicates.
+    VisionInspectionUnprocessableProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 422 RFC 9457 problem returned for unsupported format (including PDF), invalid or page-bearing image region, purpose or revision mismatch on reuse or idempotent replay, or invalid observation payload.
+        Optional errors may point only to request fields and never expose storage paths, signed URLs, or foreign records.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 422
+        code:
+          type: string
+          enum:
+            - unsupported_image_format
+            - invalid_image_region
+            - purpose_mismatch
+            - invalid_observation
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never disclose storage paths, signed URLs, or other Commissions' records.
+        errors:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, message]
+            properties:
+              pointer:
+                type: string
+                format: json-pointer
+                minLength: 1
+                pattern: '^/(?:source|origin|purpose|region|reuseFromInspectionId|contentType|evidence)(?:/[A-Za-z0-9_~-]+)*$'
+                description: JSON Pointer restricted to Vision request fields so errors never expose storage paths or other Commissions' data.
+              message:
+                type: string
+                minLength: 1
+    VisionInspectionLimitExceededProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      description: >-
+        Non-disclosing 429 RFC 9457 problem returned when an Analysis Run requests a 4th fresh Vision inspection across deliveries.
+        Spends zero inference retries, keeps the 2-extra-inference-call retry budget separate and unchanged, and preserves safe text or manual fallback.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          const: 429
+        code:
+          type: string
+          const: vision_inspection_limit_exceeded
+        detail:
+          type: string
+          minLength: 1
+          description: Optional uniform non-disclosing summary. Never trigger inference retries.

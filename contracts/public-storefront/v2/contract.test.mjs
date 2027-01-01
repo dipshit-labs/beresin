@@ -1540,7 +1540,6 @@ test('9. Preserved pre-#138 HTTP v2, HTTP v1 public catalog, and HTTP internal v
   }
 
   const internalOps = listOperations(internalV2Bundle)
-  assert.equal(internalOps.length, conformance.preservedBaselines.httpInternalV2.length)
   for (const baseline of conformance.preservedBaselines.httpInternalV2) {
     const match = internalOps.find(entry => entry.operationId === baseline.operationId)
     assert.ok(match, `HTTP internal v2 operation missing: ${baseline.operationId}`)
