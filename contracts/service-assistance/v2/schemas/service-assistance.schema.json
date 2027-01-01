@@ -1,0 +1,1310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/service-assistance/v2/service-assistance.schema.json",
+  "title": "Service Setup Assistant private invocation, evidence, suggestion, and application contracts",
+  "description": "Draft 2020-12 schemas for scoped Service Setup Assistant invocations, private worker source reads, editable field suggestions with exact evidence, and explicit Designer review and draft-apply boundaries. Does not authorize catalog writes, publication, Intake opening, or reading or copying private guidance.",
+  "$defs": {
+    "SetupMode": {
+      "type": "string",
+      "const": "ServiceSetupAssistant"
+    },
+    "SetupSourceKind": {
+      "type": "string",
+      "enum": ["SuppliedMaterial", "WorkspaceDefaultPolicy", "DestinationServiceSnapshot"],
+      "description": "Allowlisted owner source kinds for Service setup. Excludes Brief, ClarificationReply, Commission, InternalNote, File, external URLs, and private guidance."
+    },
+    "SetupSourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "revision"],
+      "description": "Exact versioned owner source reference bound to a setup run. A reference is a lookup key only and never grants access on its own.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SetupSourceKind"
+        },
+        "id": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "revision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "NewServiceDestination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "new_service"
+        }
+      }
+    },
+    "ExistingServiceDestination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "serviceId", "boundServiceRevision"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "existing_service"
+        },
+        "serviceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "boundServiceRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "SetupDestinationBinding": {
+      "description": "Explicit target binding for one setup run. Existing Service setup pins the exact immutable Service revision.",
+      "oneOf": [
+        { "$ref": "#/$defs/NewServiceDestination" },
+        { "$ref": "#/$defs/ExistingServiceDestination" }
+      ]
+    },
+    "SetupRunInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspaceId",
+        "setupRunId",
+        "destination",
+        "policyRevision",
+        "currency",
+        "selectedSources"
+      ],
+      "description": "Immutable input binding committed by Go for one Service Setup Assistant run. Distinct from Commission messaging v2 RunInput. Forbids Commission IDs, Brief versions, Client content, external URLs, raw material, session cookies, and credentials.",
+      "properties": {
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "setupRunId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "destination": {
+          "$ref": "#/$defs/SetupDestinationBinding"
+        },
+        "policyRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "currency": {
+          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/CurrencyCode"
+        },
+        "selectedSources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/SetupSourceRef"
+          }
+        }
+      }
+    },
+    "InvokeServiceSetupCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "commandId", "mode", "input", "requestedAt"],
+      "description": "Proposed private command for starting one Service Setup Assistant run. Distinct from messaging v2 AnalyzeCommission.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "commandId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "mode": {
+          "$ref": "#/$defs/SetupMode"
+        },
+        "input": {
+          "$ref": "#/$defs/SetupRunInput"
+        },
+        "requestedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "SetupRetryBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "setupRunId", "commandId", "extraAttempts"],
+      "description": "Proposed durable retry ledger for one Service Setup Assistant run, mirroring the messaging v2 two-extra-inference-call policy without sharing Commission run identity.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "setupRunId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commandId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "extraAttempts": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["attemptId", "operationId", "origin", "reason"],
+            "properties": {
+              "attemptId": {
+                "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+              },
+              "operationId": {
+                "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+              },
+              "origin": {
+                "type": "string",
+                "enum": ["Provider", "Mastra", "QueueRedelivery"]
+              },
+              "reason": {
+                "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/RetryableFailureCode"
+              }
+            }
+          }
+        }
+      }
+    },
+    "SetupFieldLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "pointer"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Field"
+        },
+        "pointer": {
+          "type": "string",
+          "format": "json-pointer",
+          "minLength": 1,
+          "not": {
+            "pattern": "(?:privatePolicyGuidance|serviceAgentGuidance|agentGuidance|quote_only|workspaceId|credentials|token|secret)"
+          }
+        }
+      }
+    },
+    "SetupBlockReadLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "blockId"],
+      "description": "Block locator sent in a source read request without a caller-supplied quote.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Block"
+        },
+        "blockId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "SetupQuotedBlockLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "blockId", "quote"],
+      "description": "Block locator returned by Go and used in exact evidence citations. quote matches the bound source passage verbatim.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Block"
+        },
+        "blockId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "quote": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "SetupReadLocator": {
+      "oneOf": [
+        { "$ref": "#/$defs/SetupFieldLocator" },
+        { "$ref": "#/$defs/SetupBlockReadLocator" }
+      ]
+    },
+    "SetupEvidenceCitation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "locator"],
+      "description": "Exact source and locator pair pointing to an authorized owner source revision. Never embeds URLs, credentials, hidden reasoning, or private guidance.",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SetupSourceRef"
+        },
+        "locator": {
+          "oneOf": [
+            { "$ref": "#/$defs/SetupFieldLocator" },
+            { "$ref": "#/$defs/SetupQuotedBlockLocator" }
+          ]
+        }
+      }
+    },
+    "SetupSourceReadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "commandId", "mode", "input", "source", "locator"],
+      "description": "Private worker-to-Go request to read one allowlisted non-private field or passage from a bound owner source. Derives commandId, mode, and input from trusted RequestContext, never from model arguments.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "commandId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "mode": {
+          "$ref": "#/$defs/SetupMode"
+        },
+        "input": {
+          "$ref": "#/$defs/SetupRunInput"
+        },
+        "source": {
+          "$ref": "#/$defs/SetupSourceRef"
+        },
+        "locator": {
+          "$ref": "#/$defs/SetupReadLocator"
+        }
+      }
+    },
+    "SetupFieldValue": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "number" },
+        { "type": "boolean" },
+        {
+          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+        },
+        {
+          "$ref": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+        }
+      ]
+    },
+    "SetupFieldEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "locator", "value"],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SetupSourceRef"
+        },
+        "locator": {
+          "$ref": "#/$defs/SetupFieldLocator"
+        },
+        "value": {
+          "$ref": "#/$defs/SetupFieldValue"
+        }
+      }
+    },
+    "SetupBlockEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "locator", "passage"],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SetupSourceRef"
+        },
+        "locator": {
+          "$ref": "#/$defs/SetupQuotedBlockLocator"
+        },
+        "passage": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "SetupSourceReadResponse": {
+      "oneOf": [{ "$ref": "#/$defs/SetupFieldEvidence" }, { "$ref": "#/$defs/SetupBlockEvidence" }]
+    },
+    "SetupToolActivity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["toolName", "origin", "outcome"],
+      "description": "Safe summary of tool execution for owner visibility. Omits raw arguments, prompts, source contents, URLs, credentials, and hidden reasoning.",
+      "properties": {
+        "toolName": {
+          "type": "string",
+          "enum": ["readSetupSource", "validateCatalogDraft", "screenSetupContent"]
+        },
+        "origin": {
+          "type": "string",
+          "enum": ["model_selected", "application_preload", "deterministic_validation"]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["succeeded", "denied", "failed"]
+        },
+        "errorCode": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      }
+    },
+    "SuggestionTargetField": {
+      "type": "string",
+      "enum": [
+        "name",
+        "summary",
+        "basePrice",
+        "baseEstimatedTurnaroundWorkingDays",
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "termsDocument",
+        "addOnGroups",
+        "requestFormConfig"
+      ],
+      "description": "Editable Service setup suggestion targets. Excludes slug, serviceIntakeOpen, publication flags, server revisions, and private guidance fields."
+    },
+    "SuggestionIssueCode": {
+      "type": "string",
+      "enum": [
+        "contradictory_price",
+        "contradictory_turnaround",
+        "missing_charge_amount",
+        "missing_turnaround",
+        "missing_required_value",
+        "ambiguous_usage_rights",
+        "prose_only_pricing_rule",
+        "commercial_use_example_not_universal",
+        "unsupported_source",
+        "private_guidance_excluded"
+      ]
+    },
+    "SuggestedAddOnUnitRule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "unitAmount"],
+          "properties": {
+            "kind": { "type": "string", "const": "fixed" },
+            "unitAmount": {
+              "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "basisPoints"],
+          "properties": {
+            "kind": { "type": "string", "const": "percentage" },
+            "basisPoints": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+            }
+          }
+        }
+      ]
+    },
+    "SuggestedAddOnTurnaroundRule": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean", "const": false }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "workingDaysPerUnit"],
+          "properties": {
+            "enabled": { "type": "boolean", "const": true },
+            "workingDaysPerUnit": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            }
+          }
+        }
+      ]
+    },
+    "SuggestedAddOnOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "addOnId",
+        "label",
+        "visibility",
+        "unitRule",
+        "defaultQuantity",
+        "maxQuantity",
+        "additionalTurnaround"
+      ],
+      "description": "Suggested Add-on option without private agentGuidance. Private quote_only options cannot link to a Request Form choice.",
+      "properties": {
+        "addOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "\\S"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["client_selectable", "quote_only"]
+        },
+        "unitRule": {
+          "$ref": "#/$defs/SuggestedAddOnUnitRule"
+        },
+        "defaultQuantity": {
+          "type": "integer",
+          "const": 1
+        },
+        "maxQuantity": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "additionalTurnaround": {
+          "$ref": "#/$defs/SuggestedAddOnTurnaroundRule"
+        },
+        "linkedFormChoice": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/LinkedFormChoiceRef"
+        }
+      },
+      "if": {
+        "type": "object",
+        "required": ["visibility"],
+        "properties": {
+          "visibility": { "const": "quote_only" }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "linkedFormChoice": false
+        }
+      }
+    },
+    "SuggestedAddOnGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["groupId", "label", "required", "selectionMode", "options"],
+      "properties": {
+        "groupId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "selectionMode": {
+          "type": "string",
+          "enum": ["single", "multiple"]
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SuggestedAddOnOption"
+          }
+        }
+      }
+    },
+    "SuggestedRequestFormConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "fields"],
+      "description": "Suggested Request Form authoring payload mirroring ServiceRequestFormAuthoringConfig. Choice options may reference linkedAddOnId only and forbid copied pricing or turnaround values.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/RequestFormField"
+          }
+        }
+      }
+    },
+    "SuggestedServiceName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "SuggestedServiceSummary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "SuggestedOfferedUsageRights": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "SuggestedAddOnGroups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SuggestedAddOnGroup"
+      }
+    },
+    "ProposedFieldSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suggestionId",
+        "targetField",
+        "status",
+        "optional",
+        "origin",
+        "proposedValue",
+        "evidence"
+      ],
+      "properties": {
+        "suggestionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetField": {
+          "$ref": "#/$defs/SuggestionTargetField"
+        },
+        "status": {
+          "type": "string",
+          "const": "proposed"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "string",
+          "const": "model_suggestion"
+        },
+        "proposedValue": {},
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SetupEvidenceCitation"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "name" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": { "proposedValue": { "$ref": "#/$defs/SuggestedServiceName" } }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "summary" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": { "proposedValue": { "$ref": "#/$defs/SuggestedServiceSummary" } }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "basePrice" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "proposedValue": {
+                "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "baseEstimatedTurnaroundWorkingDays" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "proposedValue": {
+                "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "includedRevisionCount" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "proposedValue": {
+                "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "offeredUsageRights" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "proposedValue": { "$ref": "#/$defs/SuggestedOfferedUsageRights" }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "termsDocument" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "proposedValue": {
+                "$ref": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "addOnGroups" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": { "proposedValue": { "$ref": "#/$defs/SuggestedAddOnGroups" } }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "requestFormConfig" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "proposedValue": { "$ref": "#/$defs/SuggestedRequestFormConfig" }
+            }
+          }
+        }
+      ]
+    },
+    "ConflictFieldSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suggestionId",
+        "targetField",
+        "status",
+        "optional",
+        "origin",
+        "issueCode",
+        "message",
+        "evidence"
+      ],
+      "description": "Unresolved conflict citing at least two passages or values. Forbids proposedValue.",
+      "properties": {
+        "suggestionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetField": {
+          "$ref": "#/$defs/SuggestionTargetField"
+        },
+        "status": {
+          "type": "string",
+          "const": "conflict"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "string",
+          "const": "model_suggestion"
+        },
+        "issueCode": {
+          "$ref": "#/$defs/SuggestionIssueCode"
+        },
+        "message": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/SetupEvidenceCitation"
+          }
+        }
+      }
+    },
+    "MissingFieldSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suggestionId",
+        "targetField",
+        "status",
+        "optional",
+        "origin",
+        "issueCode",
+        "message",
+        "evidence"
+      ],
+      "description": "Unresolved missing value or ambiguous field. Forbids proposedValue.",
+      "properties": {
+        "suggestionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetField": {
+          "$ref": "#/$defs/SuggestionTargetField"
+        },
+        "status": {
+          "type": "string",
+          "const": "missing"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "string",
+          "const": "model_suggestion"
+        },
+        "issueCode": {
+          "$ref": "#/$defs/SuggestionIssueCode"
+        },
+        "message": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SetupEvidenceCitation"
+          }
+        }
+      }
+    },
+    "UnsupportedFieldSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suggestionId",
+        "targetField",
+        "status",
+        "optional",
+        "origin",
+        "issueCode",
+        "message",
+        "evidence"
+      ],
+      "description": "Passage that cannot become a universal price rule, Usage Rights category, or authorized field value. Forbids proposedValue.",
+      "properties": {
+        "suggestionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetField": {
+          "$ref": "#/$defs/SuggestionTargetField"
+        },
+        "status": {
+          "type": "string",
+          "const": "unsupported"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "string",
+          "const": "model_suggestion"
+        },
+        "issueCode": {
+          "$ref": "#/$defs/SuggestionIssueCode"
+        },
+        "message": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SetupEvidenceCitation"
+          }
+        }
+      }
+    },
+    "FieldSuggestion": {
+      "oneOf": [
+        { "$ref": "#/$defs/ProposedFieldSuggestion" },
+        { "$ref": "#/$defs/ConflictFieldSuggestion" },
+        { "$ref": "#/$defs/MissingFieldSuggestion" },
+        { "$ref": "#/$defs/UnsupportedFieldSuggestion" }
+      ]
+    },
+    "UnresolvedSetupItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["itemId", "issueCode", "targetFields", "message", "evidence", "blocksApply"],
+      "description": "Cross-field or prose-only setup issue such as a fee mentioned without an amount or a commercial use example. Carries no amount, price, unitRule, or approval flag.",
+      "properties": {
+        "itemId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "issueCode": {
+          "$ref": "#/$defs/SuggestionIssueCode"
+        },
+        "targetFields": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/SuggestionTargetField"
+          }
+        },
+        "message": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SetupEvidenceCitation"
+          }
+        },
+        "blocksApply": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ServiceSetupSuggestionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "suggestionSetId",
+        "commandId",
+        "setupRunId",
+        "input",
+        "generatedAt",
+        "proposalStatus",
+        "mutatesCatalog",
+        "publishesService",
+        "opensIntake",
+        "suggestions",
+        "unresolvedItems",
+        "toolActivity"
+      ],
+      "description": "Immutable private model proposal for one Service Setup Assistant run. Separate from Designer review decisions. Never approves, publishes, opens Intake, or carries private guidance.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "suggestionSetId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commandId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "setupRunId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "input": {
+          "$ref": "#/$defs/SetupRunInput"
+        },
+        "generatedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "proposalStatus": {
+          "type": "string",
+          "const": "private_review_required"
+        },
+        "mutatesCatalog": {
+          "type": "boolean",
+          "const": false
+        },
+        "publishesService": {
+          "type": "boolean",
+          "const": false
+        },
+        "opensIntake": {
+          "type": "boolean",
+          "const": false
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldSuggestion"
+          }
+        },
+        "unresolvedItems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnresolvedSetupItem"
+          }
+        },
+        "toolActivity": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SetupToolActivity"
+          }
+        }
+      }
+    },
+    "AcceptSuggestionDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suggestionId", "targetField", "decision"],
+      "properties": {
+        "suggestionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetField": {
+          "$ref": "#/$defs/SuggestionTargetField"
+        },
+        "decision": {
+          "type": "string",
+          "const": "accept"
+        }
+      }
+    },
+    "EditSuggestionDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suggestionId", "targetField", "decision", "editedValue"],
+      "properties": {
+        "suggestionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetField": {
+          "$ref": "#/$defs/SuggestionTargetField"
+        },
+        "decision": {
+          "type": "string",
+          "const": "edit"
+        },
+        "editedValue": {}
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "name" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": { "editedValue": { "$ref": "#/$defs/SuggestedServiceName" } }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "summary" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": { "editedValue": { "$ref": "#/$defs/SuggestedServiceSummary" } }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "basePrice" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "editedValue": {
+                "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "baseEstimatedTurnaroundWorkingDays" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "editedValue": {
+                "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "includedRevisionCount" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "editedValue": {
+                "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "offeredUsageRights" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "editedValue": { "$ref": "#/$defs/SuggestedOfferedUsageRights" }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "termsDocument" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "editedValue": {
+                "$ref": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "addOnGroups" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": { "editedValue": { "$ref": "#/$defs/SuggestedAddOnGroups" } }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "targetField": { "const": "requestFormConfig" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "editedValue": { "$ref": "#/$defs/SuggestedRequestFormConfig" }
+            }
+          }
+        }
+      ]
+    },
+    "DiscardSuggestionDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suggestionId", "targetField", "decision"],
+      "properties": {
+        "suggestionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "targetField": {
+          "$ref": "#/$defs/SuggestionTargetField"
+        },
+        "decision": {
+          "type": "string",
+          "const": "discard"
+        }
+      }
+    },
+    "SuggestionDecisionEntry": {
+      "oneOf": [
+        { "$ref": "#/$defs/AcceptSuggestionDecision" },
+        { "$ref": "#/$defs/EditSuggestionDecision" },
+        { "$ref": "#/$defs/DiscardSuggestionDecision" }
+      ]
+    },
+    "ApplyServiceSetupRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "suggestionSetId",
+        "destination",
+        "expectedPolicyRevision",
+        "decisions",
+        "publishIntent",
+        "intakeIntent"
+      ],
+      "description": "Explicit Designer-authorized draft application request. Distinct from worker suggestions. Forbids implicit publication, Intake opening, and private guidance writes.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "suggestionSetId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "destination": {
+          "$ref": "#/$defs/SetupDestinationBinding"
+        },
+        "expectedPolicyRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SuggestionDecisionEntry"
+          }
+        },
+        "resolvedUnresolvedItemIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "manualOverrides": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "$ref": "#/$defs/SuggestedServiceName" },
+            "summary": { "$ref": "#/$defs/SuggestedServiceSummary" },
+            "basePrice": {
+              "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+            },
+            "baseEstimatedTurnaroundWorkingDays": {
+              "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+            },
+            "includedRevisionCount": {
+              "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+            },
+            "offeredUsageRights": { "$ref": "#/$defs/SuggestedOfferedUsageRights" },
+            "termsDocument": {
+              "$ref": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+            },
+            "addOnGroups": { "$ref": "#/$defs/SuggestedAddOnGroups" },
+            "requestFormConfig": { "$ref": "#/$defs/SuggestedRequestFormConfig" }
+          }
+        },
+        "publishIntent": {
+          "type": "boolean",
+          "const": false
+        },
+        "intakeIntent": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "DiscardServiceSetupRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "suggestionSetId", "destination"],
+      "description": "Explicit Designer request discarding a private suggestion set without mutating any Service or policy revision.",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "suggestionSetId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "destination": {
+          "$ref": "#/$defs/SetupDestinationBinding"
+        }
+      }
+    },
+    "ServiceSetupFailureCode": {
+      "type": "string",
+      "enum": [
+        "Timeout",
+        "ProviderUnavailable",
+        "RateLimited",
+        "InvalidStructuredOutput",
+        "CorrectableGuardrailRejection",
+        "AuthorizationDenied",
+        "StaleInput",
+        "UnsupportedSource",
+        "GuardrailBlocked",
+        "GuardrailUnavailable",
+        "ToolFailed",
+        "RetryExhausted"
+      ]
+    },
+    "ServiceSetupRunStatus": {
+      "type": "string",
+      "enum": ["pending", "running", "awaiting_review", "discarded", "applied_draft", "failed"]
+    },
+    "SetupProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "description": "Non-disclosing RFC 9457 problem response for Service Setup Assistant workspace and private worker routes.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "integer",
+          "enum": [400, 401, 403, 404, 409, 422, 503]
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        },
+        "errors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": {
+                "type": "string",
+                "format": "json-pointer",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

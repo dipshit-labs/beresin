@@ -1,0 +1,182 @@
+openapi: 3.1.0
+info:
+  title: Beresin Dashboard and Inbox Read API
+  version: 2.0.0
+  description: >-
+    Proposed HTTP v2 read fragment for Issue #188 under Module #72.
+    Defines owner-scoped Client Dashboard and Designer Inbox list projections using the existing account_session cookie.
+    Does not redefine login, session lifecycle, return destinations, Workspace setup, provisioning, or Commission mutations.
+  license:
+    name: AGPL-3.0-or-later
+    identifier: AGPL-3.0-or-later
+servers:
+  - url: /api/v2
+security:
+  - accountSession: []
+tags:
+  - name: Dashboard
+    description: Verified Client Commission reads across Designers without requiring a Workspace.
+  - name: Inbox
+    description: Personal Designer Workspace Inbox reads with action, waiting, and history groups.
+paths:
+  /dashboard/commissions:
+    get:
+      operationId: listClientDashboardCommissions
+      summary: List the signed-in Client Account's Commissions across Designers
+      tags: [Dashboard]
+      description: |
+        Return Commissions owned strictly by `session.accountId` as the verified Client party across all Designers.
+        Works with or without `session.workspaceId` using the same `account_session` cookie. Never include incoming Commissions belonging to the caller's own Designer Workspace, unrelated Accounts, or unlinked Guest email matches.
+
+        Return `items: []`, `page.hasMore: false`, and `page.nextCursor: null` when the Client has no matching Commissions.
+        Order items deterministically by `updatedAt DESC, commissionId DESC` (proposed default pending Lead approval).
+
+        Reject unknown query parameters (including caller-supplied `accountId`, `clientAccountId`, or `workspaceId`), malformed `scope` or `limit`, and invalid or foreign `cursor` values with `400 invalid_request`.
+        Return `401 unauthorized` when the session is missing, invalid, expired, or revoked.
+        Every response sends `Cache-Control: no-store`.
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: Filter active Open Commissions, inactive history (Agreed, Completed, Closed), or all owned Commissions.
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/ClientDashboardScope'
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque keyset pagination cursor returned by a previous read with the same caller and scope.
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/OpaqueCursor'
+        - name: limit
+          in: query
+          required: false
+          description: Maximum items per page. Default 20, maximum 50 (proposed pending Lead approval).
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/PageLimit'
+      responses:
+        '200':
+          description: Owned Client Commissions across Designers.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/dashboard.schema.json#/$defs/ClientDashboardResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /workspace/inbox:
+    get:
+      operationId: listWorkspaceInboxCommissions
+      summary: List Commissions in the signed-in Designer's Workspace Inbox
+      tags: [Inbox]
+      description: |
+        Return Commissions belonging strictly to `session.workspaceId` owned by the signed-in Account.
+        Require a personal Workspace on the session; return uniform `403 workspace_required` without counts, IDs, or Inbox data when the Account does not own a Workspace.
+
+        Default `view` is `action_required` ("Perlu Tindakan"). Keep `Agreed`, `Completed`, and `Closed` Commissions in `history` and out of `action_required` and `waiting_client` without discarding history.
+        In `waiting_client` ("Menunggu Klien"), distinguish `waiting_clarification` from `waiting_proposal`.
+        Order items deterministically by `updatedAt DESC, commissionId DESC` (proposed default pending Lead approval).
+
+        Reject unknown query parameters (including caller-supplied `workspaceId` or `accountId`), malformed `view`/`waitingReason`/`limit`, `waitingReason` values other than `all` outside `view=waiting_client`, and invalid or foreign `cursor` values with `400 invalid_request`.
+        Return `401 unauthorized` when the session is missing, invalid, expired, or revoked.
+        Every response sends `Cache-Control: no-store`.
+      parameters:
+        - name: view
+          in: query
+          required: false
+          description: Inbox grouping filter. Defaults to `action_required`.
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/InboxView'
+        - name: waitingReason
+          in: query
+          required: false
+          description: Optional sub-filter valid only when `view=waiting_client`.
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/InboxWaitingFilter'
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque keyset pagination cursor returned by a previous read with the same caller and filters.
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/OpaqueCursor'
+        - name: limit
+          in: query
+          required: false
+          description: Maximum items per page. Default 20, maximum 50 (proposed pending Lead approval).
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/PageLimit'
+      responses:
+        '200':
+          description: Workspace-scoped Inbox counts and Commission summaries.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: './schemas/dashboard.schema.json#/$defs/WorkspaceInboxResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Unexpected'
+components:
+  securitySchemes:
+    accountSession:
+      type: apiKey
+      in: cookie
+      name: account_session
+      description: >-
+        Existing HTTP v2 Secure, HttpOnly, SameSite=Lax Account session cookie. Not redefined by this fragment.
+  headers:
+    NoStore:
+      required: true
+      description: Do not store private Dashboard or Inbox responses in any cache.
+      schema:
+        type: string
+        const: no-store
+  responses:
+    BadRequest:
+      description: Invalid query parameter, forbidden scoping parameter, or invalid/foreign cursor (`invalid_request`).
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/Problem'
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked Account session (`unauthorized`).
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/Problem'
+    Forbidden:
+      description: Authenticated Account does not own a personal Designer Workspace (`workspace_required`).
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/Problem'
+    Unexpected:
+      description: Unexpected server error.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: './schemas/dashboard.schema.json#/$defs/Problem'

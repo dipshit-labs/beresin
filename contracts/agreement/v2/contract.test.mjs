@@ -65,6 +65,16 @@ function assertInvalid(defName, value, label = defName) {
 
 const { ids, fixtures } = conformance
 
+const authoritativeTermsDatedV2 = {
+  ...fixtures.frozenTermsDatedV2,
+  offerTerms: fixtures.clientTermsDatedV2.offerTerms,
+}
+
+const authoritativeTermsUndated = {
+  ...fixtures.frozenTermsUndated,
+  offerTerms: fixtures.clientTermsUndated.offerTerms,
+}
+
 const validAgreementDated = {
   acceptedAt: '2027-01-06T09:00:00Z',
   agreementDates: { deliveryDate: '2027-01-19', startDate: '2027-01-11' },
@@ -74,7 +84,7 @@ const validAgreementDated = {
   convertedFromHoldId: ids.holdDatedV2,
   proposalId: ids.proposalDated,
   proposalVersionId: ids.proposalVersionV2,
-  terms: fixtures.frozenTermsDatedV2,
+  terms: authoritativeTermsDatedV2,
   version: 2,
   workspaceId: ids.workspaceA,
 }
@@ -88,7 +98,7 @@ const validAgreementUndated = {
   convertedFromHoldId: null,
   proposalId: ids.proposalUndated,
   proposalVersionId: ids.proposalVersionUndatedV1,
-  terms: fixtures.frozenTermsUndated,
+  terms: authoritativeTermsUndated,
   version: 1,
   workspaceId: ids.workspaceA,
 }
@@ -112,7 +122,7 @@ const validProjectDated = {
   commissionId: ids.commissionDated,
   convertedFromHoldId: ids.holdDatedV2,
   createdAt: '2027-01-06T09:00:00Z',
-  currentTerms: fixtures.frozenTermsDatedV2,
+  currentTerms: authoritativeTermsDatedV2,
   includedRevisionCount: 2,
   milestones: fixtures.initialMilestones,
   projectId: ids.projectDated,
@@ -129,7 +139,7 @@ const validProjectUndated = {
   commissionId: ids.commissionUndated,
   convertedFromHoldId: null,
   createdAt: '2027-01-06T12:00:00Z',
-  currentTerms: fixtures.frozenTermsUndated,
+  currentTerms: authoritativeTermsUndated,
   includedRevisionCount: 1,
   milestones: fixtures.initialMilestonesUndated,
   projectId: ids.projectUndated,
@@ -728,6 +738,47 @@ test('AgreementRecord, ProjectIdentityBasis, and ProposalAcceptanceResult enforc
     { ...validAgreementUndated, convertedFromHoldId: ids.holdDatedV2 },
     'undated Agreement with convertedFromHoldId',
   )
+  assertInvalid(
+    'AgreementRecord',
+    { ...validAgreementDated, terms: fixtures.frozenTermsDatedV2 },
+    'AgreementRecord missing canonical offerTerms',
+  )
+  const itemizedAuthoritativeTerms = {
+    ...authoritativeTermsDatedV2,
+    offerTerms: {
+      ...authoritativeTermsDatedV2.offerTerms,
+      lineItemDetailVisibility: 'itemized',
+    },
+    visibleLineItems: [
+      {
+        additionalWorkingDays: 1,
+        kind: 'add_on',
+        label: 'Extra color variation',
+        lineAmount: { amount: 250000, currency: 'IDR' },
+        quantity: 1,
+      },
+    ],
+  }
+  assertValid(
+    'AuthoritativeProposalTermsSnapshot',
+    itemizedAuthoritativeTerms,
+    'itemized authoritative terms preserve visibleLineItems',
+  )
+  const { visibleLineItems: _omittedAuthLineItems, ...itemizedAuthWithoutLineItems } =
+    itemizedAuthoritativeTerms
+  assertInvalid(
+    'AuthoritativeProposalTermsSnapshot',
+    itemizedAuthWithoutLineItems,
+    'itemized authoritative terms missing visibleLineItems',
+  )
+  assertInvalid(
+    'AuthoritativeProposalTermsSnapshot',
+    {
+      ...authoritativeTermsDatedV2,
+      visibleLineItems: itemizedAuthoritativeTerms.visibleLineItems,
+    },
+    'total_only authoritative terms forbid visibleLineItems',
+  )
 
   assertValid('ProjectIdentityBasis', validProjectDated, 'dated ProjectIdentityBasis')
   assertValid('ProjectIdentityBasis', validProjectUndated, 'undated ProjectIdentityBasis')
@@ -899,7 +950,7 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
     ref: fixtures.proposalVersionRefUndated,
     sentAt: '2027-01-06T09:00:00Z',
     status: 'Valid',
-    terms: fixtures.frozenTermsUndated,
+    terms: authoritativeTermsUndated,
   }
   assertValid('DesignerProposalVersionView', designerProposalViewUndated)
   assert.deepEqual(

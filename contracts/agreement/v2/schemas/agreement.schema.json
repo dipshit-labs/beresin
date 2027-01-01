@@ -147,6 +147,104 @@
         }
       }
     },
+    "AuthoritativeProposalTermsSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposalVersionId",
+        "commissionId",
+        "serviceId",
+        "serviceRevision",
+        "effectivePolicyRef",
+        "frozenAt",
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "resolvedTerms",
+        "offeredTotal",
+        "baseEstimatedTurnaroundWorkingDays",
+        "totalEstimatedTurnaroundWorkingDays",
+        "offerTerms"
+      ],
+      "description": "Authoritative server and Designer snapshot pairing upstream FrozenProposalTermsSnapshot with the complete canonical ProposalOfferTerms and applicable itemized ClientVisibleLineItem breakdown sent to the Client. Preserves internal effectivePolicyRef and ResolvedLexicalTermsDocument.",
+      "properties": {
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "effectivePolicyRef": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/ServicePolicySourceRef"
+        },
+        "frozenAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "resolvedTerms": {
+          "$ref": "../../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/ResolvedLexicalTermsDocument"
+        },
+        "offeredTotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "baseEstimatedTurnaroundWorkingDays": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "totalEstimatedTurnaroundWorkingDays": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "offerTerms": {
+          "$ref": "../../../proposal/v2/schemas/proposal.schema.json#/$defs/ProposalOfferTerms"
+        },
+        "visibleLineItems": {
+          "type": "array",
+          "items": {
+            "$ref": "../../../proposal/v2/schemas/proposal.schema.json#/$defs/ClientVisibleLineItem"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["offerTerms"],
+            "properties": {
+              "offerTerms": {
+                "type": "object",
+                "required": ["lineItemDetailVisibility"],
+                "properties": { "lineItemDetailVisibility": { "const": "total_only" } }
+              }
+            }
+          },
+          "then": { "properties": { "visibleLineItems": false } }
+        },
+        {
+          "if": {
+            "required": ["offerTerms"],
+            "properties": {
+              "offerTerms": {
+                "type": "object",
+                "required": ["lineItemDetailVisibility"],
+                "properties": { "lineItemDetailVisibility": { "const": "itemized" } }
+              }
+            }
+          },
+          "then": { "required": ["visibleLineItems"] }
+        }
+      ]
+    },
     "ClientTermsProjection": {
       "type": "object",
       "additionalProperties": false,
@@ -450,9 +548,7 @@
         },
         "terms": {
           "oneOf": [
-            {
-              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
-            },
+            { "$ref": "#/$defs/AuthoritativeProposalTermsSnapshot" },
             { "$ref": "#/$defs/LegacyClientTermsProjection" }
           ]
         },
@@ -590,7 +686,7 @@
           ]
         },
         "terms": {
-          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+          "$ref": "#/$defs/AuthoritativeProposalTermsSnapshot"
         }
       },
       "if": {
@@ -830,7 +926,7 @@
           }
         },
         "currentTerms": {
-          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+          "$ref": "#/$defs/AuthoritativeProposalTermsSnapshot"
         }
       },
       "if": {
