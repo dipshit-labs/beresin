@@ -107,6 +107,85 @@
         { "$ref": "#/$defs/ClientVisibleEventType" }
       ]
     },
+    "ClientActionEventType": {
+      "type": "string",
+      "enum": [
+        "clarification.sent",
+        "proposal.sent",
+        "review.requested",
+        "change_offer.sent",
+        "final_delivery.submitted"
+      ]
+    },
+    "ClientActivityEventType": {
+      "type": "string",
+      "enum": [
+        "brief.submitted",
+        "clarification.replied",
+        "clarification.bypassed",
+        "proposal.superseded",
+        "proposal.expired",
+        "proposal.declined",
+        "proposal.changes_requested",
+        "proposal.accepted",
+        "commission.closed",
+        "project.milestone_updated",
+        "work_version.published",
+        "work_version.comment_added",
+        "point_annotation.changed",
+        "review.replaced",
+        "review.approved",
+        "review.changes_requested",
+        "change_offer.superseded",
+        "change_offer.expired",
+        "change_offer.declined",
+        "change_offer.accepted",
+        "final_delivery.superseded",
+        "final_delivery.returned",
+        "final_delivery.accepted"
+      ]
+    },
+    "DesignerAttentionEventType": {
+      "type": "string",
+      "enum": [
+        "brief.submitted",
+        "analysis.failed",
+        "clarification.replied",
+        "proposal.expired",
+        "proposal.declined",
+        "proposal.changes_requested",
+        "proposal.accepted",
+        "review.approved",
+        "review.changes_requested",
+        "change_offer.expired",
+        "change_offer.declined",
+        "change_offer.accepted",
+        "final_delivery.returned",
+        "final_delivery.accepted"
+      ]
+    },
+    "DesignerActivityEventType": {
+      "type": "string",
+      "enum": [
+        "analysis.started",
+        "analysis.completed",
+        "clarification.sent",
+        "clarification.bypassed",
+        "proposal.sent",
+        "proposal.superseded",
+        "commission.closed",
+        "project.milestone_updated",
+        "work_version.published",
+        "work_version.comment_added",
+        "point_annotation.changed",
+        "review.requested",
+        "review.replaced",
+        "change_offer.sent",
+        "change_offer.superseded",
+        "final_delivery.submitted",
+        "final_delivery.superseded"
+      ]
+    },
     "AnalysisFailureCode": {
       "type": "string",
       "enum": [
@@ -470,6 +549,42 @@
           "then": {
             "properties": { "resolution": false }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "roleScope": { "const": "client" },
+              "eventType": { "$ref": "#/$defs/ClientActionEventType" }
+            }
+          },
+          "then": { "properties": { "classification": { "const": "action" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "roleScope": { "const": "client" },
+              "eventType": { "$ref": "#/$defs/ClientActivityEventType" }
+            }
+          },
+          "then": { "properties": { "classification": { "const": "activity" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "roleScope": { "const": "designer" },
+              "eventType": { "$ref": "#/$defs/DesignerAttentionEventType" }
+            }
+          },
+          "then": { "properties": { "classification": { "const": "attention" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "roleScope": { "const": "designer" },
+              "eventType": { "$ref": "#/$defs/DesignerActivityEventType" }
+            }
+          },
+          "then": { "properties": { "classification": { "const": "activity" } } }
         }
       ]
     },
@@ -513,9 +628,41 @@
           "items": { "$ref": "#/$defs/NotificationItem" }
         }
       },
-      "if": { "properties": { "unreadCount": { "const": 0 } } },
-      "then": { "properties": { "highestUnreadClass": false } },
-      "else": { "required": ["highestUnreadClass"], "properties": { "highestUnreadClass": true } }
+      "allOf": [
+        {
+          "if": { "properties": { "unreadCount": { "const": 0 } } },
+          "then": { "properties": { "highestUnreadClass": false } },
+          "else": {
+            "required": ["highestUnreadClass"],
+            "properties": { "highestUnreadClass": true }
+          }
+        },
+        {
+          "if": { "properties": { "roleScope": { "const": "designer" } } },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "roleScope": { "const": "designer" } }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "roleScope": { "const": "client" } }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "EventCatchUpResponse": {
       "description": "Ordered Timeline-only catch-up response. Events do not carry notification read or readAt state; on reconnect (even with a valid cursor), clients open the stream while buffering live frames, refresh GET /notifications, and reconcile buffered and subsequent notification frames monotonically.",
@@ -547,11 +694,34 @@
         "resyncRequired": { "type": "boolean", "const": false }
       },
       "if": { "properties": { "roleScope": { "const": "designer" } } },
-      "then": { "required": ["workspaceId"], "properties": { "workspaceId": true } },
-      "else": { "properties": { "workspaceId": false } }
+      "then": {
+        "required": ["workspaceId"],
+        "properties": {
+          "workspaceId": true,
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "roleScope": { "const": "designer" } }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "workspaceId": false,
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "roleScope": { "const": "client" } }
+            }
+          }
+        }
+      }
     },
     "TimelineResponse": {
-      "description": "Paginated committed Activity Timeline pinned to snapshotCursor. Pass nextCursor as afterCursor on subsequent pages to keep membership and order stable at that snapshot.",
+      "description": "Paginated committed Activity Timeline evaluated at the shared server-pinned snapshotCursor. Pass nextCursor as afterCursor on subsequent pages to keep membership and order stable at that snapshot.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -583,8 +753,31 @@
       "allOf": [
         {
           "if": { "properties": { "roleScope": { "const": "designer" } } },
-          "then": { "required": ["workspaceId"], "properties": { "workspaceId": true } },
-          "else": { "properties": { "workspaceId": false } }
+          "then": {
+            "required": ["workspaceId"],
+            "properties": {
+              "workspaceId": true,
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "roleScope": { "const": "designer" } }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "workspaceId": false,
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "roleScope": { "const": "client" } }
+                }
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "hasMore": { "const": true } } },
@@ -593,7 +786,7 @@
       ]
     },
     "NotificationsListResponse": {
-      "description": "Paginated grouped notifications pinned to snapshotCursor. Pass nextCursor as afterCursor on subsequent pages to freeze group membership, latestEventAt, and sort order at that snapshot. Reconcile buffered and subsequent live notification frames monotonically onto the refreshed list.",
+      "description": "Paginated grouped notifications evaluated at the shared server-pinned snapshotCursor. Pass nextCursor as afterCursor on subsequent pages to freeze group membership, latestEventAt, and sort order at that snapshot. Reconcile buffered and subsequent live notification frames monotonically onto the refreshed list.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -626,8 +819,49 @@
       "allOf": [
         {
           "if": { "properties": { "roleScope": { "const": "designer" } } },
-          "then": { "required": ["workspaceId"], "properties": { "workspaceId": true } },
-          "else": { "properties": { "workspaceId": false } }
+          "then": {
+            "required": ["workspaceId"],
+            "properties": {
+              "workspaceId": true,
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "roleScope": { "const": "designer" },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": { "roleScope": { "const": "designer" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "workspaceId": false,
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "roleScope": { "const": "client" },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": { "roleScope": { "const": "client" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "hasMore": { "const": true } } },

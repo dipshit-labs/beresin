@@ -180,6 +180,29 @@ test('2. Role-by-event visibility matrix matches schema enums exactly', () => {
       )
     }
   }
+  const matrixByClass = (role, cls) =>
+    conformance.roleVisibilityMatrix
+      .filter(row => row[`${role}Class`] === cls)
+      .map(row => row.eventType)
+      .sort()
+  assert.deepStrictEqual(matrixByClass('client', 'attention'), [])
+  assert.deepStrictEqual(matrixByClass('designer', 'action'), [])
+  assert.deepStrictEqual(
+    [...notificationsSchema.$defs.ClientActionEventType.enum].sort(),
+    matrixByClass('client', 'action'),
+  )
+  assert.deepStrictEqual(
+    [...notificationsSchema.$defs.ClientActivityEventType.enum].sort(),
+    matrixByClass('client', 'activity'),
+  )
+  assert.deepStrictEqual(
+    [...notificationsSchema.$defs.DesignerAttentionEventType.enum].sort(),
+    matrixByClass('designer', 'attention'),
+  )
+  assert.deepStrictEqual(
+    [...notificationsSchema.$defs.DesignerActivityEventType.enum].sort(),
+    matrixByClass('designer', 'activity'),
+  )
 })
 
 test('3. Accepted payloads validate strictly with zero forbidden private fields', () => {
@@ -245,8 +268,15 @@ test('5. Replay, duplicate delivery, and read-vs-resolution invariants hold', ()
   assert.equal(duplicateDelivery.expectedUnreadCountDelta, 0)
 
   for (const scenario of replayAfterResolution) {
+    assertValid('EventType', scenario.replayedEventType, `${scenario.name}:replayedEventType`)
     assert.equal(scenario.currentStatus, 'resolved')
     assert.equal(scenario.expectedStatusAfterReplay, 'resolved')
+    assertValid('ResolvedOutcome', scenario.currentOutcome, `${scenario.name}:currentOutcome`)
+    assertValid(
+      'ResolvedOutcome',
+      scenario.expectedOutcomeAfterReplay,
+      `${scenario.name}:expectedOutcomeAfterReplay`,
+    )
     assert.equal(scenario.expectedOutcomeAfterReplay, scenario.currentOutcome)
     assert.notEqual(scenario.targetId, scenario.newerOpenTargetId)
     assert.equal(scenario.expectedMustNotAffectNewerTarget, true)
@@ -292,5 +322,105 @@ test('7. Semantic invariants allow filtered gaps and reject non-increasing seque
         items: [...baseGroup.items, { ...baseGroup.items[0], roleScope: 'designer' }],
       }),
     /AssertionError/,
+  )
+})
+
+test('8. Shared server-pinned snapshot recovery and nested roleScope checks hold', () => {
+  const { accepted } = conformance
+  const clientGroup = accepted.notificationsListResponse.groups[0]
+  const finalDeliveryItem = clientGroup.items.find(
+    item => item.eventType === 'final_delivery.submitted',
+  )
+  assert.ok(finalDeliveryItem)
+  const downgraded = {
+    ...finalDeliveryItem,
+    classification: 'activity',
+    coalescedCount: 2,
+  }
+  delete downgraded.resolution
+  assert.equal(getValidator('NotificationItem')(downgraded), false)
+
+  // Nested roleScope mismatch rejected across all three response schemas.
+  assert.equal(
+    getValidator('EventCatchUpResponse')({
+      ...accepted.clientCatchUpResponse,
+      events: [accepted.designerAnalysisFailedEvent],
+    }),
+    false,
+  )
+  assert.equal(
+    getValidator('TimelineResponse')({
+      ...accepted.timelineSnapshotResponse,
+      events: [accepted.designerAnalysisFailedEvent],
+    }),
+    false,
+  )
+  assert.equal(
+    getValidator('NotificationsListResponse')({
+      ...accepted.notificationsListResponse,
+      groups: [
+        {
+          ...clientGroup,
+          roleScope: 'designer',
+          items: clientGroup.items.map(item => ({
+            ...item,
+            roleScope: 'designer',
+            workspaceId: conformance.fixtures.designerWorkspaceId,
+            destination: {
+              ...item.destination,
+              path: `/workspace/projects/${item.projectId ?? conformance.fixtures.projectId}#final-delivery`,
+              projectId: item.projectId ?? conformance.fixtures.projectId,
+            },
+          })),
+        },
+      ],
+    }),
+    false,
+  )
+
+  // Shared server-pinned recovery snapshot when seq 26 commits between notifications and timeline reads.
+  const log = [
+    { group: 'B', kind: 'open_action', sequence: 5 },
+    { group: 'B', kind: 'activity', sequence: 10 },
+    { group: 'A', kind: 'activity', sequence: 22 },
+  ]
+  const snapshotSequence = 25
+  const readNotificationsPage = (snapSeq, afterGroup) => {
+    const atSnap = log.filter(e => e.sequence <= snapSeq)
+    const ordered = [...new Set(atSnap.map(e => e.group))].sort((a, b) => {
+      const latestA = Math.max(...atSnap.filter(e => e.group === a).map(e => e.sequence))
+      const latestB = Math.max(...atSnap.filter(e => e.group === b).map(e => e.sequence))
+      return latestB - latestA
+    })
+    const idx = afterGroup ? ordered.indexOf(afterGroup) + 1 : 0
+    const group = ordered[idx]
+    return {
+      group,
+      hasOpenAction: atSnap.some(e => e.group === group && e.kind === 'open_action'),
+      nextAfterGroup: idx + 1 < ordered.length ? group : null,
+    }
+  }
+  const page1 = readNotificationsPage(snapshotSequence, null)
+  assert.equal(page1.group, 'A')
+  assert.equal(page1.nextAfterGroup, 'A')
+
+  // Commit seq 26 in group B between notifications page 1/2 and the timeline read.
+  log.push({ group: 'B', kind: 'activity', sequence: 26 })
+
+  const page2 = readNotificationsPage(snapshotSequence, page1.nextAfterGroup)
+  assert.equal(page2.group, 'B')
+  assert.equal(page2.hasOpenAction, true)
+  assert.equal(page2.nextAfterGroup, null)
+
+  const timelineSnapshot = log.filter(e => e.sequence <= snapshotSequence)
+  assert.equal(
+    timelineSnapshot.some(e => e.sequence === 26),
+    false,
+  )
+
+  const replay = log.filter(e => e.sequence > snapshotSequence)
+  assert.deepStrictEqual(
+    replay.map(e => e.sequence),
+    [26],
   )
 })

@@ -332,7 +332,9 @@ test('recurring unavailable time feed emits distinct stable UIDs across override
     const expectedUid = `${prev.entryId}.occ-${prev.occurrenceDate}@beresin.calendar`
     assert.equal(prev.eventUid, expectedUid)
     assert.equal(next.eventUid, expectedUid)
+    assert.equal(next.entryId, prev.entryId)
     assert.equal(next.occurrenceDate, prev.occurrenceDate)
+    assert.ok(next.entryRevision > prev.entryRevision)
   }
 
   assert.equal(after.events[0].entryRevision, after.events[1].entryRevision)

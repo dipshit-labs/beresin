@@ -1123,6 +1123,40 @@
       }
     },
     {
+      "label": "client final_delivery.submitted downgraded to coalesced activity rejected",
+      "schema": "NotificationItem",
+      "payload": {
+        "schemaVersion": 2,
+        "notificationId": "a0000000-0000-4000-8000-000000000096",
+        "accountId": "33333333-3333-4333-8333-333333333333",
+        "roleScope": "client",
+        "threadKey": "commission:66666666-6666-4666-8666-666666666666",
+        "commissionId": "66666666-6666-4666-8666-666666666666",
+        "projectId": "77777777-7777-4777-8777-777777777777",
+        "classification": "activity",
+        "eventId": "90000000-0000-4000-8000-000000000025",
+        "eventType": "final_delivery.submitted",
+        "sequence": 25,
+        "occurredAt": "2027-01-01T11:00:00Z",
+        "updatedAt": "2027-01-01T11:00:00Z",
+        "summary": "2 final deliveries submitted.",
+        "target": {
+          "kind": "final_delivery",
+          "id": "88888888-8888-4888-8888-888888888810",
+          "revision": 2
+        },
+        "destination": {
+          "path": "/commissions/66666666-6666-4666-8666-666666666666#final-delivery",
+          "commissionId": "66666666-6666-4666-8666-666666666666",
+          "projectId": "77777777-7777-4777-8777-777777777777",
+          "targetKind": "final_delivery",
+          "targetId": "88888888-8888-4888-8888-888888888810"
+        },
+        "read": false,
+        "coalescedCount": 2
+      }
+    },
+    {
       "label": "thread group unreadCount 0 with highestUnreadClass rejected",
       "schema": "NotificationThreadGroup",
       "payload": {
