@@ -323,7 +323,7 @@ function renderWorkspace(
 ) {
   const queryClient = createAppQueryClient()
   return render(
-    <NuqsTestingAdapter searchParams="" onUrlUpdate={options?.onUrlUpdate}>
+    <NuqsTestingAdapter hasMemory searchParams="" onUrlUpdate={options?.onUrlUpdate}>
       <CoreAppProviders queryClient={queryClient}>
         <ServiceAuthoringWorkspace api={api} />
       </CoreAppProviders>
@@ -701,7 +701,7 @@ describe('ServiceAuthoringWorkspace', () => {
     expect(screen.getByLabelText(/Hak pakai khusus layanan ini/i)).toHaveValue(originalOverride)
   })
 
-  it('surfaces save validation errors when saving from Client preview tab', async () => {
+  it('surfaces generic save validation feedback on Client preview and returns to Editor for details', async () => {
     const api = createFakeApi()
     const user = userEvent.setup()
     renderWorkspace(api)
@@ -711,11 +711,25 @@ describe('ServiceAuthoringWorkspace', () => {
 
     await user.click(screen.getByRole('tab', { name: /Pratinjau klien/i }))
     expect(await screen.findByText(/Mode pratinjau klien\./i)).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Pratinjau klien/i })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
 
     await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    expect(screen.getByRole('tab', { name: /Pratinjau klien/i })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     const validationAlert = await screen.findByRole('alert')
     expect(
-      within(validationAlert).getByText(/Isi nama layanan agar klien tahu paket yang ditawarkan/i),
+      within(validationAlert).getByText(/Ada 1 bagian yang perlu diperbaiki sebelum menyimpan/i),
+    ).toBeInTheDocument()
+
+    await user.click(within(validationAlert).getByRole('button', { name: /Kembali ke Editor/i }))
+    const editorAlert = await screen.findByRole('alert')
+    expect(
+      within(editorAlert).getByText(/Isi nama layanan agar klien tahu paket yang ditawarkan/i),
     ).toBeInTheDocument()
   })
 
@@ -1049,6 +1063,76 @@ describe('ServiceAuthoringWorkspace', () => {
     await user.click(screen.getByRole('button', { name: /Kembali ke Editor layanan/i }))
     expect(
       await screen.findByText(/Pembanding terbaru dari server \(Revisi 2\)/i),
+    ).toBeInTheDocument()
+  })
+
+  it('omits quote_only option labels from validation alerts on Client preview and shows details after returning to Editor', async () => {
+    const wsDefault = buildFixtureWorkspaceDefault()
+    const baseService = buildFixtureService(wsDefault)
+    const privateLabel = 'Lisensi Iklan Khusus Quote Rahasia'
+    const serviceWithInvalidQuoteOnly: AuthorizedServiceAuthoringRecord = {
+      ...baseService,
+      pricingBasis: {
+        ...baseService.pricingBasis,
+        addOnGroups: [
+          ...baseService.pricingBasis.addOnGroups,
+          {
+            groupId: '50000000-0000-4000-8000-000000000077',
+            label: 'Grup Privat Quote',
+            required: false,
+            selectionMode: 'single',
+            options: [
+              {
+                additionalTurnaround: { enabled: false },
+                addOnId: '60000000-0000-4000-8000-000000000077',
+                defaultQuantity: 1,
+                label: privateLabel,
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 1_500_000, currency: 'IDR' } },
+                visibility: 'quote_only',
+              },
+            ],
+          },
+        ],
+      },
+    }
+    const api = createFakeApi({
+      listWorkspaceServices: vi.fn(async () => ({ items: [serviceWithInvalidQuoteOnly] })),
+    })
+    const user = userEvent.setup()
+    renderWorkspace(api)
+
+    await screen.findByLabelText(/Nama layanan/i)
+    const maxQtyInputs = screen.getAllByLabelText(/Batas maks\. jumlah/i)
+    const quoteOnlyMaxQty = maxQtyInputs[maxQtyInputs.length - 1]!
+    await user.clear(quoteOnlyMaxQty)
+    await user.type(quoteOnlyMaxQty, '0')
+
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    const initialEditorAlert = await screen.findByRole('alert')
+    expect(
+      within(initialEditorAlert).getByText(
+        /Batas maksimal jumlah "Lisensi Iklan Khusus Quote Rahasia"/i,
+      ),
+    ).toBeInTheDocument()
+
+    // Switch to Client preview -> private quote_only label must NOT leak into DOM
+    await user.click(screen.getByRole('tab', { name: /Pratinjau klien/i }))
+    expect(await screen.findByText(/Mode pratinjau klien\./i)).toBeInTheDocument()
+    expect(screen.queryByText(new RegExp(privateLabel, 'i'))).not.toBeInTheDocument()
+
+    const previewAlert = screen.getByRole('alert')
+    expect(
+      within(previewAlert).getByText(/Ada 1 bagian yang perlu diperbaiki sebelum menyimpan/i),
+    ).toBeInTheDocument()
+
+    // Clicking "Kembali ke Editor layanan" opens Editor with the detailed validation message visible
+    await user.click(
+      within(previewAlert).getByRole('button', { name: /Kembali ke Editor layanan/i }),
+    )
+    const editorAlert = await screen.findByRole('alert')
+    expect(
+      within(editorAlert).getByText(/Batas maksimal jumlah "Lisensi Iklan Khusus Quote Rahasia"/i),
     ).toBeInTheDocument()
   })
 })

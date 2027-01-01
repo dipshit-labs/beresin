@@ -487,7 +487,10 @@ export function LexicalTermsEditor({
       return
     }
     const formattedUrl =
-      trimmedUrl.includes(')') || trimmedUrl.includes('<') || trimmedUrl.includes('>')
+      trimmedUrl.includes('(') ||
+      trimmedUrl.includes(')') ||
+      trimmedUrl.includes('<') ||
+      trimmedUrl.includes('>')
         ? `<${trimmedUrl.replace(/([\\>])/g, '\\$1')}>`
         : trimmedUrl
     appendToActiveTarget(`[${trimmedLabel}](${formattedUrl})`)

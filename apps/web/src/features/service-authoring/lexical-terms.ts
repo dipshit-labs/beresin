@@ -1131,10 +1131,21 @@ function isEscapedAt(text: string, index: number): boolean {
   return backslashes % 2 === 1
 }
 
-function escapeLiteralTextForMarkup(text: string, insideLinkLabel: boolean): string {
+function escapeLiteralTextForMarkup(
+  text: string,
+  insideLinkLabel: boolean,
+  followedByDelimiter = false,
+): string {
   // Double any run of 2+ backslashes or any backslash directly before '[' (or ']' in link labels)
-  // so unescaping '\\', '\[', and '\]' is 100% symmetric without adding noise to plain text.
-  const backslashPattern = insideLinkLabel ? /\\+(?=[[\]])|\\{2,}/g : /\\+(?=\[)|\\{2,}/g
+  // or immediately preceding a delimiter ('[' of a token/link, or ']' closing a link label) so
+  // unescaping '\\', '\[', and '\]' is 100% symmetric without adding noise to plain text.
+  const backslashPattern = insideLinkLabel
+    ? followedByDelimiter
+      ? /\\+(?=[[\]]|$)|\\{2,}/g
+      : /\\+(?=[[\]])|\\{2,}/g
+    : followedByDelimiter
+      ? /\\+(?=\[|$)|\\{2,}/g
+      : /\\+(?=\[)|\\{2,}/g
   const out = text.replace(backslashPattern, match => match.replaceAll('\\', '\\\\'))
 
   if (insideLinkLabel) {
@@ -1163,7 +1174,13 @@ function escapeLiteralTextForMarkup(text: string, insideLinkLabel: boolean): str
 }
 
 function serializeLinkUrlForMarkup(url: string): string {
-  if (url.includes(')') || url.includes('<') || url.includes('>') || /\s/.test(url)) {
+  if (
+    url.includes('(') ||
+    url.includes(')') ||
+    url.includes('<') ||
+    url.includes('>') ||
+    /\s/.test(url)
+  ) {
     const escapedUrl = url.replace(/([\\>])/g, '\\$1')
     return `<${escapedUrl}>`
   }
@@ -1175,47 +1192,48 @@ function serializeLinkChildrenToMarkup(
 ): string {
   const parts: string[] = []
   let textBuffer = ''
-  const flushText = () => {
+  const flushText = (followedByDelimiter: boolean) => {
     if (!textBuffer) return
-    parts.push(escapeLiteralTextForMarkup(textBuffer, true))
+    parts.push(escapeLiteralTextForMarkup(textBuffer, true, followedByDelimiter))
     textBuffer = ''
   }
   for (const child of children) {
     if (child.type === 'text') {
       textBuffer += child.text
     } else {
-      flushText()
+      flushText(true)
       parts.push(`[[field:${child.field}]]`)
     }
   }
-  flushText()
+  // Trailing text in a link label is immediately followed by the closing ']' delimiter
+  flushText(true)
   return parts.join('')
 }
 
 export function serializeInlineNodesToMarkup(nodes: readonly LexicalInlineNode[]): string {
   const parts: string[] = []
   let textBuffer = ''
-  const flushText = () => {
+  const flushText = (followedByDelimiter: boolean) => {
     if (!textBuffer) return
-    parts.push(escapeLiteralTextForMarkup(textBuffer, false))
+    parts.push(escapeLiteralTextForMarkup(textBuffer, false, followedByDelimiter))
     textBuffer = ''
   }
   for (const node of nodes) {
     if (node.type === 'text') {
       textBuffer += node.text
     } else if (node.type === 'linebreak') {
-      flushText()
+      flushText(false)
       parts.push('\n')
     } else if (node.type === 'dynamic-field') {
-      flushText()
+      flushText(true)
       parts.push(`[[field:${node.field}]]`)
     } else if (node.type === 'link') {
-      flushText()
+      flushText(true)
       const inner = serializeLinkChildrenToMarkup(node.children)
       parts.push(`[${inner}](${serializeLinkUrlForMarkup(node.url)})`)
     }
   }
-  flushText()
+  flushText(false)
   return parts.join('')
 }
 

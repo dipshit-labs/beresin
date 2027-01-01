@@ -37,6 +37,7 @@ export const serviceEditorMessages = {
       savedPrefix: 'Tersimpan',
       savedWithTime: 'Tersimpan ({time})',
       sessionExpiredTitle: 'Sesi perlu diperbarui',
+      validationPreviewHeading: 'Ada {count} bagian yang perlu diperbaiki sebelum menyimpan.',
       pendingMessage:
         'Menyimpan perubahan ke server. Kontrol dikunci sementara agar revisi tetap konsisten.',
       savedActiveRevision:
@@ -45,6 +46,8 @@ export const serviceEditorMessages = {
         'Sesi akunmu sudah berakhir. Semua perubahan di editor tetap aman sampai kamu masuk kembali.',
       validationHeading:
         'Perbaiki {count} bagian berikut sebelum menyimpan. Semua perubahanmu tetap aman di editor.',
+      validationPreviewMessage:
+        'Buka tab Editor layanan untuk melihat rincian validasi dan memperbaiki isian tanpa meninggalkan draf.',
     },
     comparison: {
       addOnGroupsLabel: 'Grup pilihan',

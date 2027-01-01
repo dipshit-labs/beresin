@@ -836,4 +836,58 @@ describe('HTTP v2 Service Authoring API client boundary validation and error nor
       url: 'https://example.com/docs',
     })
   })
+
+  it('preserves link URLs with unmatched opening parentheses and trailing backslashes before delimiters', () => {
+    const unmatchedOpenUrl = 'https://example.com/license(v2'
+    const openParenLinkNodes = [
+      {
+        type: 'link' as const,
+        children: [makeTextNode('Open Paren License')],
+        rel: 'noreferrer' as const,
+        target: null,
+        title: 'open paren',
+        url: unmatchedOpenUrl,
+        version: 1 as const,
+      },
+    ]
+    const openParenMarkup = serializeInlineNodesToMarkup(openParenLinkNodes)
+    const reparsedOpenParen = parseMarkupToInlineNodes(
+      `${openParenMarkup} suffix`,
+      0,
+      openParenLinkNodes,
+    )
+    expect(reparsedOpenParen[0]).toMatchObject({
+      type: 'link',
+      rel: 'noreferrer',
+      target: null,
+      title: 'open paren',
+      url: unmatchedOpenUrl,
+    })
+    expect(reparsedOpenParen[1]).toEqual(makeTextNode(' suffix'))
+
+    // Odd and even trailing backslashes before dynamic-field, before link, inside link label, and plain text
+    const backslashNodes = [
+      makeTextNode('C:\\temp and Path\\'),
+      makeDynamicFieldNode('serviceName'),
+      makeTextNode(' and Path\\\\'),
+      makeDynamicFieldNode('basePrice'),
+      makeTextNode(' beforeLink\\'),
+      {
+        type: 'link' as const,
+        rel: 'noopener noreferrer' as const,
+        target: '_blank' as const,
+        url: 'https://example.com/path',
+        version: 1 as const,
+        children: [
+          makeTextNode('Dir\\'),
+          makeDynamicFieldNode('publicDesignerName'),
+          makeTextNode(' end\\'),
+        ],
+      },
+      makeTextNode(' tail\\'),
+    ]
+    const backslashMarkup = serializeInlineNodesToMarkup(backslashNodes)
+    const reparsedBackslashes = parseMarkupToInlineNodes(backslashMarkup, 0, backslashNodes)
+    expect(reparsedBackslashes).toEqual(backslashNodes)
+  })
 })

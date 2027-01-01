@@ -570,6 +570,65 @@ function ConflictComparisonBannerSlot({
   )
 }
 
+function ValidationIssuesBannerSlot({
+  activeTab,
+  errorSummaryRef,
+  issues,
+  onFocusField,
+  onReturnToEditor,
+}: {
+  readonly activeTab: 'editor' | 'preview'
+  readonly errorSummaryRef: RefObject<HTMLDivElement | null>
+  readonly issues: readonly ValidationIssue[]
+  readonly onFocusField: (fieldId: string) => void
+  readonly onReturnToEditor: () => void
+}) {
+  const tActions = useTranslations('serviceEditor.actions')
+  const tBanners = useTranslations('serviceEditor.banners')
+
+  if (activeTab !== 'editor') {
+    return (
+      <Alert
+        ref={errorSummaryRef}
+        description={tBanners('validationPreviewMessage')}
+        id="editor-error-summary"
+        tabIndex={-1}
+        title={tBanners('validationPreviewHeading', { count: issues.length })}
+        variant="danger"
+        action={
+          <Button size="sm" variant="outline" onClick={onReturnToEditor}>
+            {tActions('returnToEditor')}
+          </Button>
+        }
+      />
+    )
+  }
+
+  return (
+    <Alert
+      ref={errorSummaryRef}
+      id="editor-error-summary"
+      tabIndex={-1}
+      title={tBanners('validationHeading', { count: issues.length })}
+      variant="danger"
+    >
+      <ul className="list-disc space-y-1 pl-5 text-xs">
+        {issues.map(issue => (
+          <li key={`${issue.pointer}:${issue.fieldId}:${issue.code}`}>
+            <button
+              className="cursor-pointer text-left underline underline-offset-2 hover:opacity-80"
+              type="button"
+              onClick={() => onFocusField(issue.fieldId)}
+            >
+              {issue.message}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Alert>
+  )
+}
+
 function EditorStatusBanners({
   activeTab,
   conflictAdoptedFields,
@@ -680,27 +739,13 @@ function EditorStatusBanners({
       ) : null}
 
       {validationIssues.length > 0 ? (
-        <Alert
-          ref={errorSummaryRef}
-          id="editor-error-summary"
-          tabIndex={-1}
-          title={tBanners('validationHeading', { count: validationIssues.length })}
-          variant="danger"
-        >
-          <ul className="list-disc space-y-1 pl-5 text-xs">
-            {validationIssues.map(issue => (
-              <li key={`${issue.pointer}:${issue.fieldId}:${issue.code}`}>
-                <button
-                  className="cursor-pointer text-left underline underline-offset-2 hover:opacity-80"
-                  type="button"
-                  onClick={() => onFocusField(issue.fieldId)}
-                >
-                  {issue.message}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Alert>
+        <ValidationIssuesBannerSlot
+          activeTab={activeTab}
+          errorSummaryRef={errorSummaryRef}
+          issues={validationIssues}
+          onFocusField={onFocusField}
+          onReturnToEditor={onReturnToEditor}
+        />
       ) : null}
 
       {requestBanner ? (
