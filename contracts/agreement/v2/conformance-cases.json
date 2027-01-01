@@ -16,9 +16,11 @@
     "commissionForeign": "30000000-0000-4000-8000-000000000499",
     "proposalDated": "30000000-0000-4000-8000-000000000501",
     "proposalUndated": "30000000-0000-4000-8000-000000000502",
+    "legacyProposal": "30000000-0000-4000-8000-000000000503",
     "proposalVersionV1": "30000000-0000-4000-8000-000000000601",
     "proposalVersionV2": "30000000-0000-4000-8000-000000000602",
     "proposalVersionUndatedV1": "30000000-0000-4000-8000-000000000603",
+    "legacyProposalVersionV1": "30000000-0000-4000-8000-000000000605",
     "holdDatedV1": "30000000-0000-4000-8000-000000000701",
     "holdDatedV2": "30000000-0000-4000-8000-000000000702",
     "agreementDated": "30000000-0000-4000-8000-000000000801",
@@ -198,7 +200,39 @@
         "amount": 1800000
       },
       "baseEstimatedTurnaroundWorkingDays": 5,
-      "totalEstimatedTurnaroundWorkingDays": 7
+      "totalEstimatedTurnaroundWorkingDays": 7,
+      "offerTerms": {
+        "scope": "Three editorial spot illustrations for the Q1 feature article.",
+        "deliverables": [
+          "3 layered PSD masters (300 DPI)",
+          "3 print-ready CMYK PDFs",
+          "3 web-optimized PNG exports"
+        ],
+        "milestones": [
+          { "label": "Sketsa", "sortOrder": 1 },
+          { "label": "Pewarnaan", "sortOrder": 2 },
+          { "label": "Penyerahan", "sortOrder": 3 }
+        ],
+        "includedRevisionCount": 2,
+        "extraRevisionPrice": { "currency": "IDR", "amount": 250000 },
+        "offeredUsageRights": "Editorial and social media distribution by the commissioning Client.",
+        "usageRightsTerms": "Attribution to Sinta Studio in editorial credits; no resale or sublicensing.",
+        "usageRightsDisclosure": {
+          "differsFromIntendedUse": false,
+          "intendedUse": "Editorial and social media distribution by the commissioning Client.",
+          "offeredUsageRights": "Editorial and social media distribution by the commissioning Client.",
+          "clientNotice": null,
+          "requiresSeparateClientCheckbox": false
+        },
+        "schedule": {
+          "kind": "dated",
+          "startDate": "2027-01-11",
+          "deliveryDate": "2027-01-19",
+          "estimatedTurnaroundWorkingDays": 7
+        },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 72
+      }
     },
     "frozenTermsUndated": {
       "proposalVersionId": "30000000-0000-4000-8000-000000000603",
@@ -350,7 +384,59 @@
         "amount": 1500000
       },
       "baseEstimatedTurnaroundWorkingDays": 5,
-      "totalEstimatedTurnaroundWorkingDays": 5
+      "totalEstimatedTurnaroundWorkingDays": 5,
+      "offerTerms": {
+        "scope": "Internal presentation header illustration.",
+        "deliverables": ["1 PNG illustration (1920x1080)"],
+        "milestones": [
+          { "label": "Sketsa", "sortOrder": 1 },
+          { "label": "Penyerahan", "sortOrder": 2 }
+        ],
+        "includedRevisionCount": 1,
+        "extraRevisionPrice": null,
+        "offeredUsageRights": "Internal presentation only.",
+        "usageRightsTerms": null,
+        "usageRightsDisclosure": {
+          "differsFromIntendedUse": false,
+          "intendedUse": "Internal presentation only.",
+          "offeredUsageRights": "Internal presentation only.",
+          "clientNotice": null,
+          "requiresSeparateClientCheckbox": false
+        },
+        "schedule": {
+          "kind": "undated",
+          "dateFlexibility": "Start date confirmed after stakeholder review.",
+          "estimatedTurnaroundWorkingDays": 5
+        },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 72
+      }
+    },
+    "legacyProposalVersionRefV1": {
+      "kind": "ProposalVersion",
+      "proposalId": "30000000-0000-4000-8000-000000000503",
+      "proposalVersionId": "30000000-0000-4000-8000-000000000605",
+      "commissionId": "30000000-0000-4000-8000-000000000404",
+      "version": 1
+    },
+    "legacyClientTermsV1": {
+      "kind": "LegacyV1ClientTerms",
+      "proposalVersionId": "30000000-0000-4000-8000-000000000605",
+      "commissionId": "30000000-0000-4000-8000-000000000404",
+      "serviceId": "30000000-0000-4000-8000-000000000301",
+      "serviceRevision": null,
+      "frozenAt": null,
+      "offeredTotal": { "currency": "IDR", "amount": 1200000 },
+      "scope": "Legacy campaign header illustration from v1 Proposal.",
+      "deliverables": ["1 high-resolution PNG export"],
+      "milestoneLabels": ["Sketsa", "Penyerahan"],
+      "includedRevisionCount": 1,
+      "extraRevisionPrice": { "currency": "IDR", "amount": 150000 },
+      "offeredUsageRights": "Commercial",
+      "usageRightsTerms": "Single web campaign usage.",
+      "termsText": "Legacy v1 plain-text terms preserved after cutover.",
+      "baseEstimatedTurnaroundWorkingDays": null,
+      "totalEstimatedTurnaroundWorkingDays": null
     },
     "initialMilestones": [
       {
@@ -443,10 +529,32 @@
       },
       "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
       "state": "open_dated_valid_v2",
+      "now": "2027-01-08T08:59:59Z",
       "expect": {
         "httpStatus": 200,
         "projection": "client",
         "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602"
+      }
+    },
+    {
+      "name": "owning_verified_client_read_at_exact_expiry_not_actionable",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-08T09:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "projection": "client",
+        "actionableProposalVersionId": null
       }
     },
     {
@@ -548,7 +656,13 @@
       },
       "target": { "commissionId": "30000000-0000-4000-8000-000000000404" },
       "state": "legacy_cutover_bound",
-      "expect": { "httpStatus": 200, "projection": "client", "legacyOrigin": "v1_explicit_cutover" }
+      "now": "2027-01-08T08:59:59Z",
+      "expect": {
+        "httpStatus": 200,
+        "projection": "client",
+        "legacyOrigin": "v1_explicit_cutover",
+        "preservedProposalVersionIds": ["30000000-0000-4000-8000-000000000605"]
+      }
     },
     {
       "name": "owning_client_downloads_attached_private_file",
@@ -669,7 +783,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
       },
       "state": "open_dated_valid_v2",
       "expect": { "httpStatus": 403, "code": "client_role_required" }
@@ -706,7 +822,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
       },
       "state": "open_dated_valid_v2",
       "expect": { "httpStatus": 403, "code": "client_role_required" }
@@ -727,7 +845,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
       },
       "state": "open_dated_valid_v2",
       "now": "2027-01-06T09:00:00Z",
@@ -758,7 +878,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000402",
         "proposalVersionId": "30000000-0000-4000-8000-000000000603",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000603",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000402"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000402",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000502",
+        "bodyVersion": 1
       },
       "state": "open_undated_valid_v1",
       "now": "2027-01-06T12:00:00Z",
@@ -789,7 +911,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
       },
       "state": "agreed_dated_v2",
       "now": "2027-01-10T09:00:00Z",
@@ -820,7 +944,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000601",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000601",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
       },
       "state": "agreed_dated_v2",
       "now": "2027-01-06T09:00:00Z",
@@ -842,7 +968,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
       },
       "state": "open_dated_valid_v2",
       "now": "2027-01-08T09:00:00Z",
@@ -871,7 +999,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000601",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000601",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
       },
       "state": "open_dated_valid_v2",
       "now": "2027-01-06T09:00:00Z",
@@ -898,7 +1028,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000601",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
       },
       "state": "open_dated_valid_v2",
       "now": "2027-01-06T09:00:00Z",
@@ -920,7 +1052,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000402"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000402",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
       },
       "state": "open_dated_valid_v2",
       "now": "2027-01-06T09:00:00Z",
@@ -943,6 +1077,8 @@
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2,
         "decision": "Decline",
         "note": null
       },
@@ -974,6 +1110,8 @@
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2,
         "decision": "RequestChanges",
         "note": "Please shift delivery to January 22."
       },
@@ -1004,7 +1142,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
       },
       "state": "open_dated_declined_v2",
       "now": "2027-01-06T09:00:00Z",
@@ -1031,7 +1171,9 @@
         "commissionId": "30000000-0000-4000-8000-000000000401",
         "proposalVersionId": "30000000-0000-4000-8000-000000000602",
         "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
-        "bodyCommissionId": "30000000-0000-4000-8000-000000000401"
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
       },
       "state": "open_dated_missing_hold_v2",
       "now": "2027-01-06T09:00:00Z",
@@ -1060,6 +1202,103 @@
       },
       "state": "agreed_dated_v2",
       "expect": { "httpStatus": 501, "code": "out_of_scope_project_write" }
+    },
+    {
+      "name": "accept_body_proposal_id_mismatch_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000502",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    },
+    {
+      "name": "accept_body_version_number_mismatch_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    },
+    {
+      "name": "decline_body_proposal_id_mismatch_rejected",
+      "operation": "decline_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000502",
+        "bodyVersion": 2,
+        "decision": "Decline"
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    },
+    {
+      "name": "replay_accept_body_version_mismatch_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
+      },
+      "state": "agreed_dated_v2",
+      "now": "2027-01-09T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
     }
   ],
   "concurrencyCases": [
@@ -1104,6 +1343,28 @@
       "expectedAgreementCount": 0,
       "expectedProjectCount": 0,
       "expectedHoldStatus": "Released"
+    },
+    {
+      "name": "accept_vs_decline_same_version_accept_wins",
+      "initialState": "open_dated_valid_v2",
+      "operations": ["accept_v2", "decline_v2"],
+      "order": "first_wins",
+      "expectedStatuses": [200, 409],
+      "expectedSecondCode": "commission_not_open",
+      "expectedAgreementCount": 1,
+      "expectedProjectCount": 1,
+      "expectedHoldStatus": "Locked"
+    },
+    {
+      "name": "send_replacement_vs_decline_send_wins",
+      "initialState": "open_dated_valid_v2",
+      "operations": ["send_v3", "decline_v2"],
+      "order": "first_wins",
+      "expectedStatuses": [201, 409],
+      "expectedSecondCode": "proposal_version_superseded",
+      "expectedAgreementCount": 0,
+      "expectedProjectCount": 0,
+      "expectedHoldStatus": "Active"
     }
   ]
 }
