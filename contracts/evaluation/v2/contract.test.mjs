@@ -37,6 +37,24 @@ function computeAttemptCostMicros(event, rateCards) {
   return { kind: 'Known', usdMicros: total / 1_000_000 }
 }
 
+function classifyCompleteness({
+  knownSubtotalUsdMicros,
+  missingRateAttemptCount,
+  unknownUsageAttemptCount,
+}) {
+  if (
+    unknownUsageAttemptCount > 0 &&
+    knownSubtotalUsdMicros === 0 &&
+    missingRateAttemptCount === 0
+  ) {
+    return 'Unknown'
+  }
+  if (unknownUsageAttemptCount > 0 || missingRateAttemptCount > 0) {
+    return 'Partial'
+  }
+  return 'Complete'
+}
+
 function summarizeRun(events, rateCards) {
   const seenEventIds = new Set()
   const seenAttemptIds = new Set()
@@ -68,16 +86,11 @@ function summarizeRun(events, rateCards) {
     }
   }
 
-  let completeness = 'Complete'
-  if (
-    unknownUsageAttemptCount > 0 &&
-    knownSubtotalUsdMicros === 0 &&
-    missingRateAttemptCount === 0
-  ) {
-    completeness = 'Unknown'
-  } else if (unknownUsageAttemptCount > 0 || missingRateAttemptCount > 0) {
-    completeness = 'Partial'
-  }
+  const completeness = classifyCompleteness({
+    knownSubtotalUsdMicros,
+    missingRateAttemptCount,
+    unknownUsageAttemptCount,
+  })
 
   return {
     completeness,
@@ -105,10 +118,14 @@ function summarizeCommission(commission, rateCards) {
     if (run.usableDraft) usableDraftCount += 1
   }
 
-  const isPartial = unknownUsageAttemptCount > 0 || missingRateAttemptCount > 0
+  const completeness = classifyCompleteness({
+    knownSubtotalUsdMicros,
+    missingRateAttemptCount,
+    unknownUsageAttemptCount,
+  })
   return {
-    completeness: isPartial ? 'Partial' : 'Complete',
-    costPerUsableDraftIsLowerBound: isPartial && usableDraftCount > 0,
+    completeness,
+    costPerUsableDraftIsLowerBound: completeness !== 'Complete' && usableDraftCount > 0,
     knownSubtotalUsdMicros,
     missingRateAttemptCount,
     runtimeLatencyMs,
@@ -224,6 +241,7 @@ test('C2: dispatched attempt with missing usage stays Unknown, never free', () =
   assert.equal(summary.knownSubtotalUsdMicros, 0)
 
   const commission = summarizeCommission({ runs: [data.c2MissingUsageOnly] }, data.rateCards)
+  assert.equal(commission.completeness, 'Unknown')
   assert.equal(commission.costPerUsableDraftUsdMicros, null)
 })
 
