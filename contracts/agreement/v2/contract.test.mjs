@@ -131,7 +131,7 @@ const validProjectUndated = {
   createdAt: '2027-01-06T12:00:00Z',
   currentTerms: fixtures.frozenTermsUndated,
   includedRevisionCount: 1,
-  milestones: fixtures.initialMilestones,
+  milestones: fixtures.initialMilestonesUndated,
   projectId: ids.projectUndated,
   proposalVersion: fixtures.proposalVersionRefUndated,
   status: 'To Do',
@@ -276,7 +276,7 @@ function buildWorld() {
       versions: {
         [ids.proposalVersionUndatedV1]: {
           dated: false,
-          expiresAt: '2027-01-10T09:00:00Z',
+          expiresAt: '2027-01-09T09:00:00Z',
           ref: fixtures.proposalVersionRefUndated,
           status: 'Valid',
         },
@@ -471,6 +471,25 @@ function evaluateCase(entry) {
   ) {
     return { code: 'invalid_request', httpStatus: 400 }
   }
+
+  const requestBody = {
+    proposalVersion: {
+      commissionId: entry.target.bodyCommissionId,
+      kind: entry.target.bodyProposalVersionKind ?? 'ProposalVersion',
+      proposalId: entry.target.bodyProposalId,
+      proposalVersionId: entry.target.bodyProposalVersionId,
+      version: entry.target.bodyVersion,
+    },
+    ...(entry.operation === 'decline_proposal'
+      ? {
+          decision: entry.target.decision,
+          ...(entry.target.note !== undefined ? { note: entry.target.note } : {}),
+        }
+      : {}),
+  }
+  const requestDef =
+    entry.operation === 'accept_proposal' ? 'AcceptProposalRequest' : 'DeclineProposalRequest'
+  assertValid(requestDef, requestBody, `${entry.name} request body`)
 
   const version = commission.versions[entry.target.proposalVersionId]
   if (!version) return { code: 'not_found', httpStatus: 404 }
@@ -824,7 +843,7 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
 
   const designerProposalViewUndated = {
     agreementDates: null,
-    expiresAt: '2027-01-10T09:00:00Z',
+    expiresAt: '2027-01-09T09:00:00Z',
     hold: null,
     ref: fixtures.proposalVersionRefUndated,
     sentAt: '2027-01-06T09:00:00Z',
@@ -832,6 +851,21 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
     terms: fixtures.frozenTermsUndated,
   }
   assertValid('DesignerProposalVersionView', designerProposalViewUndated)
+  assert.deepEqual(
+    validProjectUndated.milestones.map(m => m.label),
+    fixtures.clientTermsUndated.offerTerms.milestones.map(m => m.label),
+  )
+  const maxLenLabel = 'A'.repeat(200)
+  assertValid(
+    'InitialMilestone',
+    { ...fixtures.initialMilestonesUndated[0], label: maxLenLabel },
+    '200-char milestone label matching Proposal limit',
+  )
+  assertInvalid(
+    'InitialMilestone',
+    { ...fixtures.initialMilestonesUndated[0], label: 'A'.repeat(201) },
+    '201-char milestone label exceeding Proposal limit',
+  )
   assertInvalid(
     'DesignerProposalVersionView',
     { ...designerProposalViewUndated, hold: fixtures.holdActiveV2 },
@@ -889,16 +923,40 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
     terms: fixtures.legacyClientTermsV1,
   }
   assertValid('ClientProposalVersionView', legacyClientProposalView, 'legacy v1 proposal view')
+  const legacyClientAgreement = {
+    acceptedAt: '2026-12-23T09:00:00Z',
+    agreementDates: null,
+    agreementId: ids.agreementUndated,
+    clientAccountId: ids.clientAccount,
+    commissionId: ids.commissionLegacyCutover,
+    proposalId: ids.legacyProposal,
+    proposalVersionId: ids.legacyProposalVersionV1,
+    terms: fixtures.legacyClientTermsV1,
+    version: 1,
+  }
+  const legacyClientProject = {
+    agreementDates: null,
+    agreementId: ids.agreementUndated,
+    commissionId: ids.commissionLegacyCutover,
+    createdAt: '2026-12-23T09:00:00Z',
+    currentTerms: fixtures.legacyClientTermsV1,
+    includedRevisionCount: 1,
+    milestones: fixtures.initialMilestonesUndated,
+    projectId: ids.projectUndated,
+    proposalVersion: fixtures.legacyProposalVersionRefV1,
+    status: 'To Do',
+    usedRevisions: 0,
+  }
   const cutoverClientCommission = {
     activeView: 'client',
-    agreement: null,
+    agreement: legacyClientAgreement,
     clientAccountId: ids.clientAccount,
     commissionId: ids.commissionLegacyCutover,
     createdAt: '2026-12-20T09:00:00Z',
     files: [],
     latestProposalVersion: legacyClientProposalView,
     legacyAccess: { guestTokenAccepted: false, origin: 'v1_explicit_cutover' },
-    project: null,
+    project: legacyClientProject,
     proposalHistory: [legacyClientProposalView],
     stableUrl: `/commissions/${ids.commissionLegacyCutover}`,
     status: 'Agreed',
@@ -913,26 +971,49 @@ test('Client projections omit Workspace, Hold, Capacity, Draft, Analysis, and in
   assertValid(
     'PrivateCommissionClientView',
     cutoverClientCommission,
-    'cutover-bound client commission with preserved v1 history',
+    'cutover-bound client commission with preserved v1 history, agreement, and project',
   )
   assert.deepEqual(findForbiddenKeys(cutoverClientCommission), [])
 
+  const legacyDesignerProposalView = {
+    agreementDates: null,
+    expiresAt: '2026-12-25T09:00:00Z',
+    hold: null,
+    ref: fixtures.legacyProposalVersionRefV1,
+    sentAt: '2026-12-22T09:00:00Z',
+    status: 'Accepted',
+    terms: fixtures.legacyClientTermsV1,
+  }
+  assertValid(
+    'DesignerProposalVersionView',
+    legacyDesignerProposalView,
+    'legacy v1 designer proposal view',
+  )
   assertValid('PrivateCommissionDesignerView', {
     activeView: 'designer',
-    agreement: null,
     clientAccountId: null,
     commissionId: ids.commissionLegacyIsolated,
     createdAt: '2026-12-20T09:00:00Z',
     files: [],
     hold: null,
-    latestProposalVersion: null,
+    latestProposalVersion: legacyDesignerProposalView,
     legacyAccess: { clientBound: false, guestTokenAccepted: false, origin: 'v1_isolated_legacy' },
-    project: null,
-    proposalHistory: [],
+    proposalHistory: [legacyDesignerProposalView],
     stableUrl: `/workspace/inbox/${ids.commissionLegacyIsolated}`,
-    status: 'Open',
-    updatedAt: '2026-12-20T09:00:00Z',
+    status: 'Agreed',
+    updatedAt: '2026-12-23T09:00:00Z',
     workspaceId: ids.workspaceA,
+    agreement: {
+      ...legacyClientAgreement,
+      convertedFromHoldId: null,
+      workspaceId: ids.workspaceA,
+    },
+    project: {
+      ...legacyClientProject,
+      clientAccountId: ids.clientAccount,
+      convertedFromHoldId: null,
+      workspaceId: ids.workspaceA,
+    },
   })
 })
 

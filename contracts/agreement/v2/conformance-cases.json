@@ -458,6 +458,20 @@
         "status": "Pending"
       }
     ],
+    "initialMilestonesUndated": [
+      {
+        "id": "30000000-0000-4000-8000-000000001001",
+        "label": "Sketsa",
+        "position": 0,
+        "status": "Pending"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000001003",
+        "label": "Penyerahan",
+        "position": 1,
+        "status": "Pending"
+      }
+    ],
     "holdLockedV2": {
       "holdId": "30000000-0000-4000-8000-000000000702",
       "proposalVersionId": "30000000-0000-4000-8000-000000000602",
@@ -1079,8 +1093,7 @@
         "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
         "bodyProposalId": "30000000-0000-4000-8000-000000000501",
         "bodyVersion": 2,
-        "decision": "Decline",
-        "note": null
+        "decision": "Decline"
       },
       "state": "open_dated_valid_v2",
       "now": "2027-01-06T09:00:00Z",
