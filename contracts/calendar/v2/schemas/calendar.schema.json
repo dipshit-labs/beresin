@@ -1,0 +1,1364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/calendar/v2/calendar.schema.json",
+  "title": "Beresin Private Calendar, Simulation, and Approval Contract v2",
+  "description": "Draft 2020-12 contract schemas for M15.1 (#189): Workspace owner, Scheduling Assistant, and public Client projections, single-entry reads and edits, private scheduling simulation, explicit approval, and stale-approval invalidation. Reuses M07 #77 scheduling types with zero duplicate scheduling authority.",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "Revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Date": {
+      "type": "string",
+      "format": "date"
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "Sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "NonnegativeCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "PositiveCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Positive safe integer count of distinct workload items for a local date or peak Capacity assessment."
+    },
+    "IanaTimeZone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?:UTC|Etc/UTC|[A-Za-z_]+(?:/[A-Za-z0-9_+.-]+){1,2})$",
+      "description": "IANA time zone identifier used by Go to interpret Working Hours, calendar exceptions, local midnight splits, DST transitions, and local dates.",
+      "examples": ["Asia/Jakarta", "America/New_York", "Europe/London"]
+    },
+    "AllDayDateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startDate", "endDate"],
+      "description": "Local calendar date range in the Workspace IANA time zone. Both startDate and endDate are inclusive, with endDate on or after startDate.",
+      "properties": {
+        "startDate": { "$ref": "#/$defs/Date" },
+        "endDate": { "$ref": "#/$defs/Date" }
+      }
+    },
+    "AgreementDateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startDate", "deliveryDate"],
+      "description": "Current Agreement Dates promised to the Client in the Workspace IANA time zone. Both startDate and deliveryDate are inclusive, with deliveryDate on or after startDate.",
+      "properties": {
+        "startDate": { "$ref": "#/$defs/Date" },
+        "deliveryDate": { "$ref": "#/$defs/Date" }
+      }
+    },
+    "AllDayDateInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "startDate", "endDate"],
+      "description": "Local all-day interval in the Workspace IANA time zone. Both startDate and endDate are inclusive, with endDate on or after startDate.",
+      "properties": {
+        "kind": { "type": "string", "const": "all_day" },
+        "startDate": { "$ref": "#/$defs/Date" },
+        "endDate": { "$ref": "#/$defs/Date" }
+      }
+    },
+    "TimedInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "startsAt", "endsAt"],
+      "description": "Timed interval projected into the Workspace IANA time zone. startsAt is inclusive and endsAt is exclusive, with endsAt strictly after startsAt. Exact local midnight endsAt does not spill onto the next calendar date. Overnight intervals split at local midnight across DST transitions.",
+      "properties": {
+        "kind": { "type": "string", "const": "timed" },
+        "startsAt": { "$ref": "#/$defs/Timestamp" },
+        "endsAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "SchedulingInterval": {
+      "description": "Effective calendar exception, private Work Schedule period, external work period, or reminder interval.",
+      "oneOf": [{ "$ref": "#/$defs/AllDayDateInterval" }, { "$ref": "#/$defs/TimedInterval" }]
+    },
+    "ProjectStatus": {
+      "type": "string",
+      "enum": ["To Do", "In Progress", "In Review", "Completed"]
+    },
+    "ActiveProjectStatus": {
+      "type": "string",
+      "enum": ["To Do", "In Progress", "In Review"]
+    },
+    "HoldStatus": {
+      "type": "string",
+      "enum": ["Active", "Locked", "Released"]
+    },
+    "CapacitySoftLimit": {
+      "description": "Workspace daily peak Capacity soft limit. Defaults to 2. Equality with the limit is not an overload. Null disables warnings and removes the send confirmation gate while keeping the calculation visible.",
+      "default": 2,
+      "oneOf": [
+        { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        { "type": "null" }
+      ]
+    },
+    "CapacityRiskState": {
+      "type": "string",
+      "enum": ["within_capacity", "over_capacity", "warnings_disabled"],
+      "description": "Deterministic Capacity risk state derived from peakCount and softLimit."
+    },
+    "CalendarViewMode": {
+      "type": "string",
+      "enum": ["month", "week", "agenda"]
+    },
+    "CalendarEntryKind": {
+      "type": "string",
+      "enum": ["project_work", "hold", "external_work", "unavailable_time", "reminder"]
+    },
+    "AssistantCalendarEntryKind": {
+      "type": "string",
+      "enum": ["project_work", "hold", "external_work", "unavailable_time"]
+    },
+    "DeletableEntryKind": {
+      "type": "string",
+      "enum": ["external_work", "unavailable_time", "reminder"]
+    },
+    "CalendarSourceKind": {
+      "type": "string",
+      "enum": ["Project", "Hold", "ExternalWork", "CalendarException", "Reminder"]
+    },
+    "CalendarSourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "revision"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/CalendarSourceKind" },
+        "id": { "$ref": "#/$defs/Id" },
+        "revision": { "$ref": "#/$defs/Revision" }
+      }
+    },
+    "EntryTitle": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "EntryNote": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+        { "type": "null" }
+      ]
+    },
+    "ProjectedLocalDates": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/Date" }
+    },
+    "SchedulingIntervals": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 31,
+      "items": { "$ref": "#/$defs/SchedulingInterval" }
+    },
+    "ProjectNavigationRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "projectId"],
+      "properties": {
+        "target": { "type": "string", "const": "project_detail" },
+        "projectId": { "$ref": "#/$defs/Id" }
+      }
+    },
+    "TrackerNavigationRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "projectId"],
+      "properties": {
+        "target": { "type": "string", "const": "project_tracker" },
+        "projectId": { "$ref": "#/$defs/Id" }
+      }
+    },
+    "ProposalNavigationRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "commissionId", "proposalVersionId"],
+      "properties": {
+        "target": { "type": "string", "const": "proposal_version" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "proposalVersionId": { "$ref": "#/$defs/Id" }
+      }
+    },
+    "DeadlineMarkerKind": {
+      "type": "string",
+      "enum": ["agreement_delivery", "proposal_expiry", "preferred_deadline"]
+    },
+    "AssistantDeadlineMarkerKind": {
+      "type": "string",
+      "enum": ["agreement_delivery", "proposal_expiry"]
+    },
+    "OwnerDeadlineMarker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "markerId",
+        "markerKind",
+        "targetEntryId",
+        "localDate",
+        "label",
+        "countsTowardCapacity",
+        "countsAsWorkingTime"
+      ],
+      "properties": {
+        "markerId": { "$ref": "#/$defs/Id" },
+        "markerKind": { "$ref": "#/$defs/DeadlineMarkerKind" },
+        "targetEntryId": { "$ref": "#/$defs/Id" },
+        "localDate": { "$ref": "#/$defs/Date" },
+        "occursAt": { "$ref": "#/$defs/Timestamp" },
+        "label": { "$ref": "#/$defs/EntryTitle" },
+        "countsTowardCapacity": { "type": "boolean", "const": false },
+        "countsAsWorkingTime": { "type": "boolean", "const": false }
+      },
+      "if": {
+        "required": ["markerKind"],
+        "properties": { "markerKind": { "const": "proposal_expiry" } }
+      },
+      "then": { "required": ["occursAt"] },
+      "else": { "not": { "required": ["occursAt"] } }
+    },
+    "AssistantDeadlineMarker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "markerId",
+        "markerKind",
+        "targetEntryId",
+        "localDate",
+        "countsTowardCapacity",
+        "countsAsWorkingTime"
+      ],
+      "properties": {
+        "markerId": { "$ref": "#/$defs/Id" },
+        "markerKind": { "$ref": "#/$defs/AssistantDeadlineMarkerKind" },
+        "targetEntryId": { "$ref": "#/$defs/Id" },
+        "localDate": { "$ref": "#/$defs/Date" },
+        "occursAt": { "$ref": "#/$defs/Timestamp" },
+        "countsTowardCapacity": { "type": "boolean", "const": false },
+        "countsAsWorkingTime": { "type": "boolean", "const": false }
+      },
+      "if": {
+        "required": ["markerKind"],
+        "properties": { "markerKind": { "const": "proposal_expiry" } }
+      },
+      "then": { "required": ["occursAt"] },
+      "else": { "not": { "required": ["occursAt"] } }
+    },
+    "OwnerProjectWorkEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "sourceRef",
+        "projectId",
+        "commissionId",
+        "projectStatus",
+        "title",
+        "clientDisplayLabel",
+        "intervalSource",
+        "intervals",
+        "projectedLocalDates",
+        "countsTowardCapacity",
+        "constrainsWorkingHours",
+        "navigation",
+        "updatedAt"
+      ],
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "project_work" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "Project" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "projectId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "projectStatus": { "$ref": "#/$defs/ActiveProjectStatus" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "clientDisplayLabel": { "$ref": "#/$defs/EntryTitle" },
+        "intervalSource": { "type": "string", "enum": ["work_schedule", "agreement_dates"] },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" },
+        "projectedLocalDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "agreementDates": { "$ref": "#/$defs/AgreementDateRange" },
+        "convertedFromHoldId": { "$ref": "#/$defs/Id" },
+        "countsTowardCapacity": { "type": "boolean", "const": true },
+        "constrainsWorkingHours": { "type": "boolean", "const": false },
+        "navigation": { "$ref": "#/$defs/ProjectNavigationRef" },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "OwnerHoldEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "sourceRef",
+        "commissionId",
+        "proposalVersionId",
+        "holdStatus",
+        "expiresAt",
+        "title",
+        "clientDisplayLabel",
+        "intervals",
+        "projectedLocalDates",
+        "countsTowardCapacity",
+        "constrainsWorkingHours",
+        "navigation",
+        "updatedAt"
+      ],
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "hold" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "Hold" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "proposalVersionId": { "$ref": "#/$defs/Id" },
+        "holdStatus": { "type": "string", "const": "Active" },
+        "expiresAt": { "$ref": "#/$defs/Timestamp" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "clientDisplayLabel": { "$ref": "#/$defs/EntryTitle" },
+        "intervals": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": { "$ref": "#/$defs/AllDayDateInterval" }
+        },
+        "projectedLocalDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "countsTowardCapacity": { "type": "boolean", "const": true },
+        "constrainsWorkingHours": { "type": "boolean", "const": false },
+        "navigation": { "$ref": "#/$defs/ProposalNavigationRef" },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "OwnerExternalWorkEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "sourceRef",
+        "title",
+        "intervals",
+        "projectedLocalDates",
+        "countsTowardCapacity",
+        "constrainsWorkingHours",
+        "updatedAt"
+      ],
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "external_work" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "ExternalWork" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" },
+        "projectedLocalDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "countsTowardCapacity": { "type": "boolean", "const": true },
+        "constrainsWorkingHours": { "type": "boolean", "const": false },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "OwnerUnavailableTimeEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "sourceRef",
+        "title",
+        "settingsConsistent",
+        "intervals",
+        "projectedLocalDates",
+        "countsTowardCapacity",
+        "constrainsWorkingHours",
+        "updatedAt"
+      ],
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "unavailable_time" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "CalendarException" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "settingsConsistent": { "type": "boolean", "const": true },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" },
+        "projectedLocalDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "countsTowardCapacity": { "type": "boolean", "const": false },
+        "constrainsWorkingHours": { "type": "boolean", "const": true },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "OwnerReminderEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "sourceRef",
+        "title",
+        "intervals",
+        "projectedLocalDates",
+        "countsTowardCapacity",
+        "constrainsWorkingHours",
+        "updatedAt"
+      ],
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "reminder" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "Reminder" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" },
+        "projectedLocalDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "countsTowardCapacity": { "type": "boolean", "const": false },
+        "constrainsWorkingHours": { "type": "boolean", "const": false },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "OwnerCalendarEntry": {
+      "oneOf": [
+        { "$ref": "#/$defs/OwnerProjectWorkEntry" },
+        { "$ref": "#/$defs/OwnerHoldEntry" },
+        { "$ref": "#/$defs/OwnerExternalWorkEntry" },
+        { "$ref": "#/$defs/OwnerUnavailableTimeEntry" },
+        { "$ref": "#/$defs/OwnerReminderEntry" }
+      ]
+    },
+    "UndatedProjectPointer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "commissionId", "title", "projectStatus", "navigation"],
+      "properties": {
+        "projectId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "projectStatus": { "$ref": "#/$defs/ActiveProjectStatus" },
+        "navigation": { "$ref": "#/$defs/TrackerNavigationRef" }
+      }
+    },
+    "DailyCapacityPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "activeProjectCount",
+        "validHoldCount",
+        "externalWorkCount",
+        "totalCount",
+        "exceedsSoftLimit",
+        "hasUnavailableTime"
+      ],
+      "properties": {
+        "date": { "$ref": "#/$defs/Date" },
+        "activeProjectCount": { "$ref": "#/$defs/NonnegativeCount" },
+        "validHoldCount": { "$ref": "#/$defs/NonnegativeCount" },
+        "externalWorkCount": { "$ref": "#/$defs/NonnegativeCount" },
+        "totalCount": { "$ref": "#/$defs/NonnegativeCount" },
+        "exceedsSoftLimit": { "type": "boolean" },
+        "hasUnavailableTime": { "type": "boolean" }
+      }
+    },
+    "OwnerCalendarView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projection",
+        "workspaceId",
+        "calendarRevision",
+        "view",
+        "timeZone",
+        "evaluatedAt",
+        "range",
+        "capacitySoftLimit",
+        "entries",
+        "deadlineMarkers",
+        "undatedProjects",
+        "dailyCapacity"
+      ],
+      "properties": {
+        "projection": { "type": "string", "const": "workspace_owner" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "view": { "$ref": "#/$defs/CalendarViewMode" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "evaluatedAt": { "$ref": "#/$defs/Timestamp" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" },
+        "capacitySoftLimit": { "$ref": "#/$defs/CapacitySoftLimit" },
+        "entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OwnerCalendarEntry" }
+        },
+        "deadlineMarkers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OwnerDeadlineMarker" }
+        },
+        "undatedProjects": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/UndatedProjectPointer" }
+        },
+        "dailyCapacity": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/DailyCapacityPoint" }
+        }
+      }
+    },
+    "OwnerCalendarEntryDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projection",
+        "workspaceId",
+        "calendarRevision",
+        "timeZone",
+        "evaluatedAt",
+        "entry",
+        "relatedMarkers"
+      ],
+      "properties": {
+        "projection": { "type": "string", "const": "workspace_owner" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "evaluatedAt": { "$ref": "#/$defs/Timestamp" },
+        "entry": { "$ref": "#/$defs/OwnerCalendarEntry" },
+        "relatedMarkers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OwnerDeadlineMarker" }
+        }
+      }
+    },
+    "AssistantCalendarEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "intervals",
+        "projectedLocalDates",
+        "countsTowardCapacity",
+        "constrainsWorkingHours",
+        "mutableBySuggestion"
+      ],
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "$ref": "#/$defs/AssistantCalendarEntryKind" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" },
+        "projectedLocalDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "countsTowardCapacity": { "type": "boolean" },
+        "constrainsWorkingHours": { "type": "boolean" },
+        "mutableBySuggestion": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["entryKind"],
+            "properties": { "entryKind": { "const": "unavailable_time" } }
+          },
+          "then": {
+            "properties": {
+              "countsTowardCapacity": { "const": false },
+              "constrainsWorkingHours": { "const": true },
+              "mutableBySuggestion": { "const": true }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["entryKind"],
+            "properties": { "entryKind": { "const": "hold" } }
+          },
+          "then": {
+            "properties": {
+              "countsTowardCapacity": { "const": true },
+              "constrainsWorkingHours": { "const": false },
+              "mutableBySuggestion": { "const": false }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["entryKind"],
+            "properties": { "entryKind": { "enum": ["project_work", "external_work"] } }
+          },
+          "then": {
+            "properties": {
+              "countsTowardCapacity": { "const": true },
+              "constrainsWorkingHours": { "const": false },
+              "mutableBySuggestion": { "const": true }
+            }
+          }
+        }
+      ]
+    },
+    "SchedulingAssistantCalendarView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projection",
+        "workspaceId",
+        "calendarRevision",
+        "timeZone",
+        "evaluatedAt",
+        "range",
+        "capacitySoftLimit",
+        "entries",
+        "deadlineMarkers",
+        "undatedProjectCount",
+        "dailyCapacity"
+      ],
+      "description": "Strict allowlist projection for the Workspace-scoped Scheduling Assistant under ADR 0006. Omits client names, titles, notes, reminders, Commission content, Briefs, Internal Notes, and navigation links.",
+      "properties": {
+        "projection": { "type": "string", "const": "scheduling_assistant" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "evaluatedAt": { "$ref": "#/$defs/Timestamp" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" },
+        "capacitySoftLimit": { "$ref": "#/$defs/CapacitySoftLimit" },
+        "entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AssistantCalendarEntry" }
+        },
+        "deadlineMarkers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AssistantDeadlineMarker" }
+        },
+        "undatedProjectCount": { "$ref": "#/$defs/NonnegativeCount" },
+        "dailyCapacity": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/DailyCapacityPoint" }
+        }
+      }
+    },
+    "PublicClientProjectScheduleView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projection",
+        "projectId",
+        "commissionId",
+        "projectStatus",
+        "timeZone",
+        "agreementDates",
+        "currentTermsRevision",
+        "updatedAt"
+      ],
+      "description": "Client-visible schedule projection for one owned Project only. Excludes private Work Schedule, other Clients, Holds, external work, unavailable time, reminders, Workspace ID, calendarRevision, and capacitySoftLimit.",
+      "properties": {
+        "projection": { "type": "string", "const": "public_client_project" },
+        "projectId": { "$ref": "#/$defs/Id" },
+        "commissionId": { "$ref": "#/$defs/Id" },
+        "projectStatus": { "$ref": "#/$defs/ProjectStatus" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "currentTermsRevision": { "$ref": "#/$defs/Revision" },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "CreateTypedEntryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedCalendarRevision", "title", "intervals"],
+      "properties": {
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      }
+    },
+    "UpdateTypedEntryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedCalendarRevision", "expectedEntryRevision"],
+      "properties": {
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      },
+      "anyOf": [{ "required": ["title"] }, { "required": ["note"] }, { "required": ["intervals"] }]
+    },
+    "RescheduleProjectWorkRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedCalendarRevision", "expectedEntryRevision", "intervals"],
+      "description": "Manual private Work Schedule reschedule for an active non-Completed Project. Never alters Agreement Dates, Proposal Versions, or Holds.",
+      "properties": {
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      }
+    },
+    "CalendarMutationReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "calendarRevision",
+        "entry",
+        "agreementDatesMutated",
+        "proposalVersionsMutated",
+        "holdsMutated",
+        "affectedCapacityDates"
+      ],
+      "properties": {
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "entry": { "$ref": "#/$defs/OwnerCalendarEntry" },
+        "agreementDatesMutated": { "type": "boolean", "const": false },
+        "proposalVersionsMutated": { "type": "boolean", "const": false },
+        "holdsMutated": { "type": "boolean", "const": false },
+        "affectedCapacityDates": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Date" }
+        }
+      }
+    },
+    "CalendarDeleteReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "calendarRevision",
+        "deletedEntryId",
+        "deletedEntryKind",
+        "agreementDatesMutated",
+        "proposalVersionsMutated",
+        "holdsMutated",
+        "affectedCapacityDates"
+      ],
+      "properties": {
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "deletedEntryId": { "$ref": "#/$defs/Id" },
+        "deletedEntryKind": { "$ref": "#/$defs/DeletableEntryKind" },
+        "agreementDatesMutated": { "type": "boolean", "const": false },
+        "proposalVersionsMutated": { "type": "boolean", "const": false },
+        "holdsMutated": { "type": "boolean", "const": false },
+        "affectedCapacityDates": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Date" }
+        }
+      }
+    },
+    "RescheduleProjectWorkChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changeKind", "entryId", "expectedEntryRevision", "proposedIntervals"],
+      "properties": {
+        "changeKind": { "type": "string", "const": "reschedule_project_work" },
+        "entryId": { "$ref": "#/$defs/Id" },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+        "proposedIntervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      }
+    },
+    "CreateExternalWorkChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changeKind", "clientTempId", "title", "proposedIntervals"],
+      "properties": {
+        "changeKind": { "type": "string", "const": "create_external_work" },
+        "clientTempId": { "$ref": "#/$defs/Id" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "proposedIntervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      }
+    },
+    "UpdateExternalWorkChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changeKind", "entryId", "expectedEntryRevision"],
+      "properties": {
+        "changeKind": { "type": "string", "const": "update_external_work" },
+        "entryId": { "$ref": "#/$defs/Id" },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "proposedIntervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      },
+      "anyOf": [
+        { "required": ["title"] },
+        { "required": ["note"] },
+        { "required": ["proposedIntervals"] }
+      ]
+    },
+    "CreateUnavailableTimeChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changeKind", "clientTempId", "title", "proposedIntervals"],
+      "properties": {
+        "changeKind": { "type": "string", "const": "create_unavailable_time" },
+        "clientTempId": { "$ref": "#/$defs/Id" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "proposedIntervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      }
+    },
+    "UpdateUnavailableTimeChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changeKind", "entryId", "expectedEntryRevision"],
+      "properties": {
+        "changeKind": { "type": "string", "const": "update_unavailable_time" },
+        "entryId": { "$ref": "#/$defs/Id" },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "note": { "$ref": "#/$defs/EntryNote" },
+        "proposedIntervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      },
+      "anyOf": [
+        { "required": ["title"] },
+        { "required": ["note"] },
+        { "required": ["proposedIntervals"] }
+      ]
+    },
+    "DeleteSchedulingEntryChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changeKind", "entryId", "entryKind", "expectedEntryRevision"],
+      "properties": {
+        "changeKind": { "type": "string", "const": "delete_entry" },
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "enum": ["external_work", "unavailable_time"] },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" }
+      }
+    },
+    "CalendarProposedChange": {
+      "oneOf": [
+        { "$ref": "#/$defs/RescheduleProjectWorkChange" },
+        { "$ref": "#/$defs/CreateExternalWorkChange" },
+        { "$ref": "#/$defs/UpdateExternalWorkChange" },
+        { "$ref": "#/$defs/CreateUnavailableTimeChange" },
+        { "$ref": "#/$defs/UpdateUnavailableTimeChange" },
+        { "$ref": "#/$defs/DeleteSchedulingEntryChange" }
+      ]
+    },
+    "AssistantProposedChange": {
+      "description": "Interval-only proposal changes permitted from the Scheduling Assistant. Excludes free-text titles, notes, reminders, and Hold mutations.",
+      "oneOf": [
+        { "$ref": "#/$defs/RescheduleProjectWorkChange" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["changeKind", "entryId", "expectedEntryRevision", "proposedIntervals"],
+          "properties": {
+            "changeKind": { "type": "string", "const": "update_external_work_intervals" },
+            "entryId": { "$ref": "#/$defs/Id" },
+            "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+            "proposedIntervals": { "$ref": "#/$defs/SchedulingIntervals" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["changeKind", "entryId", "expectedEntryRevision", "proposedIntervals"],
+          "properties": {
+            "changeKind": { "type": "string", "const": "update_unavailable_time_intervals" },
+            "entryId": { "$ref": "#/$defs/Id" },
+            "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+            "proposedIntervals": { "$ref": "#/$defs/SchedulingIntervals" }
+          }
+        }
+      ]
+    },
+    "CalendarSimulationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedCalendarRevision", "range", "changes"],
+      "properties": {
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/CalendarProposedChange" }
+        }
+      }
+    },
+    "AffectedRiskDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "targetKind",
+        "targetId",
+        "beforePeakCount",
+        "afterPeakCount",
+        "beforeRiskState",
+        "afterRiskState",
+        "beforeBusiestDates",
+        "afterBusiestDates",
+        "riskChanged",
+        "agreementDatesChanged",
+        "proposalVersionChanged",
+        "holdMutated",
+        "scheduleCalculationId"
+      ],
+      "properties": {
+        "targetKind": { "type": "string", "enum": ["project_work", "hold", "draft"] },
+        "targetId": { "$ref": "#/$defs/Id" },
+        "beforePeakCount": { "$ref": "#/$defs/PositiveCount" },
+        "afterPeakCount": { "$ref": "#/$defs/PositiveCount" },
+        "beforeRiskState": { "$ref": "#/$defs/CapacityRiskState" },
+        "afterRiskState": { "$ref": "#/$defs/CapacityRiskState" },
+        "beforeBusiestDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "afterBusiestDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "riskChanged": { "type": "boolean" },
+        "agreementDatesChanged": { "type": "boolean", "const": false },
+        "proposalVersionChanged": { "type": "boolean", "const": false },
+        "holdMutated": { "type": "boolean", "const": false },
+        "scheduleCalculationId": { "$ref": "#/$defs/Id" }
+      }
+    },
+    "CalendarSimulationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "simulationId",
+        "origin",
+        "mutated",
+        "workspaceId",
+        "calendarRevision",
+        "evaluatedAt",
+        "timeZone",
+        "range",
+        "basisDigest",
+        "changeSetDigest",
+        "expiresAt",
+        "changes",
+        "affectedRisks",
+        "beforeDailyCapacity",
+        "afterDailyCapacity",
+        "agreementDatesMutated",
+        "proposalVersionsMutated",
+        "holdsMutated",
+        "requiresExplicitApproval"
+      ],
+      "properties": {
+        "simulationId": { "$ref": "#/$defs/Id" },
+        "origin": { "type": "string", "enum": ["manual", "scheduling_assistant"] },
+        "mutated": { "type": "boolean", "const": false },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "evaluatedAt": { "$ref": "#/$defs/Timestamp" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" },
+        "basisDigest": { "$ref": "#/$defs/Sha256Hex" },
+        "changeSetDigest": { "$ref": "#/$defs/Sha256Hex" },
+        "expiresAt": { "$ref": "#/$defs/Timestamp" },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/CalendarProposedChange" }
+        },
+        "affectedRisks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AffectedRiskDelta" }
+        },
+        "beforeDailyCapacity": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/DailyCapacityPoint" }
+        },
+        "afterDailyCapacity": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/DailyCapacityPoint" }
+        },
+        "agreementDatesMutated": { "type": "boolean", "const": false },
+        "proposalVersionsMutated": { "type": "boolean", "const": false },
+        "holdsMutated": { "type": "boolean", "const": false },
+        "requiresExplicitApproval": { "type": "boolean", "const": true }
+      },
+      "if": {
+        "required": ["origin"],
+        "properties": { "origin": { "const": "scheduling_assistant" } }
+      },
+      "then": {
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/AssistantProposedChange" }
+          }
+        }
+      }
+    },
+    "ExpectedEntryRevisionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entryId", "entryRevision"],
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryRevision": { "$ref": "#/$defs/Revision" }
+      }
+    },
+    "ReviewedSimulationBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["simulationId", "basisDigest", "changeSetDigest"],
+      "properties": {
+        "simulationId": { "$ref": "#/$defs/Id" },
+        "basisDigest": { "$ref": "#/$defs/Sha256Hex" },
+        "changeSetDigest": { "$ref": "#/$defs/Sha256Hex" }
+      }
+    },
+    "ApproveCalendarSimulationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confirmed",
+        "expectedCalendarRevision",
+        "expectedEntryRevisions",
+        "reviewedBasis"
+      ],
+      "properties": {
+        "confirmed": { "type": "boolean", "const": true },
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "expectedEntryRevisions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ExpectedEntryRevisionRef" }
+        },
+        "reviewedBasis": { "$ref": "#/$defs/ReviewedSimulationBasis" },
+        "confirmOverCapacity": { "type": "boolean" }
+      }
+    },
+    "ApproveCalendarSimulationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "simulationId",
+        "applied",
+        "previousCalendarRevision",
+        "calendarRevision",
+        "appliedEntries",
+        "deletedEntryIds",
+        "affectedRisks",
+        "agreementDatesMutated",
+        "proposalVersionsMutated",
+        "holdsMutated"
+      ],
+      "properties": {
+        "simulationId": { "$ref": "#/$defs/Id" },
+        "applied": { "type": "boolean", "const": true },
+        "previousCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "appliedEntries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OwnerCalendarEntry" }
+        },
+        "deletedEntryIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Id" }
+        },
+        "affectedRisks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AffectedRiskDelta" }
+        },
+        "agreementDatesMutated": { "type": "boolean", "const": false },
+        "proposalVersionsMutated": { "type": "boolean", "const": false },
+        "holdsMutated": { "type": "boolean", "const": false }
+      }
+    },
+    "InternalCalendarViewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "mode", "workspaceId", "sessionId", "range"],
+      "description": "Private worker-to-Go request for Scheduling Assistant Calendar read under ADR 0006. Scope originates from validated Mastra RequestContext, never model arguments.",
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "mode": { "type": "string", "const": "SchedulingAssistant" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "sessionId": { "$ref": "#/$defs/Id" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" }
+      }
+    },
+    "InternalCalendarSimulationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "mode",
+        "workspaceId",
+        "sessionId",
+        "expectedCalendarRevision",
+        "range",
+        "changes"
+      ],
+      "description": "Private worker-to-Go read-only simulation request for Scheduling Assistant under ADR 0006. Never mutates business records.",
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "mode": { "type": "string", "const": "SchedulingAssistant" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "sessionId": { "$ref": "#/$defs/Id" },
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/AssistantProposedChange" }
+        }
+      }
+    },
+    "AssistantAffectedRiskDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "targetKind",
+        "beforePeakCount",
+        "afterPeakCount",
+        "beforeRiskState",
+        "afterRiskState",
+        "beforeBusiestDates",
+        "afterBusiestDates",
+        "riskChanged",
+        "agreementDatesChanged",
+        "proposalVersionChanged",
+        "holdMutated"
+      ],
+      "description": "Redacted risk delta for Scheduling Assistant. Omits targetId and scheduleCalculationId so unrelated Commission identities stay isolated.",
+      "properties": {
+        "targetKind": { "type": "string", "enum": ["project_work", "hold", "draft"] },
+        "beforePeakCount": { "$ref": "#/$defs/PositiveCount" },
+        "afterPeakCount": { "$ref": "#/$defs/PositiveCount" },
+        "beforeRiskState": { "$ref": "#/$defs/CapacityRiskState" },
+        "afterRiskState": { "$ref": "#/$defs/CapacityRiskState" },
+        "beforeBusiestDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "afterBusiestDates": { "$ref": "#/$defs/ProjectedLocalDates" },
+        "riskChanged": { "type": "boolean" },
+        "agreementDatesChanged": { "type": "boolean", "const": false },
+        "proposalVersionChanged": { "type": "boolean", "const": false },
+        "holdMutated": { "type": "boolean", "const": false }
+      }
+    },
+    "SchedulingAssistantSimulationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "simulationId",
+        "origin",
+        "mutated",
+        "workspaceId",
+        "calendarRevision",
+        "evaluatedAt",
+        "timeZone",
+        "range",
+        "basisDigest",
+        "changeSetDigest",
+        "expiresAt",
+        "changes",
+        "affectedRisks",
+        "beforeDailyCapacity",
+        "afterDailyCapacity",
+        "agreementDatesMutated",
+        "proposalVersionsMutated",
+        "holdsMutated",
+        "requiresExplicitApproval"
+      ],
+      "properties": {
+        "simulationId": { "$ref": "#/$defs/Id" },
+        "origin": { "type": "string", "const": "scheduling_assistant" },
+        "mutated": { "type": "boolean", "const": false },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "evaluatedAt": { "$ref": "#/$defs/Timestamp" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" },
+        "basisDigest": { "$ref": "#/$defs/Sha256Hex" },
+        "changeSetDigest": { "$ref": "#/$defs/Sha256Hex" },
+        "expiresAt": { "$ref": "#/$defs/Timestamp" },
+        "changes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/AssistantProposedChange" }
+        },
+        "affectedRisks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AssistantAffectedRiskDelta" }
+        },
+        "beforeDailyCapacity": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/DailyCapacityPoint" }
+        },
+        "afterDailyCapacity": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/DailyCapacityPoint" }
+        },
+        "agreementDatesMutated": { "type": "boolean", "const": false },
+        "proposalVersionsMutated": { "type": "boolean", "const": false },
+        "holdsMutated": { "type": "boolean", "const": false },
+        "requiresExplicitApproval": { "type": "boolean", "const": true }
+      }
+    },
+    "ApprovalInvalidationReason": {
+      "type": "string",
+      "enum": [
+        "calendar_revision_changed",
+        "entry_revision_changed",
+        "basis_digest_changed",
+        "change_set_digest_changed",
+        "simulation_expired",
+        "hold_state_changed",
+        "project_completed",
+        "capacity_risk_changed"
+      ]
+    },
+    "ProblemFieldError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pointer", "message"],
+      "properties": {
+        "pointer": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    },
+    "CalendarProblemCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "unauthorized",
+        "forbidden",
+        "not_found",
+        "worker_authentication_required",
+        "calendar_access_denied",
+        "calendar_revision_conflict",
+        "entry_revision_conflict",
+        "stale_approval",
+        "project_not_schedulable",
+        "hold_not_mutable",
+        "capacity_confirmation_required",
+        "invalid_date_range",
+        "invalid_calendar_interval",
+        "invalid_time_zone",
+        "range_limit_exceeded",
+        "service_unavailable"
+      ]
+    },
+    "CalendarProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": { "type": "string", "format": "uri-reference" },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "code": { "$ref": "#/$defs/CalendarProblemCode" },
+        "detail": { "type": "string" },
+        "errors": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProblemFieldError" }
+        },
+        "currentCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "invalidationReasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ApprovalInvalidationReason" }
+        },
+        "requiresRecompute": { "type": "boolean" }
+      },
+      "if": {
+        "required": ["code"],
+        "properties": { "code": { "const": "stale_approval" } }
+      },
+      "then": {
+        "required": ["currentCalendarRevision", "invalidationReasons", "requiresRecompute"],
+        "properties": {
+          "status": { "const": 409 },
+          "requiresRecompute": { "const": true }
+        }
+      }
+    },
+    "CalendarAccessDeniedProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "description": "Uniform non-disclosing 403 RFC 9457 problem returned by internal Scheduling Assistant endpoints under ADR 0006.",
+      "properties": {
+        "type": { "type": "string", "format": "uri-reference" },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "type": "integer", "const": 403 },
+        "code": { "type": "string", "const": "calendar_access_denied" },
+        "detail": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
