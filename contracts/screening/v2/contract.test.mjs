@@ -64,6 +64,7 @@ const TERMINAL_BLOCKER_OUTCOMES = new Set(['Denied', 'Stale', 'HardBlock'])
 const RETRYABLE_STEP_OUTCOMES = new Set([
   'Timeout',
   'ProviderUnavailable',
+  'RateLimited',
   'InvalidStructuredOutput',
   'CorrectableRejection',
 ])
@@ -74,6 +75,10 @@ const STEP_OUTCOME_TO_VERDICT = new Map([
   ['Unavailable', 'Unavailable'],
   ['Timeout', 'Unavailable'],
   ['ProviderUnavailable', 'Unavailable'],
+  ['RateLimited', 'Unavailable'],
+  ['InvalidStructuredOutput', 'Unavailable'],
+  ['Denied', 'Unavailable'],
+  ['Stale', 'Unavailable'],
 ])
 
 function scanForbiddenProjectionFields(value, path = '$') {
@@ -170,7 +175,8 @@ function checkRetryStep(step, ledgerByAttemptId, seenAttemptIds, priorStepsByOp,
   )
   const opHasLaterCorrectableRejection =
     step.retryReason === 'CorrectableGuardrailRejection' &&
-    priorOpStep.stepKind === 'InferenceStep' &&
+    (priorOpStep.stepKind === 'InferenceStep' ||
+      priorOpStep.stepKind === 'ExtraInferenceAttempt') &&
     priorOpStep.outcome === 'Succeeded'
   assert.ok(
     priorHasRejection || opHasLaterCorrectableRejection,
@@ -246,16 +252,17 @@ function recordInferenceStep(
   counts.ordinarySteps += 1
 }
 
-function validateRetryPrecondition(step, priorStepsByOp, seenCorrectableOutputRejection, name) {
+function validateRetryPrecondition(step, state, name) {
   if (step.retryReason === 'CorrectableGuardrailRejection') {
-    const priorSteps = priorStepsByOp.get(step.operationId) ?? []
+    const priorSteps = state.priorStepsByOp.get(step.operationId) ?? []
     const hadOwnRejection = priorSteps.some(
       candidate => candidate.outcome === 'CorrectableRejection',
     )
     assert.ok(
-      hadOwnRejection || seenCorrectableOutputRejection,
+      hadOwnRejection || state.seenCorrectableOutputRejection,
       `${name}: CorrectableGuardrailRejection retry requires a preceding rejection`,
     )
+    state.seenCorrectableOutputRejection = false
   }
 }
 
@@ -298,12 +305,7 @@ function processStep(step, state, proposalLimits, ledger, steps, name) {
       `${name}: inference dispatch after both retry slots are exhausted`,
     )
     checkRetryStep(step, state.ledgerByAttemptId, state.seenAttemptIds, state.priorStepsByOp, name)
-    validateRetryPrecondition(
-      step,
-      state.priorStepsByOp,
-      state.seenCorrectableOutputRejection,
-      name,
-    )
+    validateRetryPrecondition(step, state, name)
     if (step.retryBudgetSlotUsed) state.spentRetrySlots += 1
   }
 
@@ -1221,5 +1223,136 @@ test('rejects mismatched screening check/step verdicts, orphan retries, repeated
   assert.throws(
     () => checkExecutionScenario(postHardBlockInference, limits),
     /inference dispatch after terminal blocker/,
+  )
+})
+
+test('accepts RateLimited retry history, all Unavailable screening outcomes, and a second charged repair after candidate rejection', () => {
+  const limits = conformance.profileProposal.proposedOrdinaryLimits
+
+  const rateLimitedRetry = structuredClone(
+    conformance.scenarios.find(s => s.name === 'retryCapExhaustedAcrossRedelivery'),
+  )
+  rateLimitedRetry.steps[1].outcome = 'RateLimited'
+  rateLimitedRetry.steps[2].retryReason = 'RateLimited'
+  rateLimitedRetry.ledger.extraAttempts[0].reason = 'RateLimited'
+  rateLimitedRetry.projection.activities.find(
+    activity => activity.activityKind === 'RetryAttempt' && activity.attemptNumber === 1,
+  ).reason = 'RateLimited'
+  checkExecutionScenario(rateLimitedRetry, limits)
+
+  for (const [outcome, reasonCode] of [
+    ['InvalidStructuredOutput', 'InvalidStructuredOutput'],
+    ['RateLimited', 'RateLimited'],
+    ['Denied', 'AuthorizationDenied'],
+    ['Stale', 'StaleInput'],
+  ]) {
+    const scenario = structuredClone(
+      conformance.scenarios.find(s => s.name === 'unavailableInputScreeningFailsClosed'),
+    )
+    scenario.steps[0].outcome = outcome
+    scenario.screeningChecks[0].reasonCode = reasonCode
+    if (outcome === 'Denied' || outcome === 'Stale') {
+      const sourceName =
+        outcome === 'Denied' ? 'deniedAccessZeroRetries' : 'staleInputRetiredGeneration'
+      const canonicalPayload = structuredClone(
+        conformance.scenarios.find(s => s.name === sourceName).terminalEvent.payload,
+      )
+      scenario.terminalEvent.payload = canonicalPayload
+      scenario.projection.terminalOutcome.terminalReasonCategory = reasonCode
+      scenario.projection.terminalOutcome.failure = structuredClone(canonicalPayload)
+    }
+    checkExecutionScenario(scenario, limits)
+  }
+
+  const twoRepairs = structuredClone(
+    conformance.scenarios.find(s => s.name === 'correctableRepairAndOutputPass'),
+  )
+  const opId = twoRepairs.steps[1].operationId
+  const secondAttemptId = '80000000-0000-4000-8000-000000000399'
+  twoRepairs.ledger.extraAttempts.push({
+    attemptId: secondAttemptId,
+    operationId: opId,
+    origin: 'Mastra',
+    reason: 'CorrectableGuardrailRejection',
+  })
+  const secondRejectOpId = '90000000-0000-4000-8000-000000000314'
+  twoRepairs.screeningChecks[2].target.candidateRevision = 3
+  twoRepairs.screeningChecks.splice(2, 0, {
+    ...structuredClone(twoRepairs.screeningChecks[1]),
+    operationId: secondRejectOpId,
+    target: {
+      ...structuredClone(twoRepairs.screeningChecks[1].target),
+      candidateRevision: 2,
+    },
+  })
+  twoRepairs.steps.splice(
+    4,
+    0,
+    {
+      deliveryNumber: 1,
+      operationId: secondRejectOpId,
+      outcome: 'CorrectableRejection',
+      retryBudgetSlotUsed: false,
+      screeningStage: 'AutonomousOutput',
+      sequence: 5,
+      stepKind: 'InitialScreening',
+    },
+    {
+      deliveryNumber: 1,
+      operationId: opId,
+      outcome: 'Succeeded',
+      retryAttemptId: secondAttemptId,
+      retryBudgetSlotUsed: true,
+      retryOrigin: 'Mastra',
+      retryReason: 'CorrectableGuardrailRejection',
+      sequence: 6,
+      stepKind: 'ExtraInferenceAttempt',
+    },
+  )
+  twoRepairs.steps.at(-1).sequence = 7
+  twoRepairs.projection.screeningSummary.find(
+    summary => summary.stage === 'AutonomousOutput',
+  ).attemptCount = 3
+  twoRepairs.projection.accounting.initialScreeningsUsed = 4
+  twoRepairs.projection.accounting.sharedExtraAttemptsUsed = 2
+  twoRepairs.projection.accounting.sharedExtraAttemptsRemaining = 0
+  twoRepairs.projection.activities.splice(
+    4,
+    0,
+    {
+      activityKind: 'Screening',
+      attemptNumber: 1,
+      durationMs: 130,
+      origin: 'Guardrail',
+      sequence: 5,
+      stage: 'AutonomousOutput',
+      verdict: 'CorrectableRejection',
+    },
+    {
+      activityKind: 'RetryAttempt',
+      attemptId: secondAttemptId,
+      attemptNumber: 2,
+      origin: 'Mastra',
+      reason: 'CorrectableGuardrailRejection',
+      sequence: 6,
+      status: 'Succeeded',
+    },
+  )
+  twoRepairs.projection.activities.at(-1).sequence = 7
+  checkExecutionScenario(twoRepairs, limits)
+
+  const unrejectedSecondRepair = structuredClone(twoRepairs)
+  unrejectedSecondRepair.steps[4].outcome = 'Passed'
+  unrejectedSecondRepair.screeningChecks[2] = {
+    ...structuredClone(unrejectedSecondRepair.screeningChecks[3]),
+    operationId: secondRejectOpId,
+    target: {
+      ...structuredClone(unrejectedSecondRepair.screeningChecks[2].target),
+    },
+  }
+  unrejectedSecondRepair.projection.activities[4].verdict = 'Passed'
+  assert.throws(
+    () => checkExecutionScenario(unrejectedSecondRepair, limits),
+    /CorrectableGuardrailRejection retry requires a preceding rejection/,
   )
 })
