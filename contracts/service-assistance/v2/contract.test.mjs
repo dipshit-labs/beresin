@@ -1173,17 +1173,23 @@ test('blocks direct accept of conflict, unresolved items, stale manual edits, an
     'invalid_linked_form_choice',
   )
 
-  const duplicateFieldForm = structuredClone(baseApply)
-  const dupForm = structuredClone(existingForm)
-  const duplicateField = structuredClone(dupForm.fields[0])
-  delete duplicateField.linkedAddOnId
-  dupForm.fields.push(duplicateField)
-  duplicateFieldForm.decisions[formEditIdx] = {
+  const distinctFieldIdForm = structuredClone(baseApply)
+  const distinctIdForm = structuredClone(existingForm)
+  const distinctIdField = structuredClone(distinctIdForm.fields[0])
+  delete distinctIdField.options[0].linkedAddOnId
+  distinctIdField.fieldId = '82000000-0000-4000-8000-000000000099'
+  distinctIdForm.fields.push(distinctIdField)
+  distinctFieldIdForm.decisions[formEditIdx] = {
     decision: 'edit',
-    editedValue: dupForm,
-    suggestionId: duplicateFieldForm.decisions[formEditIdx].suggestionId,
+    editedValue: distinctIdForm,
+    suggestionId: distinctFieldIdForm.decisions[formEditIdx].suggestionId,
     targetField: 'requestFormConfig',
   }
+  assert.equal(getDefValidator('ApplyServiceSetupRequest')(distinctFieldIdForm), true)
+  assert.equal(evaluateApply(distinctFieldIdForm, suggestionResult, makeState()).ok, true)
+  const duplicateFieldForm = structuredClone(distinctFieldIdForm)
+  const duplicateField = duplicateFieldForm.decisions[formEditIdx].editedValue.fields[1]
+  duplicateField.fieldId = distinctIdForm.fields[0].fieldId
   assert.equal(getDefValidator('ApplyServiceSetupRequest')(duplicateFieldForm), true)
   assert.equal(
     evaluateApply(duplicateFieldForm, suggestionResult, makeState()).code,
