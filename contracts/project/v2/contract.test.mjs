@@ -11,6 +11,9 @@ const readJson = (path, base = import.meta.url) =>
   JSON.parse(readFileSync(new URL(path, base), 'utf8'))
 
 const projectSchema = readJson('./schemas/project.schema.json')
+const agreementSchema = readJson('../../agreement/v2/schemas/agreement.schema.json')
+const agreementConformance = readJson('../../agreement/v2/conformance-cases.json')
+const proposalSchema = readJson('../../proposal/v2/schemas/proposal.schema.json')
 const conformance = readJson('./conformance-cases.json')
 const lexicalTermsSchema = readJson('../../service-authoring/v2/schemas/lexical-terms.schema.json')
 const serviceAuthoringSchema = readJson(
@@ -28,7 +31,21 @@ for (const file of messagingSchemaFiles) {
   ajv.addSchema(schema, `https://schemas.beresin.example/messaging/v2/schemas/${file}`)
 }
 ajv.addSchema(lexicalTermsSchema)
+ajv.addSchema(
+  lexicalTermsSchema,
+  'https://schemas.beresin.example/service-authoring/v2/schemas/lexical-terms.schema.json',
+)
 ajv.addSchema(serviceAuthoringSchema)
+ajv.addSchema(
+  serviceAuthoringSchema,
+  'https://schemas.beresin.example/service-authoring/v2/schemas/service-authoring.schema.json',
+)
+ajv.addSchema(proposalSchema)
+ajv.addSchema(
+  proposalSchema,
+  'https://schemas.beresin.example/proposal/v2/schemas/proposal.schema.json',
+)
+ajv.addSchema(agreementSchema)
 ajv.addSchema(projectSchema)
 
 function getDefValidator(name) {
@@ -101,11 +118,13 @@ test('all paired valid and rejected schema cases satisfy project.schema.json', (
 
 test('client views strictly forbid private workspace, hold, policy, schedule, note, draft, and analysis keys', () => {
   const clientViewDef = projectSchema.$defs.ClientProjectView
-  const clientTermsDef = projectSchema.$defs.ClientTermsSnapshot
+  const clientTermsDef = agreementSchema.$defs.ClientTermsProjection
+  const legacyTermsDef = agreementSchema.$defs.LegacyClientTermsProjection
   const clientAgreementDef = projectSchema.$defs.ClientAgreementSnapshot
 
   assert.equal(clientViewDef.additionalProperties, false)
   assert.equal(clientTermsDef.additionalProperties, false)
+  assert.equal(legacyTermsDef.additionalProperties, false)
   assert.equal(clientAgreementDef.additionalProperties, false)
 
   const forbiddenClientKeys = [
@@ -247,6 +266,91 @@ test('DesignerProjectView accepts valid #195-derived state and omits nothing req
   const validateDesignerView = getDefValidator('DesignerProjectView')
   assert.equal(
     validateDesignerView(designerProject),
+    true,
+    JSON.stringify(validateDesignerView.errors),
+  )
+})
+
+test('upstream agreement handoff terms validate across ProjectIdentityBasis and views', () => {
+  const { frozenTermsDatedV2, clientTermsDatedV2, legacyClientTermsV1 } =
+    agreementConformance.fixtures
+  const validateIdentity = getDefValidator('ProjectIdentityBasis')
+  const validateClientTerms = getDefValidator('ClientTermsSnapshot')
+  const validateDesignerAgreement = getDefValidator('DesignerAgreementSnapshot')
+  const validateClientAgreement = getDefValidator('ClientAgreementSnapshot')
+  const validateDesignerView = getDefValidator('DesignerProjectView')
+  const validateClientView = getDefValidator('ClientProjectView')
+
+  assert.equal(
+    validateClientTerms(clientTermsDatedV2),
+    true,
+    JSON.stringify(validateClientTerms.errors),
+  )
+  const { offerTerms: _omittedOfferTerms, ...clientTermsWithoutOffer } = clientTermsDatedV2
+  assert.equal(
+    validateClientTerms(clientTermsWithoutOffer),
+    false,
+    'ClientTermsSnapshot must reject terms missing offerTerms',
+  )
+
+  const baseIdentity = resolveFixtureValue(conformance.schemaCases[0].value)
+  assert.equal(
+    validateIdentity({ ...baseIdentity, currentTerms: frozenTermsDatedV2 }),
+    true,
+    JSON.stringify(validateIdentity.errors),
+  )
+  assert.equal(
+    validateIdentity({
+      ...baseIdentity,
+      agreementDates: null,
+      convertedFromHoldId: null,
+      currentTerms: legacyClientTermsV1,
+    }),
+    true,
+    JSON.stringify(validateIdentity.errors),
+  )
+
+  const designerAgreement = resolveFixtureValue(conformance.journey.designerAgreement)
+  assert.equal(
+    validateDesignerAgreement({ ...designerAgreement, terms: legacyClientTermsV1 }),
+    true,
+    JSON.stringify(validateDesignerAgreement.errors),
+  )
+
+  const acceptance = resolveFixtureValue(conformance.journey.finalAcceptance)
+  assert.equal(
+    validateClientView({ ...acceptance.project, currentTerms: clientTermsDatedV2 }),
+    true,
+    JSON.stringify(validateClientView.errors),
+  )
+  assert.equal(
+    validateClientView({ ...acceptance.project, currentTerms: legacyClientTermsV1 }),
+    true,
+    JSON.stringify(validateClientView.errors),
+  )
+  assert.equal(
+    validateClientAgreement({
+      agreedAt: designerAgreement.agreedAt,
+      agreementDates: null,
+      agreementId: acceptance.project.agreementId,
+      clientAccountId: acceptance.project.clientAccountId,
+      commissionId: acceptance.project.commissionId,
+      projectId: acceptance.project.projectId,
+      proposalVersion: acceptance.project.proposalVersion,
+      scope: null,
+      terms: legacyClientTermsV1,
+    }),
+    true,
+    JSON.stringify(validateClientAgreement.errors),
+  )
+  assert.equal(
+    validateDesignerView({
+      ...acceptance.project,
+      agreementDates: null,
+      convertedFromHoldId: null,
+      currentTerms: legacyClientTermsV1,
+      workspaceId: conformance.ids.workspaceId,
+    }),
     true,
     JSON.stringify(validateDesignerView.errors),
   )

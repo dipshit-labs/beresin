@@ -193,7 +193,35 @@
         "amount": 1800000
       },
       "baseEstimatedTurnaroundWorkingDays": 5,
-      "totalEstimatedTurnaroundWorkingDays": 7
+      "totalEstimatedTurnaroundWorkingDays": 7,
+      "offerTerms": {
+        "scope": "Three event posters for the spring exhibition.",
+        "deliverables": ["3 print-ready CMYK PDFs", "3 social media exports"],
+        "milestones": [
+          { "label": "Concept sketches", "sortOrder": 1 },
+          { "label": "Color pass", "sortOrder": 2 },
+          { "label": "Print-ready export", "sortOrder": 3 }
+        ],
+        "includedRevisionCount": 2,
+        "extraRevisionPrice": { "currency": "IDR", "amount": 250000 },
+        "offeredUsageRights": "Editorial print and social distribution by the commissioning Client.",
+        "usageRightsTerms": "Attribution to Sora Visual in event credits; no resale or sublicensing.",
+        "usageRightsDisclosure": {
+          "differsFromIntendedUse": false,
+          "intendedUse": "Editorial print and social distribution by the commissioning Client.",
+          "offeredUsageRights": "Editorial print and social distribution by the commissioning Client.",
+          "clientNotice": null,
+          "requiresSeparateClientCheckbox": false
+        },
+        "schedule": {
+          "kind": "dated",
+          "startDate": "2027-01-11",
+          "deliveryDate": "2027-01-19",
+          "estimatedTurnaroundWorkingDays": 7
+        },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 72
+      }
     }
   },
   "schemaCases": [
