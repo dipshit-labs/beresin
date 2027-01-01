@@ -1,0 +1,693 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/presets/v2/presets.schema.json",
+  "title": "Presets, Service duplication, Add-on remapping, and publication gate definitions",
+  "description": "Draft contract definitions for built-in and personal Presets, copy-by-value Service duplication, immutable source/destination revision provenance, per-field policy override preservation, Add-on ID remapping, broken-link publication blocking, and error problem codes.",
+  "$defs": {
+    "PresetKind": {
+      "type": "string",
+      "enum": ["service", "terms", "request_form"]
+    },
+    "PresetScope": {
+      "type": "string",
+      "enum": ["built_in", "personal"]
+    },
+    "CopyMode": {
+      "type": "string",
+      "enum": ["apply_preset", "duplicate_service"]
+    },
+    "AddOnLinkStatus": {
+      "type": "string",
+      "enum": ["mapped", "unresolved"]
+    },
+    "UnresolvedMappingReason": {
+      "type": "string",
+      "enum": [
+        "no_matching_destination_addon",
+        "destination_addon_missing",
+        "destination_addon_quote_only"
+      ]
+    },
+    "PresetProblemCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "unauthorized",
+        "preset_access_denied",
+        "preset_not_found",
+        "source_revision_conflict",
+        "service_slug_conflict",
+        "unresolved_addon_mapping",
+        "invalid_addon_remap",
+        "copied_price_forbidden",
+        "invalid_condition",
+        "missing_required_field",
+        "hidden_field_answer_rejected",
+        "hidden_addon_not_allowed",
+        "image_access_denied",
+        "invalid_image_reference",
+        "missing_accessible_label"
+      ]
+    },
+    "PresetSourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceKind", "sourceId", "sourceRevision"],
+      "description": "Exact immutable source reference for copy-by-value authoring.",
+      "properties": {
+        "sourceKind": {
+          "type": "string",
+          "enum": ["preset", "service"]
+        },
+        "sourceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "sourceRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "CopyDestinationRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["destinationKind", "destinationId", "destinationRevision"],
+      "description": "Exact immutable destination Service revision created by copying or remapping.",
+      "properties": {
+        "destinationKind": {
+          "type": "string",
+          "const": "service"
+        },
+        "destinationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "destinationRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "CopyProvenanceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "destination", "copyMode", "copiedAt", "liveLinked"],
+      "description": "Non-live audit provenance recorded when a Service is created from a Preset or duplicated from another Service.",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/PresetSourceRef"
+        },
+        "destination": {
+          "$ref": "#/$defs/CopyDestinationRef"
+        },
+        "copyMode": {
+          "$ref": "#/$defs/CopyMode"
+        },
+        "copiedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "liveLinked": {
+          "type": "boolean",
+          "const": false,
+          "description": "Always false. Copies never inherit later edits from the source Preset or Service."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "copyMode": { "const": "apply_preset" } } },
+          "then": {
+            "properties": {
+              "source": {
+                "type": "object",
+                "properties": { "sourceKind": { "const": "preset" } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "copyMode": { "const": "duplicate_service" } } },
+          "then": {
+            "properties": {
+              "source": {
+                "type": "object",
+                "properties": { "sourceKind": { "const": "service" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "TermsPresetPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "termsDocument"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "terms"
+        },
+        "termsDocument": {
+          "$ref": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json#/$defs/LexicalTermsDocument"
+        }
+      }
+    },
+    "PresetFormOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["optionId", "label"],
+      "description": "Request Form preset choice option. Never stores copied prices, currency, basisPoints, turnaround increments, or private agentGuidance.",
+      "properties": {
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankDescription"
+        },
+        "linkedAddOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id",
+          "description": "Source Add-on ID hint that must be remapped to a destination Add-on ID or explicitly cleared when applied to a Service."
+        }
+      }
+    },
+    "PresetRequestFormPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "fields"],
+      "description": "Reusable Request Form fields copied by value without Service binding or prices.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "request_form"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/RequestFormField"
+          }
+        }
+      }
+    },
+    "ServicePresetPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "summary",
+        "basePrice",
+        "baseEstimatedTurnaroundWorkingDays",
+        "policyConfiguration",
+        "requestFormFields",
+        "addOnTemplates"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "service"
+        },
+        "name": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/CatalogServiceName"
+        },
+        "summary": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/CatalogServiceSummaryText"
+        },
+        "basePrice": {
+          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+        },
+        "baseEstimatedTurnaroundWorkingDays": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/CatalogTurnaroundWorkingDays"
+        },
+        "policyConfiguration": {
+          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/ServicePolicyConfiguration"
+        },
+        "requestFormFields": {
+          "type": "array",
+          "items": {
+            "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/RequestFormField"
+          }
+        },
+        "addOnTemplates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AddOnTemplateItem"
+          }
+        }
+      }
+    },
+    "AddOnTemplateItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["addOnId", "groupId", "label", "visibility", "unitAmount"],
+      "description": "Minimal Add-on template reference carried by a Service Preset or duplication snapshot. Destination receives a newly minted addOnId and groupId.",
+      "properties": {
+        "addOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "groupId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankLabel"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["client_selectable", "quote_only"]
+        },
+        "unitAmount": {
+          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+        }
+      }
+    },
+    "PresetPayload": {
+      "oneOf": [
+        { "$ref": "#/$defs/ServicePresetPayload" },
+        { "$ref": "#/$defs/TermsPresetPayload" },
+        { "$ref": "#/$defs/PresetRequestFormPayload" }
+      ]
+    },
+    "PresetKindMatchesPayload": {
+      "type": "object",
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "service" } } },
+          "then": {
+            "properties": {
+              "payload": { "type": "object", "properties": { "kind": { "const": "service" } } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "terms" } } },
+          "then": {
+            "properties": {
+              "payload": { "type": "object", "properties": { "kind": { "const": "terms" } } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "request_form" } } },
+          "then": {
+            "properties": {
+              "payload": {
+                "type": "object",
+                "properties": { "kind": { "const": "request_form" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PresetRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presetId",
+        "presetRevision",
+        "kind",
+        "scope",
+        "ownerWorkspaceId",
+        "name",
+        "payload",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "presetId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "presetRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "kind": {
+          "$ref": "#/$defs/PresetKind"
+        },
+        "scope": {
+          "$ref": "#/$defs/PresetScope"
+        },
+        "ownerWorkspaceId": {
+          "oneOf": [
+            { "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "name": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankDescription"
+        },
+        "payload": {
+          "$ref": "#/$defs/PresetPayload"
+        },
+        "createdAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "scope": { "const": "built_in" } }
+          },
+          "then": {
+            "properties": { "ownerWorkspaceId": { "type": "null" } }
+          },
+          "else": {
+            "properties": {
+              "ownerWorkspaceId": {
+                "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+              }
+            }
+          }
+        },
+        { "$ref": "#/$defs/PresetKindMatchesPayload" }
+      ]
+    },
+    "AddOnMappingEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceAddOnId", "destinationAddOnId"],
+      "description": "Explicit ID-to-ID remap entry. Labels and array positions are never used.",
+      "properties": {
+        "sourceAddOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "destinationAddOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "UnresolvedAddOnMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "optionId", "sourceAddOnId", "reason"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "sourceAddOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "reason": {
+          "$ref": "#/$defs/UnresolvedMappingReason"
+        }
+      }
+    },
+    "RemappedFormChoiceLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "optionId", "sourceAddOnId", "destinationAddOnId", "status"],
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "sourceAddOnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "destinationAddOnId": {
+          "oneOf": [
+            { "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/AddOnLinkStatus"
+        }
+      },
+      "if": {
+        "properties": { "status": { "const": "mapped" } }
+      },
+      "then": {
+        "properties": {
+          "destinationAddOnId": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "destinationAddOnId": { "type": "null" }
+        }
+      }
+    },
+    "PublicationGateStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canPublish", "canOpenIntake", "blockedReason", "unresolvedMappings"],
+      "description": "Blocks Service publication and opening Intake whenever any linked Add-on mapping remains unresolved.",
+      "properties": {
+        "canPublish": {
+          "type": "boolean"
+        },
+        "canOpenIntake": {
+          "type": "boolean"
+        },
+        "blockedReason": {
+          "oneOf": [{ "type": "string", "const": "unresolved_addon_mapping" }, { "type": "null" }]
+        },
+        "unresolvedMappings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnresolvedAddOnMapping"
+          }
+        }
+      },
+      "if": {
+        "properties": { "unresolvedMappings": { "type": "array", "maxItems": 0 } }
+      },
+      "then": {
+        "properties": {
+          "canPublish": { "const": true },
+          "canOpenIntake": { "const": true },
+          "blockedReason": { "type": "null" }
+        }
+      },
+      "else": {
+        "properties": {
+          "canPublish": { "const": false },
+          "canOpenIntake": { "const": false },
+          "blockedReason": { "const": "unresolved_addon_mapping" }
+        }
+      }
+    },
+    "PublicationGateMatchesMappings": {
+      "type": "object",
+      "if": {
+        "required": ["addOnMappings"],
+        "properties": {
+          "addOnMappings": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "required": ["status"],
+              "properties": { "status": { "const": "unresolved" } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "publicationGate": {
+            "type": "object",
+            "properties": {
+              "canPublish": { "const": false },
+              "canOpenIntake": { "const": false },
+              "blockedReason": { "const": "unresolved_addon_mapping" },
+              "unresolvedMappings": { "type": "array", "minItems": 1 }
+            }
+          }
+        }
+      }
+    },
+    "ExcludedPrivateRecordCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commissions", "briefs", "clientAttachments"],
+      "description": "Invariant proving zero private Client records are copied during Service duplication or Preset application.",
+      "properties": {
+        "commissions": { "type": "integer", "const": 0 },
+        "briefs": { "type": "integer", "const": 0 },
+        "clientAttachments": { "type": "integer", "const": 0 }
+      }
+    },
+    "CreatePresetRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "payload"],
+      "description": "Creates a private personal Preset scoped to the authenticated Designer Workspace.",
+      "properties": {
+        "kind": { "$ref": "#/$defs/PresetKind" },
+        "name": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankDescription"
+        },
+        "payload": { "$ref": "#/$defs/PresetPayload" }
+      },
+      "allOf": [{ "$ref": "#/$defs/PresetKindMatchesPayload" }]
+    },
+    "UpdatePresetRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedPresetRevision"],
+      "minProperties": 2,
+      "properties": {
+        "expectedPresetRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "name": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankLabel"
+        },
+        "description": {
+          "$ref": "https://schemas.beresin.example/request-form/v2/request-form.schema.json#/$defs/NonBlankDescription"
+        },
+        "payload": { "$ref": "#/$defs/PresetPayload" }
+      }
+    },
+    "ApplyPresetRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["presetId", "expectedPresetRevision", "slug", "name"],
+      "description": "Creates a new draft Service by copying values from an accessible built-in or owning-Workspace personal Preset.",
+      "properties": {
+        "presetId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "expectedPresetRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "slug": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/Slug"
+        },
+        "name": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/CatalogServiceName"
+        },
+        "addOnMappings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AddOnMappingEntry" }
+        }
+      }
+    },
+    "DuplicateServiceRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedSourceRevision", "slug", "name"],
+      "description": "Duplicates an owned Service revision into a new unpublished draft Service with independent IDs and preserved policy overrides.",
+      "properties": {
+        "expectedSourceRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "slug": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/Slug"
+        },
+        "name": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/CatalogServiceName"
+        },
+        "addOnMappings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AddOnMappingEntry" }
+        }
+      }
+    },
+    "CopiedServiceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provenance",
+        "slug",
+        "name",
+        "published",
+        "serviceIntakeOpen",
+        "policyConfiguration",
+        "addOnMappings",
+        "publicationGate",
+        "copiedPrivateRecordCounts"
+      ],
+      "description": "Result of applying a Preset or duplicating a Service. Copies never auto-publish, never open Intake, preserve overrides, and copy zero private Client records.",
+      "properties": {
+        "provenance": { "$ref": "#/$defs/CopyProvenanceRecord" },
+        "slug": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/Slug"
+        },
+        "name": {
+          "$ref": "https://schemas.beresin.example/public-storefront/v2/public-storefront.schema.json#/$defs/CatalogServiceName"
+        },
+        "published": { "type": "boolean", "const": false },
+        "serviceIntakeOpen": { "type": "boolean", "const": false },
+        "policyConfiguration": {
+          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/ServicePolicyConfiguration"
+        },
+        "addOnMappings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RemappedFormChoiceLink" }
+        },
+        "publicationGate": { "$ref": "#/$defs/PublicationGateStatus" },
+        "copiedPrivateRecordCounts": { "$ref": "#/$defs/ExcludedPrivateRecordCounts" }
+      },
+      "allOf": [{ "$ref": "#/$defs/PublicationGateMatchesMappings" }]
+    },
+    "RemapAddOnLinkEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldId", "optionId", "destinationAddOnId"],
+      "description": "Repairs or clears one Request Form choice option's linked Add-on inside the destination Service.",
+      "properties": {
+        "fieldId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "optionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "destinationAddOnId": {
+          "oneOf": [
+            { "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "RemapAddOnLinksRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedServiceRevision", "repairs"],
+      "properties": {
+        "expectedServiceRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "repairs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/RemapAddOnLinkEntry" }
+        }
+      }
+    },
+    "RemapAddOnLinksResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["serviceId", "serviceRevision", "addOnMappings", "publicationGate"],
+      "properties": {
+        "serviceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "addOnMappings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RemappedFormChoiceLink" }
+        },
+        "publicationGate": { "$ref": "#/$defs/PublicationGateStatus" }
+      },
+      "allOf": [{ "$ref": "#/$defs/PublicationGateMatchesMappings" }]
+    }
+  }
+}
