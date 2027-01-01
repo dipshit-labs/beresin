@@ -204,8 +204,42 @@
         },
         "offerTerms": {
           "$ref": "../../../proposal/v2/schemas/proposal.schema.json#/$defs/ProposalOfferTerms"
+        },
+        "visibleLineItems": {
+          "type": "array",
+          "items": {
+            "$ref": "../../../proposal/v2/schemas/proposal.schema.json#/$defs/ClientVisibleLineItem"
+          }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["offerTerms"],
+            "properties": {
+              "offerTerms": {
+                "type": "object",
+                "required": ["lineItemDetailVisibility"],
+                "properties": { "lineItemDetailVisibility": { "const": "total_only" } }
+              }
+            }
+          },
+          "then": { "properties": { "visibleLineItems": false } }
+        },
+        {
+          "if": {
+            "required": ["offerTerms"],
+            "properties": {
+              "offerTerms": {
+                "type": "object",
+                "required": ["lineItemDetailVisibility"],
+                "properties": { "lineItemDetailVisibility": { "const": "itemized" } }
+              }
+            }
+          },
+          "then": { "required": ["visibleLineItems"] }
+        }
+      ]
     },
     "LegacyClientTermsProjection": {
       "type": "object",
@@ -552,12 +586,7 @@
           ]
         },
         "terms": {
-          "oneOf": [
-            {
-              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
-            },
-            { "$ref": "#/$defs/LegacyClientTermsProjection" }
-          ]
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
         }
       },
       "if": {
@@ -572,6 +601,65 @@
           "convertedFromHoldId": {
             "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
           }
+        }
+      }
+    },
+    "LegacyAgreementRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agreementId",
+        "commissionId",
+        "proposalId",
+        "proposalVersionId",
+        "version",
+        "workspaceId",
+        "clientAccountId",
+        "acceptedAt",
+        "agreementDates",
+        "convertedFromHoldId",
+        "terms"
+      ],
+      "description": "Designer read variant for historical v1 Agreement records whose Commission may lack a v2 clientAccountId binding or Hold link. Never used for new v2 acceptance writes.",
+      "properties": {
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "clientAccountId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "acceptedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "convertedFromHoldId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "terms": {
+          "$ref": "#/$defs/LegacyClientTermsProjection"
         }
       }
     },
@@ -715,12 +803,7 @@
           }
         },
         "currentTerms": {
-          "oneOf": [
-            {
-              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
-            },
-            { "$ref": "#/$defs/LegacyClientTermsProjection" }
-          ]
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
         }
       },
       "if": {
@@ -735,6 +818,82 @@
           "convertedFromHoldId": {
             "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
           }
+        }
+      }
+    },
+    "LegacyProjectIdentityBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "convertedFromHoldId",
+        "includedRevisionCount",
+        "usedRevisions",
+        "milestones",
+        "currentTerms"
+      ],
+      "description": "Designer read variant for historical v1 Project records whose Commission may lack a v2 clientAccountId binding or Hold link. Never used for new v2 acceptance writes.",
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "clientAccountId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "type": "string",
+          "const": "To Do"
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "convertedFromHoldId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "type": "integer",
+          "const": 0
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InitialMilestone"
+          }
+        },
+        "currentTerms": {
+          "$ref": "#/$defs/LegacyClientTermsProjection"
         }
       }
     },
@@ -973,7 +1132,6 @@
       },
       "else": {
         "properties": {
-          "canAcceptProposal": { "const": true },
           "canDeclineProposal": { "const": true },
           "canRequestChanges": { "const": true }
         }
@@ -1148,10 +1306,18 @@
           "oneOf": [{ "$ref": "#/$defs/HoldSummary" }, { "type": "null" }]
         },
         "agreement": {
-          "oneOf": [{ "$ref": "#/$defs/AgreementRecord" }, { "type": "null" }]
+          "oneOf": [
+            { "$ref": "#/$defs/AgreementRecord" },
+            { "$ref": "#/$defs/LegacyAgreementRecord" },
+            { "type": "null" }
+          ]
         },
         "project": {
-          "oneOf": [{ "$ref": "#/$defs/ProjectIdentityBasis" }, { "type": "null" }]
+          "oneOf": [
+            { "$ref": "#/$defs/ProjectIdentityBasis" },
+            { "$ref": "#/$defs/LegacyProjectIdentityBasis" },
+            { "type": "null" }
+          ]
         },
         "legacyAccess": {
           "$ref": "#/$defs/DesignerLegacyAccessMetadata"
