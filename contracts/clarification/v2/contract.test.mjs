@@ -447,17 +447,22 @@ test('clear sales brief and infeasible fixed date results conform to canonical m
   )
 })
 
-function checkEventDispositions(events) {
+function checkEventDispositions(
+  events,
+  orderedRunIds = [fixtures.ids.run1Id, fixtures.ids.run2Id],
+) {
+  const runOrder = new Map(orderedRunIds.map((runId, index) => [runId, index]))
   let currentRunId = events[0]?.runId
+  let highestStartedRunRank = runOrder.get(currentRunId)
   for (const [idx, event] of events.entries()) {
-    if (event.type === 'CommissionAnalysisStarted') {
+    const eventRank = runOrder.get(event.runId)
+    const currentRank = runOrder.get(currentRunId)
+    assert.ok(eventRank !== undefined, `Unknown runId in event ${idx}: ${event.runId}`)
+    assert.ok(currentRank !== undefined, `Unknown currentRunId: ${currentRunId}`)
+    assert.ok(highestStartedRunRank !== undefined, `Unknown highest started run for event ${idx}`)
+    if (event.type === 'CommissionAnalysisStarted' && eventRank > highestStartedRunRank) {
+      highestStartedRunRank = eventRank
       currentRunId = event.runId
-      assert.equal(
-        event.expectedDisposition,
-        'Applied',
-        `Event ${idx} (${event.type} for ${event.runId}) must be Applied`,
-      )
-      continue
     }
     if (event.runId !== currentRunId) {
       assert.equal(
@@ -613,6 +618,34 @@ test('cross-field invariants reject off-platform client attribution, quote misma
   const appliedLateEvent = structuredClone(fixtures.scenarios.bypassReplaceAndLateEvent.events)
   appliedLateEvent.at(-1).expectedDisposition = 'Applied'
   assert.throws(() => checkEventDispositions(appliedLateEvent), /must be Ignored/)
+
+  const delayedStartEvents = [
+    ...structuredClone(fixtures.scenarios.bypassReplaceAndLateEvent.events),
+    {
+      type: 'CommissionAnalysisStarted',
+      expectedDisposition: 'Ignored',
+      runId: fixtures.ids.run1Id,
+    },
+    {
+      type: 'CommissionAnalysisCompleted',
+      expectedDisposition: 'Ignored',
+      runId: fixtures.ids.run1Id,
+    },
+    {
+      type: 'CommissionAnalysisCompleted',
+      expectedDisposition: 'Applied',
+      runId: fixtures.ids.run2Id,
+    },
+  ]
+  checkEventDispositions(delayedStartEvents)
+
+  const appliedDelayedStart = structuredClone(delayedStartEvents)
+  appliedDelayedStart[4].expectedDisposition = 'Applied'
+  assert.throws(() => checkEventDispositions(appliedDelayedStart), /must be Ignored/)
+
+  const appliedAfterDelayedStart = structuredClone(delayedStartEvents)
+  appliedAfterDelayedStart[5].expectedDisposition = 'Applied'
+  assert.throws(() => checkEventDispositions(appliedAfterDelayedStart), /must be Ignored/)
 })
 
 for (const { description, def, value } of fixtures.rejectedSchemaCases) {
