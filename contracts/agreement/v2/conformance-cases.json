@@ -1,0 +1,1424 @@
+{
+  "description": "Machine-checkable fictional conformance cases for Issue #195 (M10.1: private Commission access, private file authorization, isolated legacy access rules, exact-version Proposal decisions, immutable Agreement, Hold conversion, and initial Project identity basis). Subsequent Project writes are explicitly excluded.",
+  "ids": {
+    "workspaceA": "30000000-0000-4000-8000-000000000101",
+    "workspaceB": "30000000-0000-4000-8000-000000000102",
+    "designerAccountA": "30000000-0000-4000-8000-000000000201",
+    "designerAccountB": "30000000-0000-4000-8000-000000000202",
+    "clientAccount": "30000000-0000-4000-8000-000000000203",
+    "unrelatedAccount": "30000000-0000-4000-8000-000000000204",
+    "unverifiedClientAccount": "30000000-0000-4000-8000-000000000205",
+    "serviceId": "30000000-0000-4000-8000-000000000301",
+    "commissionDated": "30000000-0000-4000-8000-000000000401",
+    "commissionUndated": "30000000-0000-4000-8000-000000000402",
+    "commissionLegacyIsolated": "30000000-0000-4000-8000-000000000403",
+    "commissionLegacyCutover": "30000000-0000-4000-8000-000000000404",
+    "commissionForeign": "30000000-0000-4000-8000-000000000499",
+    "proposalDated": "30000000-0000-4000-8000-000000000501",
+    "proposalUndated": "30000000-0000-4000-8000-000000000502",
+    "legacyProposal": "30000000-0000-4000-8000-000000000503",
+    "proposalVersionV1": "30000000-0000-4000-8000-000000000601",
+    "proposalVersionV2": "30000000-0000-4000-8000-000000000602",
+    "proposalVersionUndatedV1": "30000000-0000-4000-8000-000000000603",
+    "legacyProposalVersionV1": "30000000-0000-4000-8000-000000000605",
+    "holdDatedV1": "30000000-0000-4000-8000-000000000701",
+    "holdDatedV2": "30000000-0000-4000-8000-000000000702",
+    "agreementDated": "30000000-0000-4000-8000-000000000801",
+    "agreementUndated": "30000000-0000-4000-8000-000000000802",
+    "projectDated": "30000000-0000-4000-8000-000000000901",
+    "projectUndated": "30000000-0000-4000-8000-000000000902",
+    "milestone1": "30000000-0000-4000-8000-000000001001",
+    "milestone2": "30000000-0000-4000-8000-000000001002",
+    "milestone3": "30000000-0000-4000-8000-000000001003",
+    "fileAttachedDated": "30000000-0000-4000-8000-000000001101",
+    "fileUnattached": "30000000-0000-4000-8000-000000001102",
+    "fileForeignCommission": "30000000-0000-4000-8000-000000001199",
+    "blockId1": "30000000-0000-4000-8000-000000001201"
+  },
+  "fixtures": {
+    "proposalVersionRefV2": {
+      "kind": "ProposalVersion",
+      "proposalId": "30000000-0000-4000-8000-000000000501",
+      "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+      "commissionId": "30000000-0000-4000-8000-000000000401",
+      "version": 2
+    },
+    "proposalVersionRefUndated": {
+      "kind": "ProposalVersion",
+      "proposalId": "30000000-0000-4000-8000-000000000502",
+      "proposalVersionId": "30000000-0000-4000-8000-000000000603",
+      "commissionId": "30000000-0000-4000-8000-000000000402",
+      "version": 1
+    },
+    "frozenTermsDatedV2": {
+      "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+      "commissionId": "30000000-0000-4000-8000-000000000401",
+      "serviceId": "30000000-0000-4000-8000-000000000301",
+      "serviceRevision": 2,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "30000000-0000-4000-8000-000000000301",
+        "revision": 2
+      },
+      "frozenAt": "2027-01-05T09:00:00Z",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial and social media distribution by the commissioning Client.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000301",
+          "revision": 2
+        },
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Editorial Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Sinta Studio"
+        },
+        "renderedPlainText": "Includes 2 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "30000000-0000-4000-8000-000000001201",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "2"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1800000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "totalEstimatedTurnaroundWorkingDays": 7
+    },
+    "clientTermsDatedV2": {
+      "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+      "commissionId": "30000000-0000-4000-8000-000000000401",
+      "serviceId": "30000000-0000-4000-8000-000000000301",
+      "serviceRevision": 2,
+      "frozenAt": "2027-01-05T09:00:00Z",
+      "includedRevisionCount": 2,
+      "offeredUsageRights": "Editorial and social media distribution by the commissioning Client.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Editorial Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "2",
+          "publicDesignerName": "Sinta Studio"
+        },
+        "renderedPlainText": "Includes 2 revisions.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "30000000-0000-4000-8000-000000001201",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "2"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revisions.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1800000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "totalEstimatedTurnaroundWorkingDays": 7,
+      "offerTerms": {
+        "scope": "Three editorial spot illustrations for the Q1 feature article.",
+        "deliverables": [
+          "3 layered PSD masters (300 DPI)",
+          "3 print-ready CMYK PDFs",
+          "3 web-optimized PNG exports"
+        ],
+        "milestones": [
+          { "label": "Sketsa", "sortOrder": 1 },
+          { "label": "Pewarnaan", "sortOrder": 2 },
+          { "label": "Penyerahan", "sortOrder": 3 }
+        ],
+        "includedRevisionCount": 2,
+        "extraRevisionPrice": { "currency": "IDR", "amount": 250000 },
+        "offeredUsageRights": "Editorial and social media distribution by the commissioning Client.",
+        "usageRightsTerms": "Attribution to Sinta Studio in editorial credits; no resale or sublicensing.",
+        "usageRightsDisclosure": {
+          "differsFromIntendedUse": false,
+          "intendedUse": "Editorial and social media distribution by the commissioning Client.",
+          "offeredUsageRights": "Editorial and social media distribution by the commissioning Client.",
+          "clientNotice": null,
+          "requiresSeparateClientCheckbox": false
+        },
+        "schedule": {
+          "kind": "dated",
+          "startDate": "2027-01-11",
+          "deliveryDate": "2027-01-19",
+          "estimatedTurnaroundWorkingDays": 7
+        },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 72
+      }
+    },
+    "frozenTermsUndated": {
+      "proposalVersionId": "30000000-0000-4000-8000-000000000603",
+      "commissionId": "30000000-0000-4000-8000-000000000402",
+      "serviceId": "30000000-0000-4000-8000-000000000301",
+      "serviceRevision": 2,
+      "effectivePolicyRef": {
+        "kind": "ServicePolicy",
+        "id": "30000000-0000-4000-8000-000000000301",
+        "revision": 2
+      },
+      "frozenAt": "2027-01-06T09:00:00Z",
+      "includedRevisionCount": 1,
+      "offeredUsageRights": "Internal presentation only.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "sourcePolicyRef": {
+          "kind": "ServicePolicy",
+          "id": "30000000-0000-4000-8000-000000000301",
+          "revision": 2
+        },
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Editorial Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "1",
+          "publicDesignerName": "Sinta Studio"
+        },
+        "renderedPlainText": "Includes 1 revision.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "30000000-0000-4000-8000-000000001201",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "1"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revision.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1500000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "totalEstimatedTurnaroundWorkingDays": 5
+    },
+    "clientTermsUndated": {
+      "proposalVersionId": "30000000-0000-4000-8000-000000000603",
+      "commissionId": "30000000-0000-4000-8000-000000000402",
+      "serviceId": "30000000-0000-4000-8000-000000000301",
+      "serviceRevision": 2,
+      "frozenAt": "2027-01-06T09:00:00Z",
+      "includedRevisionCount": 1,
+      "offeredUsageRights": "Internal presentation only.",
+      "resolvedTerms": {
+        "schemaVersion": 1,
+        "editor": "lexical",
+        "serviceRevision": 2,
+        "resolvedFieldValues": {
+          "serviceName": "Editorial Illustration Pack",
+          "basePrice": "IDR 1,500,000",
+          "estimatedTurnaroundWorkingDays": "5 Working Days",
+          "includedRevisionCount": "1",
+          "publicDesignerName": "Sinta Studio"
+        },
+        "renderedPlainText": "Includes 1 revision.",
+        "root": {
+          "type": "root",
+          "version": 1,
+          "direction": "ltr",
+          "format": "",
+          "indent": 0,
+          "children": [
+            {
+              "type": "paragraph",
+              "version": 1,
+              "blockId": "30000000-0000-4000-8000-000000001201",
+              "direction": "ltr",
+              "format": "",
+              "indent": 0,
+              "children": [
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": "Includes ",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                },
+                {
+                  "type": "resolved-dynamic-field",
+                  "version": 1,
+                  "field": "includedRevisionCount",
+                  "renderedText": "1"
+                },
+                {
+                  "type": "text",
+                  "version": 1,
+                  "text": " revision.",
+                  "format": 0,
+                  "style": "",
+                  "detail": 0,
+                  "mode": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "offeredTotal": {
+        "currency": "IDR",
+        "amount": 1500000
+      },
+      "baseEstimatedTurnaroundWorkingDays": 5,
+      "totalEstimatedTurnaroundWorkingDays": 5,
+      "offerTerms": {
+        "scope": "Internal presentation header illustration.",
+        "deliverables": ["1 PNG illustration (1920x1080)"],
+        "milestones": [
+          { "label": "Sketsa", "sortOrder": 1 },
+          { "label": "Penyerahan", "sortOrder": 2 }
+        ],
+        "includedRevisionCount": 1,
+        "extraRevisionPrice": null,
+        "offeredUsageRights": "Internal presentation only.",
+        "usageRightsTerms": null,
+        "usageRightsDisclosure": {
+          "differsFromIntendedUse": false,
+          "intendedUse": "Internal presentation only.",
+          "offeredUsageRights": "Internal presentation only.",
+          "clientNotice": null,
+          "requiresSeparateClientCheckbox": false
+        },
+        "schedule": {
+          "kind": "undated",
+          "dateFlexibility": "Start date confirmed after stakeholder review.",
+          "estimatedTurnaroundWorkingDays": 5
+        },
+        "lineItemDetailVisibility": "total_only",
+        "validityHours": 72
+      }
+    },
+    "legacyProposalVersionRefV1": {
+      "kind": "ProposalVersion",
+      "proposalId": "30000000-0000-4000-8000-000000000503",
+      "proposalVersionId": "30000000-0000-4000-8000-000000000605",
+      "commissionId": "30000000-0000-4000-8000-000000000404",
+      "version": 1
+    },
+    "legacyClientTermsV1": {
+      "kind": "LegacyV1ClientTerms",
+      "proposalVersionId": "30000000-0000-4000-8000-000000000605",
+      "commissionId": "30000000-0000-4000-8000-000000000404",
+      "serviceId": "30000000-0000-4000-8000-000000000301",
+      "serviceRevision": null,
+      "frozenAt": null,
+      "offeredTotal": { "currency": "IDR", "amount": 1200000 },
+      "scope": "Legacy campaign header illustration from v1 Proposal.",
+      "deliverables": ["1 high-resolution PNG export"],
+      "milestoneLabels": ["Sketsa", "Penyerahan"],
+      "includedRevisionCount": 1,
+      "extraRevisionPrice": { "currency": "IDR", "amount": 150000 },
+      "offeredUsageRights": "Commercial",
+      "usageRightsTerms": "Single web campaign usage.",
+      "termsText": "Legacy v1 plain-text terms preserved after cutover.",
+      "baseEstimatedTurnaroundWorkingDays": null,
+      "totalEstimatedTurnaroundWorkingDays": null
+    },
+    "initialMilestones": [
+      {
+        "id": "30000000-0000-4000-8000-000000001001",
+        "label": "Sketsa",
+        "position": 0,
+        "status": "Pending"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000001002",
+        "label": "Pewarnaan",
+        "position": 1,
+        "status": "Pending"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000001003",
+        "label": "Penyerahan",
+        "position": 2,
+        "status": "Pending"
+      }
+    ],
+    "initialMilestonesUndated": [
+      {
+        "id": "30000000-0000-4000-8000-000000001001",
+        "label": "Sketsa",
+        "position": 0,
+        "status": "Pending"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000001003",
+        "label": "Penyerahan",
+        "position": 1,
+        "status": "Pending"
+      }
+    ],
+    "holdLockedV2": {
+      "holdId": "30000000-0000-4000-8000-000000000702",
+      "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+      "status": "Locked",
+      "startDate": "2027-01-11",
+      "deliveryDate": "2027-01-19",
+      "expiresAt": "2027-01-08T09:00:00Z"
+    },
+    "holdActiveV2": {
+      "holdId": "30000000-0000-4000-8000-000000000702",
+      "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+      "status": "Active",
+      "startDate": "2027-01-11",
+      "deliveryDate": "2027-01-19",
+      "expiresAt": "2027-01-08T09:00:00Z"
+    },
+    "fileMetadataAttached": {
+      "fileId": "30000000-0000-4000-8000-000000001101",
+      "fileName": "brand-brief-reference.png",
+      "contentType": "image/png",
+      "sizeBytes": 42150,
+      "scope": "brief_attachment"
+    }
+  },
+  "accessAndDecisionCases": [
+    {
+      "name": "unauthenticated_client_read_denied",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": false,
+        "emailVerified": false,
+        "accountId": null,
+        "workspaceId": null,
+        "email": null,
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 401, "code": "unauthorized" }
+    },
+    {
+      "name": "unverified_owning_client_read_denied",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": false,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 403, "code": "email_verification_required" }
+    },
+    {
+      "name": "owning_verified_client_reads_stable_private_commission",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-08T08:59:59Z",
+      "expect": {
+        "httpStatus": 200,
+        "projection": "client",
+        "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "availableActions": {
+          "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602",
+          "canAcceptProposal": true,
+          "canDeclineProposal": true,
+          "canRequestChanges": true
+        }
+      }
+    },
+    {
+      "name": "owning_verified_client_read_at_exact_expiry_not_actionable",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-08T09:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "projection": "client",
+        "actionableProposalVersionId": null,
+        "availableActions": {
+          "actionableProposalVersionId": null,
+          "canAcceptProposal": false,
+          "canDeclineProposal": false,
+          "canRequestChanges": false
+        }
+      }
+    },
+    {
+      "name": "unrelated_account_with_url_gets_non_disclosing_404",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000204",
+        "workspaceId": null,
+        "email": "stranger@example.test",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 404, "code": "not_found" }
+    },
+    {
+      "name": "matching_email_without_account_binding_denied",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000204",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 404, "code": "not_found" }
+    },
+    {
+      "name": "legacy_guest_cookie_rejected_on_v2_client_endpoint",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": false,
+        "emailVerified": false,
+        "accountId": null,
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": true
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000403" },
+      "state": "legacy_isolated",
+      "expect": { "httpStatus": 401, "code": "unauthorized" }
+    },
+    {
+      "name": "workspace_owner_reads_isolated_legacy_commission_without_client_binding",
+      "operation": "read_designer_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000201",
+        "workspaceId": "30000000-0000-4000-8000-000000000101",
+        "email": "sinta@studio.example",
+        "activeView": "designer",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000403" },
+      "state": "legacy_isolated",
+      "expect": {
+        "httpStatus": 200,
+        "projection": "designer",
+        "legacyOrigin": "v1_isolated_legacy",
+        "clientBound": false
+      }
+    },
+    {
+      "name": "matching_email_cannot_claim_isolated_legacy_commission",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000403" },
+      "state": "legacy_isolated",
+      "expect": { "httpStatus": 404, "code": "not_found" }
+    },
+    {
+      "name": "explicitly_bound_account_reads_cutover_legacy_history",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000404" },
+      "state": "legacy_cutover_bound",
+      "now": "2027-01-08T08:59:59Z",
+      "expect": {
+        "httpStatus": 200,
+        "projection": "client",
+        "legacyOrigin": "v1_explicit_cutover",
+        "preservedProposalVersionIds": ["30000000-0000-4000-8000-000000000605"]
+      }
+    },
+    {
+      "name": "owning_client_downloads_attached_private_file",
+      "operation": "download_file",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "fileId": "30000000-0000-4000-8000-000000001101"
+      },
+      "state": "open_dated_valid_v2",
+      "expect": {
+        "httpStatus": 200,
+        "cacheControl": "no-store",
+        "contentDisposition": "attachment"
+      }
+    },
+    {
+      "name": "owning_designer_downloads_attached_private_file",
+      "operation": "download_file",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000201",
+        "workspaceId": "30000000-0000-4000-8000-000000000101",
+        "email": "sinta@studio.example",
+        "activeView": "designer",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "fileId": "30000000-0000-4000-8000-000000001101"
+      },
+      "state": "open_dated_valid_v2",
+      "expect": {
+        "httpStatus": 200,
+        "cacheControl": "no-store",
+        "contentDisposition": "attachment"
+      }
+    },
+    {
+      "name": "unrelated_account_file_download_denied_non_disclosing",
+      "operation": "download_file",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000204",
+        "workspaceId": null,
+        "email": "stranger@example.test",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "fileId": "30000000-0000-4000-8000-000000001101"
+      },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 404, "code": "not_found" }
+    },
+    {
+      "name": "unattached_file_id_denied_even_for_owning_designer",
+      "operation": "download_file",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000201",
+        "workspaceId": "30000000-0000-4000-8000-000000000101",
+        "email": "sinta@studio.example",
+        "activeView": "designer",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "fileId": "30000000-0000-4000-8000-000000001102"
+      },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 404, "code": "not_found" }
+    },
+    {
+      "name": "cross_commission_file_id_denied_even_for_owning_client",
+      "operation": "download_file",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "fileId": "30000000-0000-4000-8000-000000001199"
+      },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 404, "code": "not_found" }
+    },
+    {
+      "name": "designer_cannot_accept_own_workspace_proposal",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000201",
+        "workspaceId": "30000000-0000-4000-8000-000000000101",
+        "email": "sinta@studio.example",
+        "activeView": "designer",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 403, "code": "client_role_required" }
+    },
+    {
+      "name": "role_switch_to_designer_does_not_open_client_commission_in_designer_view",
+      "operation": "read_designer_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": "30000000-0000-4000-8000-000000000102",
+        "email": "rina@client.example",
+        "activeView": "designer",
+        "legacyGuestCookie": false
+      },
+      "target": { "commissionId": "30000000-0000-4000-8000-000000000401" },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 404, "code": "not_found" }
+    },
+    {
+      "name": "role_switch_to_client_does_not_allow_designer_to_accept_other_clients_commission",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000201",
+        "workspaceId": "30000000-0000-4000-8000-000000000101",
+        "email": "sinta@studio.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_valid_v2",
+      "expect": { "httpStatus": 403, "code": "client_role_required" }
+    },
+    {
+      "name": "accept_valid_dated_proposal_locks_hold_atomically",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "commissionStatus": "Agreed",
+        "proposalStatus": "Accepted",
+        "holdStatus": "Locked",
+        "projectStatus": "To Do",
+        "agreementCount": 1,
+        "projectCount": 1,
+        "replayed": false
+      }
+    },
+    {
+      "name": "accept_valid_undated_proposal_creates_agreement_without_hold",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000402",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000603",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000603",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000402",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000502",
+        "bodyVersion": 1
+      },
+      "state": "open_undated_valid_v1",
+      "now": "2027-01-06T12:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "commissionStatus": "Agreed",
+        "proposalStatus": "Accepted",
+        "holdStatus": null,
+        "projectStatus": "To Do",
+        "agreementCount": 1,
+        "projectCount": 1,
+        "replayed": false
+      }
+    },
+    {
+      "name": "replay_accept_same_version_returns_identical_outcome",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
+      },
+      "state": "agreed_dated_v2",
+      "now": "2027-01-10T09:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "commissionStatus": "Agreed",
+        "proposalStatus": "Accepted",
+        "holdStatus": "Locked",
+        "projectStatus": "To Do",
+        "agreementCount": 1,
+        "projectCount": 1,
+        "replayed": true
+      }
+    },
+    {
+      "name": "accept_losing_version_after_commission_agreed_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000601",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000601",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
+      },
+      "state": "agreed_dated_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 409, "code": "commission_not_open" }
+    },
+    {
+      "name": "accept_at_exact_expiry_instant_rejected_and_releases_hold",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-08T09:00:00Z",
+      "expect": {
+        "httpStatus": 409,
+        "code": "proposal_version_expired",
+        "proposalStatus": "Expired",
+        "holdStatus": "Released",
+        "agreementCount": 0,
+        "projectCount": 0
+      }
+    },
+    {
+      "name": "accept_superseded_version_rejected_without_redirect",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000601",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000601",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": {
+        "httpStatus": 409,
+        "code": "proposal_version_superseded",
+        "agreementCount": 0,
+        "projectCount": 0
+      }
+    },
+    {
+      "name": "accept_path_body_version_mismatch_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000601",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    },
+    {
+      "name": "accept_path_body_commission_mismatch_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000402",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    },
+    {
+      "name": "decline_valid_version_releases_hold_without_agreement",
+      "operation": "decline_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2,
+        "decision": "Decline"
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "commissionStatus": "Open",
+        "proposalStatus": "Declined",
+        "holdStatus": "Released",
+        "agreementCount": 0,
+        "projectCount": 0
+      }
+    },
+    {
+      "name": "request_changes_valid_version_releases_hold_with_note",
+      "operation": "decline_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2,
+        "decision": "RequestChanges",
+        "note": "Please shift delivery to January 22."
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "commissionStatus": "Open",
+        "proposalStatus": "Declined",
+        "holdStatus": "Released",
+        "agreementCount": 0,
+        "projectCount": 0
+      }
+    },
+    {
+      "name": "accept_after_decline_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_declined_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": {
+        "httpStatus": 409,
+        "code": "proposal_version_declined",
+        "agreementCount": 0,
+        "projectCount": 0
+      }
+    },
+    {
+      "name": "dated_accept_without_matching_active_hold_rolls_back",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_missing_hold_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": {
+        "httpStatus": 409,
+        "code": "proposal_version_not_actionable",
+        "agreementCount": 0,
+        "projectCount": 0
+      }
+    },
+    {
+      "name": "dated_read_without_matching_active_hold_allows_decline_only",
+      "operation": "read_client_commission",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401"
+      },
+      "state": "open_dated_missing_hold_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": {
+        "httpStatus": 200,
+        "projection": "client",
+        "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "availableActions": {
+          "actionableProposalVersionId": "30000000-0000-4000-8000-000000000602",
+          "canAcceptProposal": false,
+          "canDeclineProposal": true,
+          "canRequestChanges": true
+        }
+      }
+    },
+    {
+      "name": "project_subsequent_write_excluded_from_m10_1",
+      "operation": "update_project_milestone",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000201",
+        "workspaceId": "30000000-0000-4000-8000-000000000101",
+        "email": "sinta@studio.example",
+        "activeView": "designer",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "projectId": "30000000-0000-4000-8000-000000000901"
+      },
+      "state": "agreed_dated_v2",
+      "expect": { "httpStatus": 501, "code": "out_of_scope_project_write" }
+    },
+    {
+      "name": "accept_body_proposal_id_mismatch_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000502",
+        "bodyVersion": 2
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    },
+    {
+      "name": "accept_body_version_number_mismatch_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    },
+    {
+      "name": "decline_body_proposal_id_mismatch_rejected",
+      "operation": "decline_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000502",
+        "bodyVersion": 2,
+        "decision": "Decline"
+      },
+      "state": "open_dated_valid_v2",
+      "now": "2027-01-06T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    },
+    {
+      "name": "replay_accept_body_version_mismatch_rejected",
+      "operation": "accept_proposal",
+      "actor": {
+        "authenticated": true,
+        "emailVerified": true,
+        "accountId": "30000000-0000-4000-8000-000000000203",
+        "workspaceId": null,
+        "email": "rina@client.example",
+        "activeView": "client",
+        "legacyGuestCookie": false
+      },
+      "target": {
+        "commissionId": "30000000-0000-4000-8000-000000000401",
+        "proposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyProposalVersionId": "30000000-0000-4000-8000-000000000602",
+        "bodyCommissionId": "30000000-0000-4000-8000-000000000401",
+        "bodyProposalId": "30000000-0000-4000-8000-000000000501",
+        "bodyVersion": 1
+      },
+      "state": "agreed_dated_v2",
+      "now": "2027-01-09T09:00:00Z",
+      "expect": { "httpStatus": 400, "code": "invalid_request" }
+    }
+  ],
+  "concurrencyCases": [
+    {
+      "name": "accept_vs_accept_same_version_single_agreement_and_replay",
+      "initialState": "open_dated_valid_v2",
+      "operations": ["accept_v2", "accept_v2"],
+      "expectedWinnerStatuses": [200, 200],
+      "expectedAgreementCount": 1,
+      "expectedProjectCount": 1,
+      "expectedHoldStatus": "Locked"
+    },
+    {
+      "name": "accept_vs_send_replacement_accept_wins",
+      "initialState": "open_dated_valid_v2",
+      "operations": ["accept_v2", "send_v3"],
+      "order": "first_wins",
+      "expectedStatuses": [200, 409],
+      "expectedSecondCode": "commission_not_open",
+      "expectedAgreementCount": 1,
+      "expectedProjectCount": 1,
+      "expectedHoldStatus": "Locked"
+    },
+    {
+      "name": "send_replacement_vs_accept_send_wins",
+      "initialState": "open_dated_valid_v2",
+      "operations": ["send_v3", "accept_v2"],
+      "order": "first_wins",
+      "expectedStatuses": [201, 409],
+      "expectedSecondCode": "proposal_version_superseded",
+      "expectedAgreementCount": 0,
+      "expectedProjectCount": 0,
+      "expectedHoldStatus": "Active"
+    },
+    {
+      "name": "decline_vs_request_changes_same_version",
+      "initialState": "open_dated_valid_v2",
+      "operations": ["decline_v2", "request_changes_v2"],
+      "order": "first_wins",
+      "expectedStatuses": [200, 409],
+      "expectedSecondCode": "proposal_version_declined",
+      "expectedAgreementCount": 0,
+      "expectedProjectCount": 0,
+      "expectedHoldStatus": "Released"
+    },
+    {
+      "name": "accept_vs_decline_same_version_accept_wins",
+      "initialState": "open_dated_valid_v2",
+      "operations": ["accept_v2", "decline_v2"],
+      "order": "first_wins",
+      "expectedStatuses": [200, 409],
+      "expectedSecondCode": "commission_not_open",
+      "expectedAgreementCount": 1,
+      "expectedProjectCount": 1,
+      "expectedHoldStatus": "Locked"
+    },
+    {
+      "name": "send_replacement_vs_decline_send_wins",
+      "initialState": "open_dated_valid_v2",
+      "operations": ["send_v3", "decline_v2"],
+      "order": "first_wins",
+      "expectedStatuses": [201, 409],
+      "expectedSecondCode": "proposal_version_superseded",
+      "expectedAgreementCount": 0,
+      "expectedProjectCount": 0,
+      "expectedHoldStatus": "Active"
+    }
+  ]
+}
