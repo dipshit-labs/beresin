@@ -198,6 +198,23 @@ test('mutation response preserves zero revision spend and unchanged review state
 test('comparison view keeps threads bound to exact version and image without migration', () => {
   const comparison = conformance.comparisonFixture
   assertValid('ClientWorkVersionComparisonView', comparison)
+  const assertProjectCorrelation = value => {
+    assert.equal(value.agreementTerms.projectId, value.projectId)
+    for (const pane of [value.left, value.right]) {
+      assert.equal(pane.workVersion.projectId, value.projectId)
+    }
+  }
+  assertProjectCorrelation(comparison)
+
+  const mismatchedPane = structuredClone(comparison)
+  mismatchedPane.left.workVersion.projectId = '01960a01-0000-7000-8000-000000000099'
+  mismatchedPane.left.threads[0].target.projectId = mismatchedPane.left.workVersion.projectId
+  assert.throws(() => assertProjectCorrelation(mismatchedPane), { name: 'AssertionError' })
+
+  const mismatchedTerms = structuredClone(comparison)
+  mismatchedTerms.agreementTerms.projectId = '01960a01-0000-7000-8000-000000000099'
+  assert.throws(() => assertProjectCorrelation(mismatchedTerms), { name: 'AssertionError' })
+
   assert.equal(comparison.threadsReassigned, false)
   assert.notEqual(
     comparison.left.workVersion.workVersionId,
