@@ -1,0 +1,1054 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/subscription/v2/subscription.schema.json",
+  "title": "Beresin Split Schedules, Recurring Unavailable Time, and Private Calendar Subscription Contract v2",
+  "description": "Draft 2020-12 contract schemas for M21.1 (#193 under #91): split Work Schedule entries with distinct deadline markers, recurring unavailable time rules and scoped edits with bounded expansion, and read-only revocable private Calendar subscription management and feed projection. Aligns with #189 (calendar/v2) and #77 (scheduling/v2) without duplicating auth or scheduling authority.",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "Revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "NonnegativeInteger": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "Date": {
+      "type": "string",
+      "format": "date"
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "IanaTimeZone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?:UTC|Etc/UTC|[A-Za-z_]+(?:/[A-Za-z0-9_+.-]+){1,2})$",
+      "description": "IANA time zone identifier used by Go to interpret Working Hours, recurrence expansion, local midnight splits, DST transitions, and local dates."
+    },
+    "DayOfWeek": {
+      "type": "string",
+      "enum": ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+    },
+    "LocalTimeStart": {
+      "type": "string",
+      "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+    },
+    "LocalTimeEnd": {
+      "type": "string",
+      "pattern": "^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
+    },
+    "EntryTitle": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "PrefixedFeedTitle": {
+      "type": "string",
+      "minLength": 11,
+      "maxLength": 130,
+      "pattern": "^\\[Beresin\\] \\S",
+      "description": "Feed event title prefixed with '[Beresin] '. Must carry the entry or marker label rather than defaulting to an anonymous title."
+    },
+    "AllDayDateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startDate", "endDate"],
+      "properties": {
+        "startDate": { "$ref": "#/$defs/Date" },
+        "endDate": { "$ref": "#/$defs/Date" }
+      }
+    },
+    "AgreementDateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startDate", "deliveryDate"],
+      "properties": {
+        "startDate": { "$ref": "#/$defs/Date" },
+        "deliveryDate": { "$ref": "#/$defs/Date" }
+      }
+    },
+    "AllDayDateInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "startDate", "endDate"],
+      "properties": {
+        "kind": { "type": "string", "const": "all_day" },
+        "startDate": { "$ref": "#/$defs/Date" },
+        "endDate": { "$ref": "#/$defs/Date" }
+      }
+    },
+    "TimedInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "startsAt", "endsAt"],
+      "properties": {
+        "kind": { "type": "string", "const": "timed" },
+        "startsAt": { "$ref": "#/$defs/Timestamp" },
+        "endsAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "SchedulingInterval": {
+      "description": "Matches http/v2 SchedulingInterval and calendar/v2 SchedulingInterval.",
+      "oneOf": [{ "$ref": "#/$defs/AllDayDateInterval" }, { "$ref": "#/$defs/TimedInterval" }]
+    },
+    "SchedulingIntervals": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 31,
+      "items": { "$ref": "#/$defs/SchedulingInterval" }
+    },
+    "CalendarEntryKind": {
+      "type": "string",
+      "enum": ["project_work", "hold", "external_work", "unavailable_time", "reminder"]
+    },
+    "CalendarSourceKind": {
+      "type": "string",
+      "enum": ["Project", "Hold", "ExternalWork", "CalendarException", "Reminder"]
+    },
+    "CalendarSourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "revision"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/CalendarSourceKind" },
+        "id": { "$ref": "#/$defs/Id" },
+        "revision": { "$ref": "#/$defs/Revision" }
+      }
+    },
+    "DeadlineMarkerKind": {
+      "type": "string",
+      "enum": ["agreement_delivery", "proposal_expiry", "preferred_deadline"]
+    },
+    "SplitWorkScheduleReplaceRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedCalendarRevision", "expectedEntryRevision", "intervals"],
+      "description": "Replaces a Project's private Work Schedule with 1 to 31 separate periods without altering Agreement Dates or Client visibility.",
+      "properties": {
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" }
+      }
+    },
+    "SplitWorkScheduleResetRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedCalendarRevision", "expectedEntryRevision"],
+      "description": "Removes the private Work Schedule and restores the Project's current Agreement Dates as the M07 #77 calculation fallback.",
+      "properties": {
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" }
+      }
+    },
+    "SplitProjectWorkEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "calendarRevision",
+        "timeZone",
+        "sourceRef",
+        "intervalSource",
+        "intervals",
+        "projectedLocalDates",
+        "agreementDates",
+        "countsTowardCapacity",
+        "constrainsWorkingHours",
+        "updatedAt"
+      ],
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "project_work" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "Project" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "intervalSource": {
+          "type": "string",
+          "enum": ["work_schedule", "agreement_dates"]
+        },
+        "intervals": { "$ref": "#/$defs/SchedulingIntervals" },
+        "projectedLocalDates": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Date" }
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "convertedFromHoldId": { "$ref": "#/$defs/Id" },
+        "countsTowardCapacity": { "type": "boolean", "const": true },
+        "constrainsWorkingHours": { "type": "boolean", "const": false },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      },
+      "if": {
+        "type": "object",
+        "required": ["agreementDates"],
+        "properties": { "agreementDates": { "type": "null" } }
+      },
+      "then": {
+        "type": "object",
+        "properties": { "intervalSource": { "const": "work_schedule" } }
+      }
+    },
+    "UndatedProjectWorkResetReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "calendarRevision",
+        "sourceRef",
+        "intervalSource",
+        "intervals",
+        "projectedLocalDates",
+        "agreementDates",
+        "navigation",
+        "updatedAt"
+      ],
+      "description": "Returned by DELETE work-schedule when removing the private Work Schedule leaves a Project without Agreement Dates so it becomes tracker-only without invented dates.",
+      "properties": {
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "project_work" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "Project" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "intervalSource": { "type": "string", "const": "undated" },
+        "intervals": { "type": "array", "maxItems": 0 },
+        "projectedLocalDates": { "type": "array", "maxItems": 0 },
+        "agreementDates": { "type": "null" },
+        "navigation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target", "projectId"],
+          "properties": {
+            "target": { "type": "string", "const": "project_tracker" },
+            "projectId": { "$ref": "#/$defs/Id" }
+          }
+        },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "SplitWorkScheduleResetResponse": {
+      "oneOf": [
+        {
+          "allOf": [
+            { "$ref": "#/$defs/SplitProjectWorkEntry" },
+            {
+              "type": "object",
+              "properties": {
+                "intervalSource": { "const": "agreement_dates" }
+              }
+            }
+          ]
+        },
+        { "$ref": "#/$defs/UndatedProjectWorkResetReceipt" }
+      ]
+    },
+    "DeadlineMarker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "markerId",
+        "markerKind",
+        "targetEntryId",
+        "localDate",
+        "label",
+        "countsTowardCapacity",
+        "countsAsWorkingTime"
+      ],
+      "properties": {
+        "markerId": { "$ref": "#/$defs/Id" },
+        "markerKind": { "$ref": "#/$defs/DeadlineMarkerKind" },
+        "targetEntryId": { "$ref": "#/$defs/Id" },
+        "localDate": { "$ref": "#/$defs/Date" },
+        "occursAt": { "$ref": "#/$defs/Timestamp" },
+        "label": { "$ref": "#/$defs/EntryTitle" },
+        "countsTowardCapacity": { "type": "boolean", "const": false },
+        "countsAsWorkingTime": { "type": "boolean", "const": false }
+      },
+      "if": {
+        "type": "object",
+        "required": ["markerKind"],
+        "properties": {
+          "markerKind": { "const": "proposal_expiry" }
+        }
+      },
+      "then": {
+        "type": "object",
+        "required": ["occursAt"],
+        "properties": { "occursAt": true }
+      },
+      "else": {
+        "type": "object",
+        "properties": { "occursAt": false }
+      }
+    },
+    "RecurrenceWindowAllDay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "const": "all_day" }
+      }
+    },
+    "RecurrenceWindowTimed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "startTime", "endTime"],
+      "properties": {
+        "kind": { "type": "string", "const": "timed" },
+        "startTime": { "$ref": "#/$defs/LocalTimeStart" },
+        "endTime": { "$ref": "#/$defs/LocalTimeEnd" }
+      }
+    },
+    "RecurrenceWindow": {
+      "oneOf": [
+        { "$ref": "#/$defs/RecurrenceWindowAllDay" },
+        { "$ref": "#/$defs/RecurrenceWindowTimed" }
+      ]
+    },
+    "RecurrenceRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frequency", "interval", "startDate", "window"],
+      "description": "Local wall-clock recurrence rule evaluated in the Workspace IANA time zone. Proposal defaults cap interval at 52 and maxOccurrences at 400.",
+      "properties": {
+        "frequency": {
+          "type": "string",
+          "enum": ["daily", "weekly", "monthly"]
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 52
+        },
+        "daysOfWeek": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/DayOfWeek" }
+        },
+        "dayOfMonth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31
+        },
+        "startDate": { "$ref": "#/$defs/Date" },
+        "untilDate": { "$ref": "#/$defs/Date" },
+        "maxOccurrences": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 400
+        },
+        "window": { "$ref": "#/$defs/RecurrenceWindow" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": ["frequency"],
+            "properties": { "frequency": { "const": "weekly" } }
+          },
+          "then": {
+            "type": "object",
+            "required": ["daysOfWeek"],
+            "properties": {
+              "daysOfWeek": true,
+              "dayOfMonth": false
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["frequency"],
+            "properties": { "frequency": { "const": "daily" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "daysOfWeek": false,
+              "dayOfMonth": false
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["frequency"],
+            "properties": { "frequency": { "const": "monthly" } }
+          },
+          "then": {
+            "type": "object",
+            "required": ["dayOfMonth"],
+            "properties": {
+              "dayOfMonth": true,
+              "daysOfWeek": false
+            }
+          }
+        },
+        {
+          "not": {
+            "type": "object",
+            "required": ["untilDate", "maxOccurrences"],
+            "properties": {
+              "untilDate": true,
+              "maxOccurrences": true
+            }
+          }
+        }
+      ]
+    },
+    "RecurrenceException": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["occurrenceDate", "action"],
+      "properties": {
+        "occurrenceDate": { "$ref": "#/$defs/Date" },
+        "action": {
+          "type": "string",
+          "enum": ["skip", "override"]
+        },
+        "overrideInterval": { "$ref": "#/$defs/SchedulingInterval" }
+      },
+      "if": {
+        "type": "object",
+        "required": ["action"],
+        "properties": { "action": { "const": "override" } }
+      },
+      "then": {
+        "type": "object",
+        "required": ["overrideInterval"],
+        "properties": { "overrideInterval": true }
+      },
+      "else": {
+        "type": "object",
+        "properties": { "overrideInterval": false }
+      }
+    },
+    "RecurringUnavailableTimeEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seriesId",
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "calendarRevision",
+        "timeZone",
+        "sourceRef",
+        "title",
+        "rule",
+        "exceptions",
+        "countsTowardCapacity",
+        "constrainsWorkingHours",
+        "updatedAt"
+      ],
+      "properties": {
+        "seriesId": { "$ref": "#/$defs/Id" },
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "type": "string", "const": "unavailable_time" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "sourceRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id", "revision"],
+          "properties": {
+            "kind": { "type": "string", "const": "CalendarException" },
+            "id": { "$ref": "#/$defs/Id" },
+            "revision": { "$ref": "#/$defs/Revision" }
+          }
+        },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "rule": { "$ref": "#/$defs/RecurrenceRule" },
+        "exceptions": {
+          "type": "array",
+          "maxItems": 400,
+          "items": { "$ref": "#/$defs/RecurrenceException" }
+        },
+        "countsTowardCapacity": { "type": "boolean", "const": false },
+        "constrainsWorkingHours": { "type": "boolean", "const": true },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "RecurrenceEditScope": {
+      "type": "string",
+      "enum": ["this_occurrence", "this_and_following", "all_occurrences"]
+    },
+    "RecurringUnavailableTimeEditRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedCalendarRevision", "expectedEntryRevision", "scope"],
+      "properties": {
+        "expectedCalendarRevision": { "$ref": "#/$defs/Revision" },
+        "expectedEntryRevision": { "$ref": "#/$defs/Revision" },
+        "scope": { "$ref": "#/$defs/RecurrenceEditScope" },
+        "occurrenceDate": { "$ref": "#/$defs/Date" },
+        "anchorDate": { "$ref": "#/$defs/Date" },
+        "title": { "$ref": "#/$defs/EntryTitle" },
+        "action": { "type": "string", "enum": ["skip", "override", "update_rule"] },
+        "overrideInterval": { "$ref": "#/$defs/SchedulingInterval" },
+        "rule": { "$ref": "#/$defs/RecurrenceRule" },
+        "preservePriorOverrides": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": ["scope"],
+            "properties": { "scope": { "const": "this_occurrence" } }
+          },
+          "then": {
+            "type": "object",
+            "required": ["occurrenceDate", "action"],
+            "properties": {
+              "action": { "enum": ["skip", "override"] },
+              "anchorDate": false,
+              "occurrenceDate": true,
+              "title": false,
+              "preservePriorOverrides": false,
+              "rule": false
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["action"],
+            "properties": { "action": { "const": "override" } }
+          },
+          "then": {
+            "type": "object",
+            "required": ["overrideInterval"],
+            "properties": { "overrideInterval": true }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["action"],
+            "properties": { "action": { "const": "skip" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": { "overrideInterval": false }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["scope"],
+            "properties": { "scope": { "const": "this_and_following" } }
+          },
+          "then": {
+            "type": "object",
+            "required": ["anchorDate", "action", "rule"],
+            "properties": {
+              "action": { "const": "update_rule" },
+              "anchorDate": true,
+              "occurrenceDate": false,
+              "overrideInterval": false,
+              "rule": true
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["scope"],
+            "properties": { "scope": { "const": "all_occurrences" } }
+          },
+          "then": {
+            "type": "object",
+            "required": ["action", "rule"],
+            "properties": {
+              "action": { "const": "update_rule" },
+              "anchorDate": false,
+              "occurrenceDate": false,
+              "overrideInterval": false,
+              "rule": true
+            }
+          }
+        }
+      ]
+    },
+    "DayAvailabilityKind": {
+      "type": "string",
+      "enum": ["full_working_day", "partial", "full_unavailable", "non_working_day"]
+    },
+    "ExpandedUnavailableOccurrence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seriesId", "entryId", "occurrenceDate", "interval", "fromOverride", "timeZone"],
+      "properties": {
+        "seriesId": { "$ref": "#/$defs/Id" },
+        "entryId": { "$ref": "#/$defs/Id" },
+        "occurrenceDate": { "$ref": "#/$defs/Date" },
+        "interval": { "$ref": "#/$defs/SchedulingInterval" },
+        "fromOverride": { "type": "boolean" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "dstAdjustment": {
+          "type": "string",
+          "enum": ["none", "spring_forward_shifted", "fall_back_first_offset"]
+        }
+      }
+    },
+    "EffectiveDayAvailability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "localDate",
+        "workingMinutesBefore",
+        "unavailableMinutesDeduped",
+        "workingMinutesRemaining",
+        "countsAsWorkingDay",
+        "availability"
+      ],
+      "properties": {
+        "localDate": { "$ref": "#/$defs/Date" },
+        "workingMinutesBefore": { "$ref": "#/$defs/NonnegativeInteger" },
+        "unavailableMinutesDeduped": { "$ref": "#/$defs/NonnegativeInteger" },
+        "workingMinutesRemaining": { "$ref": "#/$defs/NonnegativeInteger" },
+        "countsAsWorkingDay": { "type": "boolean" },
+        "availability": { "$ref": "#/$defs/DayAvailabilityKind" }
+      }
+    },
+    "RecurrenceExpansionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "calendarRevision",
+        "timeZone",
+        "range",
+        "occurrences",
+        "dailyAvailability",
+        "truncated"
+      ],
+      "properties": {
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" },
+        "occurrences": {
+          "type": "array",
+          "maxItems": 400,
+          "items": { "$ref": "#/$defs/ExpandedUnavailableOccurrence" }
+        },
+        "dailyAvailability": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 366,
+          "items": { "$ref": "#/$defs/EffectiveDayAvailability" }
+        },
+        "truncated": { "type": "boolean" }
+      }
+    },
+    "SubscriptionStatus": {
+      "type": "string",
+      "enum": ["active", "revoked"]
+    },
+    "PrivateFeedUrl": {
+      "type": "string",
+      "format": "uri",
+      "minLength": 48,
+      "maxLength": 256,
+      "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]+)?/api/v2/calendar-feeds/[A-Za-z0-9_-]{32,128}$",
+      "description": "Bearer capability URL returned only once on creation or rotation. Never returned in metadata GETs, public responses, Client responses, or feed items."
+    },
+    "CalendarSubscriptionMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subscriptionId",
+        "workspaceId",
+        "status",
+        "tokenVersion",
+        "createdAt",
+        "cachePolicy",
+        "sharingWarning"
+      ],
+      "description": "Owner-only subscription metadata. Never carries the raw feed URL or bearer token.",
+      "properties": {
+        "subscriptionId": { "$ref": "#/$defs/Id" },
+        "workspaceId": { "$ref": "#/$defs/Id" },
+        "status": { "$ref": "#/$defs/SubscriptionStatus" },
+        "tokenVersion": { "$ref": "#/$defs/Revision" },
+        "createdAt": { "$ref": "#/$defs/Timestamp" },
+        "rotatedAt": { "$ref": "#/$defs/Timestamp" },
+        "revokedAt": { "$ref": "#/$defs/Timestamp" },
+        "lastFetchedAt": { "$ref": "#/$defs/Timestamp" },
+        "cachePolicy": { "type": "string", "const": "private, no-store" },
+        "sharingWarning": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": ["status"],
+            "properties": { "status": { "const": "revoked" } }
+          },
+          "then": {
+            "type": "object",
+            "required": ["revokedAt"],
+            "properties": { "revokedAt": true }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["status"],
+            "properties": { "status": { "const": "active" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": { "revokedAt": false }
+          }
+        }
+      ]
+    },
+    "CalendarSubscriptionSecretResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscription", "feedUrl", "returnedOnce"],
+      "description": "Response returned solely by create and rotate endpoints. Carries the private bearer URL once.",
+      "properties": {
+        "subscription": {
+          "allOf": [
+            { "$ref": "#/$defs/CalendarSubscriptionMetadata" },
+            {
+              "type": "object",
+              "properties": {
+                "status": { "const": "active" }
+              }
+            }
+          ]
+        },
+        "feedUrl": { "$ref": "#/$defs/PrivateFeedUrl" },
+        "returnedOnce": { "type": "boolean", "const": true }
+      }
+    },
+    "FeedEventUid": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$"
+    },
+    "FeedWorkEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventUid",
+        "eventKind",
+        "entryId",
+        "entryKind",
+        "entryRevision",
+        "sourceRef",
+        "sequence",
+        "title",
+        "interval",
+        "intervalIndex",
+        "timeZone",
+        "status",
+        "transparency",
+        "lastModified"
+      ],
+      "description": "Strict allowlist for a read-only Calendar entry event in the private subscription feed. Forbids Briefs, Internal Notes, private file URLs, Account data, unrelated Workspaces, and subscription secrets.",
+      "properties": {
+        "eventUid": { "$ref": "#/$defs/FeedEventUid" },
+        "eventKind": { "type": "string", "const": "calendar_entry" },
+        "entryId": { "$ref": "#/$defs/Id" },
+        "entryKind": { "$ref": "#/$defs/CalendarEntryKind" },
+        "entryRevision": { "$ref": "#/$defs/Revision" },
+        "sourceRef": { "$ref": "#/$defs/CalendarSourceRef" },
+        "sequence": { "$ref": "#/$defs/NonnegativeInteger" },
+        "title": { "$ref": "#/$defs/PrefixedFeedTitle" },
+        "interval": { "$ref": "#/$defs/SchedulingInterval" },
+        "occurrenceDate": { "$ref": "#/$defs/Date" },
+        "intervalIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30
+        },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "tentative"]
+        },
+        "transparency": {
+          "type": "string",
+          "enum": ["opaque", "transparent"]
+        },
+        "lastModified": { "$ref": "#/$defs/Timestamp" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": ["entryKind"],
+            "properties": { "entryKind": { "const": "hold" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "status": { "const": "tentative" },
+              "transparency": { "const": "opaque" },
+              "occurrenceDate": false,
+              "sourceRef": {
+                "type": "object",
+                "properties": { "kind": { "const": "Hold" } }
+              },
+              "interval": { "$ref": "#/$defs/AllDayDateInterval" }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["entryKind"],
+            "properties": { "entryKind": { "const": "project_work" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "status": { "const": "confirmed" },
+              "transparency": { "const": "opaque" },
+              "occurrenceDate": false,
+              "sourceRef": {
+                "type": "object",
+                "properties": { "kind": { "const": "Project" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["entryKind"],
+            "properties": { "entryKind": { "const": "external_work" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "status": { "const": "confirmed" },
+              "transparency": { "const": "opaque" },
+              "occurrenceDate": false,
+              "sourceRef": {
+                "type": "object",
+                "properties": { "kind": { "const": "ExternalWork" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["entryKind"],
+            "properties": { "entryKind": { "const": "unavailable_time" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "status": { "const": "confirmed" },
+              "transparency": { "const": "opaque" },
+              "sourceRef": {
+                "type": "object",
+                "properties": { "kind": { "const": "CalendarException" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["entryKind"],
+            "properties": { "entryKind": { "const": "reminder" } }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "status": { "const": "confirmed" },
+              "transparency": { "const": "transparent" },
+              "occurrenceDate": false,
+              "sourceRef": {
+                "type": "object",
+                "properties": { "kind": { "const": "Reminder" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "FeedDeadlineMarkerEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventUid",
+        "eventKind",
+        "markerId",
+        "markerKind",
+        "targetEntryId",
+        "sequence",
+        "title",
+        "localDate",
+        "timeZone",
+        "transparency",
+        "countsTowardCapacity",
+        "countsAsWorkingTime",
+        "lastModified"
+      ],
+      "description": "Strict allowlist for a distinct deadline marker event in the private subscription feed.",
+      "properties": {
+        "eventUid": { "$ref": "#/$defs/FeedEventUid" },
+        "eventKind": { "type": "string", "const": "deadline_marker" },
+        "markerId": { "$ref": "#/$defs/Id" },
+        "markerKind": { "$ref": "#/$defs/DeadlineMarkerKind" },
+        "targetEntryId": { "$ref": "#/$defs/Id" },
+        "sequence": { "$ref": "#/$defs/NonnegativeInteger" },
+        "title": { "$ref": "#/$defs/PrefixedFeedTitle" },
+        "localDate": { "$ref": "#/$defs/Date" },
+        "occursAt": { "$ref": "#/$defs/Timestamp" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "transparency": { "type": "string", "const": "transparent" },
+        "countsTowardCapacity": { "type": "boolean", "const": false },
+        "countsAsWorkingTime": { "type": "boolean", "const": false },
+        "lastModified": { "$ref": "#/$defs/Timestamp" }
+      },
+      "if": {
+        "type": "object",
+        "required": ["markerKind"],
+        "properties": { "markerKind": { "const": "proposal_expiry" } }
+      },
+      "then": {
+        "type": "object",
+        "required": ["occursAt"],
+        "properties": { "occursAt": true }
+      },
+      "else": {
+        "type": "object",
+        "properties": { "occursAt": false }
+      }
+    },
+    "FeedEvent": {
+      "oneOf": [{ "$ref": "#/$defs/FeedWorkEvent" }, { "$ref": "#/$defs/FeedDeadlineMarkerEvent" }]
+    },
+    "CalendarFeedSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "feedKind",
+        "calendarRevision",
+        "timeZone",
+        "generatedAt",
+        "range",
+        "cacheControl",
+        "events"
+      ],
+      "description": "Canonical read-only single-Workspace Calendar feed projection. Backend serializes this allowlisted projection into RFC 5545 text/calendar for external calendar clients.",
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "feedKind": { "type": "string", "const": "beresin_private_calendar" },
+        "calendarRevision": { "$ref": "#/$defs/Revision" },
+        "timeZone": { "$ref": "#/$defs/IanaTimeZone" },
+        "generatedAt": { "$ref": "#/$defs/Timestamp" },
+        "range": { "$ref": "#/$defs/AllDayDateRange" },
+        "cacheControl": { "type": "string", "const": "private, no-store" },
+        "events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FeedEvent" }
+        }
+      }
+    },
+    "ClientProjectScheduleProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "agreementDates", "updatedAt"],
+      "description": "Minimal Client-facing Project schedule boundary. Never exposes private Work Schedule intervals, recurring unavailable time, external work, reminders, or subscription URLs/metadata.",
+      "properties": {
+        "projectId": { "$ref": "#/$defs/Id" },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      }
+    },
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "description": "RFC 9457 Problem envelope matching http/v2 Problem.",
+      "properties": {
+        "type": { "type": "string", "format": "uri-reference" },
+        "title": { "type": "string", "minLength": 1 },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "detail": { "type": "string" },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "SubscriptionProblemCode": {
+      "type": "string",
+      "enum": [
+        "unauthorized",
+        "forbidden",
+        "cross_origin_forbidden",
+        "calendar_not_found",
+        "subscription_not_found",
+        "calendar_revision_conflict",
+        "invalid_interval",
+        "invalid_recurrence",
+        "expansion_range_exceeded",
+        "method_not_allowed"
+      ]
+    }
+  }
+}

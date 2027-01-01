@@ -779,16 +779,28 @@ test('7. Conformance rules translate v2 Proposal decisions and enforce dynamic p
   }
   const proposalVersionId = '60000000-0000-4000-8000-000000000099'
 
+  const translatedDecline = translateDecision(v2Decline, proposalVersionId, 1)
+  assertValid('ProposalDecisionSummary', translatedDecline, 'v2 decline translated to Decline')
+  assert.deepStrictEqual(translatedDecline, {
+    decision: 'Decline',
+    declinedAt: v2Decline.declinedAt,
+    proposalVersionId,
+    version: 1,
+  })
+
+  const translatedRequestChanges = translateDecision(v2RequestChanges, proposalVersionId, 2)
   assertValid(
     'ProposalDecisionSummary',
-    translateDecision(v2Decline, proposalVersionId, 1),
-    'v2 decline translated to Decline',
-  )
-  assertValid(
-    'ProposalDecisionSummary',
-    translateDecision(v2RequestChanges, proposalVersionId, 2),
+    translatedRequestChanges,
     'v2 request_changes translated to RequestChanges',
   )
+  assert.deepStrictEqual(translatedRequestChanges, {
+    decision: 'RequestChanges',
+    declinedAt: v2RequestChanges.declinedAt,
+    note: v2RequestChanges.note,
+    proposalVersionId,
+    version: 2,
+  })
   assertRejected(
     'ProposalDecisionSummary',
     { proposalVersionId, version: 1, ...v2Decline },

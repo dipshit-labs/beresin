@@ -1,0 +1,1649 @@
+{
+  "fixtureVersion": 1,
+  "description": "Fictional conformance fixtures for M21.1 (#193 under #91). All IDs, hosts, and bearer tokens are synthetic examples.",
+  "forbiddenFeedKeys": [
+    "accountEmail",
+    "accountLegalName",
+    "brief",
+    "briefText",
+    "clientEmail",
+    "convertedFromHoldId",
+    "feedUrl",
+    "fileAccessUrl",
+    "internalNotes",
+    "oauthSubject",
+    "ownerAccountId",
+    "passwordHash",
+    "privateNotes",
+    "rawBrief",
+    "signedUrl",
+    "subscriptionId",
+    "subscriptionToken",
+    "token",
+    "workSchedule",
+    "workspaceId"
+  ],
+  "forbiddenClientKeys": [
+    "feedUrl",
+    "intervals",
+    "subscriptionId",
+    "subscriptionToken",
+    "token",
+    "workSchedule",
+    "workScheduleIntervals"
+  ],
+  "accepted": [
+    {
+      "id": "split-work-schedule-replace-request",
+      "schema": "SplitWorkScheduleReplaceRequest",
+      "value": {
+        "expectedCalendarRevision": 12,
+        "expectedEntryRevision": 3,
+        "intervals": [
+          {
+            "kind": "timed",
+            "startsAt": "2027-02-01T09:00:00+07:00",
+            "endsAt": "2027-02-01T11:30:00+07:00"
+          },
+          {
+            "kind": "timed",
+            "startsAt": "2027-02-01T14:00:00+07:00",
+            "endsAt": "2027-02-01T16:00:00+07:00"
+          },
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-04",
+            "endDate": "2027-02-04"
+          }
+        ]
+      }
+    },
+    {
+      "id": "split-work-schedule-project-entry-two-same-day-plus-gap",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 4,
+        "calendarRevision": 13,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000101",
+          "revision": 2
+        },
+        "intervalSource": "work_schedule",
+        "intervals": [
+          {
+            "kind": "timed",
+            "startsAt": "2027-02-01T09:00:00+07:00",
+            "endsAt": "2027-02-01T11:30:00+07:00"
+          },
+          {
+            "kind": "timed",
+            "startsAt": "2027-02-01T14:00:00+07:00",
+            "endsAt": "2027-02-01T16:00:00+07:00"
+          },
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-04",
+            "endDate": "2027-02-04"
+          }
+        ],
+        "projectedLocalDates": ["2027-02-01", "2027-02-04"],
+        "agreementDates": {
+          "startDate": "2027-02-01",
+          "deliveryDate": "2027-02-08"
+        },
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-20T03:15:00Z"
+      }
+    },
+    {
+      "id": "split-work-schedule-reset-request",
+      "schema": "SplitWorkScheduleResetRequest",
+      "value": {
+        "expectedCalendarRevision": 13,
+        "expectedEntryRevision": 4
+      }
+    },
+    {
+      "id": "split-work-schedule-project-entry-undated",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 1,
+        "calendarRevision": 14,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "work_schedule",
+        "intervals": [
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-05",
+            "endDate": "2027-02-06"
+          }
+        ],
+        "projectedLocalDates": ["2027-02-05", "2027-02-06"],
+        "agreementDates": null,
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-21T04:00:00Z"
+      }
+    },
+    {
+      "id": "split-work-schedule-reset-undated-receipt",
+      "schema": "SplitWorkScheduleResetResponse",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "undated",
+        "intervals": [],
+        "projectedLocalDates": [],
+        "agreementDates": null,
+        "navigation": {
+          "target": "project_tracker",
+          "projectId": "22000000-0000-4000-8000-000000000105"
+        },
+        "updatedAt": "2027-01-21T05:00:00Z"
+      }
+    },
+    {
+      "id": "split-work-schedule-fallback-agreement-dates",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 5,
+        "calendarRevision": 14,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000101",
+          "revision": 2
+        },
+        "intervalSource": "agreement_dates",
+        "intervals": [
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-01",
+            "endDate": "2027-02-08"
+          }
+        ],
+        "projectedLocalDates": [
+          "2027-02-01",
+          "2027-02-02",
+          "2027-02-03",
+          "2027-02-04",
+          "2027-02-05",
+          "2027-02-06",
+          "2027-02-07",
+          "2027-02-08"
+        ],
+        "agreementDates": {
+          "startDate": "2027-02-01",
+          "deliveryDate": "2027-02-08"
+        },
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-20T04:00:00Z"
+      }
+    },
+    {
+      "id": "marker-agreement-delivery",
+      "schema": "DeadlineMarker",
+      "value": {
+        "markerId": "23000000-0000-4000-8000-000000000201",
+        "markerKind": "agreement_delivery",
+        "targetEntryId": "21000000-0000-4000-8000-000000000101",
+        "localDate": "2027-02-08",
+        "label": "Brand identity final delivery",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      }
+    },
+    {
+      "id": "marker-proposal-expiry",
+      "schema": "DeadlineMarker",
+      "value": {
+        "markerId": "23000000-0000-4000-8000-000000000202",
+        "markerKind": "proposal_expiry",
+        "targetEntryId": "21000000-0000-4000-8000-000000000102",
+        "localDate": "2027-02-05",
+        "occursAt": "2027-02-05T16:59:59Z",
+        "label": "Proposal v2 hold expires",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      }
+    },
+    {
+      "id": "marker-preferred-deadline",
+      "schema": "DeadlineMarker",
+      "value": {
+        "markerId": "23000000-0000-4000-8000-000000000203",
+        "markerKind": "preferred_deadline",
+        "targetEntryId": "21000000-0000-4000-8000-000000000101",
+        "localDate": "2027-02-06",
+        "label": "Internal draft review target",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      }
+    },
+    {
+      "id": "recurring-unavailable-weekly-entry",
+      "schema": "RecurringUnavailableTimeEntry",
+      "value": {
+        "seriesId": "24000000-0000-4000-8000-000000000301",
+        "entryId": "21000000-0000-4000-8000-000000000301",
+        "entryKind": "unavailable_time",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "CalendarException",
+          "id": "25000000-0000-4000-8000-000000000301",
+          "revision": 2
+        },
+        "title": "Weekly clinic block",
+        "rule": {
+          "frequency": "weekly",
+          "interval": 1,
+          "daysOfWeek": ["wednesday"],
+          "startDate": "2027-02-03",
+          "untilDate": "2027-04-28",
+          "window": {
+            "kind": "timed",
+            "startTime": "09:00",
+            "endTime": "12:00"
+          }
+        },
+        "exceptions": [
+          {
+            "occurrenceDate": "2027-02-10",
+            "action": "skip"
+          },
+          {
+            "occurrenceDate": "2027-02-17",
+            "action": "override",
+            "overrideInterval": {
+              "kind": "all_day",
+              "startDate": "2027-02-17",
+              "endDate": "2027-02-17"
+            }
+          }
+        ],
+        "countsTowardCapacity": false,
+        "constrainsWorkingHours": true,
+        "updatedAt": "2027-01-22T02:00:00Z"
+      }
+    },
+    {
+      "id": "recurring-edit-this-occurrence-override",
+      "schema": "RecurringUnavailableTimeEditRequest",
+      "value": {
+        "expectedCalendarRevision": 15,
+        "expectedEntryRevision": 2,
+        "scope": "this_occurrence",
+        "occurrenceDate": "2027-02-24",
+        "action": "override",
+        "overrideInterval": {
+          "kind": "timed",
+          "startsAt": "2027-02-24T13:00:00+07:00",
+          "endsAt": "2027-02-24T16:00:00+07:00"
+        }
+      }
+    },
+    {
+      "id": "recurring-edit-this-and-following",
+      "schema": "RecurringUnavailableTimeEditRequest",
+      "value": {
+        "expectedCalendarRevision": 15,
+        "expectedEntryRevision": 2,
+        "scope": "this_and_following",
+        "anchorDate": "2027-03-03",
+        "action": "update_rule",
+        "rule": {
+          "frequency": "weekly",
+          "interval": 1,
+          "daysOfWeek": ["friday"],
+          "startDate": "2027-03-03",
+          "maxOccurrences": 8,
+          "window": {
+            "kind": "all_day"
+          }
+        }
+      }
+    },
+    {
+      "id": "recurring-edit-all-occurrences",
+      "schema": "RecurringUnavailableTimeEditRequest",
+      "value": {
+        "expectedCalendarRevision": 15,
+        "expectedEntryRevision": 2,
+        "scope": "all_occurrences",
+        "action": "update_rule",
+        "preservePriorOverrides": true,
+        "rule": {
+          "frequency": "monthly",
+          "interval": 1,
+          "dayOfMonth": 15,
+          "startDate": "2027-02-15",
+          "untilDate": "2027-12-15",
+          "window": {
+            "kind": "all_day"
+          }
+        }
+      }
+    },
+    {
+      "id": "recurrence-expansion-overlap-and-dst-ny",
+      "schema": "RecurrenceExpansionResponse",
+      "value": {
+        "calendarRevision": 16,
+        "timeZone": "America/New_York",
+        "range": {
+          "startDate": "2027-03-14",
+          "endDate": "2027-03-15"
+        },
+        "occurrences": [
+          {
+            "seriesId": "24000000-0000-4000-8000-000000000401",
+            "entryId": "21000000-0000-4000-8000-000000000401",
+            "occurrenceDate": "2027-03-14",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-03-14T07:30:00Z",
+              "endsAt": "2027-03-14T08:30:00Z"
+            },
+            "fromOverride": false,
+            "timeZone": "America/New_York",
+            "dstAdjustment": "spring_forward_shifted"
+          }
+        ],
+        "dailyAvailability": [
+          {
+            "localDate": "2027-03-14",
+            "workingMinutesBefore": 480,
+            "unavailableMinutesDeduped": 60,
+            "workingMinutesRemaining": 420,
+            "countsAsWorkingDay": true,
+            "availability": "partial"
+          },
+          {
+            "localDate": "2027-03-15",
+            "workingMinutesBefore": 480,
+            "unavailableMinutesDeduped": 480,
+            "workingMinutesRemaining": 0,
+            "countsAsWorkingDay": false,
+            "availability": "full_unavailable"
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "id": "effective-day-availability-troll-two-hour-rollback",
+      "schema": "EffectiveDayAvailability",
+      "value": {
+        "localDate": "2027-10-31",
+        "workingMinutesBefore": 1560,
+        "unavailableMinutesDeduped": 120,
+        "workingMinutesRemaining": 1440,
+        "countsAsWorkingDay": true,
+        "availability": "partial"
+      }
+    },
+    {
+      "id": "subscription-create-secret-response",
+      "schema": "CalendarSubscriptionSecretResponse",
+      "value": {
+        "subscription": {
+          "subscriptionId": "26000000-0000-4000-8000-000000000501",
+          "workspaceId": "10000000-0000-4000-8000-000000000001",
+          "status": "active",
+          "tokenVersion": 1,
+          "createdAt": "2027-01-22T05:00:00Z",
+          "cachePolicy": "private, no-store",
+          "sharingWarning": "Anyone with this URL can read included Calendar entries until revoked. Revoking stops future reads but cannot remove previously loaded copies."
+        },
+        "feedUrl": "https://calendar.beresin.invalid/api/v2/calendar-feeds/FAKE_TOKEN_M21_ALPHA_0123456789abcdef012345",
+        "returnedOnce": true
+      }
+    },
+    {
+      "id": "subscription-metadata-get-no-secret",
+      "schema": "CalendarSubscriptionMetadata",
+      "value": {
+        "subscriptionId": "26000000-0000-4000-8000-000000000501",
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "status": "active",
+        "tokenVersion": 2,
+        "createdAt": "2027-01-22T05:00:00Z",
+        "rotatedAt": "2027-01-23T09:00:00Z",
+        "lastFetchedAt": "2027-01-23T11:30:00Z",
+        "cachePolicy": "private, no-store",
+        "sharingWarning": "Anyone with this URL can read included Calendar entries until revoked. Revoking stops future reads but cannot remove previously loaded copies."
+      }
+    },
+    {
+      "id": "subscription-rotate-secret-response",
+      "schema": "CalendarSubscriptionSecretResponse",
+      "value": {
+        "subscription": {
+          "subscriptionId": "26000000-0000-4000-8000-000000000501",
+          "workspaceId": "10000000-0000-4000-8000-000000000001",
+          "status": "active",
+          "tokenVersion": 2,
+          "createdAt": "2027-01-22T05:00:00Z",
+          "rotatedAt": "2027-01-23T09:00:00Z",
+          "cachePolicy": "private, no-store",
+          "sharingWarning": "Anyone with this URL can read included Calendar entries until revoked. Revoking stops future reads but cannot remove previously loaded copies."
+        },
+        "feedUrl": "https://calendar.beresin.invalid/api/v2/calendar-feeds/FAKE_TOKEN_M21_ROTATED_9876543210fedcba9876",
+        "returnedOnce": true
+      }
+    },
+    {
+      "id": "subscription-revoke-metadata",
+      "schema": "CalendarSubscriptionMetadata",
+      "value": {
+        "subscriptionId": "26000000-0000-4000-8000-000000000501",
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "status": "revoked",
+        "tokenVersion": 2,
+        "createdAt": "2027-01-22T05:00:00Z",
+        "rotatedAt": "2027-01-23T09:00:00Z",
+        "revokedAt": "2027-01-24T12:00:00Z",
+        "cachePolicy": "private, no-store",
+        "sharingWarning": "Anyone with this URL can read included Calendar entries until revoked. Revoking stops future reads but cannot remove previously loaded copies."
+      }
+    },
+    {
+      "id": "feed-snapshot-all-entry-and-marker-kinds",
+      "schema": "CalendarFeedSnapshot",
+      "value": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 16,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-01-25T02:00:00Z",
+        "range": {
+          "startDate": "2027-02-01",
+          "endDate": "2027-02-28"
+        },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000101.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000101",
+            "entryKind": "project_work",
+            "entryRevision": 4,
+            "sourceRef": {
+              "kind": "Project",
+              "id": "22000000-0000-4000-8000-000000000101",
+              "revision": 2
+            },
+            "sequence": 3,
+            "title": "[Beresin] Koma Bakery logo concepts",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-01T09:00:00+07:00",
+              "endsAt": "2027-02-01T11:30:00+07:00"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-20T03:15:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000101.p1@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000101",
+            "entryKind": "project_work",
+            "entryRevision": 4,
+            "sourceRef": {
+              "kind": "Project",
+              "id": "22000000-0000-4000-8000-000000000101",
+              "revision": 2
+            },
+            "sequence": 3,
+            "title": "[Beresin] Koma Bakery logo refinements",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-01T14:00:00+07:00",
+              "endsAt": "2027-02-01T16:00:00+07:00"
+            },
+            "intervalIndex": 1,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-20T03:15:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000101.p2@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000101",
+            "entryKind": "project_work",
+            "entryRevision": 4,
+            "sourceRef": {
+              "kind": "Project",
+              "id": "22000000-0000-4000-8000-000000000101",
+              "revision": 2
+            },
+            "sequence": 3,
+            "title": "[Beresin] Koma Bakery final polish",
+            "interval": {
+              "kind": "all_day",
+              "startDate": "2027-02-04",
+              "endDate": "2027-02-04"
+            },
+            "intervalIndex": 2,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-20T03:15:00Z"
+          },
+          {
+            "eventUid": "marker-23000000-0000-4000-8000-000000000201@beresin.calendar",
+            "eventKind": "deadline_marker",
+            "markerId": "23000000-0000-4000-8000-000000000201",
+            "markerKind": "agreement_delivery",
+            "targetEntryId": "21000000-0000-4000-8000-000000000101",
+            "sequence": 1,
+            "title": "[Beresin] Delivery: Koma Bakery logo",
+            "localDate": "2027-02-08",
+            "timeZone": "Asia/Jakarta",
+            "transparency": "transparent",
+            "countsTowardCapacity": false,
+            "countsAsWorkingTime": false,
+            "lastModified": "2027-01-20T03:15:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000102.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000102",
+            "entryKind": "hold",
+            "entryRevision": 1,
+            "sourceRef": {
+              "kind": "Hold",
+              "id": "27000000-0000-4000-8000-000000000102",
+              "revision": 1
+            },
+            "sequence": 0,
+            "title": "[Beresin] Hold: Sinar Audio packaging",
+            "interval": {
+              "kind": "all_day",
+              "startDate": "2027-02-10",
+              "endDate": "2027-02-14"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "tentative",
+            "transparency": "opaque",
+            "lastModified": "2027-01-24T01:00:00Z"
+          },
+          {
+            "eventUid": "marker-23000000-0000-4000-8000-000000000202@beresin.calendar",
+            "eventKind": "deadline_marker",
+            "markerId": "23000000-0000-4000-8000-000000000202",
+            "markerKind": "proposal_expiry",
+            "targetEntryId": "21000000-0000-4000-8000-000000000102",
+            "sequence": 0,
+            "title": "[Beresin] Expiry: Sinar Audio proposal",
+            "localDate": "2027-02-05",
+            "occursAt": "2027-02-05T16:59:59Z",
+            "timeZone": "Asia/Jakarta",
+            "transparency": "transparent",
+            "countsTowardCapacity": false,
+            "countsAsWorkingTime": false,
+            "lastModified": "2027-01-24T01:00:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000302.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000302",
+            "entryKind": "external_work",
+            "entryRevision": 1,
+            "sourceRef": {
+              "kind": "ExternalWork",
+              "id": "28000000-0000-4000-8000-000000000302",
+              "revision": 1
+            },
+            "sequence": 0,
+            "title": "[Beresin] Print press supervision",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-12T10:00:00+07:00",
+              "endsAt": "2027-02-12T13:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-24T04:00:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-03@beresin.calendar",
+            "occurrenceDate": "2027-02-03",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 2,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 2
+            },
+            "sequence": 1,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-03T09:00:00+07:00",
+              "endsAt": "2027-02-03T12:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-22T02:00:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000303.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000303",
+            "entryKind": "reminder",
+            "entryRevision": 1,
+            "sourceRef": {
+              "kind": "Reminder",
+              "id": "29000000-0000-4000-8000-000000000303",
+              "revision": 1
+            },
+            "sequence": 0,
+            "title": "[Beresin] Send invoice follow-up",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-09T15:00:00+07:00",
+              "endsAt": "2027-02-09T15:30:00+07:00"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "transparent",
+            "lastModified": "2027-01-24T05:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-project-schedule-projection",
+      "schema": "ClientProjectScheduleProjection",
+      "value": {
+        "projectId": "22000000-0000-4000-8000-000000000101",
+        "agreementDates": {
+          "startDate": "2027-02-01",
+          "deliveryDate": "2027-02-08"
+        },
+        "updatedAt": "2027-01-19T08:00:00Z"
+      }
+    },
+    {
+      "id": "client-project-schedule-projection-undated",
+      "schema": "ClientProjectScheduleProjection",
+      "value": {
+        "projectId": "22000000-0000-4000-8000-000000000105",
+        "agreementDates": null,
+        "updatedAt": "2027-01-21T04:00:00Z"
+      }
+    },
+    {
+      "id": "problem-revoked-feed-not-found",
+      "schema": "Problem",
+      "value": {
+        "type": "https://errors.beresin.example/subscription_not_found",
+        "title": "Calendar feed not found",
+        "status": 404,
+        "code": "subscription_not_found"
+      }
+    },
+    {
+      "id": "problem-foreign-workspace-forbidden",
+      "schema": "Problem",
+      "value": {
+        "type": "https://errors.beresin.example/forbidden",
+        "title": "Forbidden",
+        "status": 403,
+        "code": "forbidden"
+      }
+    },
+    {
+      "id": "problem-calendar-revision-conflict",
+      "schema": "Problem",
+      "value": {
+        "type": "https://errors.beresin.example/calendar_revision_conflict",
+        "title": "Calendar revision conflict",
+        "status": 409,
+        "code": "calendar_revision_conflict",
+        "detail": "Reload the Calendar before applying this edit."
+      }
+    },
+    {
+      "id": "problem-expansion-range-exceeded",
+      "schema": "Problem",
+      "value": {
+        "type": "https://errors.beresin.example/expansion_range_exceeded",
+        "title": "Expansion range exceeded",
+        "status": 400,
+        "code": "expansion_range_exceeded",
+        "detail": "Requested range must not exceed 366 inclusive calendar days."
+      }
+    },
+    {
+      "id": "problem-feed-method-not-allowed",
+      "schema": "Problem",
+      "value": {
+        "type": "https://errors.beresin.example/method_not_allowed",
+        "title": "Method not allowed",
+        "status": 405,
+        "code": "method_not_allowed"
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "id": "split-entry-agreement-dates-source-with-null",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "agreement_dates",
+        "intervals": [
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-05",
+            "endDate": "2027-02-06"
+          }
+        ],
+        "projectedLocalDates": ["2027-02-05", "2027-02-06"],
+        "agreementDates": null,
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-21T05:00:00Z"
+      }
+    },
+    {
+      "id": "split-entry-empty-intervals-rejected",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "work_schedule",
+        "intervals": [],
+        "projectedLocalDates": [],
+        "agreementDates": null,
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-21T05:00:00Z"
+      }
+    },
+    {
+      "id": "split-reset-response-work-schedule-rejected",
+      "schema": "SplitWorkScheduleResetResponse",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000105",
+        "entryKind": "project_work",
+        "entryRevision": 2,
+        "calendarRevision": 15,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000105",
+          "revision": 1
+        },
+        "intervalSource": "work_schedule",
+        "intervals": [
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-05",
+            "endDate": "2027-02-06"
+          }
+        ],
+        "projectedLocalDates": ["2027-02-05", "2027-02-06"],
+        "agreementDates": null,
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-21T05:00:00Z"
+      }
+    },
+    {
+      "id": "split-work-schedule-empty-intervals",
+      "schema": "SplitWorkScheduleReplaceRequest",
+      "value": {
+        "expectedCalendarRevision": 12,
+        "expectedEntryRevision": 3,
+        "intervals": []
+      }
+    },
+    {
+      "id": "split-entry-zero-revision",
+      "schema": "SplitProjectWorkEntry",
+      "value": {
+        "entryId": "21000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 0,
+        "calendarRevision": 13,
+        "timeZone": "Asia/Jakarta",
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000101",
+          "revision": 2
+        },
+        "intervalSource": "work_schedule",
+        "intervals": [
+          {
+            "kind": "all_day",
+            "startDate": "2027-02-01",
+            "endDate": "2027-02-02"
+          }
+        ],
+        "projectedLocalDates": ["2027-02-01", "2027-02-02"],
+        "agreementDates": {
+          "startDate": "2027-02-01",
+          "deliveryDate": "2027-02-08"
+        },
+        "countsTowardCapacity": true,
+        "constrainsWorkingHours": false,
+        "updatedAt": "2027-01-20T03:15:00Z"
+      }
+    },
+    {
+      "id": "marker-proposal-expiry-missing-occurs-at",
+      "schema": "DeadlineMarker",
+      "value": {
+        "markerId": "23000000-0000-4000-8000-000000000202",
+        "markerKind": "proposal_expiry",
+        "targetEntryId": "21000000-0000-4000-8000-000000000102",
+        "localDate": "2027-02-05",
+        "label": "Proposal v2 hold expires",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      }
+    },
+    {
+      "id": "marker-agreement-delivery-unexpected-occurs-at",
+      "schema": "DeadlineMarker",
+      "value": {
+        "markerId": "23000000-0000-4000-8000-000000000201",
+        "markerKind": "agreement_delivery",
+        "targetEntryId": "21000000-0000-4000-8000-000000000101",
+        "localDate": "2027-02-08",
+        "occursAt": "2027-02-08T10:00:00Z",
+        "label": "Brand identity final delivery",
+        "countsTowardCapacity": false,
+        "countsAsWorkingTime": false
+      }
+    },
+    {
+      "id": "marker-counts-toward-capacity-true",
+      "schema": "DeadlineMarker",
+      "value": {
+        "markerId": "23000000-0000-4000-8000-000000000203",
+        "markerKind": "preferred_deadline",
+        "targetEntryId": "21000000-0000-4000-8000-000000000101",
+        "localDate": "2027-02-06",
+        "label": "Internal draft review target",
+        "countsTowardCapacity": true,
+        "countsAsWorkingTime": false
+      }
+    },
+    {
+      "id": "recurrence-weekly-missing-days-of-week",
+      "schema": "RecurrenceRule",
+      "value": {
+        "frequency": "weekly",
+        "interval": 1,
+        "startDate": "2027-02-03",
+        "window": {
+          "kind": "all_day"
+        }
+      }
+    },
+    {
+      "id": "recurrence-daily-with-days-of-week",
+      "schema": "RecurrenceRule",
+      "value": {
+        "frequency": "daily",
+        "interval": 1,
+        "daysOfWeek": ["monday"],
+        "startDate": "2027-02-03",
+        "window": {
+          "kind": "all_day"
+        }
+      }
+    },
+    {
+      "id": "recurrence-both-until-and-max-occurrences",
+      "schema": "RecurrenceRule",
+      "value": {
+        "frequency": "daily",
+        "interval": 1,
+        "startDate": "2027-02-03",
+        "untilDate": "2027-02-10",
+        "maxOccurrences": 5,
+        "window": {
+          "kind": "all_day"
+        }
+      }
+    },
+    {
+      "id": "recurrence-max-occurrences-over-400",
+      "schema": "RecurrenceRule",
+      "value": {
+        "frequency": "daily",
+        "interval": 1,
+        "startDate": "2027-02-03",
+        "maxOccurrences": 401,
+        "window": {
+          "kind": "all_day"
+        }
+      }
+    },
+    {
+      "id": "recurring-edit-this-occurrence-with-title",
+      "schema": "RecurringUnavailableTimeEditRequest",
+      "value": {
+        "expectedCalendarRevision": 15,
+        "expectedEntryRevision": 2,
+        "scope": "this_occurrence",
+        "occurrenceDate": "2027-02-24",
+        "title": "Single occurrence rename",
+        "action": "override",
+        "overrideInterval": {
+          "kind": "timed",
+          "startsAt": "2027-02-24T13:00:00+07:00",
+          "endsAt": "2027-02-24T16:00:00+07:00"
+        }
+      }
+    },
+    {
+      "id": "recurring-edit-this-occurrence-missing-date",
+      "schema": "RecurringUnavailableTimeEditRequest",
+      "value": {
+        "expectedCalendarRevision": 15,
+        "expectedEntryRevision": 2,
+        "scope": "this_occurrence",
+        "action": "skip"
+      }
+    },
+    {
+      "id": "recurring-edit-this-and-following-missing-anchor",
+      "schema": "RecurringUnavailableTimeEditRequest",
+      "value": {
+        "expectedCalendarRevision": 15,
+        "expectedEntryRevision": 2,
+        "scope": "this_and_following",
+        "action": "update_rule",
+        "rule": {
+          "frequency": "weekly",
+          "interval": 1,
+          "daysOfWeek": ["friday"],
+          "startDate": "2027-03-03",
+          "window": {
+            "kind": "all_day"
+          }
+        }
+      }
+    },
+    {
+      "id": "feed-event-missing-beresin-prefix",
+      "schema": "FeedWorkEvent",
+      "value": {
+        "eventUid": "21000000-0000-4000-8000-000000000101.p0@beresin.calendar",
+        "eventKind": "calendar_entry",
+        "entryId": "21000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 4,
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000101",
+          "revision": 2
+        },
+        "sequence": 3,
+        "title": "Koma Bakery logo concepts",
+        "interval": {
+          "kind": "all_day",
+          "startDate": "2027-02-01",
+          "endDate": "2027-02-01"
+        },
+        "intervalIndex": 0,
+        "timeZone": "Asia/Jakarta",
+        "status": "confirmed",
+        "transparency": "opaque",
+        "lastModified": "2027-01-20T03:15:00Z"
+      }
+    },
+    {
+      "id": "feed-event-leaking-internal-notes",
+      "schema": "FeedWorkEvent",
+      "value": {
+        "eventUid": "21000000-0000-4000-8000-000000000101.p0@beresin.calendar",
+        "eventKind": "calendar_entry",
+        "entryId": "21000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 4,
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000101",
+          "revision": 2
+        },
+        "sequence": 3,
+        "title": "[Beresin] Koma Bakery logo concepts",
+        "interval": {
+          "kind": "all_day",
+          "startDate": "2027-02-01",
+          "endDate": "2027-02-01"
+        },
+        "intervalIndex": 0,
+        "timeZone": "Asia/Jakarta",
+        "status": "confirmed",
+        "transparency": "opaque",
+        "lastModified": "2027-01-20T03:15:00Z",
+        "internalNotes": "Client requested rush pricing"
+      }
+    },
+    {
+      "id": "feed-project-event-with-occurrence-date",
+      "schema": "FeedWorkEvent",
+      "value": {
+        "eventUid": "21000000-0000-4000-8000-000000000101.p0@beresin.calendar",
+        "eventKind": "calendar_entry",
+        "entryId": "21000000-0000-4000-8000-000000000101",
+        "entryKind": "project_work",
+        "entryRevision": 4,
+        "sourceRef": {
+          "kind": "Project",
+          "id": "22000000-0000-4000-8000-000000000101",
+          "revision": 2
+        },
+        "sequence": 3,
+        "title": "[Beresin] Koma Bakery logo concepts",
+        "interval": {
+          "kind": "all_day",
+          "startDate": "2027-02-01",
+          "endDate": "2027-02-01"
+        },
+        "intervalIndex": 0,
+        "occurrenceDate": "2027-02-01",
+        "timeZone": "Asia/Jakarta",
+        "status": "confirmed",
+        "transparency": "opaque",
+        "lastModified": "2027-01-20T03:15:00Z"
+      }
+    },
+    {
+      "id": "feed-hold-with-timed-interval",
+      "schema": "FeedWorkEvent",
+      "value": {
+        "eventUid": "21000000-0000-4000-8000-000000000102.p0@beresin.calendar",
+        "eventKind": "calendar_entry",
+        "entryId": "21000000-0000-4000-8000-000000000102",
+        "entryKind": "hold",
+        "entryRevision": 1,
+        "sourceRef": {
+          "kind": "Hold",
+          "id": "27000000-0000-4000-8000-000000000102",
+          "revision": 1
+        },
+        "sequence": 0,
+        "title": "[Beresin] Hold: Sinar Audio packaging",
+        "interval": {
+          "kind": "timed",
+          "startsAt": "2027-02-10T09:00:00+07:00",
+          "endsAt": "2027-02-10T17:00:00+07:00"
+        },
+        "intervalIndex": 0,
+        "timeZone": "Asia/Jakarta",
+        "status": "tentative",
+        "transparency": "opaque",
+        "lastModified": "2027-01-24T01:00:00Z"
+      }
+    },
+    {
+      "id": "subscription-metadata-leaking-feed-url",
+      "schema": "CalendarSubscriptionMetadata",
+      "value": {
+        "subscriptionId": "26000000-0000-4000-8000-000000000501",
+        "workspaceId": "10000000-0000-4000-8000-000000000001",
+        "status": "active",
+        "tokenVersion": 1,
+        "createdAt": "2027-01-22T05:00:00Z",
+        "cachePolicy": "private, no-store",
+        "sharingWarning": "Anyone with this URL can read included Calendar entries until revoked.",
+        "feedUrl": "https://calendar.beresin.invalid/api/v2/calendar-feeds/FAKE_TOKEN_SHOULD_NOT_APPEAR_0123456789"
+      }
+    },
+    {
+      "id": "subscription-secret-response-http-scheme",
+      "schema": "CalendarSubscriptionSecretResponse",
+      "value": {
+        "subscription": {
+          "subscriptionId": "26000000-0000-4000-8000-000000000501",
+          "workspaceId": "10000000-0000-4000-8000-000000000001",
+          "status": "active",
+          "tokenVersion": 1,
+          "createdAt": "2027-01-22T05:00:00Z",
+          "cachePolicy": "private, no-store",
+          "sharingWarning": "Anyone with this URL can read included Calendar entries until revoked."
+        },
+        "feedUrl": "http://calendar.beresin.invalid/api/v2/calendar-feeds/FAKE_TOKEN_M21_ALPHA_0123456789abcdef012345",
+        "returnedOnce": true
+      }
+    },
+    {
+      "id": "subscription-secret-response-revoked-status",
+      "schema": "CalendarSubscriptionSecretResponse",
+      "value": {
+        "subscription": {
+          "subscriptionId": "26000000-0000-4000-8000-000000000501",
+          "workspaceId": "10000000-0000-4000-8000-000000000001",
+          "status": "revoked",
+          "tokenVersion": 1,
+          "createdAt": "2027-01-22T05:00:00Z",
+          "revokedAt": "2027-01-24T12:00:00Z",
+          "cachePolicy": "private, no-store",
+          "sharingWarning": "Anyone with this URL can read included Calendar entries until revoked."
+        },
+        "feedUrl": "https://calendar.beresin.invalid/api/v2/calendar-feeds/FAKE_TOKEN_M21_ALPHA_0123456789abcdef012345",
+        "returnedOnce": true
+      }
+    },
+    {
+      "id": "client-projection-leaking-feed-url",
+      "schema": "ClientProjectScheduleProjection",
+      "value": {
+        "projectId": "22000000-0000-4000-8000-000000000101",
+        "agreementDates": {
+          "startDate": "2027-02-01",
+          "deliveryDate": "2027-02-08"
+        },
+        "updatedAt": "2027-01-19T08:00:00Z",
+        "feedUrl": "https://calendar.beresin.invalid/api/v2/calendar-feeds/FAKE_TOKEN_SHOULD_NOT_LEAK_0123456789"
+      }
+    },
+    {
+      "id": "feed-snapshot-non-uuid-entry-id",
+      "schema": "FeedWorkEvent",
+      "value": {
+        "eventUid": "not-a-uuid.p0@beresin.calendar",
+        "eventKind": "calendar_entry",
+        "entryId": "not-a-uuid",
+        "entryKind": "external_work",
+        "entryRevision": 1,
+        "sourceRef": {
+          "kind": "ExternalWork",
+          "id": "28000000-0000-4000-8000-000000000302",
+          "revision": 1
+        },
+        "sequence": 0,
+        "title": "[Beresin] Print press supervision",
+        "interval": {
+          "kind": "all_day",
+          "startDate": "2027-02-12",
+          "endDate": "2027-02-12"
+        },
+        "intervalIndex": 0,
+        "timeZone": "Asia/Jakarta",
+        "status": "confirmed",
+        "transparency": "opaque",
+        "lastModified": "2027-01-24T04:00:00Z"
+      }
+    }
+  ],
+  "scenarios": {
+    "feedRefreshUpdate": {
+      "before": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 16,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-01-25T02:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000101.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000101",
+            "entryKind": "project_work",
+            "entryRevision": 4,
+            "sourceRef": {
+              "kind": "Project",
+              "id": "22000000-0000-4000-8000-000000000101",
+              "revision": 2
+            },
+            "sequence": 3,
+            "title": "[Beresin] Koma Bakery logo concepts",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-01T09:00:00+07:00",
+              "endsAt": "2027-02-01T11:30:00+07:00"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-20T03:15:00Z"
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 17,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-01-25T06:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000101.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000101",
+            "entryKind": "project_work",
+            "entryRevision": 5,
+            "sourceRef": {
+              "kind": "Project",
+              "id": "22000000-0000-4000-8000-000000000101",
+              "revision": 2
+            },
+            "sequence": 4,
+            "title": "[Beresin] Koma Bakery logo concepts",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-02T09:00:00+07:00",
+              "endsAt": "2027-02-02T11:30:00+07:00"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-25T05:30:00Z"
+          }
+        ]
+      }
+    },
+    "recurringFeedRefreshUpdate": {
+      "before": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 16,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-01-25T02:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-03@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 2,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 2
+            },
+            "sequence": 1,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-03T09:00:00+07:00",
+              "endsAt": "2027-02-03T12:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "occurrenceDate": "2027-02-03",
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-22T02:00:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-24@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 2,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 2
+            },
+            "sequence": 1,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-24T09:00:00+07:00",
+              "endsAt": "2027-02-24T12:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "occurrenceDate": "2027-02-24",
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-22T02:00:00Z"
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 17,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-01-25T06:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-03@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 3,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 3
+            },
+            "sequence": 1,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-03T09:00:00+07:00",
+              "endsAt": "2027-02-03T12:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "occurrenceDate": "2027-02-03",
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-22T02:00:00Z"
+          },
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000301.occ-2027-02-24@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000301",
+            "entryKind": "unavailable_time",
+            "entryRevision": 3,
+            "sourceRef": {
+              "kind": "CalendarException",
+              "id": "25000000-0000-4000-8000-000000000301",
+              "revision": 3
+            },
+            "sequence": 2,
+            "title": "[Beresin] Weekly clinic block",
+            "interval": {
+              "kind": "timed",
+              "startsAt": "2027-02-25T13:00:00+07:00",
+              "endsAt": "2027-02-25T16:00:00+07:00"
+            },
+            "intervalIndex": 0,
+            "occurrenceDate": "2027-02-24",
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-01-25T05:30:00Z"
+          }
+        ]
+      }
+    },
+    "holdExpiryRemoval": {
+      "before": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 18,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-02-05T16:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000102.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000102",
+            "entryKind": "hold",
+            "entryRevision": 1,
+            "sourceRef": {
+              "kind": "Hold",
+              "id": "27000000-0000-4000-8000-000000000102",
+              "revision": 1
+            },
+            "sequence": 0,
+            "title": "[Beresin] Hold: Sinar Audio packaging",
+            "interval": {
+              "kind": "all_day",
+              "startDate": "2027-02-10",
+              "endDate": "2027-02-14"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "tentative",
+            "transparency": "opaque",
+            "lastModified": "2027-01-24T01:00:00Z"
+          },
+          {
+            "eventUid": "marker-23000000-0000-4000-8000-000000000202@beresin.calendar",
+            "eventKind": "deadline_marker",
+            "markerId": "23000000-0000-4000-8000-000000000202",
+            "markerKind": "proposal_expiry",
+            "targetEntryId": "21000000-0000-4000-8000-000000000102",
+            "sequence": 0,
+            "title": "[Beresin] Expiry: Sinar Audio proposal",
+            "localDate": "2027-02-05",
+            "occursAt": "2027-02-05T16:59:59Z",
+            "timeZone": "Asia/Jakarta",
+            "transparency": "transparent",
+            "countsTowardCapacity": false,
+            "countsAsWorkingTime": false,
+            "lastModified": "2027-01-24T01:00:00Z"
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 19,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-02-05T17:05:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": []
+      },
+      "expiredHoldEntryId": "21000000-0000-4000-8000-000000000102"
+    },
+    "holdToProjectConversion": {
+      "ownerTransition": {
+        "holdEntryId": "21000000-0000-4000-8000-000000000103",
+        "holdSourceId": "27000000-0000-4000-8000-000000000103",
+        "projectEntryId": "21000000-0000-4000-8000-000000000104",
+        "convertedFromHoldId": "27000000-0000-4000-8000-000000000103"
+      },
+      "before": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 20,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-02-06T01:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000103.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000103",
+            "entryKind": "hold",
+            "entryRevision": 1,
+            "sourceRef": {
+              "kind": "Hold",
+              "id": "27000000-0000-4000-8000-000000000103",
+              "revision": 1
+            },
+            "sequence": 0,
+            "title": "[Beresin] Hold: Lembah Studio website",
+            "interval": {
+              "kind": "all_day",
+              "startDate": "2027-02-15",
+              "endDate": "2027-02-20"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "tentative",
+            "transparency": "opaque",
+            "lastModified": "2027-02-05T09:00:00Z"
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 2,
+        "feedKind": "beresin_private_calendar",
+        "calendarRevision": 21,
+        "timeZone": "Asia/Jakarta",
+        "generatedAt": "2027-02-06T03:00:00Z",
+        "range": { "startDate": "2027-02-01", "endDate": "2027-02-28" },
+        "cacheControl": "private, no-store",
+        "events": [
+          {
+            "eventUid": "21000000-0000-4000-8000-000000000104.p0@beresin.calendar",
+            "eventKind": "calendar_entry",
+            "entryId": "21000000-0000-4000-8000-000000000104",
+            "entryKind": "project_work",
+            "entryRevision": 1,
+            "sourceRef": {
+              "kind": "Project",
+              "id": "22000000-0000-4000-8000-000000000104",
+              "revision": 1
+            },
+            "sequence": 0,
+            "title": "[Beresin] Lembah Studio website",
+            "interval": {
+              "kind": "all_day",
+              "startDate": "2027-02-15",
+              "endDate": "2027-02-20"
+            },
+            "intervalIndex": 0,
+            "timeZone": "Asia/Jakarta",
+            "status": "confirmed",
+            "transparency": "opaque",
+            "lastModified": "2027-02-06T02:55:00Z"
+          }
+        ]
+      }
+    },
+    "overlapDeduplication": {
+      "localDate": "2027-02-03",
+      "workingWindows": [{ "startMinute": 540, "endMinute": 1020 }],
+      "unavailableWindows": [
+        { "startMinute": 540, "endMinute": 720, "source": "recurring" },
+        { "startMinute": 660, "endMinute": 780, "source": "one_off" }
+      ],
+      "expectedDedupedUnavailableMinutes": 240,
+      "expectedRemainingWorkingMinutes": 240,
+      "expectedCountsAsWorkingDay": true,
+      "expectedAvailability": "partial"
+    },
+    "dstAndMidnightBoundaries": [
+      {
+        "id": "ny-spring-forward-nonexistent-0230",
+        "timeZone": "America/New_York",
+        "localDate": "2027-03-14",
+        "utcInstant": "2027-03-14T07:30:00Z",
+        "expectedLocalHourMinute": "03:30",
+        "expectedUtcOffset": "-04:00",
+        "dstAdjustment": "spring_forward_shifted"
+      },
+      {
+        "id": "ny-fall-back-repeated-0130-first",
+        "timeZone": "America/New_York",
+        "localDate": "2027-11-07",
+        "utcInstant": "2027-11-07T05:30:00Z",
+        "expectedLocalHourMinute": "01:30",
+        "expectedUtcOffset": "-04:00",
+        "dstAdjustment": "fall_back_first_offset"
+      },
+      {
+        "id": "jakarta-exact-midnight-end-no-spill",
+        "timeZone": "Asia/Jakarta",
+        "interval": {
+          "kind": "timed",
+          "startsAt": "2027-02-03T18:00:00+07:00",
+          "endsAt": "2027-02-04T00:00:00+07:00"
+        },
+        "expectedCoveredLocalDates": ["2027-02-03"]
+      },
+      {
+        "id": "troll-two-hour-fall-back-1560-minutes",
+        "timeZone": "Antarctica/Troll",
+        "localDate": "2027-10-31",
+        "startsAtUtc": "2027-10-30T22:00:00Z",
+        "endsAtUtc": "2027-11-01T00:00:00Z",
+        "expectedElapsedMinutes": 1560
+      }
+    ],
+    "oversizedExpansionRange": {
+      "startDate": "2027-01-01",
+      "endDate": "2028-01-02",
+      "maxAllowedInclusiveDays": 366
+    },
+    "foreignAccessAndRevokedUrl": {
+      "revokedFetch": {
+        "status": 404,
+        "cacheControl": "no-store",
+        "body": {
+          "type": "https://errors.beresin.example/subscription_not_found",
+          "title": "Calendar feed not found",
+          "status": 404,
+          "code": "subscription_not_found"
+        }
+      },
+      "foreignOwnerAccess": {
+        "status": 403,
+        "cacheControl": "no-store",
+        "body": {
+          "type": "https://errors.beresin.example/forbidden",
+          "title": "Forbidden",
+          "status": 403,
+          "code": "forbidden"
+        }
+      }
+    }
+  }
+}

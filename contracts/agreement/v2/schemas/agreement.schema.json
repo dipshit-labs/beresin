@@ -1,0 +1,1425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/agreement/v2/agreement.schema.json",
+  "title": "Private Commission access, Proposal decisions, Agreement, and initial Project identity contract",
+  "description": "Canonical JSON Schema definitions for M10.1 (#195): Account-scoped private Commission views, private file authorization grants, isolated legacy access rules, exact-version Proposal decisions, immutable Agreement records, Hold conversion metadata, and initial Project identity basis. Excludes subsequent Project writes.",
+  "$defs": {
+    "Date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Calendar date in the Workspace IANA time zone (YYYY-MM-DD)."
+    },
+    "AgreementDateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startDate", "deliveryDate"],
+      "description": "Promised inclusive start and delivery dates in the Workspace IANA time zone, with deliveryDate on or after startDate.",
+      "properties": {
+        "startDate": {
+          "$ref": "#/$defs/Date"
+        },
+        "deliveryDate": {
+          "$ref": "#/$defs/Date"
+        }
+      }
+    },
+    "CommissionStatus": {
+      "type": "string",
+      "enum": ["Open", "Agreed", "Completed", "Closed"]
+    },
+    "ProposalVersionStatus": {
+      "type": "string",
+      "description": "Matches v1 SQL proposal_versions.status PascalCase convention plus Closed when the Commission closes without acceptance.",
+      "enum": ["Valid", "Superseded", "Expired", "Declined", "Accepted", "Closed"]
+    },
+    "ProposalDeclineDecision": {
+      "type": "string",
+      "enum": ["Decline", "RequestChanges"]
+    },
+    "HoldStatus": {
+      "type": "string",
+      "description": "Matches http/v2 openapi.yaml HoldStatus and v1 SQL holds.status.",
+      "enum": ["Active", "Locked", "Released"]
+    },
+    "ProjectStatus": {
+      "type": "string",
+      "description": "Matches http/v2 ProjectStatus and v1 SQL projects.status.",
+      "enum": ["To Do", "In Progress", "In Review", "Completed"]
+    },
+    "MilestoneStatus": {
+      "type": "string",
+      "description": "Matches v1 SQL milestones.status.",
+      "enum": ["Pending", "In Progress", "Done"]
+    },
+    "AccountRoleView": {
+      "type": "string",
+      "enum": ["client", "designer"]
+    },
+    "ProposalVersionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "proposalId", "proposalVersionId", "commissionId", "version"],
+      "description": "Exact Proposal Version reference published by #190. Valid for Client decision only while status is valid and current database time is strictly before expiresAt.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "ProposalVersion"
+        },
+        "proposalId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "AgreementRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "agreementId",
+        "commissionId",
+        "proposalId",
+        "proposalVersionId",
+        "version"
+      ],
+      "description": "Immutable Agreement identity binding the accepted Proposal Version and Commission.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Agreement"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "HoldSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "holdId",
+        "proposalVersionId",
+        "status",
+        "startDate",
+        "deliveryDate",
+        "expiresAt"
+      ],
+      "description": "Designer/server-only Hold representation aligned with #190. Never included in Client projections.",
+      "properties": {
+        "holdId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": {
+          "$ref": "#/$defs/HoldStatus"
+        },
+        "startDate": {
+          "$ref": "#/$defs/Date"
+        },
+        "deliveryDate": {
+          "$ref": "#/$defs/Date"
+        },
+        "expiresAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      }
+    },
+    "ClientTermsProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposalVersionId",
+        "commissionId",
+        "serviceId",
+        "serviceRevision",
+        "frozenAt",
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "resolvedTerms",
+        "offeredTotal",
+        "baseEstimatedTurnaroundWorkingDays",
+        "totalEstimatedTurnaroundWorkingDays",
+        "offerTerms"
+      ],
+      "description": "Client-safe projection of FrozenProposalTermsSnapshot paired with the complete canonical ProposalOfferTerms from #190. Omits effectivePolicyRef and uses PublicResolvedLexicalTermsDocument so internal ServicePolicy references are never disclosed to Clients.",
+      "properties": {
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "frozenAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "resolvedTerms": {
+          "$ref": "../../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/PublicResolvedLexicalTermsDocument"
+        },
+        "offeredTotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "baseEstimatedTurnaroundWorkingDays": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "totalEstimatedTurnaroundWorkingDays": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "offerTerms": {
+          "$ref": "../../../proposal/v2/schemas/proposal.schema.json#/$defs/ProposalOfferTerms"
+        },
+        "visibleLineItems": {
+          "type": "array",
+          "items": {
+            "$ref": "../../../proposal/v2/schemas/proposal.schema.json#/$defs/ClientVisibleLineItem"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["offerTerms"],
+            "properties": {
+              "offerTerms": {
+                "type": "object",
+                "required": ["lineItemDetailVisibility"],
+                "properties": { "lineItemDetailVisibility": { "const": "total_only" } }
+              }
+            }
+          },
+          "then": { "properties": { "visibleLineItems": false } }
+        },
+        {
+          "if": {
+            "required": ["offerTerms"],
+            "properties": {
+              "offerTerms": {
+                "type": "object",
+                "required": ["lineItemDetailVisibility"],
+                "properties": { "lineItemDetailVisibility": { "const": "itemized" } }
+              }
+            }
+          },
+          "then": { "required": ["visibleLineItems"] }
+        }
+      ]
+    },
+    "LegacyIncludedRevisionCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "description": "v1 DraftTerms includedRevisions range (nonnegative 32-bit integer) for historical records."
+    },
+    "LegacyClientTermsProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "proposalVersionId",
+        "commissionId",
+        "serviceId",
+        "serviceRevision",
+        "frozenAt",
+        "offeredTotal",
+        "scope",
+        "deliverables",
+        "milestoneLabels",
+        "includedRevisionCount",
+        "extraRevisionPrice",
+        "offeredUsageRights",
+        "usageRightsTerms",
+        "termsText",
+        "baseEstimatedTurnaroundWorkingDays",
+        "totalEstimatedTurnaroundWorkingDays"
+      ],
+      "description": "Client-safe projection for preserved v1 Proposal Version rows after explicit cutover binding. Maps v1 proposal_versions.terms (DraftTerms) and commissions.service_id without fabricating v2 snapshot metadata. Sources: proposalVersionId from proposal_versions.id; commissionId from proposal_versions.commission_id; serviceId from commissions.service_id; offeredTotal from { currency, amount }; scope, deliverables, milestoneLabels, includedRevisionCount, extraRevisionPrice (Money or null), offeredUsageRights (from usageRights: Personal or Commercial), usageRightsTerms, and termsText (from terms plain text) from proposal_versions.terms. Fields absent in v1 (serviceRevision, frozenAt, baseEstimatedTurnaroundWorkingDays, totalEstimatedTurnaroundWorkingDays) are always null.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "LegacyV1ClientTerms"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "type": "null"
+        },
+        "frozenAt": {
+          "type": "null"
+        },
+        "offeredTotal": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "deliverables": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "milestoneLabels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
+        },
+        "extraRevisionPrice": {
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/Money"
+            },
+            { "type": "null" }
+          ]
+        },
+        "offeredUsageRights": {
+          "type": "string",
+          "enum": ["Personal", "Commercial"]
+        },
+        "usageRightsTerms": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            { "type": "null" }
+          ]
+        },
+        "termsText": {
+          "type": "string"
+        },
+        "baseEstimatedTurnaroundWorkingDays": {
+          "type": "null"
+        },
+        "totalEstimatedTurnaroundWorkingDays": {
+          "type": "null"
+        }
+      }
+    },
+    "DecisionNote": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "\\S"
+    },
+    "ProposalDeclineRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "declinedAt"],
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/ProposalDeclineDecision"
+        },
+        "note": {
+          "$ref": "#/$defs/DecisionNote"
+        },
+        "declinedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        }
+      },
+      "if": {
+        "properties": {
+          "decision": { "const": "RequestChanges" }
+        },
+        "required": ["decision"]
+      },
+      "then": {
+        "properties": { "note": { "$ref": "#/$defs/DecisionNote" } },
+        "required": ["note"]
+      }
+    },
+    "ClientProposalVersionView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "status", "sentAt", "expiresAt", "agreementDates", "terms"],
+      "description": "Client-visible immutable Proposal Version projection. Omits Hold, Capacity, Draft, Analysis Run, and internal policy references.",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "$ref": "#/$defs/ProposalVersionStatus"
+        },
+        "sentAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "expiresAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "terms": {
+          "oneOf": [
+            { "$ref": "#/$defs/ClientTermsProjection" },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
+        },
+        "decline": {
+          "$ref": "#/$defs/ProposalDeclineRecord"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": { "const": "Declined" }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": { "decline": { "$ref": "#/$defs/ProposalDeclineRecord" } },
+        "required": ["decline"]
+      },
+      "else": {
+        "properties": { "decline": false }
+      }
+    },
+    "DesignerProposalVersionView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "status", "sentAt", "expiresAt", "agreementDates", "terms", "hold"],
+      "description": "Workspace-owner view of a Proposal Version including authoritative FrozenProposalTermsSnapshot and optional Hold summary (null for undated offers).",
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "$ref": "#/$defs/ProposalVersionStatus"
+        },
+        "sentAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "expiresAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "terms": {
+          "oneOf": [
+            {
+              "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+            },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
+        },
+        "hold": {
+          "oneOf": [{ "$ref": "#/$defs/HoldSummary" }, { "type": "null" }]
+        },
+        "decline": {
+          "$ref": "#/$defs/ProposalDeclineRecord"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "agreementDates": { "type": "null" } },
+            "required": ["agreementDates"]
+          },
+          "then": {
+            "properties": { "hold": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "Declined" } },
+            "required": ["status"]
+          },
+          "then": {
+            "properties": { "decline": { "$ref": "#/$defs/ProposalDeclineRecord" } },
+            "required": ["decline"]
+          },
+          "else": {
+            "properties": { "decline": false }
+          }
+        }
+      ]
+    },
+    "AcceptProposalRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposalVersion"],
+      "description": "Exact-version Client acceptance request. Path commissionId and proposalVersionId must match proposalVersion.commissionId and proposalVersion.proposalVersionId, and the full proposalVersion reference (kind, proposalId, proposalVersionId, commissionId, and version) must match the locked Proposal Version.",
+      "properties": {
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        }
+      }
+    },
+    "DeclineProposalRequest": {
+      "description": "Exact-version Client Decline or RequestChanges request. Neither creates an Agreement or Project; both release any active Hold for the declined version.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["proposalVersion", "decision"],
+          "properties": {
+            "proposalVersion": {
+              "$ref": "#/$defs/ProposalVersionRef"
+            },
+            "decision": {
+              "type": "string",
+              "const": "Decline"
+            },
+            "note": {
+              "$ref": "#/$defs/DecisionNote"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["proposalVersion", "decision", "note"],
+          "properties": {
+            "proposalVersion": {
+              "$ref": "#/$defs/ProposalVersionRef"
+            },
+            "decision": {
+              "type": "string",
+              "const": "RequestChanges"
+            },
+            "note": {
+              "$ref": "#/$defs/DecisionNote"
+            }
+          }
+        }
+      ]
+    },
+    "AgreementRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agreementId",
+        "commissionId",
+        "proposalId",
+        "proposalVersionId",
+        "version",
+        "workspaceId",
+        "clientAccountId",
+        "acceptedAt",
+        "agreementDates",
+        "convertedFromHoldId",
+        "terms"
+      ],
+      "description": "Immutable Agreement persisted atomically with Project creation and optional Hold lock. Original terms remain readable independently of future Change Offers.",
+      "properties": {
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "acceptedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "convertedFromHoldId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "terms": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+        }
+      },
+      "if": {
+        "properties": { "agreementDates": { "type": "null" } },
+        "required": ["agreementDates"]
+      },
+      "then": {
+        "properties": { "convertedFromHoldId": { "type": "null" } }
+      },
+      "else": {
+        "properties": {
+          "convertedFromHoldId": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        }
+      }
+    },
+    "LegacyAgreementRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agreementId",
+        "commissionId",
+        "proposalId",
+        "proposalVersionId",
+        "version",
+        "workspaceId",
+        "clientAccountId",
+        "acceptedAt",
+        "agreementDates",
+        "convertedFromHoldId",
+        "terms"
+      ],
+      "description": "Designer read variant for historical v1 Agreement records whose Commission may lack a v2 clientAccountId binding or Hold link. Never used for new v2 acceptance writes.",
+      "properties": {
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "clientAccountId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "acceptedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "convertedFromHoldId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "terms": {
+          "$ref": "#/$defs/LegacyClientTermsProjection"
+        }
+      }
+    },
+    "ClientAgreementView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agreementId",
+        "commissionId",
+        "proposalId",
+        "proposalVersionId",
+        "version",
+        "clientAccountId",
+        "acceptedAt",
+        "agreementDates",
+        "terms"
+      ],
+      "description": "Client-safe immutable Agreement projection. Omits workspaceId, convertedFromHoldId, and internal policy references.",
+      "properties": {
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "version": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Revision"
+        },
+        "clientAccountId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "acceptedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "terms": {
+          "oneOf": [
+            { "$ref": "#/$defs/ClientTermsProjection" },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
+        }
+      }
+    },
+    "InitialMilestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "position", "status"],
+      "properties": {
+        "id": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "position": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "status": {
+          "type": "string",
+          "const": "Pending"
+        }
+      }
+    },
+    "LegacyInitialMilestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "position", "status"],
+      "description": "Historical v1 Project milestone allowing nonblank labels longer than the v2 200-character limit.",
+      "properties": {
+        "id": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "position": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "status": {
+          "type": "string",
+          "const": "Pending"
+        }
+      }
+    },
+    "ProjectIdentityBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "convertedFromHoldId",
+        "includedRevisionCount",
+        "usedRevisions",
+        "milestones",
+        "currentTerms"
+      ],
+      "description": "Downstream Project identity and initial basis created atomically with the immutable Agreement. Excludes subsequent Project writes.",
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "type": "string",
+          "const": "To Do"
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "convertedFromHoldId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "includedRevisionCount": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "type": "integer",
+          "const": 0
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InitialMilestone"
+          }
+        },
+        "currentTerms": {
+          "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+        }
+      },
+      "if": {
+        "properties": { "agreementDates": { "type": "null" } },
+        "required": ["agreementDates"]
+      },
+      "then": {
+        "properties": { "convertedFromHoldId": { "type": "null" } }
+      },
+      "else": {
+        "properties": {
+          "convertedFromHoldId": {
+            "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+          }
+        }
+      }
+    },
+    "LegacyProjectIdentityBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "convertedFromHoldId",
+        "includedRevisionCount",
+        "usedRevisions",
+        "milestones",
+        "currentTerms"
+      ],
+      "description": "Designer read variant for historical v1 Project records whose Commission may lack a v2 clientAccountId binding or Hold link. Never used for new v2 acceptance writes.",
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "clientAccountId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "type": "string",
+          "const": "To Do"
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "convertedFromHoldId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "type": "integer",
+          "const": 0
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegacyInitialMilestone"
+          }
+        },
+        "currentTerms": {
+          "$ref": "#/$defs/LegacyClientTermsProjection"
+        }
+      }
+    },
+    "ClientInitialProjectView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "includedRevisionCount",
+        "usedRevisions",
+        "milestones",
+        "currentTerms"
+      ],
+      "description": "Client-safe initial Project projection omitting workspaceId, convertedFromHoldId, and internal policy references.",
+      "properties": {
+        "projectId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "type": "string",
+          "const": "To Do"
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "agreementDates": {
+          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/LegacyIncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "type": "integer",
+          "const": 0
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegacyInitialMilestone"
+          }
+        },
+        "currentTerms": {
+          "oneOf": [
+            { "$ref": "#/$defs/ClientTermsProjection" },
+            { "$ref": "#/$defs/LegacyClientTermsProjection" }
+          ]
+        }
+      },
+      "if": {
+        "required": ["currentTerms"],
+        "properties": {
+          "currentTerms": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "LegacyV1ClientTerms" } }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "includedRevisionCount": { "$ref": "#/$defs/LegacyIncludedRevisionCount" },
+          "milestones": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/LegacyInitialMilestone" }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "includedRevisionCount": {
+            "$ref": "../../../service-authoring/v2/schemas/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+          },
+          "milestones": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/InitialMilestone" }
+          }
+        }
+      }
+    },
+    "ProposalAcceptanceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agreement", "project", "hold"],
+      "description": "Authoritative server/Designer atomic acceptance outcome. Dated offers lock one Hold; undated offers return hold: null.",
+      "properties": {
+        "agreement": {
+          "$ref": "#/$defs/AgreementRecord"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectIdentityBasis"
+        },
+        "hold": {
+          "oneOf": [{ "$ref": "#/$defs/HoldSummary" }, { "type": "null" }]
+        }
+      },
+      "if": {
+        "properties": {
+          "agreement": {
+            "type": "object",
+            "properties": { "agreementDates": { "type": "null" } },
+            "required": ["agreementDates"]
+          }
+        }
+      },
+      "then": {
+        "properties": { "hold": { "type": "null" } }
+      },
+      "else": {
+        "properties": {
+          "hold": {
+            "allOf": [
+              { "$ref": "#/$defs/HoldSummary" },
+              {
+                "type": "object",
+                "properties": {
+                  "status": { "const": "Locked" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "ClientProposalAcceptanceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agreement", "project"],
+      "description": "Client HTTP 200 response for accepting an exact valid Proposal Version (and identical replay). Omits Hold, Workspace, and internal policy fields.",
+      "properties": {
+        "agreement": {
+          "$ref": "#/$defs/ClientAgreementView"
+        },
+        "project": {
+          "$ref": "#/$defs/ClientInitialProjectView"
+        }
+      }
+    },
+    "ProposalDeclineResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposalVersion"],
+      "properties": {
+        "proposalVersion": {
+          "$ref": "#/$defs/ClientProposalVersionView"
+        }
+      }
+    },
+    "PrivateFileMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "fileName", "contentType", "sizeBytes", "scope"],
+      "description": "Private file metadata scoped to one Commission. Omits raw storage keys, upload claim tokens, and presigned URLs.",
+      "properties": {
+        "fileId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "contentType": {
+          "type": "string",
+          "enum": ["image/png", "image/jpeg", "image/webp", "application/pdf"]
+        },
+        "sizeBytes": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["brief_attachment", "project_file"]
+        }
+      }
+    },
+    "PrivateFileDownloadGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fileId",
+        "fileName",
+        "contentType",
+        "sizeBytes",
+        "downloadUrl",
+        "expiresAt",
+        "cacheControl",
+        "contentDisposition"
+      ],
+      "description": "Short-lived download grant issued only after per-request Account/Workspace and Commission file membership authorization. Sets Cache-Control: no-store and attachment disposition.",
+      "properties": {
+        "fileId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "contentType": {
+          "type": "string",
+          "enum": ["image/png", "image/jpeg", "image/webp", "application/pdf"]
+        },
+        "sizeBytes": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/NonnegativeInteger"
+        },
+        "downloadUrl": {
+          "$ref": "../../../service-authoring/v2/schemas/lexical-terms.schema.json#/$defs/SafeHttpsUrl"
+        },
+        "expiresAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "cacheControl": {
+          "type": "string",
+          "const": "no-store"
+        },
+        "contentDisposition": {
+          "type": "string",
+          "const": "attachment"
+        }
+      }
+    },
+    "ClientAvailableActions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canAcceptProposal",
+        "canDeclineProposal",
+        "canRequestChanges",
+        "actionableProposalVersionId"
+      ],
+      "properties": {
+        "canAcceptProposal": { "type": "boolean" },
+        "canDeclineProposal": { "type": "boolean" },
+        "canRequestChanges": { "type": "boolean" },
+        "actionableProposalVersionId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "if": {
+        "properties": { "actionableProposalVersionId": { "type": "null" } },
+        "required": ["actionableProposalVersionId"]
+      },
+      "then": {
+        "properties": {
+          "canAcceptProposal": { "const": false },
+          "canDeclineProposal": { "const": false },
+          "canRequestChanges": { "const": false }
+        }
+      },
+      "else": {
+        "properties": {
+          "canDeclineProposal": { "const": true },
+          "canRequestChanges": { "const": true }
+        }
+      }
+    },
+    "ClientLegacyAccessMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "guestTokenAccepted"],
+      "description": "v2 Client endpoints never accept legacy v1 Guest cookies or magic links.",
+      "properties": {
+        "origin": {
+          "type": "string",
+          "enum": ["v2_account", "v1_explicit_cutover"]
+        },
+        "guestTokenAccepted": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "DesignerLegacyAccessMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "guestTokenAccepted", "clientBound"],
+      "properties": {
+        "origin": {
+          "type": "string",
+          "enum": ["v2_account", "v1_isolated_legacy", "v1_explicit_cutover"]
+        },
+        "guestTokenAccepted": {
+          "type": "boolean",
+          "const": false
+        },
+        "clientBound": {
+          "type": "boolean"
+        }
+      }
+    },
+    "PrivateCommissionClientView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "status",
+        "clientAccountId",
+        "activeView",
+        "stableUrl",
+        "createdAt",
+        "updatedAt",
+        "files",
+        "latestProposalVersion",
+        "proposalHistory",
+        "agreement",
+        "project",
+        "legacyAccess",
+        "availableActions"
+      ],
+      "description": "Stable private Commission view for the owning verified Client Account at /commissions/{commissionId}. Omits Workspace ID, Hold, Capacity, Draft, Internal Notes, Analysis Runs, and internal policy references.",
+      "properties": {
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": {
+          "$ref": "#/$defs/CommissionStatus"
+        },
+        "clientAccountId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "activeView": {
+          "type": "string",
+          "const": "client"
+        },
+        "stableUrl": {
+          "type": "string",
+          "pattern": "^/commissions/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PrivateFileMetadata" }
+        },
+        "latestProposalVersion": {
+          "oneOf": [{ "$ref": "#/$defs/ClientProposalVersionView" }, { "type": "null" }]
+        },
+        "proposalHistory": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ClientProposalVersionView" }
+        },
+        "agreement": {
+          "oneOf": [{ "$ref": "#/$defs/ClientAgreementView" }, { "type": "null" }]
+        },
+        "project": {
+          "oneOf": [{ "$ref": "#/$defs/ClientInitialProjectView" }, { "type": "null" }]
+        },
+        "legacyAccess": {
+          "$ref": "#/$defs/ClientLegacyAccessMetadata"
+        },
+        "availableActions": {
+          "$ref": "#/$defs/ClientAvailableActions"
+        }
+      }
+    },
+    "PrivateCommissionDesignerView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commissionId",
+        "workspaceId",
+        "status",
+        "clientAccountId",
+        "activeView",
+        "stableUrl",
+        "createdAt",
+        "updatedAt",
+        "files",
+        "latestProposalVersion",
+        "proposalHistory",
+        "hold",
+        "agreement",
+        "project",
+        "legacyAccess"
+      ],
+      "description": "Private Commission view for the owning Workspace Designer at /workspace/inbox/{commissionId}. Never grants Client decision authority.",
+      "properties": {
+        "commissionId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id"
+        },
+        "status": {
+          "$ref": "#/$defs/CommissionStatus"
+        },
+        "clientAccountId": {
+          "oneOf": [
+            { "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Id" },
+            { "type": "null" }
+          ]
+        },
+        "activeView": {
+          "type": "string",
+          "const": "designer"
+        },
+        "stableUrl": {
+          "type": "string",
+          "pattern": "^/workspace/inbox/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "createdAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "updatedAt": {
+          "$ref": "../../../messaging/v2/schemas/common.schema.json#/$defs/Instant"
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PrivateFileMetadata" }
+        },
+        "latestProposalVersion": {
+          "oneOf": [{ "$ref": "#/$defs/DesignerProposalVersionView" }, { "type": "null" }]
+        },
+        "proposalHistory": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DesignerProposalVersionView" }
+        },
+        "hold": {
+          "oneOf": [{ "$ref": "#/$defs/HoldSummary" }, { "type": "null" }]
+        },
+        "agreement": {
+          "oneOf": [
+            { "$ref": "#/$defs/AgreementRecord" },
+            { "$ref": "#/$defs/LegacyAgreementRecord" },
+            { "type": "null" }
+          ]
+        },
+        "project": {
+          "oneOf": [
+            { "$ref": "#/$defs/ProjectIdentityBasis" },
+            { "$ref": "#/$defs/LegacyProjectIdentityBasis" },
+            { "type": "null" }
+          ]
+        },
+        "legacyAccess": {
+          "$ref": "#/$defs/DesignerLegacyAccessMetadata"
+        }
+      }
+    },
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "description": "RFC 9457 error matching contracts/http/v2/openapi.yaml Problem.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -108,7 +108,31 @@
           "const": false,
           "description": "Always false. Copies never inherit later edits from the source Preset or Service."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "copyMode": { "const": "apply_preset" } } },
+          "then": {
+            "properties": {
+              "source": {
+                "type": "object",
+                "properties": { "sourceKind": { "const": "preset" } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "copyMode": { "const": "duplicate_service" } } },
+          "then": {
+            "properties": {
+              "source": {
+                "type": "object",
+                "properties": { "sourceKind": { "const": "service" } }
+              }
+            }
+          }
+        }
+      ]
     },
     "TermsPresetPayload": {
       "type": "object",
