@@ -1102,7 +1102,7 @@ test('internal Vision inspection operations enforce scoped access, format rules,
     }
 
     if (!existing) return null
-    if (nowMs > existing.handleExpiresAtMs) {
+    if (nowMs >= existing.handleExpiresAtMs) {
       const issued = issueHandle(req, file.contentType, nowMs)
       existing.response = { ...existing.response, accessHandle: issued.accessHandle }
       existing.handleExpiresAtMs = issued.expiresAtMs
@@ -1209,7 +1209,7 @@ test('internal Vision inspection operations enforce scoped access, format rules,
     const handle = handles.get(req.handleId)
     if (
       !handle ||
-      nowMs > handle.expiresAtMs ||
+      nowMs >= handle.expiresAtMs ||
       handle.commandId !== req.commandId ||
       handle.runId !== req.input.runId ||
       handle.workspaceId !== req.input.workspaceId ||
@@ -1347,7 +1347,13 @@ test('internal Vision inspection operations enforce scoped access, format rules,
       'AuthorizationDenied',
       {},
     ],
-    ['wrong persisted mode', makeReq({ mode: 'SchedulingAssistant' }), 400, 'ToolFailed', {}],
+    [
+      'unsupported request mode fails wire validation',
+      makeReq({ mode: 'SchedulingAssistant' }),
+      400,
+      'ToolFailed',
+      {},
+    ],
     [
       'wrong file revision (no latest fallback)',
       makeReq({ source: { id: fileId1, kind: 'File', revision: 2 } }),
@@ -1423,6 +1429,21 @@ test('internal Vision inspection operations enforce scoped access, format rules,
       label,
       occurredAt: '2027-01-01T05:00:00Z',
     })
+  }
+
+  // Schema-valid request against a run persisted with a different mode fails with 403 vision_access_denied.
+  const primaryRun = runs.get(`${commandId}:${runId}`)
+  const originalMode = primaryRun.mode
+  primaryRun.mode = 'SchedulingAssistant'
+  try {
+    const wrongPersistedMode = authorize(makeReq())
+    assert.equal(wrongPersistedMode.status, 403)
+    assert.equal(wrongPersistedMode.body.code, 'vision_access_denied')
+    assert.equal(wrongPersistedMode.failureCode, 'AuthorizationDenied')
+    assert.equal(primaryRun.slots.size, 0)
+    assert.equal(retryBudget.extraAttempts.length, 0)
+  } finally {
+    primaryRun.mode = originalMode
   }
 
   // Inspections 1, 2, idempotent replay of 2, and 3 succeed; 4th is denied with 429.
@@ -1680,8 +1701,25 @@ test('internal Vision inspection operations enforce scoped access, format rules,
   assert.equal(changedWorkspaceContent.status, 403)
   assert.equal(changedWorkspaceContent.body.code, 'vision_access_denied')
 
-  // Replaying an existing reservation after handle expiry reissues a fresh handle without spending a slot.
-  const replayFirstExpired = authorize(makeReq(), { nowMs: 65_000 })
+  // Content read rejects at exact handle expiry (expiresAt === 61_000 ms for a handle issued at 1_000 ms).
+  const oldHandleAtExactExpiry = readContent(
+    {
+      commandId,
+      handleId: first.body.accessHandle.handleId,
+      input: runInput,
+      inspectionId: first.body.inspectionId,
+      mode: 'CommissionAgent',
+      purpose: first.body.purpose,
+      schemaVersion: 2,
+      source: first.body.source,
+    },
+    61_000,
+  )
+  assert.equal(oldHandleAtExactExpiry.status, 403)
+  assert.equal(oldHandleAtExactExpiry.body.code, 'vision_access_denied')
+
+  // Replaying an existing reservation at exact handle expiry reissues a fresh handle without spending a slot.
+  const replayFirstExpired = authorize(makeReq(), { nowMs: 61_000 })
   assert.equal(replayFirstExpired.status, 200)
   assert.equal(replayFirstExpired.body.inspectionsUsed, 3)
   assert.equal(runs.get(`${commandId}:${runId}`).slots.size, 3)
@@ -1729,7 +1767,7 @@ test('internal Vision inspection operations enforce scoped access, format rules,
       schemaVersion: 2,
       source: first.body.source,
     },
-    126_000,
+    121_000,
   )
   assert.equal(reissuedHandleExpired.status, 403)
 
