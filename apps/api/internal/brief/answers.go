@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -237,7 +238,13 @@ func validateAnswerValueForField(a pricing.BriefAnswerInput, index int, f field)
 		return nil
 	case "files":
 		ids, ok := uniqueIDs(a.Value)
-		if !ok || len(ids) > c.MaxFiles {
+		if !ok {
+			return newProblemError(http.StatusUnprocessableEntity, CodeInvalidFieldAnswer, ProblemViolation{
+				Pointer: fmt.Sprintf("/answers/%d/value", index),
+				Message: "File answer must not repeat the same file ID.",
+			})
+		}
+		if len(ids) > c.MaxFiles {
 			return newProblemError(http.StatusUnprocessableEntity, CodeInvalidFieldAnswer, ProblemViolation{
 				Pointer: fmt.Sprintf("/answers/%d/value", index),
 				Message: "Too many files for this field.",
@@ -428,15 +435,12 @@ func canonicalWireAnswerValue(a pricing.BriefAnswerInput, index int) (string, er
 		}
 		return canonical, nil
 	default: // "choice", "files"
-		ids, ok := uniqueIDs(trimmed)
-		if !ok || a.Type == "files" && len(ids) > maxAttachments {
-			return "", newProblemError(http.StatusBadRequest, CodeInvalidRequest, ProblemViolation{
-				Pointer: fmt.Sprintf("/answers/%d/value", index),
-				Message: "Answer value must be a valid list of unique UUIDs.",
-			})
+		maxItems := 0
+		if a.Type == "files" {
+			maxItems = maxAttachments
 		}
-		var rawIDs []string
-		if json.Unmarshal(trimmed, &rawIDs) != nil {
+		rawIDs, ok := wireUUIDStrings(trimmed, maxItems)
+		if !ok {
 			return "", newProblemError(http.StatusBadRequest, CodeInvalidRequest, ProblemViolation{
 				Pointer: fmt.Sprintf("/answers/%d/value", index),
 				Message: "Answer value must be a valid list of unique UUIDs.",
@@ -445,4 +449,23 @@ func canonicalWireAnswerValue(a pricing.BriefAnswerInput, index int) (string, er
 		encoded, _ := json.Marshal(rawIDs)
 		return string(encoded), nil
 	}
+}
+
+func wireUUIDStrings(raw []byte, maxItems int) ([]string, bool) {
+	var values []string
+	if json.Unmarshal(raw, &values) != nil || len(values) == 0 || (maxItems > 0 && len(values) > maxItems) {
+		return nil, false
+	}
+	seen := make(map[string]struct{}, len(values))
+	for _, s := range values {
+		id, err := uuid.Parse(s)
+		if err != nil || id == uuid.Nil || !strings.EqualFold(id.String(), s) {
+			return nil, false
+		}
+		if _, dup := seen[s]; dup {
+			return nil, false
+		}
+		seen[s] = struct{}{}
+	}
+	return values, true
 }

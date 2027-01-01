@@ -1146,6 +1146,52 @@ func TestBriefValidationEdgeCasesAndPreservedAttachmentErrors(t *testing.T) {
 		}, prob.Errors)
 	})
 
+	t.Run("case-variant UUIDs within a single choice or files answer return 422 invalid_field_answer", func(t *testing.T) {
+		hexOptionID := uuid.MustParse("40000000-0000-4000-8000-0000000000ab")
+		var form map[string]any
+		require.NoError(t, json.Unmarshal(f.Forms.Rev2, &form))
+		fields := form["fields"].([]any)
+		fields[3].(map[string]any)["options"].([]any)[0].(map[string]any)["optionId"] = hexOptionID
+		raw, err := json.Marshal(form)
+		require.NoError(t, err)
+		hexRev, err := v.Revision(raw, f.PricingBases.AuthorizedRev2)
+		require.NoError(t, err)
+
+		in := f.input()
+		in.Answers[3].Value = json.RawMessage(`["40000000-0000-4000-8000-0000000000ab","40000000-0000-4000-8000-0000000000AB"]`)
+		_, err = hexRev.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer)
+		validateHTTPv2Schema(t, "BriefInvalidFieldAnswerProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/3/value", Message: "Answer violates field constraints."},
+		}, prob.Errors)
+
+		// Exact same string duplicate within a single choice answer stays 400 invalid_request.
+		in.Answers[3].Value = json.RawMessage(`["40000000-0000-4000-8000-0000000000ab","40000000-0000-4000-8000-0000000000ab"]`)
+		_, err = hexRev.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/answers/3/value", prob.Errors[0].Pointer)
+
+		// Case-variant duplicate UUID within a single files answer returns 422 invalid_field_answer.
+		hexFileID := uuid.MustParse("50000000-0000-4000-8000-0000000000ab")
+		in = f.input()
+		in.Reservations[0].FileID = hexFileID
+		in.Attachments[0].FileID = hexFileID
+		in.Answers[6].Value = json.RawMessage(`["50000000-0000-4000-8000-0000000000ab","50000000-0000-4000-8000-0000000000AB"]`)
+		_, err = r.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer)
+		validateHTTPv2Schema(t, "BriefInvalidFieldAnswerProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/6/value", Message: "File answer must not repeat the same file ID."},
+		}, prob.Errors)
+
+		// Exact same string duplicate within a single files answer stays 400 invalid_request.
+		in.Answers[6].Value = json.RawMessage(`["50000000-0000-4000-8000-0000000000ab","50000000-0000-4000-8000-0000000000ab"]`)
+		_, err = r.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/answers/6/value", prob.Errors[0].Pointer)
+	})
+
 	t.Run("mixed expired and invalid attachment fixture matches contract pointers and messages", func(t *testing.T) {
 		mc := f.SubmissionCases.MixedExpiredAndInvalid
 		in := f.input()
