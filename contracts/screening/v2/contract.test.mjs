@@ -254,15 +254,36 @@ function recordInferenceStep(
 
 function validateRetryPrecondition(step, state, name) {
   if (step.retryReason === 'CorrectableGuardrailRejection') {
-    const priorSteps = state.priorStepsByOp.get(step.operationId) ?? []
-    const hadOwnRejection = priorSteps.some(
-      candidate => candidate.outcome === 'CorrectableRejection',
-    )
     assert.ok(
-      hadOwnRejection || state.seenCorrectableOutputRejection,
-      `${name}: CorrectableGuardrailRejection retry requires a preceding rejection`,
+      state.pendingRejectedOutputOps.delete(step.operationId),
+      `${name}: CorrectableGuardrailRejection retry requires a preceding rejection for this operation`,
     )
-    state.seenCorrectableOutputRejection = false
+  }
+}
+
+function recordCandidateState(step, state) {
+  if (step.outcome === 'Succeeded') {
+    state.pendingCandidateOpId = step.operationId
+  } else if (step.outcome === 'CorrectableRejection') {
+    state.pendingRejectedOutputOps.add(step.operationId)
+  }
+}
+
+function recordScreeningOutcome(step, state, name) {
+  state.counts.initialScreenings += 1
+  if (step.screeningStage === 'AutonomousOutput') {
+    if (step.outcome === 'CorrectableRejection') {
+      assert.ok(
+        state.pendingCandidateOpId !== null,
+        `${name}: AutonomousOutput rejection requires a preceding succeeded inference step`,
+      )
+      state.pendingRejectedOutputOps.add(state.pendingCandidateOpId)
+      state.pendingCandidateOpId = null
+    } else if (step.outcome === 'Passed') {
+      state.pendingCandidateOpId = null
+    }
+  } else if (step.outcome === 'CorrectableRejection') {
+    state.pendingRejectedOutputOps.add(step.operationId)
   }
 }
 
@@ -290,11 +311,9 @@ function processStep(step, state, proposalLimits, ledger, steps, name) {
       state.seenFirstDispatchOps,
       name,
     )
+    recordCandidateState(step, state)
   } else if (step.stepKind === 'InitialScreening') {
-    state.counts.initialScreenings += 1
-    if (step.screeningStage === 'AutonomousOutput' && step.outcome === 'CorrectableRejection') {
-      state.seenCorrectableOutputRejection = true
-    }
+    recordScreeningOutcome(step, state, name)
   } else if (step.stepKind === 'ScopedToolCall') {
     state.counts.scopedTools += 1
   } else if (step.stepKind === 'VisionInspection') {
@@ -306,6 +325,7 @@ function processStep(step, state, proposalLimits, ledger, steps, name) {
     )
     checkRetryStep(step, state.ledgerByAttemptId, state.seenAttemptIds, state.priorStepsByOp, name)
     validateRetryPrecondition(step, state, name)
+    recordCandidateState(step, state)
     if (step.retryBudgetSlotUsed) state.spentRetrySlots += 1
   }
 
@@ -323,9 +343,10 @@ function countSteps(scenario, proposalLimits) {
   const state = {
     firstTerminalBlockerSeq: null,
     ledgerByAttemptId: indexLedgerAttempts(ledger, name),
+    pendingCandidateOpId: null,
+    pendingRejectedOutputOps: new Set(),
     priorStepsByOp: new Map(),
     seenAttemptIds: new Set(),
-    seenCorrectableOutputRejection: false,
     seenFirstDispatchOps: new Set(),
     spentRetrySlots: 0,
     counts: {
@@ -1355,4 +1376,168 @@ test('accepts RateLimited retry history, all Unavailable screening outcomes, and
     () => checkExecutionScenario(unrejectedSecondRepair, limits),
     /CorrectableGuardrailRejection retry requires a preceding rejection/,
   )
+})
+
+test('binds output rejections to their candidate operationId so B cannot consume A rejection', () => {
+  const limits = conformance.profileProposal.proposedOrdinaryLimits
+  const opA = '90000000-0000-4000-8000-000000000312'
+  const opB = '90000000-0000-4000-8000-000000000319'
+  const rejectBOp = '90000000-0000-4000-8000-000000000314'
+  const repairAttemptA = '80000000-0000-4000-8000-000000000301'
+  const repairAttemptB = '80000000-0000-4000-8000-000000000399'
+
+  const base = structuredClone(
+    conformance.scenarios.find(s => s.name === 'correctableRepairAndOutputPass'),
+  )
+  base.ledger.extraAttempts = [
+    {
+      attemptId: repairAttemptB,
+      operationId: opB,
+      origin: 'Mastra',
+      reason: 'CorrectableGuardrailRejection',
+    },
+  ]
+  base.steps.splice(
+    3,
+    1,
+    {
+      deliveryNumber: 1,
+      operationId: opB,
+      outcome: 'Succeeded',
+      retryBudgetSlotUsed: false,
+      sequence: 4,
+      stepKind: 'InferenceStep',
+    },
+    {
+      deliveryNumber: 1,
+      operationId: opB,
+      outcome: 'Succeeded',
+      retryAttemptId: repairAttemptB,
+      retryBudgetSlotUsed: true,
+      retryOrigin: 'Mastra',
+      retryReason: 'CorrectableGuardrailRejection',
+      sequence: 5,
+      stepKind: 'ExtraInferenceAttempt',
+    },
+  )
+  base.steps.at(-1).sequence = 6
+  base.projection.accounting.ordinaryStepsUsed = 2
+  base.projection.activities.splice(
+    3,
+    1,
+    {
+      activityKind: 'InferenceStep',
+      durationMs: 400,
+      origin: 'Application',
+      sequence: 4,
+      status: 'Succeeded',
+      stepNumber: 2,
+    },
+    {
+      activityKind: 'RetryAttempt',
+      attemptId: repairAttemptB,
+      attemptNumber: 1,
+      origin: 'Mastra',
+      reason: 'CorrectableGuardrailRejection',
+      sequence: 5,
+      status: 'Succeeded',
+    },
+  )
+  base.projection.activities.at(-1).sequence = 6
+  assert.throws(
+    () => checkExecutionScenario(base, limits),
+    /CorrectableGuardrailRejection retry requires a preceding rejection for this operation/,
+  )
+
+  const bothRejected = structuredClone(base)
+  bothRejected.ledger.extraAttempts.unshift({
+    attemptId: repairAttemptA,
+    operationId: opA,
+    origin: 'Mastra',
+    reason: 'CorrectableGuardrailRejection',
+  })
+  bothRejected.screeningChecks[2].target.candidateRevision = 3
+  bothRejected.screeningChecks.splice(2, 0, {
+    ...structuredClone(bothRejected.screeningChecks[1]),
+    operationId: rejectBOp,
+    target: {
+      ...structuredClone(bothRejected.screeningChecks[1].target),
+      candidateRevision: 2,
+    },
+  })
+  bothRejected.steps.splice(
+    4,
+    1,
+    {
+      deliveryNumber: 1,
+      operationId: rejectBOp,
+      outcome: 'CorrectableRejection',
+      retryBudgetSlotUsed: false,
+      screeningStage: 'AutonomousOutput',
+      sequence: 5,
+      stepKind: 'InitialScreening',
+    },
+    {
+      deliveryNumber: 1,
+      operationId: opA,
+      outcome: 'Succeeded',
+      retryAttemptId: repairAttemptA,
+      retryBudgetSlotUsed: true,
+      retryOrigin: 'Mastra',
+      retryReason: 'CorrectableGuardrailRejection',
+      sequence: 6,
+      stepKind: 'ExtraInferenceAttempt',
+    },
+    {
+      deliveryNumber: 1,
+      operationId: opB,
+      outcome: 'Succeeded',
+      retryAttemptId: repairAttemptB,
+      retryBudgetSlotUsed: true,
+      retryOrigin: 'Mastra',
+      retryReason: 'CorrectableGuardrailRejection',
+      sequence: 7,
+      stepKind: 'ExtraInferenceAttempt',
+    },
+  )
+  bothRejected.steps.at(-1).sequence = 8
+  bothRejected.projection.screeningSummary.find(
+    summary => summary.stage === 'AutonomousOutput',
+  ).attemptCount = 3
+  bothRejected.projection.accounting.initialScreeningsUsed = 4
+  bothRejected.projection.accounting.sharedExtraAttemptsUsed = 2
+  bothRejected.projection.accounting.sharedExtraAttemptsRemaining = 0
+  bothRejected.projection.activities.splice(
+    4,
+    1,
+    {
+      activityKind: 'Screening',
+      attemptNumber: 1,
+      durationMs: 130,
+      origin: 'Guardrail',
+      sequence: 5,
+      stage: 'AutonomousOutput',
+      verdict: 'CorrectableRejection',
+    },
+    {
+      activityKind: 'RetryAttempt',
+      attemptId: repairAttemptA,
+      attemptNumber: 1,
+      origin: 'Mastra',
+      reason: 'CorrectableGuardrailRejection',
+      sequence: 6,
+      status: 'Succeeded',
+    },
+    {
+      activityKind: 'RetryAttempt',
+      attemptId: repairAttemptB,
+      attemptNumber: 2,
+      origin: 'Mastra',
+      reason: 'CorrectableGuardrailRejection',
+      sequence: 7,
+      status: 'Succeeded',
+    },
+  )
+  bothRejected.projection.activities.at(-1).sequence = 8
+  checkExecutionScenario(bothRejected, limits)
 })
