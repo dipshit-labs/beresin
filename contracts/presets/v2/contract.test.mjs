@@ -189,6 +189,18 @@ test('preserves policy overrides, blocks auto-publish, excludes private records,
     }
     assert.equal(validateCopiedServiceResult(mutated), false, `Expected rejection: ${item.name}`)
   }
+  const crossedCopyMode = structuredClone(valid)
+  crossedCopyMode.provenance.copyMode = 'apply_preset'
+  assert.equal(validateCopiedServiceResult(crossedCopyMode), false)
+
+  const crossedSourceKind = structuredClone(valid)
+  crossedSourceKind.provenance.source.sourceKind = 'preset'
+  assert.equal(validateCopiedServiceResult(crossedSourceKind), false)
+
+  const validPresetCopy = structuredClone(valid)
+  validPresetCopy.provenance.copyMode = 'apply_preset'
+  validPresetCopy.provenance.source.sourceKind = 'preset'
+  assert.equal(validateCopiedServiceResult(validPresetCopy), true)
 
   for (const item of fixtures.invalidPresetFormOptions) {
     assert.equal(validatePresetFormOption(item.option), false, `Expected rejection: ${item.name}`)
