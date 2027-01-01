@@ -141,7 +141,7 @@ function checkAcceptDependencies(byId, acceptSet, rejectSet) {
       return { code: 'conflicting_group_decision', ok: false }
     }
     for (const depId of byId.get(id).changeGroup.dependsOn) {
-      if (rejectSet.has(depId)) {
+      if (rejectSet.has(depId) || byId.get(depId).status === 'Rejected') {
         return { code: 'conflicting_group_decision', ok: false }
       }
       if (!acceptSet.has(depId) && byId.get(depId).status !== 'Accepted') {
@@ -157,6 +157,9 @@ function sameDraftBasis(a, b) {
 }
 
 function evaluateDecision(batch, currentDraftBasis, request) {
+  if (request.batchId !== batch.batchId) {
+    return { code: 'invalid_change_group_reference', ok: false }
+  }
   if (
     !sameDraftBasis(request.expectedDraftBasis, currentDraftBasis) ||
     !sameDraftBasis(batch.basedOnDraftBasis, currentDraftBasis)
@@ -196,18 +199,19 @@ function evaluateSummaryEligibility(summary, snapshot) {
   const referencedSources = [
     ...summary.preservedCitations.map(citation => citation.source),
     ...summary.currentContextBinding.selectedSources,
+    ...summary.currentContextBinding.instructionRefs,
   ]
   const compactedTurnIds = new Set(summary.compactedTurnIds)
   for (const turn of snapshot.turns) {
     if (!compactedTurnIds.has(turn.turnId)) continue
     referencedSources.push(...turn.citations.map(citation => citation.source))
   }
+  const { selectedSources, instructionRefs } = snapshot.currentContextBinding
   for (const sourceRef of referencedSources) {
     const access = checkSourceAccess(snapshot, sourceRef)
     if (!access.ok) return access
-    const stillSelected = snapshot.currentContextBinding.selectedSources.some(ref =>
-      sameSourceRef(ref, sourceRef),
-    )
+    const matches = ref => sameSourceRef(ref, sourceRef)
+    const stillSelected = selectedSources.some(matches) || instructionRefs.some(matches)
     if (!stillSelected) {
       return {
         code: sourceRef.kind === 'InternalNote' ? 'internal_note_not_selected' : 'context_changed',
@@ -426,6 +430,68 @@ test('problem payloads conform to bundled HTTP v2 Problem schema and declared er
       `${item.name}: undeclared ErrorCode ${item.problem.code}`,
     )
   }
+})
+
+test('a referenced instruction must remain selected and authorized for summary reuse', () => {
+  const snapshot = structuredClone(conformance.valid.conversationSnapshot)
+  const summary = snapshot.activeSummary
+  const source = {
+    id: '66666666-6666-4666-8666-666666666699',
+    kind: 'DesignerInstruction',
+    revision: 1,
+  }
+  const entry = {
+    selectedByDesigner: true,
+    selectionState: 'selected',
+    source,
+    visibility: 'private_owner_only',
+  }
+  snapshot.availableSources.push(entry)
+  snapshot.currentContextBinding.instructionRefs.push(source)
+  summary.currentContextBinding.instructionRefs.push(source)
+  summary.preservedCitations.push({ locator: { kind: 'Field', pointer: '/body' }, source })
+  assertValid('GetConversationResponse', snapshot, 'instruction-only selection')
+  assert.deepEqual(evaluateSummaryEligibility(summary, snapshot), { ok: true })
+
+  summary.preservedCitations.pop()
+  snapshot.currentContextBinding.instructionRefs.pop()
+  assert.equal(evaluateSummaryEligibility(summary, snapshot).code, 'context_changed')
+  entry.selectionState = 'revoked'
+  entry.selectedByDesigner = false
+  assertValid('GetConversationResponse', snapshot, 'revoked instruction')
+  assert.equal(evaluateSummaryEligibility(summary, snapshot).code, 'source_access_denied')
+})
+
+test('decisions must name the supplied batch and cannot depend on rejected groups', () => {
+  const { conversationSnapshot, partialBatchDecisionRequest } = conformance.valid
+  const batch = conversationSnapshot.editBatches[0]
+  const basis = batch.basedOnDraftBasis
+  const [parent, dependent] = partialBatchDecisionRequest.acceptGroupIds
+  const wrongBatch = {
+    ...partialBatchDecisionRequest,
+    batchId: 'dddddddd-dddd-4ddd-8ddd-dddddddddd99',
+  }
+  assertValid('DecideProposedEditGroupsRequest', wrongBatch, 'different batch')
+  assert.equal(evaluateDecision(batch, basis, wrongBatch).code, 'invalid_change_group_reference')
+
+  const rejectParent = {
+    ...partialBatchDecisionRequest,
+    acceptGroupIds: [],
+    rejectGroupIds: [parent],
+  }
+  const acceptDependent = {
+    ...partialBatchDecisionRequest,
+    acceptGroupIds: [dependent],
+    idempotencyKey: '12345678-1234-4123-8123-123456789009',
+    rejectGroupIds: [],
+  }
+  assert.equal(
+    evaluateDecision(batch, basis, acceptDependent).code,
+    'incomplete_dependency_closure',
+  )
+  assert.deepEqual(evaluateDecision(batch, basis, rejectParent), { ok: true })
+  const updated = applyGroupStatuses(batch, { [parent]: 'Rejected' })
+  assert.equal(evaluateDecision(updated, basis, acceptDependent).code, 'conflicting_group_decision')
 })
 
 test('semantic rejections catch partial dependent choice, conflicts, cycles, stale drafts, and unauthorized sources', () => {
