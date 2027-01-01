@@ -122,21 +122,7 @@
       }
     },
     "ProposalVersionRef": {
-      "type": "object",
-      "description": "Immutable reference to the accepted Proposal Version from #195.",
-      "additionalProperties": false,
-      "required": ["proposalId", "proposalVersionId", "version"],
-      "properties": {
-        "proposalId": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-        },
-        "proposalVersionId": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-        },
-        "version": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
-        }
-      }
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/ProposalVersionRef"
     },
     "AgreementDateRange": {
       "type": "object",
@@ -152,97 +138,10 @@
       }
     },
     "InitialMilestone": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["id", "label", "position", "status"],
-      "properties": {
-        "id": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-        },
-        "label": {
-          "$ref": "#/$defs/DisplayName"
-        },
-        "position": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
-        },
-        "status": {
-          "type": "string",
-          "const": "Pending"
-        }
-      }
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/InitialMilestone"
     },
     "ProjectIdentityBasis": {
-      "type": "object",
-      "description": "Initial server and Designer Project identity basis established on Proposal acceptance (#195). Client views omit workspaceId, policy refs, hold, capacity, workSchedule, internalNotes, Draft, and analysis.",
-      "additionalProperties": false,
-      "required": [
-        "projectId",
-        "agreementId",
-        "commissionId",
-        "workspaceId",
-        "clientAccountId",
-        "proposalVersion",
-        "status",
-        "createdAt",
-        "agreementDates",
-        "convertedFromHoldId",
-        "includedRevisionCount",
-        "usedRevisions",
-        "milestones",
-        "currentTerms"
-      ],
-      "properties": {
-        "projectId": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-        },
-        "agreementId": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-        },
-        "commissionId": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-        },
-        "workspaceId": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-        },
-        "clientAccountId": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
-        },
-        "proposalVersion": {
-          "$ref": "#/$defs/ProposalVersionRef"
-        },
-        "status": {
-          "type": "string",
-          "const": "To Do"
-        },
-        "createdAt": {
-          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
-        },
-        "agreementDates": {
-          "oneOf": [{ "$ref": "#/$defs/AgreementDateRange" }, { "type": "null" }]
-        },
-        "convertedFromHoldId": {
-          "oneOf": [
-            { "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id" },
-            { "type": "null" }
-          ]
-        },
-        "includedRevisionCount": {
-          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/IncludedRevisionCount"
-        },
-        "usedRevisions": {
-          "type": "integer",
-          "const": 0
-        },
-        "milestones": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/InitialMilestone"
-          }
-        },
-        "currentTerms": {
-          "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
-        }
-      }
+      "$ref": "https://schemas.beresin.example/agreement/v2/agreement.schema.json#/$defs/ProjectIdentityBasis"
     },
     "WorkVersionRef": {
       "type": "object",

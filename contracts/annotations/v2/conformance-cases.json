@@ -1,7 +1,7 @@
 {
   "schemaCases": [
     {
-      "name": "Valid initial #195 ProjectIdentityBasis with null hold and dates",
+      "name": "Valid dated #195 ProjectIdentityBasis with a converted Hold",
       "def": "ProjectIdentityBasis",
       "valid": true,
       "value": {
@@ -11,8 +11,10 @@
         "workspaceId": "01960a01-0000-7000-8000-000000000004",
         "clientAccountId": "01960a01-0000-7000-8000-000000000005",
         "proposalVersion": {
+          "kind": "ProposalVersion",
           "proposalId": "01960a01-0000-7000-8000-000000000006",
           "proposalVersionId": "01960a01-0000-7000-8000-000000000007",
+          "commissionId": "01960a01-0000-7000-8000-000000000003",
           "version": 1
         },
         "status": "To Do",
@@ -40,6 +42,33 @@
         ],
         "currentTerms": {
           "proposalVersionId": "01960a01-0000-7000-8000-000000000007",
+          "offerTerms": {
+            "scope": "Editorial illustration set.",
+            "deliverables": ["Layered artwork"],
+            "milestones": [
+              { "label": "Rough concept", "sortOrder": 1 },
+              { "label": "Final artwork", "sortOrder": 2 }
+            ],
+            "includedRevisionCount": 2,
+            "extraRevisionPrice": { "currency": "IDR", "amount": 250000 },
+            "offeredUsageRights": "Editorial and digital campaign use by commissioning Client.",
+            "usageRightsTerms": "Editorial and digital campaign use.",
+            "usageRightsDisclosure": {
+              "differsFromIntendedUse": false,
+              "intendedUse": "Editorial and digital campaign use by commissioning Client.",
+              "offeredUsageRights": "Editorial and digital campaign use by commissioning Client.",
+              "clientNotice": null,
+              "requiresSeparateClientCheckbox": false
+            },
+            "schedule": {
+              "kind": "dated",
+              "startDate": "2026-09-02",
+              "deliveryDate": "2026-09-12",
+              "estimatedTurnaroundWorkingDays": 7
+            },
+            "lineItemDetailVisibility": "total_only",
+            "validityHours": 72
+          },
           "commissionId": "01960a01-0000-7000-8000-000000000003",
           "serviceId": "01960a01-0000-7000-8000-000000000011",
           "serviceRevision": 2,
@@ -110,76 +139,6 @@
                   ]
                 }
               ]
-            }
-          },
-          "offeredTotal": {
-            "currency": "IDR",
-            "amount": 1800000
-          },
-          "baseEstimatedTurnaroundWorkingDays": 5,
-          "totalEstimatedTurnaroundWorkingDays": 7
-        }
-      }
-    },
-    {
-      "name": "Reject ProjectIdentityBasis with nonzero initial usedRevisions",
-      "def": "ProjectIdentityBasis",
-      "valid": false,
-      "value": {
-        "projectId": "01960a01-0000-7000-8000-000000000001",
-        "agreementId": "01960a01-0000-7000-8000-000000000002",
-        "commissionId": "01960a01-0000-7000-8000-000000000003",
-        "workspaceId": "01960a01-0000-7000-8000-000000000004",
-        "clientAccountId": "01960a01-0000-7000-8000-000000000005",
-        "proposalVersion": {
-          "proposalId": "01960a01-0000-7000-8000-000000000006",
-          "proposalVersionId": "01960a01-0000-7000-8000-000000000007",
-          "version": 1
-        },
-        "status": "To Do",
-        "createdAt": "2026-09-01T08:00:00Z",
-        "agreementDates": null,
-        "convertedFromHoldId": null,
-        "includedRevisionCount": 2,
-        "usedRevisions": 1,
-        "milestones": [],
-        "currentTerms": {
-          "proposalVersionId": "01960a01-0000-7000-8000-000000000007",
-          "commissionId": "01960a01-0000-7000-8000-000000000003",
-          "serviceId": "01960a01-0000-7000-8000-000000000011",
-          "serviceRevision": 2,
-          "effectivePolicyRef": {
-            "kind": "ServicePolicy",
-            "id": "01960a01-0000-7000-8000-000000000011",
-            "revision": 2
-          },
-          "frozenAt": "2026-09-01T07:50:00Z",
-          "includedRevisionCount": 2,
-          "offeredUsageRights": "Editorial use.",
-          "resolvedTerms": {
-            "schemaVersion": 1,
-            "editor": "lexical",
-            "sourcePolicyRef": {
-              "kind": "ServicePolicy",
-              "id": "01960a01-0000-7000-8000-000000000011",
-              "revision": 2
-            },
-            "serviceRevision": 2,
-            "resolvedFieldValues": {
-              "serviceName": "Editorial Illustration Set",
-              "basePrice": "IDR 1,500,000",
-              "estimatedTurnaroundWorkingDays": "5 Working Days",
-              "includedRevisionCount": "2",
-              "publicDesignerName": "Laras Studio"
-            },
-            "renderedPlainText": "Includes 2 revisions.",
-            "root": {
-              "type": "root",
-              "version": 1,
-              "direction": "ltr",
-              "format": "",
-              "indent": 0,
-              "children": []
             }
           },
           "offeredTotal": {
