@@ -1,0 +1,1823 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/project/v2/project.schema.json",
+  "title": "Project lifecycle, review, manual Change Offers, and Final Delivery (v2 draft)",
+  "description": "Review draft schema for GitHub issue #198 under Module #80. Reuses the #195 ProjectIdentityBasis handoff and canonical v2 ID, Revision, Instant, Date, Money, QuoteCalculationRef, FrozenProposalTermsSnapshot, and PublicResolvedLexicalTermsDocument definitions.",
+  "$defs": {
+    "Id": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+    },
+    "Revision": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+    },
+    "NonnegativeInteger": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/NonnegativeInteger"
+    },
+    "Instant": {
+      "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+    },
+    "CalendarDate": {
+      "type": "string",
+      "format": "date",
+      "description": "Local calendar date in the Service Workspace IANA time zone."
+    },
+    "Money": {
+      "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/Money"
+    },
+    "IncludedRevisionCount": {
+      "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/IncludedRevisionCount"
+    },
+    "FrozenProposalTermsSnapshot": {
+      "$ref": "https://schemas.beresin.example/service-authoring/v2/service-authoring.schema.json#/$defs/FrozenProposalTermsSnapshot"
+    },
+    "PublicResolvedLexicalTermsDocument": {
+      "$ref": "https://schemas.beresin.example/service-authoring/v2/lexical-terms.schema.json#/$defs/PublicResolvedLexicalTermsDocument"
+    },
+    "QuoteCalculationRef": {
+      "description": "Immutable QuoteCalculation reference narrowed from messaging v2 CalculationRef.",
+      "allOf": [
+        {
+          "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/CalculationRef"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "QuoteCalculation"
+            }
+          }
+        }
+      ]
+    },
+    "NonBlankShortText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "\\S"
+    },
+    "NonBlankText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "pattern": "\\S"
+    },
+    "UsageRightsText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "NullableScopeText": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "AgreementDateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startDate", "deliveryDate"],
+      "description": "Current Agreement Dates promised to the Client in the Workspace IANA time zone. Both dates are inclusive; deliveryDate must be on or after startDate (checked by server domain validation).",
+      "properties": {
+        "startDate": {
+          "$ref": "#/$defs/CalendarDate"
+        },
+        "deliveryDate": {
+          "$ref": "#/$defs/CalendarDate"
+        }
+      }
+    },
+    "NullableAgreementDateRange": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgreementDateRange"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ProposalVersionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "proposalId", "proposalVersionId", "commissionId", "version"],
+      "description": "Exact upstream Proposal Version reference from #195 (contracts/agreement/v2/schemas/agreement.schema.json).",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "ProposalVersion"
+        },
+        "proposalId": {
+          "$ref": "#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "WorkVersionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "workVersionId", "version"],
+      "description": "Immutable reference to one published Work Version.",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workVersionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ProjectTermsRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "agreementId", "termsRevision"],
+      "description": "Immutable reference to one revision of Project terms. Revision 1 is the original AgreementSnapshot.",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "termsRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ProjectImageRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "workVersionId", "version", "fileId", "fileRevision"],
+      "description": "Immutable reference to one image file revision within a Work Version, for downstream Point Annotation and multi-file comparison.",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workVersionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Revision"
+        },
+        "fileId": {
+          "$ref": "#/$defs/Id"
+        },
+        "fileRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ReviewRequestRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "reviewRequestId", "workVersionId", "version"],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reviewRequestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workVersionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ChangeOfferRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "changeOfferId", "baseTermsRevision"],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "changeOfferId": {
+          "$ref": "#/$defs/Id"
+        },
+        "baseTermsRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "FeedbackRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feedbackId", "feedbackRevision"],
+      "description": "Fixed downstream feedback identity reference for extensions.",
+      "properties": {
+        "feedbackId": {
+          "$ref": "#/$defs/Id"
+        },
+        "feedbackRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ProjectStatus": {
+      "type": "string",
+      "enum": ["To Do", "In Progress", "In Review", "Completed"]
+    },
+    "DesignerEditableProjectStatus": {
+      "type": "string",
+      "enum": ["To Do", "In Progress", "In Review"],
+      "description": "Completed can only be reached through owning Client acceptance of the current Final Delivery."
+    },
+    "CommissionStatus": {
+      "type": "string",
+      "enum": ["Open", "Agreed", "Completed", "Closed"]
+    },
+    "MilestoneStatus": {
+      "type": "string",
+      "enum": ["Pending", "In Progress", "Done"]
+    },
+    "ReviewRequestStatus": {
+      "type": "string",
+      "enum": ["Pending", "Approved", "Changes Requested", "Replaced"]
+    },
+    "ChangeOfferStatus": {
+      "type": "string",
+      "enum": ["Pending", "Accepted", "Declined"]
+    },
+    "FinalDeliveryStatus": {
+      "type": "string",
+      "enum": ["Pending", "Returned", "Accepted"]
+    },
+    "CommentAuthorRole": {
+      "type": "string",
+      "enum": ["designer", "client"]
+    },
+    "AttachmentFileName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^(?=.*\\S)[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "AttachmentContentType": {
+      "type": "string",
+      "enum": ["image/png", "image/jpeg", "image/webp", "application/pdf"]
+    },
+    "UploadSizeBytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000
+    },
+    "InitialMilestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "position", "status"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankShortText"
+        },
+        "position": {
+          "$ref": "#/$defs/NonnegativeInteger"
+        },
+        "status": {
+          "type": "string",
+          "const": "Pending"
+        }
+      }
+    },
+    "Milestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "position", "status"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "$ref": "#/$defs/NonBlankShortText"
+        },
+        "position": {
+          "$ref": "#/$defs/NonnegativeInteger"
+        },
+        "status": {
+          "$ref": "#/$defs/MilestoneStatus"
+        }
+      }
+    },
+    "UpdateMilestoneStatusRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/MilestoneStatus"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ReorderMilestonesRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["milestoneIds"],
+      "properties": {
+        "milestoneIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ProjectFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "fileRevision", "fileName", "contentType", "sizeBytes"],
+      "description": "Private Project file metadata without storage keys, claim tokens, or signed URLs.",
+      "properties": {
+        "fileId": {
+          "$ref": "#/$defs/Id"
+        },
+        "fileRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "fileName": {
+          "$ref": "#/$defs/AttachmentFileName"
+        },
+        "contentType": {
+          "$ref": "#/$defs/AttachmentContentType"
+        },
+        "sizeBytes": {
+          "$ref": "#/$defs/UploadSizeBytes"
+        }
+      }
+    },
+    "ProjectFileList": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/ProjectFile"
+      }
+    },
+    "ProjectFileIdList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/Id"
+      }
+    },
+    "ReserveProjectUploadRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileName", "contentType", "sizeBytes"],
+      "properties": {
+        "fileName": {
+          "$ref": "#/$defs/AttachmentFileName"
+        },
+        "contentType": {
+          "$ref": "#/$defs/AttachmentContentType"
+        },
+        "sizeBytes": {
+          "$ref": "#/$defs/UploadSizeBytes"
+        }
+      }
+    },
+    "PresignedUpload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "url", "expiresAt", "headers"],
+      "properties": {
+        "fileId": {
+          "$ref": "#/$defs/Id"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ProjectUploadReservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["upload", "claimToken", "claimExpiresAt"],
+      "properties": {
+        "upload": {
+          "$ref": "#/$defs/PresignedUpload"
+        },
+        "claimToken": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claimExpiresAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      }
+    },
+    "ProjectFileDownload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "fileRevision", "url", "expiresAt"],
+      "properties": {
+        "fileId": {
+          "$ref": "#/$defs/Id"
+        },
+        "fileRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      }
+    },
+    "ProjectIdentityBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "convertedFromHoldId",
+        "includedRevisionCount",
+        "usedRevisions",
+        "milestones",
+        "currentTerms"
+      ],
+      "description": "Server and Designer initial Project identity basis handed off atomically from #195 Proposal acceptance.",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "#/$defs/Id"
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "type": "string",
+          "const": "To Do"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "convertedFromHoldId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "type": "integer",
+          "const": 0
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InitialMilestone"
+          }
+        },
+        "currentTerms": {
+          "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+        }
+      },
+      "if": {
+        "properties": {
+          "agreementDates": {
+            "type": "null"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "convertedFromHoldId": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "ClientTermsSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposalVersionId",
+        "commissionId",
+        "serviceId",
+        "serviceRevision",
+        "frozenAt",
+        "includedRevisionCount",
+        "offeredUsageRights",
+        "resolvedTerms",
+        "offeredTotal",
+        "baseEstimatedTurnaroundWorkingDays",
+        "totalEstimatedTurnaroundWorkingDays"
+      ],
+      "description": "Client-safe projection of FrozenProposalTermsSnapshot omitting effectivePolicyRef and resolvedTerms.sourcePolicyRef.",
+      "properties": {
+        "proposalVersionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "serviceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "frozenAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "$ref": "#/$defs/UsageRightsText"
+        },
+        "resolvedTerms": {
+          "$ref": "#/$defs/PublicResolvedLexicalTermsDocument"
+        },
+        "offeredTotal": {
+          "$ref": "#/$defs/Money"
+        },
+        "baseEstimatedTurnaroundWorkingDays": {
+          "$ref": "#/$defs/Revision"
+        },
+        "totalEstimatedTurnaroundWorkingDays": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "TermsHistoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "source",
+        "changeOfferId",
+        "recordedAt",
+        "offeredTotal",
+        "scope",
+        "agreementDates",
+        "includedRevisionCount",
+        "offeredUsageRights"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/ProjectTermsRef"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["agreement", "change_offer"]
+        },
+        "changeOfferId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "offeredTotal": {
+          "$ref": "#/$defs/Money"
+        },
+        "scope": {
+          "$ref": "#/$defs/NullableScopeText"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "$ref": "#/$defs/UsageRightsText"
+        }
+      },
+      "if": {
+        "properties": {
+          "source": {
+            "const": "agreement"
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "termsRevision": {
+                "type": "integer",
+                "const": 1
+              }
+            }
+          },
+          "changeOfferId": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "object",
+            "properties": {
+              "termsRevision": {
+                "type": "integer",
+                "minimum": 2
+              }
+            }
+          },
+          "changeOfferId": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      }
+    },
+    "DesignerAgreementSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "agreedAt",
+        "agreementDates",
+        "scope",
+        "terms"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "#/$defs/Id"
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "agreedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "scope": {
+          "$ref": "#/$defs/NullableScopeText"
+        },
+        "terms": {
+          "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+        }
+      }
+    },
+    "ClientAgreementSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "clientAccountId",
+        "proposalVersion",
+        "agreedAt",
+        "agreementDates",
+        "scope",
+        "terms"
+      ],
+      "description": "Immutable Client-facing Agreement snapshot omitting private workspaceId and policy refs.",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "#/$defs/Id"
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "agreedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "scope": {
+          "$ref": "#/$defs/NullableScopeText"
+        },
+        "terms": {
+          "$ref": "#/$defs/ClientTermsSnapshot"
+        }
+      }
+    },
+    "CreateWorkVersionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["note"],
+          "properties": {
+            "note": {
+              "$ref": "#/$defs/NonBlankText"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["fileIds"],
+          "properties": {
+            "fileIds": {
+              "$ref": "#/$defs/ProjectFileIdList"
+            }
+          }
+        }
+      ],
+      "properties": {
+        "note": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "fileIds": {
+          "$ref": "#/$defs/ProjectFileIdList"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "CreateWorkVersionCommentRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body"],
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "WorkVersionComment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commentId", "ref", "authorRole", "body", "createdAt"],
+      "properties": {
+        "commentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ref": {
+          "$ref": "#/$defs/WorkVersionRef"
+        },
+        "authorRole": {
+          "$ref": "#/$defs/CommentAuthorRole"
+        },
+        "body": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      }
+    },
+    "CreateReviewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ReplaceReviewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targetWorkVersionId", "targetVersion"],
+      "properties": {
+        "targetWorkVersionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "targetVersion": {
+          "$ref": "#/$defs/Revision"
+        },
+        "reason": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "DecideReviewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "note"],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": ["approve", "requestChanges"]
+        },
+        "note": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "expectedVersion": {
+          "$ref": "#/$defs/Revision"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ReviewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewRequestId", "ref", "status", "requestedAt", "consumesRevision"],
+      "properties": {
+        "reviewRequestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ref": {
+          "$ref": "#/$defs/WorkVersionRef"
+        },
+        "status": {
+          "$ref": "#/$defs/ReviewRequestStatus"
+        },
+        "requestedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "decidedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "decisionNote": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "replacedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "replacedByReviewRequestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "consumesRevision": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Pending"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "consumesRevision": {
+                "const": false
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["decidedAt"]
+                },
+                {
+                  "required": ["decisionNote"]
+                },
+                {
+                  "required": ["replacedAt"]
+                },
+                {
+                  "required": ["replacedByReviewRequestId"]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Approved"
+              }
+            }
+          },
+          "then": {
+            "required": ["decidedAt", "decisionNote"],
+            "properties": {
+              "consumesRevision": {
+                "const": false
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["replacedAt"]
+                },
+                {
+                  "required": ["replacedByReviewRequestId"]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Changes Requested"
+              }
+            }
+          },
+          "then": {
+            "required": ["decidedAt", "decisionNote"],
+            "properties": {
+              "consumesRevision": {
+                "const": true
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["replacedAt"]
+                },
+                {
+                  "required": ["replacedByReviewRequestId"]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Replaced"
+              }
+            }
+          },
+          "then": {
+            "required": ["replacedAt", "replacedByReviewRequestId"],
+            "properties": {
+              "consumesRevision": {
+                "const": false
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["decidedAt"]
+                },
+                {
+                  "required": ["decisionNote"]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "WorkVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workVersionId",
+        "projectId",
+        "version",
+        "createdAt",
+        "files",
+        "comments",
+        "reviews"
+      ],
+      "properties": {
+        "workVersionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "version": {
+          "$ref": "#/$defs/Revision"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "note": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "files": {
+          "$ref": "#/$defs/ProjectFileList"
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkVersionComment"
+          }
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewRequest"
+          }
+        }
+      }
+    },
+    "ChangeOfferProposedTerms": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "Proposed changes relative to current Project terms at baseTermsRevision. Omitted fields retain their current values.",
+      "properties": {
+        "offeredTotal": {
+          "$ref": "#/$defs/Money"
+        },
+        "scope": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "offeredUsageRights": {
+          "$ref": "#/$defs/UsageRightsText"
+        },
+        "quoteRef": {
+          "$ref": "#/$defs/QuoteCalculationRef"
+        }
+      }
+    },
+    "SendChangeOfferRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseTermsRevision", "proposedTerms"],
+      "properties": {
+        "baseTermsRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "proposedTerms": {
+          "$ref": "#/$defs/ChangeOfferProposedTerms"
+        },
+        "note": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "DecideChangeOfferRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision"],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": ["accept", "decline"]
+        },
+        "expectedTermsRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ChangeOffer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changeOfferId", "ref", "status", "proposedTerms", "sentAt"],
+      "properties": {
+        "changeOfferId": {
+          "$ref": "#/$defs/Id"
+        },
+        "ref": {
+          "$ref": "#/$defs/ChangeOfferRef"
+        },
+        "status": {
+          "$ref": "#/$defs/ChangeOfferStatus"
+        },
+        "proposedTerms": {
+          "$ref": "#/$defs/ChangeOfferProposedTerms"
+        },
+        "note": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "sentAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "decidedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "appliedTermsRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Pending"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["decidedAt"]
+                },
+                {
+                  "required": ["appliedTermsRevision"]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Declined"
+              }
+            }
+          },
+          "then": {
+            "required": ["decidedAt"],
+            "not": {
+              "required": ["appliedTermsRevision"]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Accepted"
+              }
+            }
+          },
+          "then": {
+            "required": ["decidedAt", "appliedTermsRevision"]
+          }
+        }
+      ]
+    },
+    "SubmitFinalDeliveryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileIds"],
+      "properties": {
+        "fileIds": {
+          "$ref": "#/$defs/ProjectFileIdList"
+        },
+        "note": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ReturnFinalDeliveryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deliveryId", "note"],
+      "properties": {
+        "deliveryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "note": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "AcceptFinalDeliveryRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deliveryId"],
+      "properties": {
+        "deliveryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "FinalDelivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deliveryId", "projectId", "deliveryNumber", "status", "files", "submittedAt"],
+      "properties": {
+        "deliveryId": {
+          "$ref": "#/$defs/Id"
+        },
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "deliveryNumber": {
+          "$ref": "#/$defs/Revision"
+        },
+        "status": {
+          "$ref": "#/$defs/FinalDeliveryStatus"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/ProjectFile"
+          }
+        },
+        "note": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "submittedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "returnedAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "returnNote": {
+          "$ref": "#/$defs/NonBlankText"
+        },
+        "acceptedAt": {
+          "$ref": "#/$defs/Instant"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Pending"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["returnedAt"]
+                },
+                {
+                  "required": ["returnNote"]
+                },
+                {
+                  "required": ["acceptedAt"]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Returned"
+              }
+            }
+          },
+          "then": {
+            "required": ["returnedAt", "returnNote"],
+            "not": {
+              "required": ["acceptedAt"]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "Accepted"
+              }
+            }
+          },
+          "then": {
+            "required": ["acceptedAt"],
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["returnedAt"]
+                },
+                {
+                  "required": ["returnNote"]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "UpdateProjectStatusRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/DesignerEditableProjectStatus"
+        },
+        "expectedProjectRevision": {
+          "$ref": "#/$defs/Revision"
+        }
+      }
+    },
+    "ProjectTrackerEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "commissionId",
+        "agreementId",
+        "serviceTitle",
+        "clientName",
+        "status",
+        "agreementDates",
+        "projectRevision",
+        "hasPendingReview",
+        "hasPendingChangeOffer",
+        "hasPendingFinalDelivery"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "serviceTitle": {
+          "$ref": "#/$defs/NonBlankShortText"
+        },
+        "clientName": {
+          "$ref": "#/$defs/NonBlankShortText"
+        },
+        "status": {
+          "$ref": "#/$defs/ProjectStatus"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "projectRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "hasPendingReview": {
+          "type": "boolean"
+        },
+        "hasPendingChangeOffer": {
+          "type": "boolean"
+        },
+        "hasPendingFinalDelivery": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ProjectTracker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projects"],
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectTrackerEntry"
+          }
+        }
+      }
+    },
+    "DesignerProjectView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "workspaceId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "scope",
+        "convertedFromHoldId",
+        "termsRevision",
+        "termsRef",
+        "currentTerms",
+        "termsHistory",
+        "includedRevisionCount",
+        "usedRevisions",
+        "revisionLimitReached",
+        "projectRevision",
+        "milestones",
+        "workVersions",
+        "changeOffers",
+        "finalDeliveryHistory"
+      ],
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "#/$defs/Id"
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "$ref": "#/$defs/ProjectStatus"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "scope": {
+          "$ref": "#/$defs/NullableScopeText"
+        },
+        "convertedFromHoldId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "termsRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "termsRef": {
+          "$ref": "#/$defs/ProjectTermsRef"
+        },
+        "currentTerms": {
+          "$ref": "#/$defs/FrozenProposalTermsSnapshot"
+        },
+        "termsHistory": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/TermsHistoryEntry"
+          }
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "$ref": "#/$defs/NonnegativeInteger"
+        },
+        "revisionLimitReached": {
+          "type": "boolean"
+        },
+        "projectRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Milestone"
+          }
+        },
+        "workVersions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkVersion"
+          }
+        },
+        "changeOffers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangeOffer"
+          }
+        },
+        "finalDelivery": {
+          "$ref": "#/$defs/FinalDelivery"
+        },
+        "finalDeliveryHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FinalDelivery"
+          }
+        }
+      }
+    },
+    "ClientProjectView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projectId",
+        "agreementId",
+        "commissionId",
+        "clientAccountId",
+        "proposalVersion",
+        "status",
+        "createdAt",
+        "agreementDates",
+        "scope",
+        "termsRevision",
+        "termsRef",
+        "currentTerms",
+        "termsHistory",
+        "includedRevisionCount",
+        "usedRevisions",
+        "revisionLimitReached",
+        "projectRevision",
+        "milestones",
+        "workVersions",
+        "changeOffers",
+        "finalDeliveryHistory"
+      ],
+      "description": "Client-safe Project projection. Omits workspaceId, convertedFromHoldId, policy refs, capacity, workSchedule, internalNotes, draft, and analysis.",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/Id"
+        },
+        "agreementId": {
+          "$ref": "#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "clientAccountId": {
+          "$ref": "#/$defs/Id"
+        },
+        "proposalVersion": {
+          "$ref": "#/$defs/ProposalVersionRef"
+        },
+        "status": {
+          "$ref": "#/$defs/ProjectStatus"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Instant"
+        },
+        "agreementDates": {
+          "$ref": "#/$defs/NullableAgreementDateRange"
+        },
+        "scope": {
+          "$ref": "#/$defs/NullableScopeText"
+        },
+        "termsRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "termsRef": {
+          "$ref": "#/$defs/ProjectTermsRef"
+        },
+        "currentTerms": {
+          "$ref": "#/$defs/ClientTermsSnapshot"
+        },
+        "termsHistory": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/TermsHistoryEntry"
+          }
+        },
+        "includedRevisionCount": {
+          "$ref": "#/$defs/IncludedRevisionCount"
+        },
+        "usedRevisions": {
+          "$ref": "#/$defs/NonnegativeInteger"
+        },
+        "revisionLimitReached": {
+          "type": "boolean"
+        },
+        "projectRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Milestone"
+          }
+        },
+        "workVersions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkVersion"
+          }
+        },
+        "changeOffers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangeOffer"
+          }
+        },
+        "finalDelivery": {
+          "$ref": "#/$defs/FinalDelivery"
+        },
+        "finalDeliveryHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FinalDelivery"
+          }
+        }
+      }
+    },
+    "ClientFinalDeliveryAcceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "commissionStatus"],
+      "properties": {
+        "project": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/ClientProjectView"
+            },
+            {
+              "type": "object",
+              "required": ["finalDelivery"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "Completed"
+                },
+                "finalDelivery": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "Accepted"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "commissionStatus": {
+          "type": "string",
+          "const": "Completed"
+        }
+      }
+    },
+    "ProjectProblemCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "unauthorized",
+        "forbidden",
+        "not_found",
+        "project_completed",
+        "stale_project_revision",
+        "invalid_milestone_order",
+        "invalid_file_upload",
+        "review_already_pending",
+        "review_not_pending",
+        "review_replaced",
+        "change_offer_pending",
+        "change_offer_not_pending",
+        "stale_terms_revision",
+        "final_delivery_pending",
+        "final_delivery_not_current",
+        "invalid_field",
+        "storage_unavailable"
+      ]
+    },
+    "ProjectProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "format": "uri-reference"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "code": {
+          "$ref": "#/$defs/ProjectProblemCode"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "message"],
+            "properties": {
+              "pointer": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
