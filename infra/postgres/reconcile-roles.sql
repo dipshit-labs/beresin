@@ -60,6 +60,10 @@ SELECT to_regclass('public.workspace_calendar_items') IS NOT NULL AS has_workspa
 \if :has_workspace_calendar_items
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.workspace_calendar_items FROM beresin_api;
 \endif
+SELECT to_regclass('public.workspace_slug_aliases') IS NOT NULL AS has_workspace_slug_aliases \gset
+\if :has_workspace_slug_aliases
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.workspace_slug_aliases FROM beresin_api;
+\endif
 GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
 GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
 

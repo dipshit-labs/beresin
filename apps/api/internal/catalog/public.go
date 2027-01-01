@@ -34,6 +34,9 @@ type PublicServiceList struct {
 
 // PublicService matches contracts/http/v1/schemas/catalog.yaml#/PublicService.
 type PublicService struct {
+	ServiceID               uuid.UUID       `json:"-"`
+	ServiceRevision         int64           `json:"-"`
+	SlugResolution          SlugResolution  `json:"-"`
 	Slug                    string          `json:"slug"`
 	Title                   string          `json:"title"`
 	Description             string          `json:"description"`
@@ -52,9 +55,10 @@ func (s *Store) ListPublicServices(ctx context.Context, designerSlug string) (Pu
 	var currency string
 	var workspaceIntakeOpen bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, currency, intake_open
-		FROM workspaces
-		WHERE designer_slug = $1
+		SELECT w.id, w.currency, w.intake_open
+		FROM workspace_slug_aliases alias
+		JOIN workspaces w ON w.id = alias.workspace_id
+		WHERE alias.slug = $1
 	`, designerSlug).Scan(&workspaceID, &currency, &workspaceIntakeOpen)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -118,8 +122,8 @@ func (s *Store) ListPublicServices(ctx context.Context, designerSlug string) (Pu
 
 // GetPublicService returns an unarchived public Service, its public samples, effective Service Policy, and Brief questions.
 func (s *Store) GetPublicService(ctx context.Context, designerSlug, serviceSlug string) (PublicService, error) {
-	var serviceID uuid.UUID
 	var out PublicService
+	var canonicalDesignerSlug string
 	var currency string
 	var basePrice int64
 	var policySource string
@@ -133,6 +137,8 @@ func (s *Store) GetPublicService(ctx context.Context, designerSlug, serviceSlug 
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 			s.id,
+			s.revision,
+			w.designer_slug,
 			s.slug,
 			s.title,
 			s.description,
@@ -150,12 +156,15 @@ func (s *Store) GetPublicService(ctx context.Context, designerSlug, serviceSlug 
 			s.policy_terms
 		FROM services s
 		JOIN workspaces w ON w.id = s.workspace_id
-		WHERE w.designer_slug = $1
+		JOIN workspace_slug_aliases alias ON alias.workspace_id = w.id
+		WHERE alias.slug = $1
 		  AND s.slug = $2
 		  AND s.archived_at IS NULL
 		  AND s.authoring_schema_version = 1
 	`, designerSlug, serviceSlug).Scan(
-		&serviceID,
+		&out.ServiceID,
+		&out.ServiceRevision,
+		&canonicalDesignerSlug,
 		&out.Slug,
 		&out.Title,
 		&out.Description,
@@ -179,6 +188,7 @@ func (s *Store) GetPublicService(ctx context.Context, designerSlug, serviceSlug 
 		return PublicService{}, fmt.Errorf("looking up public service: %w", err)
 	}
 
+	out.SlugResolution = DirectServiceSlugResolution(designerSlug, canonicalDesignerSlug, out.Slug)
 	out.StartingPrice = PricedAmount{Amount: basePrice, Currency: currency}
 	if policySource == "serviceSpecific" && svcRevs != nil && svcTerms != nil {
 		out.PolicySummary = ServicePolicy{
@@ -194,20 +204,20 @@ func (s *Store) GetPublicService(ctx context.Context, designerSlug, serviceSlug 
 		}
 	}
 
-	samplesByService, err := s.loadServiceSamplesByService(ctx, s.pool, []uuid.UUID{serviceID})
+	samplesByService, err := s.loadServiceSamplesByService(ctx, s.pool, []uuid.UUID{out.ServiceID})
 	if err != nil {
 		return PublicService{}, err
 	}
 	out.SampleURLs = []string{}
-	for _, sample := range samplesByService[serviceID] {
+	for _, sample := range samplesByService[out.ServiceID] {
 		out.SampleURLs = append(out.SampleURLs, sample.URL)
 	}
 
-	questionsByService, err := loadBriefQuestionsByService(ctx, s.pool, []uuid.UUID{serviceID})
+	questionsByService, err := loadBriefQuestionsByService(ctx, s.pool, []uuid.UUID{out.ServiceID})
 	if err != nil {
 		return PublicService{}, err
 	}
-	out.BriefQuestions = questionsByService[serviceID]
+	out.BriefQuestions = questionsByService[out.ServiceID]
 	if out.BriefQuestions == nil {
 		out.BriefQuestions = []BriefQuestion{}
 	}

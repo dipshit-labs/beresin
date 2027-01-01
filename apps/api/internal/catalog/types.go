@@ -91,13 +91,17 @@ func ValidateCurrency(currency string) error {
 
 // ValidateSlug verifies a URL-safe lowercase slug of up to 80 characters.
 func ValidateSlug(slug, pointer string) error {
-	if len(slug) == 0 || len(slug) > 80 || !slugPattern.MatchString(slug) {
+	if !validSlug(slug) {
 		return validationErr("invalid_slug", "Slug must be lowercase letters, digits, and hyphens up to 80 characters.", FieldViolation{
 			Pointer: pointer,
 			Message: "must match ^[a-z0-9]+(?:-[a-z0-9]+)*$ and be at most 80 characters",
 		})
 	}
 	return nil
+}
+
+func validSlug(slug string) bool {
+	return len(slug) <= 80 && slugPattern.MatchString(slug)
 }
 
 // ValidateTimeZone verifies an IANA time zone name.

@@ -18,6 +18,7 @@ import (
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
 	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
@@ -239,8 +240,11 @@ func TestBriefIntakeValidatesCurrentServiceAndIntake(t *testing.T) {
 func TestBriefAttachmentsAndInboxKeepWorkspaceAndCommissionScope(t *testing.T) {
 	t.Parallel()
 	env := testutil.NewTestEnv(t)
-	_, serviceID, intakeURL := createIntakeService(t, env, "files-designer")
+	workspaceID, serviceID, intakeURL := createIntakeService(t, env, "files-designer")
 	_, _, otherURL := createIntakeService(t, env, "other-designer")
+	// Keep using the original Service address for uploads and submission after the rename.
+	_, renameErr := catalog.NewStore(env.Pool, nil).RenameDesignerSlug(t.Context(), workspaceID, "files-studio", nil)
+	require.NoError(t, renameErr)
 
 	png := makeValidPNG(t)
 	uploadBody := map[string]any{"fileName": "reference.png", "sizeBytes": len(png), "contentType": "image/png"}

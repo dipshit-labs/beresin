@@ -288,8 +288,7 @@ func upsertDemoWorkspace(ctx context.Context, tx pgx.Tx, ref, resetAt time.Time)
 			$8, $7, $7, $9
 		)
 		ON CONFLICT (id) DO UPDATE
-		SET designer_slug = EXCLUDED.designer_slug,
-		    is_demo = TRUE,
+		SET is_demo = TRUE,
 		    currency = EXCLUDED.currency,
 		    intake_open = TRUE,
 		    time_zone = EXCLUDED.time_zone,

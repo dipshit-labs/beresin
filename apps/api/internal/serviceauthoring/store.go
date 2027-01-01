@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/brief"
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 )
 
@@ -865,7 +866,7 @@ func (s *Store) GetWorkspaceServiceRevision(ctx context.Context, workspaceID, se
 // and projects it into the Client-safe PublicServiceDetail without exposing private fields.
 func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSlug, serviceSlug string) (PublicServiceDetail, error) {
 	var snap AuthorizedServiceRevisionSnapshot
-	var publicDesignerName string
+	var publicDesignerName, canonicalDesignerSlug string
 	var workspaceIntakeOpen bool
 	var pricingRaw, policyCfgRaw, effPolicyRaw, formRaw []byte
 	err := s.pool.QueryRow(ctx, `
@@ -879,6 +880,7 @@ func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSl
 			r.summary,
 			r.service_intake_open,
 			r.public_designer_name,
+			w.designer_slug,
 			w.intake_open,
 			r.pricing_basis,
 			r.policy_configuration,
@@ -886,11 +888,12 @@ func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSl
 			r.service_agent_guidance,
 			r.request_form,
 			r.recorded_at
-		FROM public.workspaces w
+		FROM public.workspace_slug_aliases alias
+		JOIN public.workspaces w ON w.id = alias.workspace_id
 		JOIN public.services s ON s.workspace_id = w.id
 		JOIN public.service_authoring_revisions r
 		  ON r.service_id = s.id AND r.service_revision = s.revision
-		WHERE w.designer_slug = $1
+		WHERE alias.slug = $1
 		  AND s.slug = $2
 		  AND s.archived_at IS NULL
 		  AND s.authoring_schema_version = 2
@@ -904,6 +907,7 @@ func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSl
 		&snap.Summary,
 		&snap.ServiceIntakeOpen,
 		&publicDesignerName,
+		&canonicalDesignerSlug,
 		&workspaceIntakeOpen,
 		&pricingRaw,
 		&policyCfgRaw,
@@ -923,7 +927,13 @@ func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSl
 	if err := decodeSnapshotJSON(&snap, pricingRaw, policyCfgRaw, effPolicyRaw, formRaw); err != nil {
 		return PublicServiceDetail{}, err
 	}
-	return ProjectPublicServiceDetail(snap, publicDesignerName, designerSlug, workspaceIntakeOpen)
+	detail, err := ProjectPublicServiceDetail(snap, publicDesignerName, canonicalDesignerSlug, workspaceIntakeOpen)
+	if err != nil {
+		return PublicServiceDetail{}, err
+	}
+	resolution := catalog.DirectServiceSlugResolution(designerSlug, canonicalDesignerSlug, snap.Slug)
+	detail.SlugResolution = &resolution
+	return detail, nil
 }
 
 // BindCommissionServiceBasis atomically verifies Workspace, Commission, and immutable Service

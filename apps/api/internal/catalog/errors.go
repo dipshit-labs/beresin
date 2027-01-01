@@ -15,8 +15,9 @@ var (
 
 // ConflictError represents a 409 state or uniqueness conflict with a stable problem code.
 type ConflictError struct {
-	Code    string
-	Message string
+	Code       string
+	Message    string
+	Violations []FieldViolation
 }
 
 func (e *ConflictError) Error() string {

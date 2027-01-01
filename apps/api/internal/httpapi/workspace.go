@@ -147,21 +147,25 @@ func (h *catalogHandlers) writeCatalogError(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if conflictErr, ok := errors.AsType[*catalog.ConflictError](err); ok {
-		writeProblem(w, h.logger, http.StatusConflict, conflictErr.Code, "Conflict", conflictErr.Message)
+		writeProblem(w, h.logger, http.StatusConflict, conflictErr.Code, "Conflict", conflictErr.Message, catalogFieldErrors(conflictErr.Violations)...)
 		return
 	}
 	if valErr, ok := errors.AsType[*catalog.ValidationError](err); ok {
-		fieldErrs := make([]FieldError, 0, len(valErr.Violations))
-		for _, v := range valErr.Violations {
-			fieldErrs = append(fieldErrs, FieldError{
-				Pointer: v.Pointer,
-				Message: v.Message,
-			})
-		}
-		writeProblem(w, h.logger, http.StatusUnprocessableEntity, valErr.Code, "Unprocessable Entity", valErr.Message, fieldErrs...)
+		writeProblem(w, h.logger, http.StatusUnprocessableEntity, valErr.Code, "Unprocessable Entity", valErr.Message, catalogFieldErrors(valErr.Violations)...)
 		return
 	}
 
 	h.logger.ErrorContext(r.Context(), "catalog request failed", "error", err)
 	writeProblem(w, h.logger, http.StatusInternalServerError, "internal_error", "Internal Server Error", "An unexpected error occurred.")
+}
+
+func catalogFieldErrors(violations []catalog.FieldViolation) []FieldError {
+	fieldErrors := make([]FieldError, 0, len(violations))
+	for _, violation := range violations {
+		fieldErrors = append(fieldErrors, FieldError{
+			Pointer: violation.Pointer,
+			Message: violation.Message,
+		})
+	}
+	return fieldErrors
 }
