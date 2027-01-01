@@ -1,0 +1,1193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.beresin.example/conversation/v2/conversation.schema.json",
+  "title": "Private Commission conversation, selected sources, and proposed grouped Draft edits",
+  "description": "Canonical v2 JSON Schema definitions for single-Commission private Conversation History, explicit source selection, Working Context compaction summaries, advisory consistency checks, and proposed grouped Draft edits anchored to an exact Draft revision without cloning #190 Draft terms. Reuses messaging/v2 common and analysis-result definitions by reference.",
+  "$defs": {
+    "DraftBasis": {
+      "type": "object",
+      "description": "Exact saved Draft identity and revision anchor scoped to one Commission. Matches ProposalTerms DraftBasisRef with no separate draftId and no Draft term payload, Proposal terms, or approval state.",
+      "additionalProperties": false,
+      "required": ["commissionId", "draftRevision"],
+      "properties": {
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "draftRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        }
+      }
+    },
+    "AuthorKind": {
+      "type": "string",
+      "enum": ["Designer", "CommissionAgent"]
+    },
+    "DesignerTurnOrigin": {
+      "type": "string",
+      "enum": [
+        "designer_question",
+        "designer_correction",
+        "designer_off_platform_account",
+        "designer_rerun_request"
+      ]
+    },
+    "AgentTurnOrigin": {
+      "type": "string",
+      "enum": [
+        "agent_explanation",
+        "agent_edit_proposal",
+        "agent_advisory_check",
+        "agent_safe_failure"
+      ]
+    },
+    "TurnOrigin": {
+      "type": "string",
+      "enum": [
+        "designer_question",
+        "designer_correction",
+        "designer_off_platform_account",
+        "designer_rerun_request",
+        "agent_explanation",
+        "agent_edit_proposal",
+        "agent_advisory_check",
+        "agent_safe_failure"
+      ]
+    },
+    "CanonicalChangeGroupTermKey": {
+      "type": "string",
+      "description": "Mirrors the keys currently published in messaging/v2 analysis-result.schema.json#/$defs/ChangeGroup/properties/terms without cloning #190 Draft term schemas.",
+      "enum": ["summary", "scope", "usageRights"]
+    },
+    "ProfileRole": {
+      "type": "string",
+      "enum": ["Conversation", "Summarization", "ConsistencyCheck"]
+    },
+    "ProfileBinding": {
+      "type": "object",
+      "description": "Opaque model-profile slot distinguishing unresolved Lead-owned profile ID choices from settled contract fields. Fictional fixtures mark approvalStatus as proposed_unapproved.",
+      "additionalProperties": false,
+      "required": ["profileRole", "profileId", "approvalStatus"],
+      "properties": {
+        "profileRole": { "$ref": "#/$defs/ProfileRole" },
+        "profileId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "approvalStatus": {
+          "type": "string",
+          "enum": ["proposed_unapproved", "approved"]
+        }
+      }
+    },
+    "ContextKind": {
+      "type": "string",
+      "enum": [
+        "Brief",
+        "ServicePolicy",
+        "Draft",
+        "SelectedSources",
+        "ClarificationReply",
+        "CalculationSnapshot"
+      ]
+    },
+    "ContextBinding": {
+      "type": "object",
+      "description": "Immutable authorized context snapshot for one conversation turn, rerun, proposal batch, or advisory check. IDs do not grant access; Go verifies workspaceId, commissionId, and every exact source revision on every read.",
+      "additionalProperties": false,
+      "required": [
+        "workspaceId",
+        "commissionId",
+        "conversationId",
+        "briefVersion",
+        "serviceId",
+        "serviceRevision",
+        "draftBasis",
+        "selectedSources",
+        "instructionRefs"
+      ],
+      "properties": {
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "briefVersion": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "serviceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "serviceRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "draftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "selectedSources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/SourceRef"
+          }
+        },
+        "instructionRefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/SourceRef"
+          }
+        },
+        "runId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        }
+      }
+    },
+    "SourceSelectionItem": {
+      "type": "object",
+      "description": "Explicit owner selection status for a permitted Commission source revision. InternalNote sources require explicit Designer selection before inclusion in Working Context.",
+      "additionalProperties": false,
+      "required": ["source", "visibility", "selectionState", "selectedByDesigner"],
+      "properties": {
+        "selectionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "source": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/SourceRef"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["private_owner_only", "commission_shared"]
+        },
+        "selectionState": {
+          "type": "string",
+          "enum": ["selected", "unselected", "revoked"]
+        },
+        "selectedByDesigner": { "type": "boolean" },
+        "selectionNote": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "type": "object",
+                "properties": { "kind": { "const": "InternalNote" } },
+                "required": ["kind"]
+              },
+              "selectionState": { "const": "selected" }
+            },
+            "required": ["source", "selectionState"]
+          },
+          "then": {
+            "properties": { "selectedByDesigner": { "const": true } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "selectionState": { "const": "revoked" } },
+            "required": ["selectionState"]
+          },
+          "then": {
+            "properties": { "selectedByDesigner": { "const": false } }
+          }
+        }
+      ]
+    },
+    "ConversationTurn": {
+      "type": "object",
+      "description": "One durable private Conversation History record. Strictly separated from Working Context, Client messages, Activity Timeline, and authoritative business records.",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "turnId",
+        "conversationId",
+        "workspaceId",
+        "commissionId",
+        "sequence",
+        "authorKind",
+        "origin",
+        "createdAt",
+        "text",
+        "contextBinding",
+        "citations",
+        "recordKind",
+        "clientVisible",
+        "isBusinessRecord",
+        "isApproval"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "turnId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "sequence": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "authorKind": { "$ref": "#/$defs/AuthorKind" },
+        "origin": { "$ref": "#/$defs/TurnOrigin" },
+        "createdAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "text": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "contextBinding": { "$ref": "#/$defs/ContextBinding" },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/Finding"
+          }
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/Citation"
+          }
+        },
+        "proposedEditBatchId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "advisoryCheckId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "profileBinding": { "$ref": "#/$defs/ProfileBinding" },
+        "recordKind": { "const": "private_conversation_history" },
+        "clientVisible": { "const": false },
+        "isBusinessRecord": { "const": false },
+        "isApproval": { "const": false }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "authorKind": { "const": "Designer" } },
+            "required": ["authorKind"]
+          },
+          "then": {
+            "properties": {
+              "origin": { "$ref": "#/$defs/DesignerTurnOrigin" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "authorKind": { "const": "CommissionAgent" } },
+            "required": ["authorKind"]
+          },
+          "then": {
+            "required": ["profileBinding"],
+            "properties": {
+              "origin": { "$ref": "#/$defs/AgentTurnOrigin" },
+              "profileBinding": true
+            }
+          }
+        }
+      ]
+    },
+    "WorkingContextSummary": {
+      "type": "object",
+      "description": "Compacted model Working Context derived from a closed range of Conversation History turns. Compaction never deletes original history or original evidence; preservedCitations remain bound to their original source revisions.",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "summaryId",
+        "conversationId",
+        "workspaceId",
+        "commissionId",
+        "recordKind",
+        "compactedFromSequence",
+        "compactedThroughSequence",
+        "compactedTurnIds",
+        "summaryText",
+        "preservedCitations",
+        "currentContextBinding",
+        "profileBinding",
+        "createdAt",
+        "originalHistoryDeleted",
+        "originalEvidenceDeleted",
+        "clientVisible",
+        "isBusinessRecord"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "summaryId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "recordKind": { "const": "working_context_summary" },
+        "compactedFromSequence": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "compactedThroughSequence": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "compactedTurnIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "summaryText": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "preservedCitations": {
+          "type": "array",
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/Citation"
+          }
+        },
+        "currentContextBinding": { "$ref": "#/$defs/ContextBinding" },
+        "profileBinding": {
+          "allOf": [
+            { "$ref": "#/$defs/ProfileBinding" },
+            { "type": "object", "properties": { "profileRole": { "const": "Summarization" } } }
+          ]
+        },
+        "createdAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "originalHistoryDeleted": { "const": false },
+        "originalEvidenceDeleted": { "const": false },
+        "clientVisible": { "const": false },
+        "isBusinessRecord": { "const": false }
+      }
+    },
+    "ProposedEditGroupStatus": {
+      "type": "string",
+      "enum": ["Pending", "Accepted", "Rejected", "Stale", "BlockedByDependency", "Superseded"]
+    },
+    "ProposedEditGroup": {
+      "type": "object",
+      "description": "One proposed edit group wrapping canonical messaging/v2 ChangeGroup with supporting Citations and decision state.",
+      "additionalProperties": false,
+      "required": ["changeGroup", "status", "citations", "affectedTermKeys"],
+      "properties": {
+        "changeGroup": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/ChangeGroup"
+        },
+        "status": { "$ref": "#/$defs/ProposedEditGroupStatus" },
+        "citations": {
+          "type": "array",
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/Citation"
+          }
+        },
+        "affectedTermKeys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/CanonicalChangeGroupTermKey" }
+        },
+        "decidedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "decidedByActorId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "appliedDraftRevision": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Revision"
+        },
+        "decisionReason": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "status": { "const": "Accepted" } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["decidedAt", "decidedByActorId", "appliedDraftRevision"],
+            "properties": {
+              "decidedAt": true,
+              "decidedByActorId": true,
+              "appliedDraftRevision": true
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "Rejected" } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["decidedAt", "decidedByActorId"],
+            "properties": {
+              "decidedAt": true,
+              "decidedByActorId": true
+            }
+          }
+        }
+      ]
+    },
+    "ProposedEditBatch": {
+      "type": "object",
+      "description": "Immutable set of proposed ChangeGroups bound to the exact Draft revision observed when generated. Arrival never mutates the Draft, sends a Proposal, or grants approval.",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "batchId",
+        "conversationId",
+        "workspaceId",
+        "commissionId",
+        "runId",
+        "basedOnDraftBasis",
+        "contextBinding",
+        "createdAt",
+        "groups",
+        "draftMutatedOnArrival",
+        "proposalSent",
+        "clientVisible",
+        "approvalGranted"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "batchId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "basedOnDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "contextBinding": { "$ref": "#/$defs/ContextBinding" },
+        "createdAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ProposedEditGroup" }
+        },
+        "draftMutatedOnArrival": { "const": false },
+        "proposalSent": { "const": false },
+        "clientVisible": { "const": false },
+        "approvalGranted": { "const": false }
+      }
+    },
+    "CompareFieldState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["termKey", "state"],
+      "properties": {
+        "termKey": { "$ref": "#/$defs/CanonicalChangeGroupTermKey" },
+        "state": {
+          "type": "string",
+          "enum": ["ProposedDiffers", "MatchesCurrent", "StaleConflict"]
+        }
+      }
+    },
+    "CompareProposedEditGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changeGroupId", "dependsOn", "status", "affectedTermKeys", "fieldStates"],
+      "properties": {
+        "changeGroupId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "dependsOn": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "status": { "$ref": "#/$defs/ProposedEditGroupStatus" },
+        "affectedTermKeys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/CanonicalChangeGroupTermKey" }
+        },
+        "fieldStates": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/CompareFieldState" }
+        }
+      }
+    },
+    "CompareProposedEditsResponse": {
+      "type": "object",
+      "description": "Non-mutating comparison between a ProposedEditBatch and the current saved Draft revision. Does not overwrite, merge, or partially apply stale edits.",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "batchId",
+        "commissionId",
+        "basedOnDraftBasis",
+        "currentDraftBasis",
+        "comparisonStatus",
+        "contextChanged",
+        "changedContextKinds",
+        "groups",
+        "draftMutated",
+        "requiresRefreshOrRegenerate"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "batchId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "basedOnDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "currentDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "comparisonStatus": {
+          "type": "string",
+          "enum": ["Fresh", "Stale"]
+        },
+        "contextChanged": { "type": "boolean" },
+        "changedContextKinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ContextKind" }
+        },
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/CompareProposedEditGroup" }
+        },
+        "draftMutated": { "const": false },
+        "requiresRefreshOrRegenerate": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "comparisonStatus": { "const": "Stale" } },
+            "required": ["comparisonStatus"]
+          },
+          "then": {
+            "properties": { "requiresRefreshOrRegenerate": { "const": true } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "contextChanged": { "const": false } },
+            "required": ["contextChanged"]
+          },
+          "then": {
+            "properties": {
+              "changedContextKinds": { "type": "array", "maxItems": 0 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "contextChanged": { "const": true } },
+            "required": ["contextChanged"]
+          },
+          "then": {
+            "properties": {
+              "changedContextKinds": { "type": "array", "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "PostConversationMessageRequest": {
+      "type": "object",
+      "description": "Designer turn submitted inside one Commission route. Authority comes from the authenticated session and route commissionId, never from body workspaceId or thread IDs.",
+      "additionalProperties": false,
+      "required": [
+        "idempotencyKey",
+        "origin",
+        "text",
+        "expectedDraftBasis",
+        "selectedSources",
+        "instructionRefs",
+        "requestRerun"
+      ],
+      "properties": {
+        "idempotencyKey": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "origin": { "$ref": "#/$defs/DesignerTurnOrigin" },
+        "text": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "expectedDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "selectedSources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/SourceRef"
+          }
+        },
+        "instructionRefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/SourceRef"
+          }
+        },
+        "requestRerun": { "type": "boolean" },
+        "conversationProfileBinding": {
+          "allOf": [
+            { "$ref": "#/$defs/ProfileBinding" },
+            { "type": "object", "properties": { "profileRole": { "const": "Conversation" } } }
+          ]
+        }
+      }
+    },
+    "PostConversationMessageResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "replayed",
+        "turn",
+        "contextChanged",
+        "draftMutated",
+        "proposalSent",
+        "clientVisible"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "replayed": { "type": "boolean" },
+        "turn": { "$ref": "#/$defs/ConversationTurn" },
+        "triggeredRunId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "contextChanged": { "type": "boolean" },
+        "draftMutated": { "const": false },
+        "proposalSent": { "const": false },
+        "clientVisible": { "const": false }
+      }
+    },
+    "UpdateSelectedSourcesRequest": {
+      "type": "object",
+      "description": "Explicitly updates the Designer's selected authorized source revisions for future turns and reruns within one Commission.",
+      "additionalProperties": false,
+      "required": ["idempotencyKey", "expectedDraftBasis", "selectedSources", "instructionRefs"],
+      "properties": {
+        "idempotencyKey": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "expectedDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "selectedSources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/SourceRef"
+          }
+        },
+        "instructionRefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/SourceRef"
+          }
+        }
+      }
+    },
+    "UpdateSelectedSourcesResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "replayed",
+        "contextBinding",
+        "availableSources",
+        "contextChanged",
+        "draftMutated",
+        "clientVisible"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "replayed": { "type": "boolean" },
+        "contextBinding": { "$ref": "#/$defs/ContextBinding" },
+        "availableSources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SourceSelectionItem" }
+        },
+        "contextChanged": { "type": "boolean" },
+        "draftMutated": { "const": false },
+        "clientVisible": { "const": false }
+      }
+    },
+    "DecideProposedEditGroupsRequest": {
+      "type": "object",
+      "description": "Explicit Designer accept and reject decisions against an exact saved Draft revision. Dependent groups must be accepted together unless already applied. Cannot send a Proposal or bypass confirmations.",
+      "additionalProperties": false,
+      "required": [
+        "idempotencyKey",
+        "batchId",
+        "expectedDraftBasis",
+        "acceptGroupIds",
+        "rejectGroupIds"
+      ],
+      "properties": {
+        "idempotencyKey": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "batchId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "expectedDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "acceptGroupIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "rejectGroupIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "reason": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "acceptGroupIds": { "type": "array", "minItems": 1 }
+          }
+        },
+        {
+          "properties": {
+            "rejectGroupIds": { "type": "array", "minItems": 1 }
+          }
+        }
+      ]
+    },
+    "DecideProposedEditGroupsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "replayed",
+        "batchId",
+        "basedOnDraftBasis",
+        "previousDraftBasis",
+        "resultingDraftBasis",
+        "acceptedGroupIds",
+        "rejectedGroupIds",
+        "unchangedGroupIds",
+        "atomicGroupApply",
+        "draftMutated",
+        "proposalSent",
+        "capacityReserved",
+        "clientVisible",
+        "approvalGranted"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "replayed": { "type": "boolean" },
+        "batchId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "basedOnDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "previousDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "resultingDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "acceptedGroupIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "rejectedGroupIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "unchangedGroupIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+          }
+        },
+        "atomicGroupApply": { "type": "boolean" },
+        "draftMutated": { "type": "boolean" },
+        "proposalSent": { "const": false },
+        "capacityReserved": { "const": false },
+        "clientVisible": { "const": false },
+        "approvalGranted": { "const": false }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "acceptedGroupIds": { "type": "array", "maxItems": 0 }
+            },
+            "required": ["acceptedGroupIds"]
+          },
+          "then": {
+            "properties": { "draftMutated": { "const": false } }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "acceptedGroupIds": { "type": "array", "minItems": 1 }
+            },
+            "required": ["acceptedGroupIds"]
+          },
+          "then": {
+            "properties": {
+              "draftMutated": { "const": true },
+              "atomicGroupApply": { "const": true }
+            }
+          }
+        }
+      ]
+    },
+    "AdvisoryConsistencyFinding": {
+      "type": "object",
+      "description": "Advisory finding identifying incompatible terms or evidence conflicts. Dismissing it never satisfies M09 #79 deterministic validation or required business confirmations.",
+      "additionalProperties": false,
+      "required": [
+        "findingId",
+        "topic",
+        "description",
+        "citations",
+        "draftTermKeys",
+        "status",
+        "dismissible",
+        "satisfiesRequiredConfirmation"
+      ],
+      "properties": {
+        "findingId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "ScopeConflict",
+            "UsageRightsConflict",
+            "TurnaroundConflict",
+            "QuoteConflict",
+            "MissingEvidence",
+            "Other"
+          ]
+        },
+        "description": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "https://schemas.beresin.example/messaging/v2/analysis-result.schema.json#/$defs/Citation"
+          }
+        },
+        "draftTermKeys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/CanonicalChangeGroupTermKey" }
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Open", "ResolvedByEdit", "Dismissed"]
+        },
+        "dismissedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "dismissedReason": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "dismissible": { "const": true },
+        "satisfiesRequiredConfirmation": { "const": false }
+      },
+      "if": {
+        "properties": { "status": { "const": "Dismissed" } },
+        "required": ["status"]
+      },
+      "then": {
+        "required": ["dismissedAt"],
+        "properties": {
+          "dismissedAt": true
+        }
+      }
+    },
+    "SafeFailureCode": {
+      "type": "string",
+      "enum": [
+        "ProviderUnavailable",
+        "Timeout",
+        "RateLimited",
+        "RetryExhausted",
+        "HardSafetyBlock",
+        "WorkflowFailed"
+      ]
+    },
+    "AdvisoryConsistencyCheck": {
+      "type": "object",
+      "description": "Non-blocking advisory consistency check against a specific Draft revision and authorized evidence. Missing or failed checks never block a valid manual save or send.",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "checkId",
+        "workspaceId",
+        "conversationId",
+        "commissionId",
+        "draftBasis",
+        "checkedAt",
+        "status",
+        "advisory",
+        "blocksManualSave",
+        "blocksValidSend",
+        "satisfiesRequiredConfirmation",
+        "manualContinuationAllowed",
+        "findings"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "checkId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "draftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "checkedAt": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Instant"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "Unavailable", "Failed"]
+        },
+        "advisory": { "const": true },
+        "blocksManualSave": { "const": false },
+        "blocksValidSend": { "const": false },
+        "satisfiesRequiredConfirmation": { "const": false },
+        "manualContinuationAllowed": { "const": true },
+        "findings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AdvisoryConsistencyFinding" }
+        },
+        "safeFailureCode": { "$ref": "#/$defs/SafeFailureCode" },
+        "safeMessage": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "profileBinding": {
+          "allOf": [
+            { "$ref": "#/$defs/ProfileBinding" },
+            { "type": "object", "properties": { "profileRole": { "const": "ConsistencyCheck" } } }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "status": { "enum": ["Unavailable", "Failed"] } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["safeFailureCode", "safeMessage"],
+            "properties": {
+              "findings": { "type": "array", "maxItems": 0 },
+              "safeFailureCode": true,
+              "safeMessage": true
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "status": { "const": "Completed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "required": ["profileBinding"],
+            "properties": {
+              "profileBinding": true
+            }
+          }
+        }
+      ]
+    },
+    "DismissAdvisoryFindingRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idempotencyKey", "checkId", "findingId", "expectedDraftBasis"],
+      "properties": {
+        "idempotencyKey": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "checkId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "findingId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "expectedDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "reason": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        }
+      }
+    },
+    "DismissAdvisoryFindingResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "replayed",
+        "checkId",
+        "findingId",
+        "status",
+        "draftBasis",
+        "satisfiesRequiredConfirmation",
+        "blocksManualSave",
+        "blocksValidSend",
+        "draftMutated",
+        "proposalSent"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "replayed": { "type": "boolean" },
+        "checkId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "findingId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "status": { "const": "Dismissed" },
+        "draftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "satisfiesRequiredConfirmation": { "const": false },
+        "blocksManualSave": { "const": false },
+        "blocksValidSend": { "const": false },
+        "draftMutated": { "const": false },
+        "proposalSent": { "const": false }
+      }
+    },
+    "GetConversationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "workspaceId",
+        "commissionId",
+        "conversationId",
+        "currentDraftBasis",
+        "currentContextBinding",
+        "turns",
+        "availableSources",
+        "editBatches",
+        "advisoryChecks",
+        "profileAssumptions",
+        "clientVisible",
+        "isBusinessRecord"
+      ],
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "workspaceId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "conversationId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "currentDraftBasis": { "$ref": "#/$defs/DraftBasis" },
+        "currentContextBinding": { "$ref": "#/$defs/ContextBinding" },
+        "turns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ConversationTurn" }
+        },
+        "activeSummary": { "$ref": "#/$defs/WorkingContextSummary" },
+        "availableSources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SourceSelectionItem" }
+        },
+        "editBatches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProposedEditBatch" }
+        },
+        "advisoryChecks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AdvisoryConsistencyCheck" }
+        },
+        "profileAssumptions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProfileBinding" }
+        },
+        "clientVisible": { "const": false },
+        "isBusinessRecord": { "const": false }
+      }
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "conversation_not_found",
+        "conversation_access_denied",
+        "source_access_denied",
+        "internal_note_not_selected",
+        "stale_draft_revision",
+        "stale_edit_group",
+        "context_changed",
+        "conflicting_group_decision",
+        "incomplete_dependency_closure",
+        "dependency_cycle_invalid",
+        "invalid_change_group_reference",
+        "idempotency_key_conflict",
+        "inference_unavailable",
+        "client_send_forbidden"
+      ]
+    },
+    "ClientCommissionProjection": {
+      "type": "object",
+      "description": "Strict allowlist projection showing that Client-facing views exclude private Conversation History, Working Context summaries, Internal Notes, hidden reasoning, unapplied ChangeGroups, and advisory checks.",
+      "additionalProperties": false,
+      "required": ["commissionId", "clientVisible"],
+      "properties": {
+        "commissionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "proposalVersionId": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Id"
+        },
+        "status": {
+          "$ref": "https://schemas.beresin.example/messaging/v2/common.schema.json#/$defs/Text"
+        },
+        "clientVisible": { "const": true }
+      }
+    }
+  }
+}
