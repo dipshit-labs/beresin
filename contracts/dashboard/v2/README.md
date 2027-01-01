@@ -42,7 +42,7 @@ All responses send `Cache-Control: no-store`. Board and List layouts in the Desi
 - **No email-match linking.** Unverified Guest submissions with a matching email never appear on a Client Dashboard.
 - **No caller-supplied scoping.** Unknown query parameters including `accountId`, `clientAccountId`, and `workspaceId` are rejected with `400 invalid_request`.
 - **Empty state.** Returns `items: []`, `page.hasMore: false`, `page.nextCursor: null`. Inbox returns all counts as `0`. Never returns `null` for `items`.
-- **Pagination.** Uses opaque keyset `cursor` tokens scoped to caller, route, and applied filters. Tampered, expired, malformed, or foreign-Account cursors return `400 invalid_request` with pointer `/cursor`. `hasMore: true` requires non-null `nextCursor`; `hasMore: false` requires `null`.
+- **Pagination.** Uses opaque keyset `cursor` tokens scoped to caller, route, and applied filters. Tampered, expired, malformed, or foreign-Account cursors return `400 invalid_request` with pointer `/cursor`. `hasMore: true` requires non-null `nextCursor`; `hasMore: false` requires `null`. JSON Schema Draft 2020-12 enforces only the global ceiling (`maxItems: 50`); conformance tests enforce `items.length <= page.limit` without unrolling 50 branches.
 - **Client redaction.** Client items omit `workspaceId`, `clientAccountId`, `analysis`, `failure`, `draft`, `hold`, `suggestedFollowUpCount`, `serviceRevision`, `newerServiceRevisionAvailable`, `agentGuidance`, `privatePolicyGuidance`, `retiredSlugs`, raw line-item breakdowns, and Account security fields.
 - **Safe failure reporting.** Inbox `analysis.failure` reuses `CommissionAnalysisFailed.schema.json#/properties/payload` verbatim (`code`, `safeMessage`, `retryable`). Raw provider errors, stack traces, and Guardrail feedback are forbidden.
 - **Service basis visibility.** Inbox items expose `serviceBasis` (`serviceId`, `serviceRevision`, `serviceTitle`, `newerServiceRevisionAvailable`) so Designers see newer Service revisions without silently switching the basis.
@@ -50,6 +50,7 @@ All responses send `Cache-Control: no-store`. Board and List layouts in the Desi
 - **Distinct waiting reasons.** `waiting_client` requires `waitingReason` to be either `waiting_clarification` (pending Clarification object present, no `Valid` Proposal) or `waiting_proposal` (`Valid` Proposal present, no pending Clarification). `waitingReason` sub-filters other than `all` are rejected outside `view=waiting_client`.
 - **Hold consistency.** An `Active` Hold appears only on an `Open` Commission with `waitingReason: "waiting_proposal"` referencing the exact `Valid` `proposalVersionId`. A `Locked` Hold appears only on `Agreed` or `Completed`. `Closed` Commissions allow only `null` or `Released`.
 - **Invalidated analysis runs.** When `analysis.invalidated` is `true`, `suggestedFollowUpCount` must be `0` and the run cannot trigger `analysis_failed` or `follow_up_suggested`.
+- **Proposal decision mapping.** Read projections preserve HTTP v1 PascalCase values (`Decline`, `RequestChanges`). Producers translate from `contracts/proposal/v2/schemas/proposal.schema.json#/$defs/ProposalDeclineSummary`: `decline` maps to `Decline`, and `request_changes` maps to `RequestChanges` (preserving `note` and `declinedAt`).
 
 ## Problem codes
 

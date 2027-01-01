@@ -162,6 +162,25 @@ function resolveSourceLocator(request, boundSources) {
   return { value }
 }
 
+function buildSourceReadResponse(request, resolved) {
+  if (request.locator.kind === 'Block') {
+    return {
+      passage: resolved.passage,
+      source: request.source,
+      locator: {
+        blockId: request.locator.blockId,
+        kind: 'Block',
+        quote: resolved.passage,
+      },
+    }
+  }
+  return {
+    locator: request.locator,
+    source: request.source,
+    value: resolved.value,
+  }
+}
+
 function evaluateSourceRead(request, state) {
   if (!state.authenticatedWorker) {
     return problemResult(401, 'worker_authentication_required', 'Worker authentication required.')
@@ -183,7 +202,15 @@ function evaluateSourceRead(request, state) {
       'Source locator is missing or out of bounds.',
     )
   }
-  return { ok: true, status: 200, ...resolved }
+  const response = buildSourceReadResponse(request, resolved)
+  if (!getDefValidator('SetupSourceReadResponse')(response)) {
+    return problemResult(
+      422,
+      'invalid_setup_source_locator',
+      'Source locator does not resolve to a supported value.',
+    )
+  }
+  return { ok: true, response, status: 200, ...resolved }
 }
 
 function recordAddOnOption(option, addOnMap, addOnLinks) {
@@ -255,12 +282,47 @@ function hasOutOfScopeCitation(entries, boundSources) {
   )
 }
 
-function copiesPrivateGuidance(suggestion, snippets) {
-  if (!PUBLIC_TARGET_FIELDS.has(suggestion.targetField)) return false
-  const strings = collectStrings(suggestion.proposedValue)
-  return snippets.some(snippet => strings.some(text => text.includes(snippet)))
+function citationResolvesInSource(citation, boundSources) {
+  const record = boundSources?.[sourceKey(citation.source)]
+  if (!record) return false
+  if (citation.locator.kind === 'Block') {
+    const passage =
+      record.blocks && Object.hasOwn(record.blocks, citation.locator.blockId)
+        ? record.blocks[citation.locator.blockId]
+        : undefined
+    return typeof passage === 'string' && passage.includes(citation.locator.quote)
+  }
+  return resolveJsonPointer(record.fields, citation.locator.pointer) !== MISSING
 }
 
+function hasUnresolvedCitation(entries, boundSources) {
+  return entries.some(entry =>
+    entry.evidence.some(citation => !citationResolvesInSource(citation, boundSources)),
+  )
+}
+
+function extractRenderedText(node) {
+  if (!node || typeof node !== 'object') return ''
+  if (typeof node.text === 'string') return node.text
+  if (!Array.isArray(node.children)) return ''
+  return node.children.map(extractRenderedText).join('')
+}
+
+function collectRenderedContainerTexts(node, out = []) {
+  if (!node || typeof node !== 'object' || !Array.isArray(node.children)) return out
+  out.push(extractRenderedText(node).toLowerCase())
+  for (const child of node.children) collectRenderedContainerTexts(child, out)
+  return out
+}
+
+function copiesPrivateGuidance(suggestion, snippets) {
+  if (!PUBLIC_TARGET_FIELDS.has(suggestion.targetField)) return false
+  const strings =
+    suggestion.targetField === 'termsDocument'
+      ? collectRenderedContainerTexts(suggestion.proposedValue.root)
+      : collectStrings(suggestion.proposedValue)
+  return snippets.some(snippet => strings.some(text => text.includes(snippet)))
+}
 function hasFieldCurrencyMismatch(targetField, value, currency) {
   if (targetField === 'basePrice') {
     return value.currency !== currency
@@ -288,16 +350,30 @@ function evaluateProposedSuggestion(suggestion, currency, privateGuidanceSnippet
   return null
 }
 
-function evaluateSuggestionResult(result, privateGuidanceSnippets = PRIVATE_GUIDANCE_SNIPPETS) {
+function evaluateSuggestionResult(
+  result,
+  privateGuidanceSnippets = PRIVATE_GUIDANCE_SNIPPETS,
+  boundSources = env.boundSources,
+) {
   if (!getDefValidator('ServiceSetupSuggestionResult')(result)) {
     return problemResult(400, 'invalid_request', 'Invalid suggestion payload.')
   }
-  const boundSources = result.input.selectedSources
+  const selectedSources = result.input.selectedSources
   if (
-    hasOutOfScopeCitation(result.suggestions, boundSources) ||
-    hasOutOfScopeCitation(result.unresolvedItems, boundSources)
+    hasOutOfScopeCitation(result.suggestions, selectedSources) ||
+    hasOutOfScopeCitation(result.unresolvedItems, selectedSources)
   ) {
     return problemResult(403, 'setup_access_denied', 'Citation source is outside run scope.')
+  }
+  if (
+    hasUnresolvedCitation(result.suggestions, boundSources) ||
+    hasUnresolvedCitation(result.unresolvedItems, boundSources)
+  ) {
+    return problemResult(
+      422,
+      'invalid_setup_source_locator',
+      'Citation locator or quote does not match the bound source.',
+    )
   }
 
   for (const suggestion of result.suggestions) {
@@ -410,6 +486,9 @@ function checkApplyPreconditions(applyRequest, suggestionResult, state) {
   ) {
     return problemResult(403, 'setup_access_denied', 'Suggestion set scope mismatch.')
   }
+  if (!state.runActive || state.runStatus === 'discarded') {
+    return problemResult(409, 'stale_setup_run', 'Setup run is no longer active.')
+  }
   if (
     applyRequest.destination.kind === 'existing_service' &&
     applyRequest.destination.boundServiceRevision !== state.currentServiceRevision
@@ -420,6 +499,23 @@ function checkApplyPreconditions(applyRequest, suggestionResult, state) {
     return problemResult(409, 'policy_changed', 'Workspace policy revision changed.')
   }
   return null
+}
+
+function resolveEffectiveReviewedValues(applyRequest, suggestionMap) {
+  const effective = new Map()
+  for (const entry of applyRequest.decisions) {
+    if (entry.decision === 'accept') {
+      effective.set(entry.targetField, suggestionMap.get(entry.suggestionId).proposedValue)
+    } else if (entry.decision === 'edit') {
+      effective.set(entry.targetField, entry.editedValue)
+    } else if (entry.decision === 'discard') {
+      effective.delete(entry.targetField)
+    }
+  }
+  for (const [field, value] of Object.entries(applyRequest.manualOverrides ?? {})) {
+    effective.set(field, value)
+  }
+  return effective
 }
 
 function evaluateApply(applyRequest, suggestionResult, state) {
@@ -436,6 +532,15 @@ function evaluateApply(applyRequest, suggestionResult, state) {
 
   const unresolvedError = findUnresolvedApplyError(suggestionResult, decisionOutcome.resolvedFields)
   if (unresolvedError) return unresolvedError
+
+  const effective = resolveEffectiveReviewedValues(applyRequest, suggestionMap)
+  const linkError = validateAddOnAndFormLinks(
+    effective.get('addOnGroups'),
+    effective.get('requestFormConfig'),
+  )
+  if (linkError) {
+    return problemResult(422, linkError, 'Invalid Request Form and Add-on link pairing.')
+  }
 
   return {
     nextServiceRevision: state.currentServiceRevision + 1,
@@ -461,11 +566,12 @@ function evaluateDiscard(discardRequest, suggestionResult, state) {
     ok: true,
     policyRevision: state.currentPolicyRevision,
     publicService: state.publicService,
+    runActive: false,
+    runStatus: 'discarded',
     serviceRevision: state.currentServiceRevision,
     status: 200,
   }
 }
-
 function evaluateProviderFailure(failureCode, state) {
   if (!getDefValidator('ServiceSetupFailureCode')(failureCode)) {
     return problemResult(400, 'invalid_request', 'Invalid setup failure code.')
@@ -508,6 +614,7 @@ function makeState(overrides = {}) {
     currentServiceRevision: env.boundServiceRevision,
     publicService: structuredClone(env.publicServiceSnapshot),
     runActive: true,
+    runStatus: 'awaiting_review',
     workspaceId: env.workspaceId,
     ...overrides,
   }
@@ -528,10 +635,23 @@ test('accepts valid setup invocations, retry budget, source reads, suggestion ar
 
   const blockRead = evaluateSourceRead(accepted.sourceReadBlockRequest, makeState())
   assert.equal(blockRead.ok, true)
+  assertSchemaValid('SetupSourceReadResponse', blockRead.response)
   assert.equal(blockRead.passage, accepted.sourceReadBlockResponse.passage)
   const fieldRead = evaluateSourceRead(accepted.sourceReadPolicyFieldRequest, makeState())
   assert.equal(fieldRead.ok, true)
+  assertSchemaValid('SetupSourceReadResponse', fieldRead.response)
   assert.equal(fieldRead.value, accepted.sourceReadPolicyFieldResponse.value)
+  const serviceNameReadReq = structuredClone(accepted.sourceReadPolicyFieldRequest)
+  serviceNameReadReq.source = {
+    id: env.serviceId,
+    kind: 'DestinationServiceSnapshot',
+    revision: env.boundServiceRevision,
+  }
+  serviceNameReadReq.locator.pointer = '/name'
+  const serviceNameRead = evaluateSourceRead(serviceNameReadReq, makeState())
+  assert.equal(serviceNameRead.ok, true)
+  assertSchemaValid('SetupSourceReadResponse', serviceNameRead.response)
+  assert.equal(serviceNameRead.value, env.publicServiceSnapshot.name)
   assert.equal(evaluateSuggestionResult(accepted.suggestionResult).ok, true)
 
   const applied = evaluateApply(accepted.applyRequest, accepted.suggestionResult, makeState())
@@ -542,8 +662,18 @@ test('accepts valid setup invocations, retry budget, source reads, suggestion ar
 
   const discarded = evaluateDiscard(accepted.discardRequest, accepted.suggestionResult, makeState())
   assert.equal(discarded.ok, true)
+  assert.equal(discarded.runActive, false)
+  assert.equal(discarded.runStatus, 'discarded')
   assert.equal(discarded.serviceRevision, env.boundServiceRevision)
   assert.deepEqual(discarded.publicService, env.publicServiceSnapshot)
+
+  const applyAfterDiscard = evaluateApply(
+    accepted.applyRequest,
+    accepted.suggestionResult,
+    makeState({ runActive: discarded.runActive, runStatus: discarded.runStatus }),
+  )
+  assert.equal(applyAfterDiscard.status, 409)
+  assert.equal(applyAfterDiscard.code, 'stale_setup_run')
 })
 
 test('rejects wrong modes, Commission fields, external URLs, Brief sources, and empty selectedSources', () => {
@@ -619,6 +749,18 @@ test('denies unauthenticated, foreign Workspace, wrong revision, and stale setup
   assert.equal(outOfBounds.status, 422)
   assert.equal(outOfBounds.code, 'invalid_setup_source_locator')
   assert.equal(outOfBounds.retryInference, false)
+  const arrayFieldReq = structuredClone(fixtures.accepted.sourceReadPolicyFieldRequest)
+  arrayFieldReq.source = {
+    id: env.serviceId,
+    kind: 'DestinationServiceSnapshot',
+    revision: env.boundServiceRevision,
+  }
+  arrayFieldReq.locator.pointer = '/addOnGroups'
+  assert.equal(getDefValidator('SetupSourceReadRequest')(arrayFieldReq), true)
+  const arrayField = evaluateSourceRead(arrayFieldReq, makeState())
+  assert.equal(arrayField.status, 422)
+  assert.equal(arrayField.code, 'invalid_setup_source_locator')
+  assert.equal(arrayField.retryInference, false)
 
   const wrongLocatorKindReq = structuredClone(fixtures.accepted.sourceReadPolicyFieldRequest)
   wrongLocatorKindReq.locator = {
@@ -630,7 +772,6 @@ test('denies unauthenticated, foreign Workspace, wrong revision, and stale setup
   assert.equal(wrongLocatorKind.code, 'invalid_setup_source_locator')
   assert.equal(wrongLocatorKind.retryInference, false)
 })
-
 test('rejects approval flags, publish/intake flags, private guidance targets, copied guidance, and bad links', () => {
   const base = fixtures.accepted.suggestionResult
 
@@ -729,8 +870,49 @@ test('rejects approval flags, publish/intake flags, private guidance targets, co
   const outOfScopeCitation = structuredClone(base)
   outOfScopeCitation.suggestions[0].evidence[0].source.id = '40000000-0000-4000-8000-000000000099'
   assert.equal(evaluateSuggestionResult(outOfScopeCitation).code, 'setup_access_denied')
-})
 
+  const absentCitationQuote = structuredClone(base)
+  absentCitationQuote.suggestions[0].evidence[0].locator.quote = 'Text absent from the source.'
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(absentCitationQuote), true)
+  assert.equal(evaluateSuggestionResult(absentCitationQuote).code, 'invalid_setup_source_locator')
+
+  const missingCitationBlock = structuredClone(base)
+  missingCitationBlock.suggestions[0].evidence[0].locator.blockId =
+    '41000000-0000-4000-8000-000000000099'
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(missingCitationBlock), true)
+  assert.equal(evaluateSuggestionResult(missingCitationBlock).code, 'invalid_setup_source_locator')
+
+  const absentUnresolvedQuote = structuredClone(base)
+  absentUnresolvedQuote.unresolvedItems[0].evidence[0].locator.quote = 'Absent unresolved quote.'
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(absentUnresolvedQuote), true)
+  assert.equal(evaluateSuggestionResult(absentUnresolvedQuote).code, 'invalid_setup_source_locator')
+
+  const splitGuidanceTerms = structuredClone(base)
+  const termsIdx = splitGuidanceTerms.suggestions.findIndex(s => s.targetField === 'termsDocument')
+  const midpoint = Math.floor(env.privatePolicyGuidance.length / 2)
+  splitGuidanceTerms.suggestions[termsIdx].proposedValue.root.children[0].children = [
+    {
+      type: 'text',
+      detail: 0,
+      format: 1,
+      mode: 'normal',
+      style: '',
+      text: env.privatePolicyGuidance.slice(0, midpoint),
+      version: 1,
+    },
+    {
+      type: 'text',
+      detail: 0,
+      format: 0,
+      mode: 'normal',
+      style: '',
+      text: env.privatePolicyGuidance.slice(midpoint),
+      version: 1,
+    },
+  ]
+  assert.equal(getDefValidator('ServiceSetupSuggestionResult')(splitGuidanceTerms), true)
+  assert.equal(evaluateSuggestionResult(splitGuidanceTerms).code, 'private_guidance_copy_forbidden')
+})
 test('blocks direct accept of conflict, unresolved items, stale manual edits, and implicit publish/intake on apply', () => {
   const suggestionResult = fixtures.accepted.suggestionResult
   const baseApply = fixtures.accepted.applyRequest
@@ -806,6 +988,16 @@ test('blocks direct accept of conflict, unresolved items, stale manual edits, an
     'currency_mismatch',
   )
 
+  const removedLinkedAddOn = structuredClone(baseApply)
+  removedLinkedAddOn.decisions[addOnDecisionIdx].editedValue[0].options =
+    removedLinkedAddOn.decisions[addOnDecisionIdx].editedValue[0].options.filter(
+      option => option.addOnId !== '81000000-0000-4000-8000-000000000001',
+    )
+  assert.equal(getDefValidator('ApplyServiceSetupRequest')(removedLinkedAddOn), true)
+  assert.equal(
+    evaluateApply(removedLinkedAddOn, suggestionResult, makeState()).code,
+    'invalid_linked_form_choice',
+  )
   const staleEdit = evaluateApply(
     baseApply,
     suggestionResult,
