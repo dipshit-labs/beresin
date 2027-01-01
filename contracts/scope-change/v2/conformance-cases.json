@@ -1523,6 +1523,25 @@
         "summary": "Print dimension unknown.",
         "citations": [
           {
+            "kind": "FeedbackCitation",
+            "source": {
+              "kind": "WorkVersionComment",
+              "feedbackId": "20000000-0000-4000-8000-000000000003",
+              "feedbackRevision": 1,
+              "workVersion": {
+                "projectId": "10000000-0000-4000-8000-000000000007",
+                "workVersionId": "20000000-0000-4000-8000-000000000001",
+                "version": 2
+              },
+              "authorRole": "client"
+            },
+            "locator": {
+              "kind": "Block",
+              "blockId": "20000000-0000-4000-8000-000000000007",
+              "quote": "Please clarify the print dimensions."
+            }
+          },
+          {
             "kind": "TermsCitation",
             "source": {
               "projectId": "10000000-0000-4000-8000-000000000007",

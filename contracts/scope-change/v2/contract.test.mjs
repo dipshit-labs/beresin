@@ -5,6 +5,7 @@ import { globSync, readFileSync } from 'node:fs'
 // oxlint-disable-next-line vitest/no-import-node-test -- The contract check runs directly on Node.js.
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 const readJson = (path, base = import.meta.url) =>
   JSON.parse(readFileSync(new URL(path, base), 'utf8'))
@@ -102,16 +103,6 @@ function assertValidFileRegionBounds(region, label) {
   assert.ok(region.top < region.bottom, `${label}: top must be < bottom`)
 }
 
-function feedbackSourceKey(source) {
-  if (source.kind === 'WorkVersionComment') {
-    return `${source.kind}:${source.feedbackId}:${source.feedbackRevision}:${source.workVersion.projectId}:${source.workVersion.workVersionId}:${source.workVersion.version}`
-  }
-  if (source.kind === 'ReviewRequestDecision') {
-    return `${source.kind}:${source.reviewRequestId}:${source.feedbackRevision}:${source.workVersion.projectId}:${source.workVersion.workVersionId}:${source.workVersion.version}`
-  }
-  return `${source.kind}:${source.feedbackId}:${source.feedbackRevision}:${source.file.projectId}:${source.file.workVersionId}:${source.file.version}:${source.file.fileId}:${source.file.fileRevision}`
-}
-
 test('all valid fixtures satisfy their canonical scope-change v2 schemas', () => {
   const { valid } = conformance
   assertValid('ProjectIdentityBasis', valid.projectIdentityBasis)
@@ -148,10 +139,10 @@ for (const entry of conformance.rejected) {
   })
 }
 
-function assertCitationBound(citation, findingId, boundSources, input) {
+function assertCitationBound(citation, findingId, input) {
   if (citation.kind === 'FeedbackCitation') {
     assert.ok(
-      boundSources.has(feedbackSourceKey(citation.source)),
+      input.feedbackSources.some(source => isDeepStrictEqual(source, citation.source)),
       `Finding ${findingId} cited unbound feedback source`,
     )
     if (citation.locator.kind === 'FileRegion') {
@@ -162,10 +153,23 @@ function assertCitationBound(citation, findingId, boundSources, input) {
   if (citation.kind === 'TermsCitation') {
     assert.equal(citation.source.projectId, input.projectId)
     assert.equal(citation.source.agreementId, input.agreementId)
-    assert.ok(
-      citation.source.termsRevision <= input.effectiveTermsBasis.termsRevision,
-      'TermsCitation cannot reference a future termsRevision',
-    )
+    if (citation.role === 'EffectiveCurrentTerms') {
+      assert.equal(
+        citation.source.termsRevision,
+        input.effectiveTermsBasis.termsRevision,
+        `Finding ${findingId} EffectiveCurrentTerms citation must match input termsRevision`,
+      )
+      return
+    }
+    if (citation.role === 'OriginalAgreement') {
+      assert.equal(
+        citation.source.termsRevision,
+        1,
+        `Finding ${findingId} OriginalAgreement citation must reference termsRevision 1`,
+      )
+      return
+    }
+    assert.fail(`Finding ${findingId} has unexpected TermsCitation role ${citation.role}`)
   }
 }
 
@@ -179,7 +183,6 @@ test('completed event binds findings, suggestions, and feedback citations to exa
   )
   assert.equal(eventCompleted.payload.projectRevision, analyzeCommand.input.projectRevision)
 
-  const boundSources = new Set(analyzeCommand.input.feedbackSources.map(feedbackSourceKey))
   for (const source of analyzeCommand.input.feedbackSources) {
     if (source.kind === 'PointAnnotationThread') {
       assert.equal(source.file.projectId, analyzeCommand.input.projectId)
@@ -192,7 +195,7 @@ test('completed event binds findings, suggestions, and feedback citations to exa
   const findingIds = new Set(eventCompleted.payload.findings.map(finding => finding.findingId))
   for (const finding of eventCompleted.payload.findings) {
     for (const citation of finding.citations) {
-      assertCitationBound(citation, finding.findingId, boundSources, analyzeCommand.input)
+      assertCitationBound(citation, finding.findingId, analyzeCommand.input)
     }
   }
 
