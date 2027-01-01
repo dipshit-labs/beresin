@@ -173,6 +173,26 @@ function assertCitationBound(citation, findingId, input) {
   }
 }
 
+function assertFindingCitations(finding, input) {
+  for (const citation of finding.citations) {
+    assertCitationBound(citation, finding.findingId, input)
+  }
+  if (finding.classification === 'InScope' || finding.classification === 'OutOfScope') {
+    assert.ok(
+      finding.citations.some(
+        citation => citation.kind === 'TermsCitation' && citation.role === 'EffectiveCurrentTerms',
+      ),
+      `Finding ${finding.findingId} must cite effective current terms`,
+    )
+  }
+}
+
+function assertContradictionCitations(contradiction, input) {
+  for (const citation of contradiction.citations) {
+    assertCitationBound(citation, contradiction.contradictionId, input)
+  }
+}
+
 test('completed event binds findings, suggestions, and feedback citations to exact run input', () => {
   const { analyzeCommand, eventCompleted } = conformance.valid
   assert.equal(eventCompleted.commandId, analyzeCommand.commandId)
@@ -181,7 +201,22 @@ test('completed event binds findings, suggestions, and feedback citations to exa
     eventCompleted.payload.effectiveTermsBasis,
     analyzeCommand.input.effectiveTermsBasis,
   )
+  assert.equal(eventCompleted.payload.runId, analyzeCommand.input.runId)
+  assert.equal(eventCompleted.payload.mode, analyzeCommand.input.mode)
   assert.equal(eventCompleted.payload.projectRevision, analyzeCommand.input.projectRevision)
+
+  for (const suggestion of eventCompleted.payload.suggestions) {
+    assert.equal(suggestion.runId, analyzeCommand.input.runId)
+  }
+
+  const findingIds = new Set(eventCompleted.payload.findings.map(finding => finding.findingId))
+  for (const finding of eventCompleted.payload.findings) {
+    assertFindingCitations(finding, analyzeCommand.input)
+  }
+
+  for (const contradiction of eventCompleted.payload.contradictions) {
+    assertContradictionCitations(contradiction, analyzeCommand.input)
+  }
 
   for (const source of analyzeCommand.input.feedbackSources) {
     if (source.kind === 'PointAnnotationThread') {
@@ -189,13 +224,6 @@ test('completed event binds findings, suggestions, and feedback citations to exa
       assertValidFileRegionBounds(source.region, `input.feedbackSources[${source.feedbackId}]`)
     } else {
       assert.equal(source.workVersion.projectId, analyzeCommand.input.projectId)
-    }
-  }
-
-  const findingIds = new Set(eventCompleted.payload.findings.map(finding => finding.findingId))
-  for (const finding of eventCompleted.payload.findings) {
-    for (const citation of finding.citations) {
-      assertCitationBound(citation, finding.findingId, analyzeCommand.input)
     }
   }
 
