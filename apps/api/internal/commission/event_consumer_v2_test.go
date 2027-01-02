@@ -2191,7 +2191,7 @@ func (h v2ConsumerHarness) commitRunWithDraftRevision(
 	}
 }
 
-func (h v2ConsumerHarness) insertRunQuoteSnapshot(t *testing.T, ctx context.Context, commandID uuid.UUID) uuid.UUID {
+func (h v2ConsumerHarness) insertMalformedRunQuoteSnapshot(t *testing.T, ctx context.Context, commandID uuid.UUID) uuid.UUID {
 	t.Helper()
 	quoteID := uuid.New()
 	_, err := h.iso.Pool.Exec(ctx, `
@@ -2548,7 +2548,7 @@ func TestV2EventConsumerRejectsUnverifiedAndMismatchedScheduleCitations(t *testi
 		}
 	})
 
-	t.Run("preserves stale-run, late-event, retired-generation, Quote-rejection, and unsupported-evidence rules", func(t *testing.T) {
+	t.Run("preserves stale-run, late-event, retired-generation, and unsupported-evidence rules", func(t *testing.T) {
 		t.Parallel()
 		limit := int64(2)
 
@@ -2698,20 +2698,19 @@ func TestV2EventConsumerRejectsUnverifiedAndMismatchedScheduleCitations(t *testi
 			require.Zero(t, processed)
 		})
 
-		// 4. Existing Quote rejection (#171 out of scope) & unsupported evidence remain rejected
-		//    even when paired with a valid ScheduleCalculation snapshot.
-		t.Run("preserves Quote rejection and rejects unsupported evidence alongside valid Schedule snapshot", func(t *testing.T) {
+		// 4. Valid Schedule evidence cannot authorize malformed or unsupported evidence.
+		t.Run("rejects malformed Quotes and unsupported evidence alongside a valid Schedule snapshot", func(t *testing.T) {
 			t.Parallel()
 			h := newV2ConsumerHarness(t)
 
-			// 4a. Real persisted run_quote_calculations row + valid scheduleRef MUST still be rejected (#171 not implemented here).
+			// 4a. The Quote row satisfies the table identity constraint but is not a Go result.
 			gQuote := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-keep-quote-rej", 1)
 			h.configureMonToFriScheduleWorkspace(t, ctx, gQuote.workspaceID, &limit, "[]")
 			cQuote := h.commitInitial(t, gQuote, true, true)
 			blockQuote := h.briefBlockID(t, gQuote.briefID, 1)
 			snapQuote := h.calculateScheduleSnapshot(t, ctx, cQuote, evalTime, "2027-01-04", nil, 3)
 
-			quoteID := h.insertRunQuoteSnapshot(t, ctx, cQuote.CommandID)
+			quoteID := h.insertMalformedRunQuoteSnapshot(t, ctx, cQuote.CommandID)
 
 			payloadWithQuote := scheduleCompletedPayload(gQuote.briefID, blockQuote, gQuote.serviceID,
 				map[string]any{"kind": "ScheduleCalculation", "id": snapQuote.CalculationID},
@@ -2735,14 +2734,14 @@ func TestV2EventConsumerRejectsUnverifiedAndMismatchedScheduleCitations(t *testi
 			require.Equal(t, "Failed", runQuote.Status)
 			require.Equal(t, "InvalidStructuredOutput", runQuote.Failure.Code)
 
-			// 4b. QuoteCalculation citation without top-level quoteRef alongside valid scheduleRef is also rejected.
+			// 4b. A Citation alone must also verify its Quote snapshot.
 			gQuoteCiteOnly := seedV2BusinessGraph(t, ctx, h.iso.Pool, "v2-sched-quote-cite-only", 1)
 			h.configureMonToFriScheduleWorkspace(t, ctx, gQuoteCiteOnly.workspaceID, &limit, "[]")
 			cQuoteCiteOnly := h.commitInitial(t, gQuoteCiteOnly, true, true)
 			blockQuoteCiteOnly := h.briefBlockID(t, gQuoteCiteOnly.briefID, 1)
 			snapQuoteCiteOnly := h.calculateScheduleSnapshot(t, ctx, cQuoteCiteOnly, evalTime, "2027-01-04", nil, 3)
 
-			quoteCiteID := h.insertRunQuoteSnapshot(t, ctx, cQuoteCiteOnly.CommandID)
+			quoteCiteID := h.insertMalformedRunQuoteSnapshot(t, ctx, cQuoteCiteOnly.CommandID)
 
 			payloadQuoteCiteOnly := scheduleCompletedPayload(gQuoteCiteOnly.briefID, blockQuoteCiteOnly, gQuoteCiteOnly.serviceID,
 				map[string]any{"kind": "ScheduleCalculation", "id": snapQuoteCiteOnly.CalculationID},
