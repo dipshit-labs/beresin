@@ -143,6 +143,7 @@ describe('PublicBriefFormView', () => {
           expect.objectContaining({ claimToken: expect.any(String), fileId: expect.any(String) }),
         ],
       }),
+      expect.objectContaining({ idempotencyKey: expect.any(String) }),
     )
   })
 
@@ -285,6 +286,7 @@ describe('PublicBriefFormView', () => {
       expect.objectContaining({
         answers: [{ questionKey: 'pilihan-spasi', value: ' Pribadi ' }],
       }),
+      expect.objectContaining({ idempotencyKey: expect.any(String) }),
     )
   })
 
@@ -432,6 +434,7 @@ describe('PublicBriefFormView', () => {
           expect.objectContaining({ claimToken: expect.any(String), fileId: expect.any(String) }),
         ],
       }),
+      expect.objectContaining({ idempotencyKey: expect.any(String) }),
     )
   })
 
@@ -556,6 +559,7 @@ describe('PublicBriefFormView', () => {
           expect.objectContaining({ claimToken: expect.any(String), fileId: expect.any(String) }),
         ],
       }),
+      expect.objectContaining({ idempotencyKey: expect.any(String) }),
     )
   })
 
@@ -1355,6 +1359,266 @@ describe('PublicBriefFormView', () => {
 
     expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.values.description).toBe(
       'Brief dengan seleksi file baru',
+    )
+    m2b.unmount()
+  })
+
+  it('persists and reuses the same UUIDv4 Idempotency-Key across remount retries for identical payloads and rotates on field or attachment changes', async () => {
+    const user = userEvent.setup()
+    const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+    const api = createMockApiTransport()
+    const origSubmitBrief = api.submitBrief.bind(api)
+    const observedKeys: (string | undefined)[] = []
+    let releaseFirstResponse!: () => void
+    let firstCallPromise!: Promise<Awaited<ReturnType<typeof origSubmitBrief>>>
+    let firstCallStarted!: () => void
+    const firstCallStartedPromise = new Promise<void>(resolve => {
+      firstCallStarted = resolve
+    })
+    let callCount = 0
+
+    vi.spyOn(api, 'submitBrief').mockImplementation(async (designer, service, payload, options) => {
+      callCount += 1
+      observedKeys.push(options?.idempotencyKey)
+      const receipt = await origSubmitBrief(designer, service, payload, options)
+      if (callCount === 1) {
+        firstCallStarted()
+        firstCallPromise = new Promise(resolve => {
+          releaseFirstResponse = () => resolve(receipt)
+        })
+        return firstCallPromise
+      }
+      return receipt
+    })
+
+    // 1. Submit attachment-free Brief -> pending -> unmount -> remount & retry -> same key & same commissionId
+    const mount1 = renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Raka')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'raka@example.org')
+    await user.type(
+      screen.getByLabelText(/Deskripsi proyek/i),
+      'Maskot tanpa lampiran untuk uji retry',
+    )
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await firstCallStartedPromise
+
+    mount1.unmount()
+
+    const mount2 = renderWithToast(
+      <PublicBriefFormView
+        api={api}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(
+      await screen.findByDisplayValue('Maskot tanpa lampiran untuk uji retry'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Brief Anda telah diterima' }),
+    ).toBeInTheDocument()
+    const retryCommissionId = screen.getByText(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    ).textContent
+
+    let firstReceipt!: Awaited<ReturnType<typeof origSubmitBrief>>
+    await act(async () => {
+      releaseFirstResponse()
+      firstReceipt = await firstCallPromise
+    })
+
+    expect(observedKeys).toHaveLength(2)
+    expect(observedKeys[0]).toMatch(uuidV4Pattern)
+    expect(observedKeys[1]).toBe(observedKeys[0])
+    expect(retryCommissionId).toBe(firstReceipt.commissionId)
+    mount2.unmount()
+
+    // 2. Changing a field or attachment claim before retry sends a NEW UUIDv4 key
+    window.sessionStorage.clear()
+    const api2 = createMockApiTransport()
+    const origSubmit2 = api2.submitBrief.bind(api2)
+    const keys2: (string | undefined)[] = []
+    let failOnce = true
+    vi.spyOn(api2, 'submitBrief').mockImplementation(
+      async (designer, service, payload, options) => {
+        keys2.push(options?.idempotencyKey)
+        if (failOnce) {
+          failOnce = false
+          throw new ApiError({
+            code: 'service_unavailable',
+            detail: 'Transient failure.',
+            status: 503,
+            title: 'Service Unavailable',
+          })
+        }
+        return origSubmit2(designer, service, payload, options)
+      },
+    )
+
+    const mount3 = renderWithToast(
+      <PublicBriefFormView
+        api={api2}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Sinta')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'sinta@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Brief awal sebelum edit')
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await waitFor(() => {
+      expect(keys2).toHaveLength(1)
+    })
+
+    // Add an attachment claim (changes payload) -> must rotate to a new Idempotency-Key
+    const fileInput = screen.getByLabelText(/^Unggah referensi proyek$/i, {
+      selector: 'input',
+    }) as HTMLInputElement
+    await user.upload(fileInput, [new File(['img'], 'new-ref.png', { type: 'image/png' })])
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Brief Anda telah diterima' }),
+    ).toBeInTheDocument()
+    expect(keys2).toHaveLength(2)
+    expect(keys2[0]).toMatch(uuidV4Pattern)
+    expect(keys2[1]).toMatch(uuidV4Pattern)
+    expect(keys2[1]).not.toBe(keys2[0])
+    mount3.unmount()
+  })
+
+  it('transitions a restored form to the confirmation receipt when an earlier pending submitBrief succeeds with a matching revision, while preserving newer edits', async () => {
+    const user = userEvent.setup()
+
+    // Case 1: Matching revision on remount -> receives receipt immediately and cannot resurrect draft
+    const api1 = createMockApiTransport()
+    let resolveSubmit1!: (value: {
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }) => void
+    let submit1Promise!: Promise<{
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }>
+    vi.spyOn(api1, 'submitBrief').mockImplementationOnce(() => {
+      submit1Promise = new Promise(resolve => {
+        resolveSubmit1 = resolve
+      })
+      return submit1Promise
+    })
+
+    const m1a = renderWithToast(
+      <PublicBriefFormView
+        api={api1}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Ayu')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'ayu@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Maskot bunga teratai')
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await waitFor(() => {
+      expect(api1.submitBrief).toHaveBeenCalledTimes(1)
+    })
+    m1a.unmount()
+
+    const m1b = renderWithToast(
+      <PublicBriefFormView
+        api={api1}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByDisplayValue('Maskot bunga teratai')).toBeInTheDocument()
+
+    // Earlier submission succeeds while restored form has matching draft identity & revision
+    const receipt1 = {
+      commissionId: '20000000-0000-4000-8000-000000004444',
+      commissionUrl: '/commissions/20000000-0000-4000-8000-000000004444',
+    }
+    await act(async () => {
+      resolveSubmit1(receipt1)
+      await submit1Promise
+    })
+
+    expect(screen.getByRole('heading', { name: 'Brief Anda telah diterima' })).toBeInTheDocument()
+    expect(screen.getByText(receipt1.commissionId)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Deskripsi proyek/i)).not.toBeInTheDocument()
+    expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')).toBeNull()
+    m1b.unmount()
+
+    // Case 2: Remount edits description (advancing contentRevision) -> late receipt is ignored and draft preserved
+    window.sessionStorage.clear()
+    const api2 = createMockApiTransport()
+    let resolveSubmit2!: (value: {
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }) => void
+    let submit2Promise!: Promise<{
+      readonly commissionId: string
+      readonly commissionUrl: string
+    }>
+    vi.spyOn(api2, 'submitBrief').mockImplementationOnce(() => {
+      submit2Promise = new Promise(resolve => {
+        resolveSubmit2 = resolve
+      })
+      return submit2Promise
+    })
+
+    const m2a = renderWithToast(
+      <PublicBriefFormView
+        api={api2}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    expect(await screen.findByLabelText(/Nama lengkap/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/Nama lengkap/i), 'Bayu')
+    await user.type(screen.getByLabelText(/Alamat email/i), 'bayu@example.org')
+    await user.type(screen.getByLabelText(/Deskripsi proyek/i), 'Maskot versi satu')
+    await user.click(screen.getByRole('button', { name: 'Kirim brief' }))
+    await waitFor(() => {
+      expect(api2.submitBrief).toHaveBeenCalledTimes(1)
+    })
+    m2a.unmount()
+
+    const m2b = renderWithToast(
+      <PublicBriefFormView
+        api={api2}
+        designerSlug={MOCK_DESIGNER_SLUG}
+        serviceSlug="ilustrasi-maskot"
+      />,
+    )
+    const descField = await screen.findByDisplayValue('Maskot versi satu')
+    await user.type(descField, ' diperbarui')
+
+    await act(async () => {
+      resolveSubmit2({
+        commissionId: '20000000-0000-4000-8000-000000005555',
+        commissionUrl: '/commissions/20000000-0000-4000-8000-000000005555',
+      })
+      await submit2Promise
+    })
+
+    expect(
+      screen.queryByRole('heading', { name: 'Brief Anda telah diterima' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByDisplayValue('Maskot versi satu diperbarui')).toBeInTheDocument()
+    expect(loadBriefDraft(MOCK_DESIGNER_SLUG, 'ilustrasi-maskot')?.values.description).toBe(
+      'Maskot versi satu diperbarui',
     )
     m2b.unmount()
   })

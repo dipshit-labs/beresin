@@ -1,12 +1,15 @@
 import type { BriefFormValues } from './brief-form-helpers'
-import type { BriefAttachmentClaim, BriefQuestion } from '@/lib/api'
+import type { BriefAttachmentClaim, BriefQuestion, BriefReceipt, BriefSubmission } from '@/lib/api'
 
 import { MAX_ATTACHMENT_SIZE_BYTES, resolveAttachmentContentType } from '@/lib/file-validation'
 
 import { createInitialBriefFormValues } from './brief-form-helpers'
 
 const DRAFT_STORAGE_PREFIX = 'beresin.brief-draft.v1:'
+const IDEMPOTENCY_STORAGE_PREFIX = 'beresin.brief-idempotency.v1:'
 const RETURN_MARKER_PREFIX = 'beresin.brief-return.v1:'
+
+const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 /**
  * Buffer before claim expiration to treat a claim as needing replacement.
@@ -67,8 +70,141 @@ function draftKey(designerSlug: string, serviceSlug: string): string {
   return `${DRAFT_STORAGE_PREFIX}${designerSlug}/${serviceSlug}`
 }
 
+function idempotencyStorageKey(designerSlug: string, serviceSlug: string): string {
+  return `${IDEMPOTENCY_STORAGE_PREFIX}${designerSlug}/${serviceSlug}`
+}
+
 function returnMarkerKey(designerSlug: string, serviceSlug: string): string {
   return `${RETURN_MARKER_PREFIX}${designerSlug}/${serviceSlug}`
+}
+
+function generateRandomUuidV4(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+  const bytes = new Uint8Array(16)
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
+  // Set RFC 4122 version 4 and variant bits
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+export function createBriefSubmissionPayloadKey(
+  designerSlug: string,
+  serviceSlug: string,
+  payload: BriefSubmission,
+): string {
+  const answers = (payload.answers ?? []).map(answer => ({
+    questionKey: answer.questionKey,
+    value: answer.value,
+  }))
+  const attachments = (payload.attachments ?? []).map(claim => ({
+    claimToken: claim.claimToken,
+    fileId: claim.fileId,
+  }))
+  const budget = payload.budget
+    ? { amount: payload.budget.amount, currency: payload.budget.currency }
+    : null
+  return JSON.stringify({
+    answers,
+    attachments,
+    budget,
+    clientEmail: payload.clientEmail,
+    clientName: payload.clientName,
+    description: payload.description,
+    designerSlug,
+    preferredDeadline: payload.preferredDeadline ?? null,
+    serviceSlug,
+  })
+}
+
+export interface BriefSubmissionIdempotencyRecord {
+  readonly idempotencyKey: string
+  readonly payloadKey: string
+}
+
+/**
+ * Returns the persisted RFC 4122 UUIDv4 `Idempotency-Key` when the exact Brief submission payload
+ * (including Service slugs, answers, and attachment claims) matches the stored pending submission,
+ * or generates and persists a fresh UUIDv4 key before the POST is sent.
+ */
+export function resolveBriefSubmissionIdempotencyKey(
+  designerSlug: string,
+  serviceSlug: string,
+  payload: BriefSubmission,
+): BriefSubmissionIdempotencyRecord {
+  const payloadKey = createBriefSubmissionPayloadKey(designerSlug, serviceSlug, payload)
+  const storage = getStorage()
+  const key = idempotencyStorageKey(designerSlug, serviceSlug)
+  if (storage) {
+    try {
+      const rawText = storage.getItem(key)
+      if (rawText) {
+        const parsed: unknown = JSON.parse(rawText)
+        if (
+          isRecord(parsed) &&
+          typeof parsed.key === 'string' &&
+          UUID_V4_PATTERN.test(parsed.key) &&
+          parsed.payloadKey === payloadKey
+        ) {
+          return { idempotencyKey: parsed.key, payloadKey }
+        }
+      }
+    } catch {
+      // Fall through and generate a fresh key.
+    }
+  }
+  const idempotencyKey = generateRandomUuidV4()
+  if (storage) {
+    try {
+      storage.setItem(key, JSON.stringify({ key: idempotencyKey, payloadKey }))
+    } catch {
+      // Ignore storage quota or access restrictions without blocking submission.
+    }
+  }
+  return { idempotencyKey, payloadKey }
+}
+
+/**
+ * Removes the stored Brief submission `Idempotency-Key` only if it still matches `expectedKey` (and
+ * optional `expectedPayloadKey`), preventing an older settled attempt from deleting a key issued
+ * for a newer payload.
+ */
+export function clearBriefSubmissionIdempotencyKeyIfMatches(
+  designerSlug: string,
+  serviceSlug: string,
+  expectedKey: string,
+  expectedPayloadKey?: string,
+): void {
+  const storage = getStorage()
+  if (!storage) {
+    return
+  }
+  const key = idempotencyStorageKey(designerSlug, serviceSlug)
+  try {
+    const rawText = storage.getItem(key)
+    if (!rawText) {
+      return
+    }
+    const parsed: unknown = JSON.parse(rawText)
+    if (!isRecord(parsed) || parsed.key !== expectedKey) {
+      return
+    }
+    if (expectedPayloadKey !== undefined && parsed.payloadKey !== expectedPayloadKey) {
+      return
+    }
+    storage.removeItem(key)
+  } catch {
+    // Ignore storage access errors.
+  }
 }
 
 export function isAttachmentClaimStillValid(
@@ -401,14 +537,84 @@ export function checkpointBriefAttachmentClaim(
   return true
 }
 
+export interface BriefDraftCompletionEvent {
+  readonly receipt: BriefReceipt
+  readonly revision: BriefDraftRevision
+  readonly sourceId?: string
+}
+
+type BriefDraftCompletionListener = (event: BriefDraftCompletionEvent) => void
+
+const completionListeners = new Map<string, Set<BriefDraftCompletionListener>>()
+
+/**
+ * Subscribes to accepted Brief submission completions cleared for a specific Brief draft key so a
+ * restored mount with a matching draft revision transitions directly to the receipt without
+ * allowing further edits to resurrect the submitted draft.
+ */
+export function subscribeBriefDraftCompletions(
+  designerSlug: string,
+  serviceSlug: string,
+  listener: BriefDraftCompletionListener,
+): () => void {
+  const key = draftKey(designerSlug, serviceSlug)
+  let listeners = completionListeners.get(key)
+  if (!listeners) {
+    listeners = new Set()
+    completionListeners.set(key, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    const current = completionListeners.get(key)
+    if (!current) {
+      return
+    }
+    current.delete(listener)
+    if (current.size === 0) {
+      completionListeners.delete(key)
+    }
+  }
+}
+
+export interface ClearBriefDraftOptions {
+  readonly receipt?: BriefReceipt
+  readonly sourceId?: string
+}
+
+function notifyBriefDraftCompletion(
+  designerSlug: string,
+  serviceSlug: string,
+  revision: BriefDraftRevision,
+  options?: ClearBriefDraftOptions,
+): void {
+  if (!options?.receipt) {
+    return
+  }
+  const listeners = completionListeners.get(draftKey(designerSlug, serviceSlug))
+  if (!listeners) {
+    return
+  }
+  const event: BriefDraftCompletionEvent = {
+    receipt: options.receipt,
+    revision,
+    ...(options.sourceId ? { sourceId: options.sourceId } : {}),
+  }
+  for (const listener of listeners) {
+    listener(event)
+  }
+}
+
 /**
  * Clears the stored draft only when its `draftInstanceId` and `contentRevision` still match the
- * submitted revision, preserving newer edits made after navigation or remount.
+ * submitted revision, preserving newer edits made after navigation or remount. When
+ * `options.receipt` is provided and the revision matches, publishes a completion event to active
+ * subscribers.
  */
 export function clearBriefDraftIfRevisionMatches(
   designerSlug: string,
   serviceSlug: string,
   expectedRevision: BriefDraftRevision,
+  options?: ClearBriefDraftOptions,
 ): boolean {
   const storage = getStorage()
   if (!storage) {
@@ -421,12 +627,14 @@ export function clearBriefDraftIfRevisionMatches(
     } catch {
       // Ignore storage access errors.
     }
-    return true
+  } else {
+    if (!matchesDraftRevision(current, expectedRevision)) {
+      return false
+    }
+    clearBriefDraft(designerSlug, serviceSlug)
   }
-  if (!matchesDraftRevision(current, expectedRevision)) {
-    return false
-  }
-  clearBriefDraft(designerSlug, serviceSlug)
+
+  notifyBriefDraftCompletion(designerSlug, serviceSlug, expectedRevision, options)
   return true
 }
 

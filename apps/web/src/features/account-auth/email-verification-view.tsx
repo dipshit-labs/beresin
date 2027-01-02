@@ -483,6 +483,7 @@ function EmailVerificationViewContent({
   const [liveMessage, setLiveMessage] = useState('')
 
   const mountedRef = useRef(true)
+  const flowGenerationRef = useRef(0)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const pendingUrlTokenRef = useRef<{
     readonly queryTokenRejected: boolean
@@ -495,7 +496,11 @@ function EmailVerificationViewContent({
     mountedRef.current = true
     function handleHashChange() {
       if (globalThis.window.location.hash.includes('token=')) {
+        flowGenerationRef.current += 1
         pendingUrlTokenRef.current = null
+        setResending(false)
+        setResendError(null)
+        setResendSuccess(null)
         setHashRevision(prev => prev + 1)
       }
     }
@@ -532,15 +537,13 @@ function EmailVerificationViewContent({
   useEffect(() => {
     let cancelled = false
 
-    async function reconcileSessionAfterInactiveConfirmation(authGen: number) {
-      if (!isCommittedSessionGenerationCurrent(authGen)) {
-        return
-      }
+    async function reconcileSessionAfterInactiveConfirmation() {
+      const readGen = getCommittedSessionGeneration()
       try {
         const currentSession = await client.getSession({
           suppressSessionExpiryNotification: true,
         })
-        if (!isCommittedSessionGenerationCurrent(authGen)) {
+        if (!isCommittedSessionGenerationCurrent(readGen)) {
           return
         }
         if (currentSession?.accountId) {
@@ -548,7 +551,7 @@ function EmailVerificationViewContent({
           void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
         }
       } catch (error) {
-        if (!isCommittedSessionGenerationCurrent(authGen)) {
+        if (!isCommittedSessionGenerationCurrent(readGen)) {
           return
         }
         if (isSessionExpiredError(error)) {
@@ -565,12 +568,12 @@ function EmailVerificationViewContent({
       try {
         const { authGen, promise } = confirmTokenOnce(client, activeToken, normalizedReturnTo)
         const result = await promise
-        if (isCommittedSessionGenerationCurrent(authGen)) {
-          if (result.sessionActive) {
+        if (result.sessionActive) {
+          if (isCommittedSessionGenerationCurrent(authGen)) {
             void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_ROOT_KEY })
-          } else {
-            await reconcileSessionAfterInactiveConfirmation(authGen)
           }
+        } else {
+          await reconcileSessionAfterInactiveConfirmation()
         }
         if (cancelled || !mountedRef.current) {
           return
@@ -663,6 +666,7 @@ function EmailVerificationViewContent({
     void run()
     return () => {
       cancelled = true
+      flowGenerationRef.current += 1
     }
   }, [
     activateSessionScope,
@@ -683,7 +687,10 @@ function EmailVerificationViewContent({
     }
   }
 
-  async function handleResendError(error: unknown) {
+  async function handleResendError(error: unknown, requestFlowGen: number) {
+    if (!mountedRef.current || flowGenerationRef.current !== requestFlowGen) {
+      return
+    }
     const normalized = normalizeAccountV2Error(error, 'verify_resend')
     if (isSessionExpiredError(error) || normalized.status === 401) {
       clearSessionBoundary()
@@ -697,7 +704,7 @@ function EmailVerificationViewContent({
         client,
         returnCandidate,
       )
-      if (!mountedRef.current) {
+      if (!mountedRef.current || flowGenerationRef.current !== requestFlowGen) {
         return
       }
       setState(prev =>
@@ -723,6 +730,7 @@ function EmailVerificationViewContent({
     if (resending || cooldownSeconds > 0) {
       return
     }
+    const requestFlowGen = flowGenerationRef.current
     setResending(true)
     setResendError(null)
     setResendSuccess(null)
@@ -733,7 +741,7 @@ function EmailVerificationViewContent({
       await client.resendEmailVerification({
         ...(returnCandidate ? { returnTo: safeReturn.path } : {}),
       })
-      if (!mountedRef.current) {
+      if (!mountedRef.current || flowGenerationRef.current !== requestFlowGen) {
         return
       }
       const successMessage = t('unverified.resendSuccess')
@@ -741,11 +749,11 @@ function EmailVerificationViewContent({
       setLiveMessage(successMessage)
       setCooldownSeconds(RESEND_DEFAULT_COOLDOWN_SECONDS)
     } catch (error) {
-      if (mountedRef.current) {
-        await handleResendError(error)
+      if (mountedRef.current && flowGenerationRef.current === requestFlowGen) {
+        await handleResendError(error, requestFlowGen)
       }
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && flowGenerationRef.current === requestFlowGen) {
         setResending(false)
       }
     }

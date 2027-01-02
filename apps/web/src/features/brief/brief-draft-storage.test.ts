@@ -4,14 +4,17 @@ import {
   checkpointBriefAttachmentClaim,
   clearBriefDraft,
   clearBriefDraftIfRevisionMatches,
+  clearBriefSubmissionIdempotencyKeyIfMatches,
   consumeReturnedFromAuth,
   createDraftInstanceId,
   loadBriefDraft,
   markReturnedFromAuth,
   partitionAttachmentClaims,
   replaceAttachmentClaim,
+  resolveBriefSubmissionIdempotencyKey,
   saveBriefDraft,
   subscribeBriefAttachmentCheckpoints,
+  subscribeBriefDraftCompletions,
   summarizeBriefDraft,
 } from './brief-draft-storage'
 
@@ -267,6 +270,120 @@ describe('brief-draft-storage', () => {
       'new->file-b',
       'file-a-old->file-a-refreshed',
     ])
+    unsubscribe()
+  })
+
+  it('persists and reuses UUIDv4 Idempotency-Key for identical payloads, rotates on payload or attachment changes, and clears conditionally', () => {
+    const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+    const basePayload = {
+      answers: [{ questionKey: 'gaya', value: 'Editorial' }],
+      attachments: [{ claimToken: 'tok-1', fileId: 'file-1' }],
+      clientEmail: 'nala@example.org',
+      clientName: 'Nala',
+      description: 'Maskot kedai kopi.',
+    }
+
+    const first = resolveBriefSubmissionIdempotencyKey(
+      'demo-studio',
+      'ilustrasi-maskot',
+      basePayload,
+    )
+    expect(first.idempotencyKey).toMatch(uuidV4Pattern)
+
+    // Exact same payload reuses the persisted key
+    const retry = resolveBriefSubmissionIdempotencyKey('demo-studio', 'ilustrasi-maskot', {
+      ...basePayload,
+      answers: [{ questionKey: 'gaya', value: 'Editorial' }],
+      attachments: [{ claimToken: 'tok-1', fileId: 'file-1' }],
+    })
+    expect(retry.idempotencyKey).toBe(first.idempotencyKey)
+
+    // Changing attachment claim rotates to a new UUIDv4 key
+    const changedAttachment = resolveBriefSubmissionIdempotencyKey(
+      'demo-studio',
+      'ilustrasi-maskot',
+      {
+        ...basePayload,
+        attachments: [{ claimToken: 'tok-2', fileId: 'file-2' }],
+      },
+    )
+    expect(changedAttachment.idempotencyKey).toMatch(uuidV4Pattern)
+    expect(changedAttachment.idempotencyKey).not.toBe(first.idempotencyKey)
+
+    // Clearing with the old key leaves the newer key intact
+    clearBriefSubmissionIdempotencyKeyIfMatches(
+      'demo-studio',
+      'ilustrasi-maskot',
+      first.idempotencyKey,
+      first.payloadKey,
+    )
+    const stillActive = resolveBriefSubmissionIdempotencyKey('demo-studio', 'ilustrasi-maskot', {
+      ...basePayload,
+      attachments: [{ claimToken: 'tok-2', fileId: 'file-2' }],
+    })
+    expect(stillActive.idempotencyKey).toBe(changedAttachment.idempotencyKey)
+
+    // Clearing with the matching key removes it so the next submission gets a fresh key
+    clearBriefSubmissionIdempotencyKeyIfMatches(
+      'demo-studio',
+      'ilustrasi-maskot',
+      changedAttachment.idempotencyKey,
+      changedAttachment.payloadKey,
+    )
+    const afterClear = resolveBriefSubmissionIdempotencyKey('demo-studio', 'ilustrasi-maskot', {
+      ...basePayload,
+      attachments: [{ claimToken: 'tok-2', fileId: 'file-2' }],
+    })
+    expect(afterClear.idempotencyKey).not.toBe(changedAttachment.idempotencyKey)
+  })
+
+  it('publishes draft completion events only when clearBriefDraftIfRevisionMatches clears a matching revision', () => {
+    const revision = { contentRevision: 4, draftInstanceId: createDraftInstanceId() }
+    saveBriefDraft(
+      'demo-studio',
+      'poster-acara',
+      {
+        answers: {},
+        budgetInput: '',
+        clientEmail: 'nala@example.org',
+        clientName: 'Nala',
+        description: 'Poster akustik.',
+        preferredDeadline: '',
+      },
+      [],
+      revision,
+    )
+
+    const completions: string[] = []
+    const unsubscribe = subscribeBriefDraftCompletions('demo-studio', 'poster-acara', event => {
+      completions.push(`${event.revision.draftInstanceId}:${event.receipt.commissionId}`)
+    })
+
+    const receipt = {
+      commissionId: '20000000-0000-4000-8000-000000009999',
+      commissionUrl: '/commissions/20000000-0000-4000-8000-000000009999',
+    }
+
+    // Mismatched revision does not clear or publish
+    expect(
+      clearBriefDraftIfRevisionMatches(
+        'demo-studio',
+        'poster-acara',
+        { ...revision, contentRevision: 3 },
+        { receipt, sourceId: 'mount-1' },
+      ),
+    ).toBe(false)
+    expect(completions).toStrictEqual([])
+
+    // Matching revision clears and notifies subscribers
+    expect(
+      clearBriefDraftIfRevisionMatches('demo-studio', 'poster-acara', revision, {
+        receipt,
+        sourceId: 'mount-1',
+      }),
+    ).toBe(true)
+    expect(completions).toStrictEqual([`${revision.draftInstanceId}:${receipt.commissionId}`])
     unsubscribe()
   })
 })

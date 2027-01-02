@@ -1392,4 +1392,325 @@ describe('M01.6 Account auth views on shared #158 and #159 foundations', () => {
     expect(screen.getByRole('button', { name: 'Simpan kata sandi baru' })).toBeEnabled()
     v2.unmount()
   })
+
+  it('reconciles sessionActive: false via fresh readGen even after a sign-in commits mid-verification, while ignoring reads superseded mid-getSession', async () => {
+    const user = userEvent.setup()
+
+    function ScopeObserver() {
+      const { sessionScope } = useSessionBoundary()
+      return <output data-testid="post-signin-reconcile-scope">{sessionScope}</output>
+    }
+
+    // 1. Anonymous verification starts -> sign-in to same account bumps generation -> confirm resolves sessionActive: false -> getSession returns 401 -> boundary cleared
+    let resolveConfirm1!: (value: {
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }) => void
+    let confirm1Promise!: Promise<{
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }>
+    const confirm1 = vi.fn().mockImplementationOnce(() => {
+      confirm1Promise = new Promise(resolve => {
+        resolveConfirm1 = resolve
+      })
+      return confirm1Promise
+    })
+    const getSession401 = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError({ code: 'unauthorized', status: 401, title: 'Unauthorized' }),
+      )
+    const signInSame = vi.fn().mockResolvedValueOnce({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      session: { accountId: 'acct-same-revoked', emailVerified: false },
+      sessionExpiresAt: '2027-01-05T00:00:00Z',
+    })
+    const api1 = createStubAccountTransport({
+      confirmEmailVerification: confirm1,
+      getSession: getSession401,
+      signInWithPassword: signInSame,
+    })
+    const qc1 = createAppQueryClient()
+
+    const h1 = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView api={api1} initialToken="anon-verify-revokes-same" />
+        <AccountEntryView api={api1} onNavigate={vi.fn()} />
+      </>,
+      { initialSessionScope: 'anonymous', queryClient: qc1 },
+    )
+    await waitFor(() => {
+      expect(confirm1).toHaveBeenCalledTimes(1)
+    })
+
+    // User signs into the same account while anonymous confirmation is still in-flight
+    await user.type(screen.getByLabelText(/^Email/i), 'same@example.org')
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('post-signin-reconcile-scope')).toHaveTextContent(
+        'acct-same-revoked',
+      )
+    })
+
+    // Confirmation finishes and revokes sessions -> must still call getSession() and clear boundary on 401
+    await act(async () => {
+      resolveConfirm1({
+        returnTo: { fallbackApplied: false, path: '/dashboard' },
+        sessionActive: false,
+        verified: true,
+      })
+      await confirm1Promise
+    })
+
+    await waitFor(() => {
+      expect(getSession401).toHaveBeenCalledWith({ suppressSessionExpiryNotification: true })
+      expect(screen.getByTestId('post-signin-reconcile-scope')).toHaveTextContent('anonymous')
+    })
+    h1.unmount()
+
+    // 2. Same timing, but getSession confirms an unrelated active account -> keeps that account active
+    let resolveConfirm2!: (value: {
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }) => void
+    let confirm2Promise!: Promise<{
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }>
+    const confirm2 = vi.fn().mockImplementationOnce(() => {
+      confirm2Promise = new Promise(resolve => {
+        resolveConfirm2 = resolve
+      })
+      return confirm2Promise
+    })
+    const getSessionOther = vi.fn().mockResolvedValueOnce({
+      accountId: 'acct-b-still-valid',
+      emailVerified: true,
+    })
+    const signInOther = vi.fn().mockResolvedValueOnce({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      session: { accountId: 'acct-b-still-valid', emailVerified: true },
+      sessionExpiresAt: '2027-01-05T00:00:00Z',
+    })
+    const api2 = createStubAccountTransport({
+      confirmEmailVerification: confirm2,
+      getSession: getSessionOther,
+      signInWithPassword: signInOther,
+    })
+    const qc2 = createAppQueryClient()
+
+    const h2 = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView api={api2} initialToken="anon-verify-preserves-b" />
+        <AccountEntryView api={api2} onNavigate={vi.fn()} />
+      </>,
+      { initialSessionScope: 'anonymous', queryClient: qc2 },
+    )
+    await waitFor(() => {
+      expect(confirm2).toHaveBeenCalledTimes(1)
+    })
+
+    await user.type(screen.getByLabelText(/^Email/i), 'b@example.org')
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('post-signin-reconcile-scope')).toHaveTextContent(
+        'acct-b-still-valid',
+      )
+    })
+
+    await act(async () => {
+      resolveConfirm2({
+        returnTo: { fallbackApplied: false, path: '/dashboard' },
+        sessionActive: false,
+        verified: true,
+      })
+      await confirm2Promise
+    })
+
+    await waitFor(() => {
+      expect(getSessionOther).toHaveBeenCalledWith({ suppressSessionExpiryNotification: true })
+    })
+    expect(screen.getByTestId('post-signin-reconcile-scope')).toHaveTextContent(
+      'acct-b-still-valid',
+    )
+    h2.unmount()
+
+    // 3. Another sign-in commits WHILE getSession() is in flight -> stale 401 is discarded
+    let resolveConfirm3!: (value: {
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }) => void
+    let confirm3Promise!: Promise<{
+      readonly returnTo: { readonly fallbackApplied: boolean; readonly path: string }
+      readonly sessionActive: boolean
+      readonly verified: boolean
+    }>
+    const confirm3 = vi.fn().mockImplementationOnce(() => {
+      confirm3Promise = new Promise(resolve => {
+        resolveConfirm3 = resolve
+      })
+      return confirm3Promise
+    })
+    let rejectSlowGetSession3!: (error: Error) => void
+    let slowGetSession3Promise!: Promise<never>
+    const slowGetSession3 = vi.fn().mockImplementationOnce(() => {
+      slowGetSession3Promise = new Promise((_, reject) => {
+        rejectSlowGetSession3 = reject
+      })
+      return slowGetSession3Promise
+    })
+    const signIn3 = vi
+      .fn()
+      .mockResolvedValueOnce({
+        returnTo: { fallbackApplied: false, path: '/dashboard' },
+        session: { accountId: 'acct-first-signin', emailVerified: false },
+        sessionExpiresAt: '2027-01-05T00:00:00Z',
+      })
+      .mockResolvedValueOnce({
+        returnTo: { fallbackApplied: false, path: '/dashboard' },
+        session: { accountId: 'acct-second-signin', emailVerified: true },
+        sessionExpiresAt: '2027-01-05T00:00:00Z',
+      })
+    const api3 = createStubAccountTransport({
+      confirmEmailVerification: confirm3,
+      getSession: slowGetSession3,
+      signInWithPassword: signIn3,
+    })
+    const qc3 = createAppQueryClient()
+
+    const h3 = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView api={api3} initialToken="anon-verify-mid-getsession" />
+        <AccountEntryView api={api3} onNavigate={vi.fn()} />
+      </>,
+      { initialSessionScope: 'anonymous', queryClient: qc3 },
+    )
+    await waitFor(() => {
+      expect(confirm3).toHaveBeenCalledTimes(1)
+    })
+
+    await user.type(screen.getByLabelText(/^Email/i), 'first@example.org')
+    await user.type(screen.getByLabelText(/^Kata sandi/i), 'sandi-aman-2027')
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('post-signin-reconcile-scope')).toHaveTextContent(
+        'acct-first-signin',
+      )
+    })
+
+    // Confirm settles -> starts getSession() at generation 1
+    await act(async () => {
+      resolveConfirm3({
+        returnTo: { fallbackApplied: false, path: '/dashboard' },
+        sessionActive: false,
+        verified: true,
+      })
+      await confirm3Promise
+    })
+    await waitFor(() => {
+      expect(slowGetSession3).toHaveBeenCalledTimes(1)
+    })
+
+    // Newer sign-in commits while getSession() is still pending -> generation 2
+    await user.click(screen.getByRole('button', { name: 'Masuk' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('post-signin-reconcile-scope')).toHaveTextContent(
+        'acct-second-signin',
+      )
+    })
+
+    // Stale getSession() rejects with 401 -> must NOT clear acct-second-signin
+    await act(async () => {
+      rejectSlowGetSession3(
+        new ApiError({ code: 'unauthorized', status: 401, title: 'Unauthorized' }),
+      )
+      await slowGetSession3Promise.catch(() => undefined)
+    })
+
+    expect(screen.getByTestId('post-signin-reconcile-scope')).toHaveTextContent(
+      'acct-second-signin',
+    )
+    h3.unmount()
+  })
+
+  it('ignores a stale resend 401 rejection after a replacement #token= link confirms verification', async () => {
+    const user = userEvent.setup()
+
+    function ScopeObserver() {
+      const { sessionScope } = useSessionBoundary()
+      return <output data-testid="resend-flow-scope">{sessionScope}</output>
+    }
+
+    let rejectResend!: (error: Error) => void
+    let resendPromise!: Promise<never>
+    const resendEmailVerification = vi.fn().mockImplementationOnce(() => {
+      resendPromise = new Promise((_, reject) => {
+        rejectResend = reject
+      })
+      return resendPromise
+    })
+    const confirmEmailVerification = vi.fn().mockResolvedValueOnce({
+      returnTo: { fallbackApplied: false, path: '/dashboard' },
+      sessionActive: true,
+      verified: true,
+    })
+
+    window.history.replaceState(null, '', '/auth/email-verification')
+    const view = renderWithAppProviders(
+      <>
+        <ScopeObserver />
+        <EmailVerificationView
+          api={createStubAccountTransport({
+            confirmEmailVerification,
+            resendEmailVerification,
+            getSession: vi.fn().mockResolvedValue({
+              accountId: 'acct-resend-race',
+              emailVerified: false,
+            }),
+          })}
+        />
+      </>,
+      { initialSessionScope: 'acct-resend-race' },
+    )
+
+    const resendBtn = await screen.findByRole('button', { name: 'Kirim ulang tautan verifikasi' })
+    await user.click(resendBtn)
+    await waitFor(() => {
+      expect(resendEmailVerification).toHaveBeenCalledTimes(1)
+    })
+
+    // User opens a valid fragment verification link before the resend request settles
+    window.history.replaceState(
+      null,
+      '',
+      '/auth/email-verification#token=valid-fragment-replacement',
+    )
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+
+    expect(await screen.findByRole('heading', { name: 'Verifikasi selesai' })).toBeInTheDocument()
+
+    // Stale resend rejects with 401 after confirmation -> must NOT switch to session_required or wipe scope
+    await act(async () => {
+      rejectResend(new ApiError({ code: 'unauthorized', status: 401, title: 'Unauthorized' }))
+      await resendPromise.catch(() => undefined)
+    })
+
+    expect(screen.getByRole('heading', { name: 'Verifikasi selesai' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Masuk untuk melanjutkan' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByTestId('resend-flow-scope')).toHaveTextContent('acct-resend-race')
+    view.unmount()
+  })
 })

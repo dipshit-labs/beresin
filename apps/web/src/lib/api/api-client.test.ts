@@ -505,4 +505,50 @@ describe('createMockApiTransport', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('forwards Idempotency-Key header in HTTP submitBrief and replays/conflicts consistently in mock submitBrief', async () => {
+    const key = '11111111-1111-4111-8111-111111111111'
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          commissionId: '20000000-0000-4000-8000-000000001234',
+          commissionUrl: '/commissions/20000000-0000-4000-8000-000000001234',
+        }),
+        { headers: { 'content-type': 'application/json' }, status: 201 },
+      ),
+    )
+
+    const http = createHttpApiTransport({ fetchImpl: fetchMock })
+    const submission = {
+      answers: [{ questionKey: 'tujuan-penggunaan', value: 'Pribadi' }],
+      clientEmail: 'nala@example.org',
+      clientName: 'Nala',
+      description: 'Brief avatar untuk uji header idempotensi.',
+    }
+    await http.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', submission, {
+      idempotencyKey: key,
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe(key)
+
+    const mock = createMockApiTransport()
+    const first = await mock.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', submission, {
+      idempotencyKey: key,
+    })
+    const replay = await mock.submitBrief(MOCK_DESIGNER_SLUG, 'ilustrasi-avatar', submission, {
+      idempotencyKey: key,
+    })
+    expect(replay.commissionId).toBe(first.commissionId)
+
+    await expect(
+      mock.submitBrief(
+        MOCK_DESIGNER_SLUG,
+        'ilustrasi-avatar',
+        { ...submission, description: 'Deskripsi berbeda dengan kunci sama.' },
+        { idempotencyKey: key },
+      ),
+    ).rejects.toMatchObject({ code: 'idempotency_key_conflict', status: 409 })
+  })
 })
