@@ -483,11 +483,12 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 	}
 
 	// Wire-shape rejections return 400 invalid_request and spend 0 slots.
-	wireCases := []struct {
+	type wireCase struct {
 		name   string
 		path   string
 		mutate func() []byte
-	}{
+	}
+	wireCases := []wireCase{
 		{
 			name: "schemaVersion 1",
 			path: visionAuthorizePath,
@@ -521,6 +522,24 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 			mutate: func() []byte {
 				r := cloneEvidenceRequest(t, validReq)
 				r["purpose"] = "   \t  "
+				return evidenceJSON(t, r)
+			},
+		},
+		{
+			name: "vertical tab only purpose",
+			path: visionAuthorizePath,
+			mutate: func() []byte {
+				r := cloneEvidenceRequest(t, validReq)
+				r["purpose"] = "\u000b"
+				return evidenceJSON(t, r)
+			},
+		},
+		{
+			name: "ideographic space only purpose",
+			path: visionAuthorizePath,
+			mutate: func() []byte {
+				r := cloneEvidenceRequest(t, validReq)
+				r["purpose"] = "\u3000"
 				return evidenceJSON(t, r)
 			},
 		},
@@ -570,15 +589,6 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 			},
 		},
 		{
-			name: "inspection region exponent exceeds validation bound",
-			path: visionAuthorizePath,
-			mutate: func() []byte {
-				r := cloneEvidenceRequest(t, validReq)
-				r["region"] = map[string]any{"kind": "FileRegion", "left": json.Number("1e-401"), "top": 0, "right": 0.5, "bottom": 0.5}
-				return evidenceJSON(t, r)
-			},
-		},
-		{
 			name: "extra signedUrl property",
 			path: visionAuthorizePath,
 			mutate: func() []byte {
@@ -604,17 +614,6 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 			},
 		},
 		{
-			name: "nested observation region exponent exceeds validation bound",
-			path: visionObservationsPath,
-			mutate: func() []byte {
-				r := makeVisionObsReq(env.Primary, env.Primary.Files[0], uuid.New(), "Check frame.", false, "Gold frame visible.")
-				evidence := r["evidence"].(map[string]any)
-				observation := evidence["observations"].([]any)[0].(map[string]any)
-				observation["region"].(map[string]any)["left"] = json.Number("1E-401")
-				return evidenceJSON(t, r)
-			},
-		},
-		{
 			name: "observation claiming evidenceClass ClientInstruction",
 			path: visionObservationsPath,
 			mutate: func() []byte {
@@ -632,6 +631,27 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 				return evidenceJSON(t, r)
 			},
 		},
+	}
+	for _, coordinate := range []string{"1e-401", "1E-401", "1e-999999999", "1e-900000"} {
+		wireCases = append(wireCases, wireCase{
+			name: "inspection region exponent exceeds validation bound " + coordinate,
+			path: visionAuthorizePath,
+			mutate: func() []byte {
+				r := cloneEvidenceRequest(t, validReq)
+				r["region"] = map[string]any{"kind": "FileRegion", "left": json.Number(coordinate), "top": 0, "right": 0.5, "bottom": 0.5}
+				return evidenceJSON(t, r)
+			},
+		}, wireCase{
+			name: "nested observation region exponent exceeds validation bound " + coordinate,
+			path: visionObservationsPath,
+			mutate: func() []byte {
+				r := makeVisionObsReq(env.Primary, env.Primary.Files[0], uuid.New(), "Check frame.", false, "Gold frame visible.")
+				evidence := r["evidence"].(map[string]any)
+				observation := evidence["observations"].([]any)[0].(map[string]any)
+				observation["region"].(map[string]any)["left"] = json.Number(coordinate)
+				return evidenceJSON(t, r)
+			},
+		})
 	}
 	for _, tc := range wireCases {
 		t.Run("wire_"+tc.name, func(t *testing.T) {

@@ -136,7 +136,15 @@ func decodeVisionWorkerRequest(w http.ResponseWriter, r *http.Request, schema *j
 	var input json.RawMessage
 	valid := func(document any) bool {
 		object, ok := document.(map[string]any)
-		if !ok || !normalizeVisionSchemaNumbers(object) || schema.Validate(object) != nil {
+		if !ok {
+			return false
+		}
+		// Go's regexp \s misses vertical tabs and Unicode spaces in VisionInspectionPurpose.
+		purpose, ok := object["purpose"].(string)
+		if !ok || strings.TrimSpace(purpose) == "" {
+			return false
+		}
+		if !normalizeVisionSchemaNumbers(object) || schema.Validate(object) != nil {
 			return false
 		}
 		var err error
