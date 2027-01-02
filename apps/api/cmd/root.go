@@ -152,7 +152,7 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
-	privateServer, err := newInternalWorkerServer(cfg, pool, logger)
+	privateServer, err := newInternalWorkerServer(cfg, pool, privateStorage, logger)
 	if err != nil {
 		return err
 	}

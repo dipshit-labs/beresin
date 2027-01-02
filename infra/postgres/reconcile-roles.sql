@@ -64,6 +64,18 @@ SELECT to_regclass('public.workspace_slug_aliases') IS NOT NULL AS has_workspace
 \if :has_workspace_slug_aliases
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.workspace_slug_aliases FROM beresin_api;
 \endif
+SELECT to_regclass('public.vision_inspections') IS NOT NULL AS has_vision_inspections \gset
+\if :has_vision_inspections
+REVOKE UPDATE, DELETE, TRUNCATE ON public.vision_inspections FROM beresin_api;
+\endif
+SELECT to_regclass('public.vision_access_handles') IS NOT NULL AS has_vision_access_handles \gset
+\if :has_vision_access_handles
+REVOKE UPDATE, DELETE, TRUNCATE ON public.vision_access_handles FROM beresin_api;
+\endif
+SELECT to_regclass('public.vision_observations') IS NOT NULL AS has_vision_observations \gset
+\if :has_vision_observations
+REVOKE UPDATE, DELETE, TRUNCATE ON public.vision_observations FROM beresin_api;
+\endif
 GRANT SELECT, DELETE ON agent_workflow.processed_commands TO beresin_api;
 GRANT SELECT, INSERT, DELETE ON agent_workflow.workflow_checkpoints TO beresin_api;
 

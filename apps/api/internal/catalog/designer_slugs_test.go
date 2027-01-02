@@ -35,7 +35,7 @@ func TestDesignerSlugMigrationPreservesExistingCatalogAndPoster(t *testing.T) {
 	var serviceRevision int64
 	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT revision FROM services WHERE id = $1`, posterID).Scan(&serviceRevision))
 
-	require.NoError(t, db.MigrateUp(ctx, iso.DatabaseURL, iso.MigrationsDir))
+	testutil.MigrateUpTo(t, iso, 19)
 	// A direct SQL Workspace update also participates in permanent ownership.
 	_, err = iso.Pool.Exec(ctx, `UPDATE workspaces SET designer_slug = 'studio-nadia' WHERE id = $1`, owner)
 	require.NoError(t, err)
@@ -96,7 +96,8 @@ func createSlugWorkspace(t *testing.T, pool *pgxpool.Pool, slug string) uuid.UUI
 }
 
 func TestDesignerSlugRenameAndReclaim(t *testing.T) {
-	iso := testutil.NewMigratedDB(t)
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 19)
 	ctx := t.Context()
 	owner := createSlugWorkspace(t, iso.Pool, posterDesignerSlug)
 	store := catalog.NewStore(iso.Pool, nil)

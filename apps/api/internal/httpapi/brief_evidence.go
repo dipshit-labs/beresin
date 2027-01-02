@@ -21,6 +21,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/commission"
 )
 
@@ -34,7 +35,13 @@ var workerBearerSyntax = regexp.MustCompile(`^[a-zA-Z0-9._~+/-]+=*$`)
 // NewInternalRouter builds the private HTTPS handler. The public router never
 // mounts it. contracts is rooted at the canonical contracts directory.
 func NewInternalRouter(pool *pgxpool.Pool, contracts fs.FS, credential, deployment string, logger *slog.Logger) (http.Handler, error) {
-	return newInternalRouter(commission.NewStore(pool, nil), contracts, credential, deployment, logger)
+	return NewInternalRouterWithStorage(pool, nil, contracts, credential, deployment, logger)
+}
+
+// NewInternalRouterWithStorage builds the private HTTPS handler wired to the
+// isolated private object storage used to stream authorized Vision image bytes.
+func NewInternalRouterWithStorage(pool *pgxpool.Pool, privateStorage boundaries.ObjectStorage, contracts fs.FS, credential, deployment string, logger *slog.Logger) (http.Handler, error) {
+	return newInternalRouter(commission.NewStore(pool, privateStorage), contracts, credential, deployment, logger)
 }
 
 func newInternalRouter(store *commission.Store, contracts fs.FS, credential, deployment string, logger *slog.Logger) (http.Handler, error) {
@@ -60,6 +67,18 @@ func newInternalRouter(store *commission.Store, contracts fs.FS, credential, dep
 	if err != nil {
 		return nil, err
 	}
+	visionAuthorizeSchema, err := compiler.Compile(internalSchemasURL + "#/components/schemas/VisionInspectionRequest")
+	if err != nil {
+		return nil, err
+	}
+	visionContentSchema, err := compiler.Compile(internalSchemasURL + "#/components/schemas/VisionInspectionContentRequest")
+	if err != nil {
+		return nil, err
+	}
+	visionObservationSchema, err := compiler.Compile(internalSchemasURL + "#/components/schemas/VisionObservationRecordRequest")
+	if err != nil {
+		return nil, err
+	}
 	handler := internalWorkerHandler{
 		store: store, deployment: deployment,
 		credentialHash: sha256.Sum256([]byte(credential)), logger: logger,
@@ -74,6 +93,9 @@ func newInternalRouter(store *commission.Store, contracts fs.FS, credential, dep
 	router.With(handler.requireWorker).Post(briefEvidencePath, handler.readBriefEvidence(briefSchema))
 	router.With(handler.requireWorker).Post(runQuotePath, handler.calculateRunQuote(quoteSchema))
 	router.With(handler.requireWorker).Post(runSchedulePath, handler.calculateRunSchedule(scheduleSchema))
+	router.With(handler.requireWorker).Post(visionAuthorizePath, handler.authorizeVisionInspection(visionAuthorizeSchema))
+	router.With(handler.requireWorker).Post(visionContentPath, handler.readVisionInspectionContent(visionContentSchema))
+	router.With(handler.requireWorker).Post(visionObservationsPath, handler.recordVisionObservation(visionObservationSchema))
 	return router, nil
 }
 
