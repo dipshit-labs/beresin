@@ -95,6 +95,7 @@ func TestS3ObjectStorage(t *testing.T) {
 		assert.Equal(t, "/beresin-dev/samples/ok.png", parsedUp.Path)
 		assert.NotEmpty(t, parsedUp.Query().Get("X-Amz-Signature"))
 		assert.Equal(t, "image/png", up.Headers["Content-Type"])
+		assert.Equal(t, "4096", up.Headers["Content-Length"])
 		assert.Contains(t, parsedUp.Query().Get("X-Amz-SignedHeaders"), "content-length")
 		assert.Contains(t, parsedUp.Query().Get("X-Amz-SignedHeaders"), "content-type")
 

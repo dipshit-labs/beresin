@@ -135,6 +135,8 @@ For Service samples, keep the R2 bucket private and set `STORAGE_PUBLIC_BASE_URL
 
 Set `STORAGE_PRIVATE_BUCKET` to a separate R2 bucket with public access disabled and grant the existing `STORAGE_*` credentials access to it. Allow browser PUTs from the web origin in that bucket's CORS policy and expire objects under `staging/` via its lifecycle policy. Brief submission links a private copy after checking the uploaded content type and length. The API issues two-minute download links after verifying the current session and attachment ownership. Private objects use a Workspace-specific prefix so the demo reset can target its own objects.
 
+Apply the [public storefront migration](database/migrations/00020_public_service_storefront.sql) and the [Brief upload claim migration](database/migrations/00022_brief_upload_claims.sql) before enabling v2 Brief upload reservations. The reservation uses the current Service publication state and can bind a file to a Request Form field. Keep the claim migration applied during API binary rollback to preserve existing field bindings.
+
 An interrupted submission can leave an unreferenced copy under `private/commissions/` or `private/projects/`. The staging lifecycle cannot delete those copies. Storage reconciliation must check committed file references before deleting older private objects. Use the demo reset endpoint for storage cleanup on an existing demo Workspace. The seed command initializes database fixtures.
 
 ### Failure handling

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -84,10 +85,25 @@ type stubObject struct {
 type StubObjectStorage struct {
 	mu              sync.Mutex
 	baseURL         string
+	clock           func() time.Time
 	uploads         []UploadPresignRequest
 	downloads       []string
 	deletedPrefixes []string
 	objects         map[string]stubObject
+}
+
+// SetClock configures an explicit clock for presigned URL expiration timestamps in tests.
+func (s *StubObjectStorage) SetClock(clock func() time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clock = clock
+}
+
+func (s *StubObjectStorage) now() time.Time {
+	if s.clock != nil {
+		return s.clock().UTC()
+	}
+	return time.Now().UTC()
 }
 
 // NewStubObjectStorage returns an in-memory object-storage stub for tests.
@@ -141,9 +157,10 @@ func (s *StubObjectStorage) PresignUpload(_ context.Context, req UploadPresignRe
 	s.uploads = append(s.uploads, req)
 	return PresignedURL{
 		URL:       fmt.Sprintf("%s/upload/%s?sig=stub", s.baseURL, escapeKey(req.Key)),
-		ExpiresAt: time.Now().UTC().Add(ttl),
+		ExpiresAt: s.now().Add(ttl),
 		Headers: map[string]string{
-			"Content-Type": req.ContentType,
+			"Content-Type":   req.ContentType,
+			"Content-Length": strconv.FormatInt(req.SizeBytes, 10),
 		},
 	}, nil
 }
@@ -162,7 +179,7 @@ func (s *StubObjectStorage) PresignDownload(_ context.Context, key string, ttl t
 	s.downloads = append(s.downloads, key)
 	return PresignedURL{
 		URL:       fmt.Sprintf("%s/download/%s?sig=stub", s.baseURL, escapeKey(key)),
-		ExpiresAt: time.Now().UTC().Add(ttl),
+		ExpiresAt: s.now().Add(ttl),
 		Headers:   map[string]string{},
 	}, nil
 }
