@@ -143,6 +143,21 @@ func (h *serviceAuthoringHandlers) updateWorkspaceService(w http.ResponseWriter,
 	writeJSONResponse(w, h.logger, http.StatusOK, res)
 }
 
+func (h *serviceAuthoringHandlers) getPublicServiceDetail(w http.ResponseWriter, r *http.Request) {
+	if h.store == nil {
+		writeProblem(w, h.logger, http.StatusServiceUnavailable, "service_unavailable", "Service Unavailable", "Service authoring is unavailable.")
+		return
+	}
+	designerSlug := chi.URLParam(r, "designerSlug")
+	serviceSlug := chi.URLParam(r, "serviceSlug")
+	res, err := h.store.GetPublicServiceDetailProjection(r.Context(), designerSlug, serviceSlug)
+	if err != nil {
+		h.writeError(w, r, "reading public service detail", err)
+		return
+	}
+	writeJSONResponse(w, h.logger, http.StatusOK, res)
+}
+
 func (h *serviceAuthoringHandlers) getWorkspaceServiceRevision(w http.ResponseWriter, r *http.Request) {
 	serviceID, ok := parseStrictPathUUID(chi.URLParam(r, "serviceId"))
 	if !ok {

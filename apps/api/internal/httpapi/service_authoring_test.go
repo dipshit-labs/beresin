@@ -1101,6 +1101,9 @@ func TestDesignerSlugPosterResolvesOriginalV2Service(t *testing.T) {
 	var created serviceauthoring.AuthorizedServiceAuthoringRecord
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&created))
 
+	_, err := env.Pool.Exec(ctx, `UPDATE public.services SET published = TRUE WHERE id = $1`, created.ServiceID)
+	require.NoError(t, err)
+
 	// The existing v2 Go projection can resolve a public Service while its Profile is unpublished.
 	catalogStore := catalog.NewStore(env.Pool, nil)
 	serviceStore := serviceauthoring.NewStore(env.Pool, nil)
@@ -1134,7 +1137,7 @@ func TestDesignerSlugPosterResolvesOriginalV2Service(t *testing.T) {
 		}
 	}
 
-	_, err := serviceStore.GetPublicServiceDetailProjection(ctx, posterDesigner, "other-service")
+	_, err = serviceStore.GetPublicServiceDetailProjection(ctx, posterDesigner, "other-service")
 	var problem *serviceauthoring.ProblemError
 	require.ErrorAs(t, err, &problem)
 	require.Equal(t, http.StatusNotFound, problem.Status)
@@ -1169,6 +1172,15 @@ func TestServiceAuthoringOwnerAndClientSafeProjections(t *testing.T) {
 	require.NotNil(t, ownerRec.ServiceAgentGuidance)
 	require.NotNil(t, ownerRec.EffectivePolicy.PrivatePolicyGuidance)
 	assert.NotEmpty(t, ownerRec.EffectivePolicy.TermsDocument)
+
+	// Unpublished Services return 404 on the public storefront route before publication.
+	unpubRouteResp := doJSONRequest(t, env.Client, http.MethodGet,
+		fmt.Sprintf("%s/api/v2/public/designers/%s/services/%s", env.Server.URL, ws.slug, ownerRec.Slug), nil, nil)
+	defer func() { _ = unpubRouteResp.Body.Close() }()
+	assert.Equal(t, http.StatusNotFound, unpubRouteResp.StatusCode)
+
+	_, err = env.Pool.Exec(t.Context(), `UPDATE public.services SET published = TRUE WHERE id = $1`, ownerRec.ServiceID)
+	require.NoError(t, err)
 
 	// Client-safe projection strictly omits all private keys, guidance, and quote_only groups/options.
 	publicDetail, err := store.GetPublicServiceDetailProjection(t.Context(), ws.slug, ownerRec.Slug)
@@ -1239,6 +1251,9 @@ func TestServiceAuthoringOwnerAndClientSafeProjections(t *testing.T) {
 	var reqPrivSvc serviceauthoring.AuthorizedServiceAuthoringRecord
 	require.NoError(t, json.NewDecoder(createReqPriv.Body).Decode(&reqPrivSvc))
 
+	_, err = env.Pool.Exec(t.Context(), `UPDATE public.services SET published = TRUE WHERE id = $1`, reqPrivSvc.ServiceID)
+	require.NoError(t, err)
+
 	pubReqPriv, err := store.GetPublicServiceDetailProjection(t.Context(), ws.slug, reqPrivSvc.Slug)
 	require.NoError(t, err)
 	assert.Len(t, pubReqPriv.PricingBasis.AddOnGroups, 1)
@@ -1270,12 +1285,13 @@ func TestServiceAuthoringOwnerAndClientSafeProjections(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, reqPrivProb.Status)
 	assert.Equal(t, pricing.CodeMissingRequiredAddOnGroup, reqPrivProb.Code)
 
-	// Public storefront route is intentionally excluded from M04.5 scope, and v1 Brief intake
+	// Published v2 Services are served anonymously through HTTP v2, while v1 Brief intake
 	// must stay isolated from v2 Services.
 	pubRouteResp := doJSONRequest(t, env.Client, http.MethodGet,
 		fmt.Sprintf("%s/api/v2/public/designers/%s/services/%s", env.Server.URL, ws.slug, ownerRec.Slug), nil, nil)
 	defer func() { _ = pubRouteResp.Body.Close() }()
-	assert.Equal(t, http.StatusNotFound, pubRouteResp.StatusCode)
+	assert.Equal(t, http.StatusOK, pubRouteResp.StatusCode)
+	assert.Equal(t, "no-store", pubRouteResp.Header.Get("Cache-Control"))
 
 	v1BriefResp := doJSONRequest(t, env.Client, http.MethodPost,
 		fmt.Sprintf("%s/api/v1/public/designers/%s/services/%s/briefs", env.Server.URL, ws.slug, ownerRec.Slug),

@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/brief"
-	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 )
 
@@ -23,14 +23,31 @@ import (
 type Store struct {
 	pool           *pgxpool.Pool
 	briefValidator *brief.Validator
+	storage        boundaries.ObjectStorage
+}
+
+// Option configures optional Store dependencies.
+type Option func(*Store)
+
+// WithStorage wires public object storage for building public sample and avatar URLs.
+func WithStorage(storage boundaries.ObjectStorage) Option {
+	return func(s *Store) {
+		s.storage = storage
+	}
 }
 
 // NewStore creates a PostgreSQL-backed Service authoring store.
-func NewStore(pool *pgxpool.Pool, briefValidator *brief.Validator) *Store {
-	return &Store{
+func NewStore(pool *pgxpool.Pool, briefValidator *brief.Validator, opts ...Option) *Store {
+	store := &Store{
 		pool:           pool,
 		briefValidator: briefValidator,
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(store)
+		}
+	}
+	return store
 }
 
 const workspaceDefaultPolicySelectColumns = `
@@ -862,14 +879,65 @@ func (s *Store) GetWorkspaceServiceRevision(ctx context.Context, workspaceID, se
 	return snap, nil
 }
 
-// GetPublicServiceDetailProjection loads the latest active revision snapshot for (designerSlug, serviceSlug)
-// and projects it into the Client-safe PublicServiceDetail without exposing private fields.
+type nullableProfileMedia struct {
+	id          *uuid.UUID
+	fileName    *string
+	contentType *string
+	sizeBytes   *int64
+	storageKey  *string
+	altText     *string
+}
+
+func (m nullableProfileMedia) toPublicMediaAsset(storage boundaries.ObjectStorage) *PublicMediaAsset {
+	if storage == nil || m.id == nil || m.fileName == nil || m.contentType == nil || m.sizeBytes == nil || m.storageKey == nil {
+		return nil
+	}
+	publicURL := storage.PublicURL(*m.storageKey)
+	if !isValidPublicHTTPSURL(publicURL) {
+		return nil
+	}
+	return &PublicMediaAsset{
+		MediaID:     *m.id,
+		FileName:    *m.fileName,
+		ContentType: *m.contentType,
+		SizeBytes:   *m.sizeBytes,
+		URL:         publicURL,
+		AltText:     m.altText,
+	}
+}
+
+// GetPublicServiceDetailProjection loads the latest active published revision snapshot for
+// (designerSlug, serviceSlug) across current and retired Designer slugs, and projects it into
+// the Client-safe PublicServiceDetail with all four additive M03.1 properties and zero private fields.
 func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSlug, serviceSlug string) (PublicServiceDetail, error) {
-	var snap AuthorizedServiceRevisionSnapshot
-	var publicDesignerName, canonicalDesignerSlug string
-	var workspaceIntakeOpen bool
-	var pricingRaw, policyCfgRaw, effPolicyRaw, formRaw []byte
-	err := s.pool.QueryRow(ctx, `
+	if !isValidSlug(designerSlug) {
+		return PublicServiceDetail{}, newPointerProblem(http.StatusBadRequest, CodeInvalidRequest, "/designerSlug", "Invalid designerSlug path parameter.")
+	}
+	if !isValidSlug(serviceSlug) {
+		return PublicServiceDetail{}, newPointerProblem(http.StatusBadRequest, CodeInvalidRequest, "/serviceSlug", "Invalid serviceSlug path parameter.")
+	}
+
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+	if err != nil {
+		return PublicServiceDetail{}, fmt.Errorf("starting public service detail read transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var (
+		snap                  AuthorizedServiceRevisionSnapshot
+		publicDesignerName    string
+		profileDisplayName    string
+		canonicalDesignerSlug string
+		workspaceIntakeOpen   bool
+		profilePublished      bool
+		pricingRaw, policyRaw []byte
+		effPolicyRaw, formRaw []byte
+		avatarRow             nullableProfileMedia
+	)
+	err = tx.QueryRow(ctx, `
 		SELECT
 			r.service_id,
 			r.workspace_id,
@@ -878,23 +946,43 @@ func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSl
 			r.slug,
 			r.name,
 			r.summary,
-			r.service_intake_open,
+			s.intake_open,
 			r.public_designer_name,
+			COALESCE(p.public_designer_name, r.public_designer_name),
 			w.designer_slug,
 			w.intake_open,
+			w.profile_published,
 			r.pricing_basis,
 			r.policy_configuration,
 			r.effective_policy,
 			r.service_agent_guidance,
 			r.request_form,
-			r.recorded_at
+			r.recorded_at,
+			pm.id,
+			pm.file_name,
+			pm.content_type,
+			pm.size_bytes,
+			pm.storage_key,
+			pm.alt_text
 		FROM public.workspace_slug_aliases alias
 		JOIN public.workspaces w ON w.id = alias.workspace_id
 		JOIN public.services s ON s.workspace_id = w.id
 		JOIN public.service_authoring_revisions r
 		  ON r.service_id = s.id AND r.service_revision = s.revision
+		LEFT JOIN public.workspace_default_policies p
+		  ON p.workspace_id = w.id
+		LEFT JOIN public.profile_media pm
+		  ON pm.id = w.avatar_media_id
+		 AND pm.workspace_id = w.id
+		 AND w.profile_published = TRUE
+		 AND pm.purpose = 'avatar'
+		 AND pm.is_public = TRUE
+		 AND pm.status = 'Claimed'
+		 AND pm.storage_key LIKE 'public/%'
+		 AND pm.content_type IN ('image/png', 'image/jpeg', 'image/webp')
 		WHERE alias.slug = $1
 		  AND s.slug = $2
+		  AND s.published = TRUE
 		  AND s.archived_at IS NULL
 		  AND s.authoring_schema_version = 2
 	`, designerSlug, serviceSlug).Scan(
@@ -907,14 +995,22 @@ func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSl
 		&snap.Summary,
 		&snap.ServiceIntakeOpen,
 		&publicDesignerName,
+		&profileDisplayName,
 		&canonicalDesignerSlug,
 		&workspaceIntakeOpen,
+		&profilePublished,
 		&pricingRaw,
-		&policyCfgRaw,
+		&policyRaw,
 		&effPolicyRaw,
 		&snap.ServiceAgentGuidance,
 		&formRaw,
 		&snap.RecordedAt,
+		&avatarRow.id,
+		&avatarRow.fileName,
+		&avatarRow.contentType,
+		&avatarRow.sizeBytes,
+		&avatarRow.storageKey,
+		&avatarRow.altText,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PublicServiceDetail{}, newProblem(http.StatusNotFound, CodeNotFound, "Service was not found.")
@@ -924,16 +1020,79 @@ func (s *Store) GetPublicServiceDetailProjection(ctx context.Context, designerSl
 	}
 	snap.IsLatestRevision = true
 	snap.RecordedAt = snap.RecordedAt.UTC()
-	if err := decodeSnapshotJSON(&snap, pricingRaw, policyCfgRaw, effPolicyRaw, formRaw); err != nil {
+	if err := decodeSnapshotJSON(&snap, pricingRaw, policyRaw, effPolicyRaw, formRaw); err != nil {
 		return PublicServiceDetail{}, err
 	}
-	detail, err := ProjectPublicServiceDetail(snap, publicDesignerName, canonicalDesignerSlug, workspaceIntakeOpen)
+
+	samples, err := s.loadPublicServiceSamples(ctx, tx, snap.WorkspaceID, snap.ServiceID)
 	if err != nil {
 		return PublicServiceDetail{}, err
 	}
-	resolution := catalog.DirectServiceSlugResolution(designerSlug, canonicalDesignerSlug, snap.Slug)
-	detail.SlugResolution = &resolution
-	return detail, nil
+
+	var avatar *PublicMediaAsset
+	if profilePublished {
+		avatar = avatarRow.toPublicMediaAsset(s.storage)
+	}
+	return projectPublicServiceDetailWithStorefront(snap, publicDesignerName, workspaceIntakeOpen, publicServiceStorefrontInput{
+		requestedDesignerSlug: designerSlug,
+		canonicalDesignerSlug: canonicalDesignerSlug,
+		profilePublished:      profilePublished,
+		profileDisplayName:    profileDisplayName,
+		avatar:                avatar,
+		samples:               samples,
+	})
+}
+
+func (s *Store) loadPublicServiceSamples(ctx context.Context, tx pgx.Tx, workspaceID, serviceID uuid.UUID) ([]PublicServiceSample, error) {
+	samples := []PublicServiceSample{}
+	if s.storage == nil {
+		return samples, nil
+	}
+
+	rows, err := tx.Query(ctx, `
+		SELECT f.id, f.file_name, f.content_type, f.size_bytes, f.storage_key, ss.alt_text
+		FROM public.service_samples ss
+		JOIN public.file_uploads f ON f.id = ss.file_id
+		WHERE ss.service_id = $1
+		  AND f.workspace_id = $2
+		  AND f.service_id = $1
+		  AND f.scope = 'service_sample'
+		  AND f.is_public = TRUE
+		  AND f.status = 'Claimed'
+		  AND f.storage_key LIKE 'public/%'
+		  AND f.content_type IN ('image/png', 'image/jpeg', 'image/webp')
+		ORDER BY ss.position ASC, f.id ASC
+		LIMIT 50
+	`, serviceID, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("loading public service samples: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var sample PublicServiceSample
+		var storageKey string
+		if err := rows.Scan(
+			&sample.SampleID,
+			&sample.FileName,
+			&sample.ContentType,
+			&sample.SizeBytes,
+			&storageKey,
+			&sample.AltText,
+		); err != nil {
+			return nil, fmt.Errorf("scanning public service sample: %w", err)
+		}
+		publicURL := s.storage.PublicURL(storageKey)
+		if !isValidPublicHTTPSURL(publicURL) {
+			continue
+		}
+		sample.URL = publicURL
+		samples = append(samples, sample)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating public service samples: %w", err)
+	}
+	return samples, nil
 }
 
 // BindCommissionServiceBasis atomically verifies Workspace, Commission, and immutable Service
