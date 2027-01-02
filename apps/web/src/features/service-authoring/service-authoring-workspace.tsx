@@ -8,11 +8,14 @@ import type {
   ServiceConflictFieldKey,
   ValidationIssue,
 } from './service-authoring-model'
+import type { RequestFormRawInputs } from '@/features/request-form-builder/request-form-model'
 import type {
+  AuthorizedAddOnGroup,
   AuthorizedServiceAuthoringRecord,
   AuthorizedServiceRevisionSnapshot,
   CreateWorkspaceServiceRequest,
   ServiceAuthoringApiClient,
+  ServiceRequestFormAuthoringConfig,
   UpdateWorkspaceServiceRequest,
   WorkspaceDefaultPolicy,
   WorkspaceDefaultPolicyUpdateResult,
@@ -51,6 +54,9 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/components/ui'
+import { RequestFormBuilderPanel } from '@/features/request-form-builder/request-form-builder-panel'
+import { RequestFormClientPreview } from '@/features/request-form-builder/request-form-client-preview'
+import { projectRequestFormClientPreview } from '@/features/request-form-builder/request-form-model'
 import {
   createServiceAuthoringApiClient,
   normalizeServiceAuthoringError,
@@ -86,6 +92,8 @@ import {
 import { WorkspaceDefaultPolicyDialog } from './workspace-default-policy-dialog'
 
 const WORKSPACE_TABS = ['editor', 'preview'] as const
+const WORKSPACE_MODES = ['service', 'form'] as const
+type WorkspaceMode = (typeof WORKSPACE_MODES)[number]
 
 type EditorUiState =
   | 'empty'
@@ -322,6 +330,12 @@ function ConflictComparisonCard({
           </dd>
         </div>
         <div>
+          <dt className="text-ink-muted text-[11px]">{tComp('requestFormFieldsLabel')}</dt>
+          <dd className="text-ink-primary font-semibold tabular-nums">
+            {latest.requestForm.fields.length}
+          </dd>
+        </div>
+        <div>
           <dt className="text-ink-muted text-[11px]">{tComp('includedRevisionsLabel')}</dt>
           <dd className="text-ink-primary font-semibold tabular-nums">
             {latest.effectivePolicy.includedRevisionCount}
@@ -519,6 +533,7 @@ interface EditorStatusBannersProps {
   readonly sessionExpiredActive: boolean
   readonly uiState: EditorUiState
   readonly validationIssues: readonly ValidationIssue[]
+  readonly workspaceMode: WorkspaceMode
   readonly workspaceSyncNote: string | null
 }
 
@@ -531,11 +546,13 @@ function ConflictComparisonBannerSlot({
   onKeepDraftForColliding,
   onReturnToEditor,
   onUseServerForColliding,
+  workspaceMode,
 }: {
   readonly activeTab: 'editor' | 'preview'
   readonly adoptedFields: readonly ServiceConflictFieldKey[]
   readonly collidingFields: readonly ServiceConflictFieldKey[]
   readonly latest: AuthorizedServiceAuthoringRecord
+  readonly workspaceMode: WorkspaceMode
   readonly onClose: () => void
   readonly onKeepDraftForColliding: () => void
   readonly onReturnToEditor: () => void
@@ -551,7 +568,9 @@ function ConflictComparisonBannerSlot({
         variant="info"
         action={
           <Button size="sm" variant="outline" onClick={onReturnToEditor}>
-            {tActions('returnToEditor')}
+            {workspaceMode === 'form'
+              ? tActions('returnToFormBuilder')
+              : tActions('returnToEditor')}
           </Button>
         }
       />
@@ -576,10 +595,12 @@ function ValidationIssuesBannerSlot({
   issues,
   onFocusField,
   onReturnToEditor,
+  workspaceMode,
 }: {
   readonly activeTab: 'editor' | 'preview'
   readonly errorSummaryRef: RefObject<HTMLDivElement | null>
   readonly issues: readonly ValidationIssue[]
+  readonly workspaceMode: WorkspaceMode
   readonly onFocusField: (fieldId: string) => void
   readonly onReturnToEditor: () => void
 }) {
@@ -597,7 +618,9 @@ function ValidationIssuesBannerSlot({
         variant="danger"
         action={
           <Button size="sm" variant="outline" onClick={onReturnToEditor}>
-            {tActions('returnToEditor')}
+            {workspaceMode === 'form'
+              ? tActions('returnToFormBuilder')
+              : tActions('returnToEditor')}
           </Button>
         }
       />
@@ -655,6 +678,7 @@ function EditorStatusBanners({
   sessionExpiredActive,
   uiState,
   validationIssues,
+  workspaceMode,
   workspaceSyncNote,
 }: EditorStatusBannersProps) {
   const tActions = useTranslations('serviceEditor.actions')
@@ -709,6 +733,7 @@ function EditorStatusBanners({
           adoptedFields={conflictAdoptedFields}
           collidingFields={conflictCollidingFields}
           latest={conflictComparisonLatest}
+          workspaceMode={workspaceMode}
           onClose={onCloseConflictComparison}
           onKeepDraftForColliding={onKeepDraftForColliding}
           onReturnToEditor={onReturnToEditor}
@@ -743,6 +768,7 @@ function EditorStatusBanners({
           activeTab={activeTab}
           errorSummaryRef={errorSummaryRef}
           issues={validationIssues}
+          workspaceMode={workspaceMode}
           onFocusField={onFocusField}
           onReturnToEditor={onReturnToEditor}
         />
@@ -1156,7 +1182,9 @@ interface WorkspaceStagePanelProps {
   readonly isPending: boolean
   readonly loadError: { readonly message: string; readonly title: string } | null
   readonly loadingRevision: boolean
+  readonly onAnnounce: (message: string) => void
   readonly onBasePriceRawChange: (raw: string | null) => void
+  readonly onClearFieldRawInputs: (fieldId: string) => void
   readonly onClearFixedAddOnRaw: (addOnIds: readonly string[]) => void
   readonly onCloseConflictComparison: () => void
   readonly onCloseHistorical: () => void
@@ -1166,23 +1194,32 @@ interface WorkspaceStagePanelProps {
   readonly onFocusField: (fieldId: string) => void
   readonly onInspectPreviousRevision: () => void
   readonly onKeepDraftForColliding: () => void
+  readonly onModeChange: (mode: WorkspaceMode) => void
   readonly onOpenWorkspaceDefaultDialog: () => void
   readonly onReloadConflict: (mode: 'compare_keep_draft' | 'replace_with_latest') => void
+  readonly onRequestFormRawChange: (key: string, raw: string | null) => void
   readonly onRetryLoad: () => void
   readonly onRetrySave: () => void
+  readonly onSelectFormField: (fieldId: string | null) => void
   readonly onStartBlank: () => void
   readonly onTabChange: (tab: 'editor' | 'preview') => void
   readonly onUpdateField: <K extends keyof ServiceAuthoringDraft>(
     field: K,
     value: ServiceAuthoringDraft[K],
   ) => void
+  readonly onUpdateFormAndAddOns: (next: {
+    readonly addOnGroups: readonly AuthorizedAddOnGroup[]
+    readonly requestFormConfig: ServiceRequestFormAuthoringConfig
+  }) => void
   readonly onUpdatePolicy: (patch: Partial<ServiceAuthoringDraft['policyConfiguration']>) => void
   readonly onUseServerForColliding: () => void
   readonly persistedService: AuthorizedServiceAuthoringRecord | null
   readonly previewSelections: Readonly<Record<string, number>>
   readonly requestBanner: RequestBannerState | null
+  readonly requestFormRawInputs: RequestFormRawInputs
   readonly savedAtLabel: string | null
   readonly savedNoOp: boolean
+  readonly selectedFormFieldId: string | null
   readonly sessionExpiredActive: boolean
   readonly setPreviewSelections: (
     updater: (prev: Record<string, number>) => Record<string, number>,
@@ -1190,7 +1227,133 @@ interface WorkspaceStagePanelProps {
   readonly uiState: EditorUiState
   readonly validationIssues: readonly ValidationIssue[]
   readonly workspaceDefault: WorkspaceDefaultPolicy | null
+  readonly workspaceMode: WorkspaceMode
   readonly workspaceSyncNote: string | null
+}
+
+function WorkspaceStageHeader({
+  draftName,
+  effectiveUiState,
+  fieldCount,
+  headerMaxWidth,
+  headingRef,
+  isArchived,
+  onModeChange,
+  persistedService,
+  workspaceMode,
+}: {
+  readonly draftName: string
+  readonly effectiveUiState: EditorUiState
+  readonly fieldCount: number
+  readonly headerMaxWidth: string
+  readonly headingRef: RefObject<HTMLHeadingElement | null>
+  readonly isArchived: boolean
+  readonly persistedService: AuthorizedServiceAuthoringRecord | null
+  readonly workspaceMode: WorkspaceMode
+  readonly onModeChange: (mode: WorkspaceMode) => void
+}) {
+  const tHeader = useTranslations('serviceEditor.header')
+  const tModes = useTranslations('serviceEditor.modes')
+  const tTabs = useTranslations('serviceEditor.tabs')
+
+  return (
+    <div
+      className={cn(
+        'mx-auto flex w-full flex-wrap items-center justify-between gap-3',
+        headerMaxWidth,
+      )}
+    >
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1
+            ref={headingRef}
+            className="font-display text-ink-primary text-2xl font-bold tracking-[-0.028em] text-balance"
+            tabIndex={-1}
+          >
+            {persistedService ? draftName || persistedService.name : tHeader('newDraftHeading')}
+          </h1>
+          <div className="sm:hidden">
+            <StatusPill
+              isArchived={isArchived}
+              persistedService={persistedService}
+              uiState={effectiveUiState}
+            />
+          </div>
+        </div>
+        <p className="text-ink-secondary mt-1 text-sm text-pretty">{tHeader('subtitle')}</p>
+        <nav
+          aria-label={tModes('ariaLabel')}
+          className="mt-2.5 inline-flex flex-wrap items-center gap-1.5"
+        >
+          <Button
+            aria-current={workspaceMode === 'service' ? 'page' : undefined}
+            size="sm"
+            variant={workspaceMode === 'service' ? 'primary' : 'outline'}
+            onClick={() => onModeChange('service')}
+          >
+            {tModes('service')}
+          </Button>
+          <Button
+            aria-current={workspaceMode === 'form' ? 'page' : undefined}
+            size="sm"
+            variant={workspaceMode === 'form' ? 'primary' : 'outline'}
+            onClick={() => onModeChange('form')}
+          >
+            {tModes('form')} ({fieldCount})
+          </Button>
+        </nav>
+      </div>
+
+      <TabsList aria-label={tTabs('ariaLabel')}>
+        <TabsTrigger value="editor">
+          {workspaceMode === 'form' ? tTabs('formBuilder') : tTabs('editor')}
+        </TabsTrigger>
+        <TabsTrigger value="preview">
+          <span className="inline-flex items-center gap-1.5">
+            <Eye aria-hidden="true" className="size-4" />
+            <span>{tTabs('preview')}</span>
+          </span>
+        </TabsTrigger>
+      </TabsList>
+    </div>
+  )
+}
+
+function getStageLayoutConfig(workspaceMode: WorkspaceMode, activeTab: 'editor' | 'preview') {
+  if (workspaceMode === 'form') {
+    return {
+      bannerMaxWidth: 'max-w-[1200px]',
+      headerMaxWidth: 'max-w-[1200px]',
+      stageMaxWidth: 'max-w-[1200px]',
+    }
+  }
+  return {
+    bannerMaxWidth: activeTab === 'editor' ? 'max-w-[820px]' : 'max-w-[1160px]',
+    headerMaxWidth: 'max-w-[820px]',
+    stageMaxWidth: 'max-w-[1040px]',
+  }
+}
+
+function hasVisibleStageBanner(params: {
+  readonly activeTab: 'editor' | 'preview'
+  readonly conflictComparisonLatest: AuthorizedServiceAuthoringRecord | null
+  readonly effectiveUiState: EditorUiState
+  readonly historicalSnapshot: AuthorizedServiceRevisionSnapshot | null
+  readonly requestBanner: RequestBannerState | null
+  readonly sessionExpiredActive: boolean
+  readonly validationIssues: readonly ValidationIssue[]
+  readonly workspaceSyncNote: string | null
+}): boolean {
+  return (
+    params.sessionExpiredActive ||
+    params.effectiveUiState === 'pending' ||
+    params.effectiveUiState === 'saved' ||
+    Boolean(params.conflictComparisonLatest) ||
+    Boolean(params.workspaceSyncNote) ||
+    (Boolean(params.historicalSnapshot) && params.activeTab === 'editor') ||
+    params.validationIssues.length > 0 ||
+    Boolean(params.requestBanner)
+  )
 }
 
 function WorkspaceStagePanel({
@@ -1210,7 +1373,9 @@ function WorkspaceStagePanel({
   isPending,
   loadError,
   loadingRevision,
+  onAnnounce,
   onBasePriceRawChange,
+  onClearFieldRawInputs,
   onClearFixedAddOnRaw,
   onCloseConflictComparison,
   onCloseHistorical,
@@ -1220,31 +1385,36 @@ function WorkspaceStagePanel({
   onFocusField,
   onInspectPreviousRevision,
   onKeepDraftForColliding,
+  onModeChange,
   onOpenWorkspaceDefaultDialog,
   onReloadConflict,
+  onRequestFormRawChange,
   onRetryLoad,
   onRetrySave,
+  onSelectFormField,
   onStartBlank,
   onTabChange,
   onUpdateField,
+  onUpdateFormAndAddOns,
   onUpdatePolicy,
   onUseServerForColliding,
   persistedService,
   previewSelections,
   requestBanner,
+  requestFormRawInputs,
   savedAtLabel,
   savedNoOp,
+  selectedFormFieldId,
   sessionExpiredActive,
   setPreviewSelections,
   uiState,
   validationIssues,
   workspaceDefault,
+  workspaceMode,
   workspaceSyncNote,
 }: WorkspaceStagePanelProps) {
   const tActions = useTranslations('serviceEditor.actions')
-  const tHeader = useTranslations('serviceEditor.header')
   const tLoading = useTranslations('serviceEditor.loading')
-  const tTabs = useTranslations('serviceEditor.tabs')
 
   if (isLoading) {
     return (
@@ -1285,6 +1455,28 @@ function WorkspaceStagePanel({
 
   const quickEstimate = computeProvisionalEstimate(publicPreview.pricingBasis, previewSelections)
   const effectiveUiState: EditorUiState = isPending ? 'pending' : uiState
+  const requestFormPreview = projectRequestFormClientPreview({
+    pricingBasis: publicPreview.pricingBasis,
+    publicDesignerName: publicPreview.publicDesignerName,
+    requestFormFields: draft.requestFormConfig.fields,
+    serviceIntakeOpen: publicPreview.serviceIntakeOpen,
+    serviceName: publicPreview.name,
+    workspaceIntakeOpen: publicPreview.workspaceIntakeOpen,
+  })
+  const { bannerMaxWidth, headerMaxWidth, stageMaxWidth } = getStageLayoutConfig(
+    workspaceMode,
+    activeTab,
+  )
+  const hasAnyBanner = hasVisibleStageBanner({
+    activeTab,
+    conflictComparisonLatest,
+    effectiveUiState,
+    historicalSnapshot,
+    requestBanner,
+    sessionExpiredActive,
+    validationIssues,
+    workspaceSyncNote,
+  })
 
   function handleSelectPreviewSingle(groupId: string, optionId: string) {
     const group = publicPreview.pricingBasis.addOnGroups.find(g => g.groupId === groupId)
@@ -1320,61 +1512,27 @@ function WorkspaceStagePanel({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1040px] space-y-4">
+    <div className={cn('mx-auto w-full space-y-4', stageMaxWidth)}>
       <Tabs
         value={activeTab}
         onValueChange={val => {
           if (val === 'editor' || val === 'preview') onTabChange(val)
         }}
       >
-        <div className="mx-auto flex w-full max-w-[820px] flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1
-                ref={headingRef}
-                className="font-display text-ink-primary text-2xl font-bold tracking-[-0.028em] text-balance"
-                tabIndex={-1}
-              >
-                {persistedService
-                  ? draft.name.trim() || persistedService.name
-                  : tHeader('newDraftHeading')}
-              </h1>
-              <div className="sm:hidden">
-                <StatusPill
-                  isArchived={isArchived}
-                  persistedService={persistedService}
-                  uiState={effectiveUiState}
-                />
-              </div>
-            </div>
-            <p className="text-ink-secondary mt-1 text-sm text-pretty">{tHeader('subtitle')}</p>
-          </div>
+        <WorkspaceStageHeader
+          draftName={draft.name.trim()}
+          effectiveUiState={effectiveUiState}
+          fieldCount={draft.requestFormConfig.fields.length}
+          headerMaxWidth={headerMaxWidth}
+          headingRef={headingRef}
+          isArchived={isArchived}
+          persistedService={persistedService}
+          workspaceMode={workspaceMode}
+          onModeChange={onModeChange}
+        />
 
-          <TabsList aria-label={tTabs('ariaLabel')}>
-            <TabsTrigger value="editor">{tTabs('editor')}</TabsTrigger>
-            <TabsTrigger value="preview">
-              <span className="inline-flex items-center gap-1.5">
-                <Eye aria-hidden="true" className="size-4" />
-                <span>{tTabs('preview')}</span>
-              </span>
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        {sessionExpiredActive ||
-        effectiveUiState === 'pending' ||
-        effectiveUiState === 'saved' ||
-        Boolean(conflictComparisonLatest) ||
-        Boolean(workspaceSyncNote) ||
-        (Boolean(historicalSnapshot) && activeTab === 'editor') ||
-        validationIssues.length > 0 ||
-        Boolean(requestBanner) ? (
-          <div
-            className={cn(
-              'mx-auto w-full space-y-4',
-              activeTab === 'editor' ? 'max-w-[820px]' : 'max-w-[1160px]',
-            )}
-          >
+        {hasAnyBanner ? (
+          <div className={cn('mx-auto w-full space-y-4', bannerMaxWidth)}>
             <EditorStatusBanners
               activeTab={activeTab}
               conflictAdoptedFields={conflictAdoptedFields}
@@ -1391,6 +1549,7 @@ function WorkspaceStagePanel({
               sessionExpiredActive={sessionExpiredActive}
               uiState={effectiveUiState}
               validationIssues={validationIssues}
+              workspaceMode={workspaceMode}
               workspaceSyncNote={workspaceSyncNote}
               onCloseConflictComparison={onCloseConflictComparison}
               onCloseHistorical={onCloseHistorical}
@@ -1407,57 +1566,86 @@ function WorkspaceStagePanel({
         ) : null}
 
         <TabsContent value="editor">
-          <div className="mx-auto w-full max-w-[820px] space-y-4">
-            {uiState !== 'empty' ? (
-              <QuickEstimateBar
-                estimate={quickEstimate}
-                onOpenPreview={() => onTabChange('preview')}
-              />
-            ) : null}
-
-            {uiState === 'empty' ? (
-              <EmptyServiceGuide onFillStarter={onFillStarter} onStartBlank={onStartBlank} />
-            ) : null}
-
-            <PricingAddOnsSection
-              key={persistedService?.serviceId ?? 'new-service'}
-              basePriceRawInput={basePriceRawInput}
+          {workspaceMode === 'form' ? (
+            <RequestFormBuilderPanel
+              addOnGroups={draft.addOnGroups}
+              baselineFields={persistedService?.requestForm.fields ?? []}
+              basePriceAmount={draft.basePrice.amount}
               currency={workspaceDefault.currency}
               disabled={isEditorLocked}
-              draft={draft}
-              fixedAddOnRawInputs={fixedAddOnRawInputs}
-              isNewService={!persistedService}
               issues={validationIssues}
+              persistedRevision={persistedService?.serviceRevision ?? null}
+              rawInputs={requestFormRawInputs}
+              requestFormConfig={draft.requestFormConfig}
+              selectedFieldId={selectedFormFieldId}
               serverFieldErrors={requestBanner?.fieldErrors ?? {}}
-              onBasePriceRawChange={onBasePriceRawChange}
-              onClearFixedAddOnRaw={onClearFixedAddOnRaw}
-              onFixedAddOnRawChange={onFixedAddOnRawChange}
-              onUpdateField={onUpdateField}
+              onAnnounce={onAnnounce}
+              onChangeRawInput={onRequestFormRawChange}
+              onClearFieldRawInputs={onClearFieldRawInputs}
+              onSelectField={onSelectFormField}
+              onUpdateFormAndAddOns={onUpdateFormAndAddOns}
             />
+          ) : (
+            <div className="mx-auto w-full max-w-[820px] space-y-4">
+              {uiState !== 'empty' ? (
+                <QuickEstimateBar
+                  estimate={quickEstimate}
+                  onOpenPreview={() => onTabChange('preview')}
+                />
+              ) : null}
 
-            <PolicyTermsSection
-              afterEffective={afterEffective}
-              disabled={isEditorLocked}
-              draft={draft}
-              issues={validationIssues}
-              persistedService={persistedService}
-              serverFieldErrors={requestBanner?.fieldErrors ?? {}}
-              workspaceDefault={workspaceDefault}
-              onOpenWorkspaceDefaultDialog={onOpenWorkspaceDefaultDialog}
-              onUpdatePolicy={onUpdatePolicy}
-            />
-          </div>
+              {uiState === 'empty' ? (
+                <EmptyServiceGuide onFillStarter={onFillStarter} onStartBlank={onStartBlank} />
+              ) : null}
+
+              <PricingAddOnsSection
+                key={persistedService?.serviceId ?? 'new-service'}
+                basePriceRawInput={basePriceRawInput}
+                currency={workspaceDefault.currency}
+                disabled={isEditorLocked}
+                draft={draft}
+                fixedAddOnRawInputs={fixedAddOnRawInputs}
+                isNewService={!persistedService}
+                issues={validationIssues}
+                serverFieldErrors={requestBanner?.fieldErrors ?? {}}
+                onBasePriceRawChange={onBasePriceRawChange}
+                onClearFixedAddOnRaw={onClearFixedAddOnRaw}
+                onFixedAddOnRawChange={onFixedAddOnRawChange}
+                onOpenFormBuilder={() => {
+                  onModeChange('form')
+                  onTabChange('editor')
+                }}
+                onUpdateField={onUpdateField}
+              />
+
+              <PolicyTermsSection
+                afterEffective={afterEffective}
+                disabled={isEditorLocked}
+                draft={draft}
+                issues={validationIssues}
+                persistedService={persistedService}
+                serverFieldErrors={requestBanner?.fieldErrors ?? {}}
+                workspaceDefault={workspaceDefault}
+                onOpenWorkspaceDefaultDialog={onOpenWorkspaceDefaultDialog}
+                onUpdatePolicy={onUpdatePolicy}
+              />
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="preview">
-          <ClientPreviewPanel
-            preview={publicPreview}
-            selections={previewSelections}
-            onResetSelections={handleResetPreviewSelections}
-            onSelectSingle={handleSelectPreviewSingle}
-            onToggleMultiple={handleTogglePreviewMultiple}
-            onUpdateQuantity={handleUpdatePreviewQuantity}
-          />
+          {workspaceMode === 'form' ? (
+            <RequestFormClientPreview preview={requestFormPreview} />
+          ) : (
+            <ClientPreviewPanel
+              preview={publicPreview}
+              selections={previewSelections}
+              onResetSelections={handleResetPreviewSelections}
+              onSelectSingle={handleSelectPreviewSingle}
+              onToggleMultiple={handleTogglePreviewMultiple}
+              onUpdateQuantity={handleUpdatePreviewQuantity}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </div>
@@ -1500,6 +1688,10 @@ function ServiceAuthoringWorkspaceInner({
     'tab',
     parseAsStringLiteral(WORKSPACE_TABS).withDefault('editor'),
   )
+  const [workspaceMode, setWorkspaceMode] = useQueryState(
+    'mode',
+    parseAsStringLiteral(WORKSPACE_MODES).withDefault('service'),
+  )
 
   const [formBaseline, setFormBaseline] = useState<ServiceAuthoringDraft>(() =>
     createEmptyServiceDraft('IDR'),
@@ -1534,6 +1726,8 @@ function ServiceAuthoringWorkspaceInner({
   const [hasHydrated, setHasHydrated] = useState(false)
   const [basePriceRawInput, setBasePriceRawInput] = useState<string | null>(null)
   const [fixedAddOnRawInputs, setFixedAddOnRawInputs] = useState<Record<string, string>>({})
+  const [requestFormRawInputs, setRequestFormRawInputs] = useState<Record<string, string>>({})
+  const [selectedFormFieldId, setSelectedFormFieldId] = useState<string | null>(null)
 
   const [errorFocusTick, setErrorFocusTick] = useState(0)
   const [pendingFieldFocus, setPendingFieldFocus] = useState<{
@@ -1662,6 +1856,8 @@ function ServiceAuthoringWorkspaceInner({
       setConflictAdoptedFields([])
       setBasePriceRawInput(null)
       setFixedAddOnRawInputs({})
+      setRequestFormRawInputs({})
+      setSelectedFormFieldId(updated.requestForm.fields[0]?.fieldId ?? null)
       setUiState('saved')
       announce(`Perubahan tersimpan sebagai revisi ${updated.serviceRevision}.`)
     } catch (error) {
@@ -1697,6 +1893,8 @@ function ServiceAuthoringWorkspaceInner({
       setConflictAdoptedFields([])
       setBasePriceRawInput(null)
       setFixedAddOnRawInputs({})
+      setRequestFormRawInputs({})
+      setSelectedFormFieldId(created.requestForm.fields[0]?.fieldId ?? null)
       setUiState('saved')
       announce(`Layanan ${created.name} berhasil dibuat pada revisi ${created.serviceRevision}.`)
     } catch (error) {
@@ -1736,7 +1934,7 @@ function ServiceAuthoringWorkspaceInner({
         return
       }
 
-      const issues = validateServiceDraft(value, workspaceDefault)
+      const issues = validateServiceDraft(value, workspaceDefault, requestFormRawInputs)
       if (issues.length > 0) {
         setValidationIssues(issues)
         setRequestBanner(null)
@@ -1796,6 +1994,8 @@ function ServiceAuthoringWorkspaceInner({
         setConflictAdoptedFields([])
         setBasePriceRawInput(null)
         setFixedAddOnRawInputs({})
+        setRequestFormRawInputs({})
+        setSelectedFormFieldId(latest.requestForm.fields[0]?.fieldId ?? null)
         setRequestBanner(null)
         setUiState('pristine')
         announce(`Memuat revisi terbaru (${latest.serviceRevision}) dari server.`)
@@ -1815,6 +2015,10 @@ function ServiceAuthoringWorkspaceInner({
           }
           if (reconciled.adoptedServerFields.includes('addOnGroupsAndForm')) {
             setFixedAddOnRawInputs({})
+            setRequestFormRawInputs({})
+            setSelectedFormFieldId(
+              reconciled.mergedDraft.requestFormConfig.fields[0]?.fieldId ?? null,
+            )
           }
         } else {
           setConflictCollidingFields([])
@@ -1883,6 +2087,8 @@ function ServiceAuthoringWorkspaceInner({
     setConflictAdoptedFields([])
     setBasePriceRawInput(null)
     setFixedAddOnRawInputs({})
+    setRequestFormRawInputs({})
+    setSelectedFormFieldId(initial.draft.requestFormConfig.fields[0]?.fieldId ?? null)
     setHasHydrated(true)
   }, [defaultPolicyQuery.data, form, initialServiceId, servicesQuery.data])
 
@@ -1909,9 +2115,18 @@ function ServiceAuthoringWorkspaceInner({
     if (typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'auto', block: 'center' })
     }
-  }, [activeTab, pendingFieldFocus])
+  }, [activeTab, pendingFieldFocus, selectedFormFieldId, workspaceMode])
 
   function focusFieldById(fieldId: string) {
+    if (fieldId.startsWith('rf-')) {
+      const matchedField = form.state.values.requestFormConfig.fields.find(f =>
+        fieldId.includes(f.fieldId),
+      )
+      if (matchedField) setSelectedFormFieldId(matchedField.fieldId)
+      void setWorkspaceMode('form')
+    } else {
+      void setWorkspaceMode('service')
+    }
     void setActiveTab('editor')
     setPendingFieldFocus(prev => ({ fieldId, tick: (prev?.tick ?? 0) + 1 }))
   }
@@ -1945,6 +2160,8 @@ function ServiceAuthoringWorkspaceInner({
     setConflictAdoptedFields([])
     setBasePriceRawInput(null)
     setFixedAddOnRawInputs({})
+    setRequestFormRawInputs({})
+    setSelectedFormFieldId(service.requestForm.fields[0]?.fieldId ?? null)
     setSavedAtLabel(null)
     setSavedNoOp(false)
     setUiState('pristine')
@@ -1969,6 +2186,8 @@ function ServiceAuthoringWorkspaceInner({
     setConflictAdoptedFields([])
     setBasePriceRawInput(null)
     setFixedAddOnRawInputs({})
+    setRequestFormRawInputs({})
+    setSelectedFormFieldId(null)
     setSavedAtLabel(null)
     setSavedNoOp(false)
     void setActiveTab('editor')
@@ -1992,6 +2211,8 @@ function ServiceAuthoringWorkspaceInner({
     setRequestBanner(null)
     setBasePriceRawInput(null)
     setFixedAddOnRawInputs({})
+    setRequestFormRawInputs({})
+    setSelectedFormFieldId(starter.requestFormConfig.fields[0]?.fieldId ?? null)
     setUiState('edited')
     announce('Contoh paket layanan dimuat ke editor.')
   }
@@ -2005,7 +2226,7 @@ function ServiceAuthoringWorkspaceInner({
     setSavedAtLabel(null)
     if (uiState === 'validation_error' && workspaceDefault) {
       const nextDraft = { ...form.state.values, [field]: value }
-      const nextIssues = validateServiceDraft(nextDraft, workspaceDefault)
+      const nextIssues = validateServiceDraft(nextDraft, workspaceDefault, requestFormRawInputs)
       setValidationIssues(nextIssues)
       if (nextIssues.length === 0) setUiState('edited')
       return
@@ -2013,6 +2234,64 @@ function ServiceAuthoringWorkspaceInner({
     if (uiState !== 'conflict' && uiState !== 'request_error') {
       setUiState('edited')
     }
+  }
+
+  function handleUpdateFormAndAddOns(next: {
+    readonly addOnGroups: readonly AuthorizedAddOnGroup[]
+    readonly requestFormConfig: ServiceRequestFormAuthoringConfig
+  }) {
+    form.setFieldValue('addOnGroups', next.addOnGroups)
+    form.setFieldValue('requestFormConfig', next.requestFormConfig)
+    setSavedAtLabel(null)
+    if (uiState === 'validation_error' && workspaceDefault) {
+      const nextDraft: ServiceAuthoringDraft = {
+        ...form.state.values,
+        addOnGroups: next.addOnGroups,
+        requestFormConfig: next.requestFormConfig,
+      }
+      const nextIssues = validateServiceDraft(nextDraft, workspaceDefault, requestFormRawInputs)
+      setValidationIssues(nextIssues)
+      if (nextIssues.length === 0) setUiState('edited')
+      return
+    }
+    if (uiState !== 'conflict' && uiState !== 'request_error') {
+      setUiState('edited')
+    }
+  }
+
+  function handleRequestFormRawChange(key: string, raw: string | null) {
+    const nextRaw = (() => {
+      if (raw === null) {
+        if (!(key in requestFormRawInputs)) return requestFormRawInputs
+        const { [key]: _removed, ...rest } = requestFormRawInputs
+        return rest
+      }
+      return { ...requestFormRawInputs, [key]: raw }
+    })()
+    setRequestFormRawInputs(nextRaw)
+    setSavedAtLabel(null)
+    if (uiState === 'validation_error' && workspaceDefault) {
+      const nextIssues = validateServiceDraft(form.state.values, workspaceDefault, nextRaw)
+      setValidationIssues(nextIssues)
+      if (nextIssues.length === 0) setUiState('edited')
+      return
+    }
+    if (uiState !== 'conflict' && uiState !== 'request_error') {
+      setUiState('edited')
+    }
+  }
+
+  function handleClearFieldRawInputs(fieldId: string) {
+    const prefix = `${fieldId}:`
+    setRequestFormRawInputs(prev => {
+      let changed = false
+      const next: Record<string, string> = {}
+      for (const [key, val] of Object.entries(prev)) {
+        if (key.startsWith(prefix)) changed = true
+        else next[key] = val
+      }
+      return changed ? next : prev
+    })
   }
 
   function handlePolicyPatch(patch: Partial<ServiceAuthoringDraft['policyConfiguration']>) {
@@ -2151,6 +2430,8 @@ function ServiceAuthoringWorkspaceInner({
     }
     if (conflictCollidingFields.includes('addOnGroupsAndForm')) {
       setFixedAddOnRawInputs({})
+      setRequestFormRawInputs({})
+      setSelectedFormFieldId(nextDraft.requestFormConfig.fields[0]?.fieldId ?? null)
     }
     setConflictCollidingFields([])
     if (requestBanner?.code === 'unresolved_field_conflict') {
@@ -2231,15 +2512,20 @@ function ServiceAuthoringWorkspaceInner({
                 persistedService={persistedService}
                 previewSelections={previewSelections}
                 requestBanner={requestBanner}
+                requestFormRawInputs={requestFormRawInputs}
                 savedAtLabel={savedAtLabel}
                 savedNoOp={savedNoOp}
+                selectedFormFieldId={selectedFormFieldId}
                 sessionExpiredActive={Boolean(lastExpiryEvent)}
                 setPreviewSelections={setPreviewSelections}
                 uiState={uiState}
                 validationIssues={validationIssues}
                 workspaceDefault={workspaceDefault}
+                workspaceMode={workspaceMode}
                 workspaceSyncNote={workspaceSyncNote}
+                onAnnounce={announce}
                 onBasePriceRawChange={setBasePriceRawInput}
+                onClearFieldRawInputs={handleClearFieldRawInputs}
                 onClearFixedAddOnRaw={handleClearFixedAddOnRaw}
                 onCloseConflictComparison={() => {
                   setConflictComparisonLatest(null)
@@ -2252,13 +2538,17 @@ function ServiceAuthoringWorkspaceInner({
                 onFocusField={focusFieldById}
                 onInspectPreviousRevision={handleInspectPreviousRevision}
                 onKeepDraftForColliding={handleKeepDraftForColliding}
+                onModeChange={mode => void setWorkspaceMode(mode)}
                 onOpenWorkspaceDefaultDialog={() => setWorkspaceDefaultDialogOpen(true)}
                 onReloadConflict={handleReloadConflict}
+                onRequestFormRawChange={handleRequestFormRawChange}
                 onRetryLoad={retryInitialLoad}
                 onRetrySave={() => void form.handleSubmit()}
+                onSelectFormField={setSelectedFormFieldId}
                 onStartBlank={handleStartBlank}
                 onTabChange={tab => void setActiveTab(tab)}
                 onUpdateField={handleFieldUpdate}
+                onUpdateFormAndAddOns={handleUpdateFormAndAddOns}
                 onUpdatePolicy={handlePolicyPatch}
                 onUseServerForColliding={handleUseServerForColliding}
               />

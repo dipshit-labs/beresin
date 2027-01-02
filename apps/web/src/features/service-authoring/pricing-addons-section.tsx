@@ -38,6 +38,7 @@ export interface PricingAddOnsSectionProps {
   readonly onBasePriceRawChange: (raw: string | null) => void
   readonly onClearFixedAddOnRaw: (addOnIds: readonly string[]) => void
   readonly onFixedAddOnRawChange: (addOnId: string, raw: string | null) => void
+  readonly onOpenFormBuilder?: () => void
   readonly onUpdateField: <K extends keyof ServiceAuthoringDraft>(
     field: K,
     value: ServiceAuthoringDraft[K],
@@ -718,6 +719,7 @@ export function PricingAddOnsSection({
   onBasePriceRawChange,
   onClearFixedAddOnRaw,
   onFixedAddOnRawChange,
+  onOpenFormBuilder,
   onUpdateField,
   serverFieldErrors,
 }: PricingAddOnsSectionProps) {
@@ -923,15 +925,22 @@ export function PricingAddOnsSection({
 
         {linkedCount > 0 ? (
           <div
-            className="border-brand-primary-border bg-brand-primary-soft text-ink-primary mb-4 flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs"
+            className="border-brand-primary-border bg-brand-primary-soft text-ink-primary mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs"
             role="note"
           >
-            <Link2 aria-hidden="true" className="text-brand-primary mt-0.5 size-4 shrink-0" />
-            <p className="text-pretty">
-              <strong>{linkedCount} opsi terhubung ke form brief.</strong> Referensi pilihan form
-              brief yang ada dijaga tetap utuh saat kamu mengubah harga atau aturan. Form brief
-              diatur terpisah.
-            </p>
+            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+              <Link2 aria-hidden="true" className="text-brand-primary mt-0.5 size-4 shrink-0" />
+              <p className="text-pretty">
+                <strong>{linkedCount} opsi terhubung ke form brief.</strong> Referensi pilihan form
+                brief yang ada dijaga tetap utuh saat kamu mengubah harga atau aturan. Form brief
+                diatur terpisah.
+              </p>
+            </div>
+            {onOpenFormBuilder ? (
+              <Button size="sm" variant="outline" onClick={onOpenFormBuilder}>
+                Buka Form brief
+              </Button>
+            ) : null}
           </div>
         ) : null}
 
