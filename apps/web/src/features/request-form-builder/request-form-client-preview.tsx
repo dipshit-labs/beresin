@@ -599,37 +599,106 @@ export function RequestFormClientPreview({ preview }: RequestFormClientPreviewPr
                         </legend>
                         <div className="space-y-1.5">
                           {group.options.map((opt, oIdx) => {
-                            const isSelected = (standaloneSelections[opt.addOnId] ?? 0) > 0
+                            const qty = standaloneSelections[opt.addOnId] ?? 0
+                            const isSelected = qty > 0
                             const unit = resolveUnitAmountBigInt(basePriceAmount, opt)
                             const priceText = unit.ok
-                              ? `+${formatUiMoney({ amount: unit.unitAmount, currency })}`
+                              ? `+${formatUiMoney({ amount: unit.unitAmount, currency })}${opt.maxQuantity > 1 ? '/unit' : ''}`
                               : 'Perlu diperiksa'
+                            const daysText = opt.additionalTurnaround.enabled
+                              ? `, +${opt.additionalTurnaround.workingDaysPerUnit} hari`
+                              : ''
+                            const decDisabled =
+                              group.selectionMode === 'single' && group.required && qty <= 1
                             return (
                               <div
                                 key={opt.addOnId}
-                                className="border-border-subtle bg-surface-work flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                                className="border-border-subtle bg-surface-work flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
                               >
-                                <Checkbox
-                                  checked={isSelected}
-                                  id={`rfp-sa-input-${gIdx}-${oIdx}`}
-                                  label={opt.label}
-                                  onCheckedChange={checked => {
-                                    setStandaloneSelections(prev => {
-                                      const next = { ...prev }
-                                      if (group.selectionMode === 'single') {
-                                        for (const sibling of group.options) {
-                                          delete next[sibling.addOnId]
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <Checkbox
+                                    checked={isSelected}
+                                    id={`rfp-sa-input-${gIdx}-${oIdx}`}
+                                    label={opt.label}
+                                    onCheckedChange={checked => {
+                                      setStandaloneSelections(prev => {
+                                        const next = { ...prev }
+                                        if (group.selectionMode === 'single') {
+                                          for (const sibling of group.options) {
+                                            delete next[sibling.addOnId]
+                                          }
                                         }
-                                      }
-                                      if (checked) next[opt.addOnId] = 1
-                                      else delete next[opt.addOnId]
-                                      return next
-                                    })
-                                  }}
-                                />
-                                <span className="text-ink-secondary shrink-0 font-medium tabular-nums">
-                                  {priceText}
-                                </span>
+                                        if (checked) {
+                                          next[opt.addOnId] = Math.min(
+                                            Math.max(1, opt.defaultQuantity || 1),
+                                            opt.maxQuantity,
+                                          )
+                                        } else {
+                                          delete next[opt.addOnId]
+                                        }
+                                        return next
+                                      })
+                                    }}
+                                  />
+                                  <span className="text-ink-secondary block ps-7 font-medium tabular-nums">
+                                    {priceText}
+                                    {opt.maxQuantity > 1 ? `, maks. ${opt.maxQuantity}` : ''}
+                                    {daysText}
+                                  </span>
+                                </div>
+                                {isSelected && opt.maxQuantity > 1 ? (
+                                  <div
+                                    aria-label={`Jumlah ${opt.label}`}
+                                    className="border-border-strong bg-surface-card inline-flex shrink-0 items-center gap-1 rounded-lg border p-0.5"
+                                  >
+                                    <Button
+                                      aria-label={`Kurangi jumlah ${opt.label}`}
+                                      className="min-h-7 min-w-7 border-0 px-1.5 py-0.5 text-xs"
+                                      disabled={decDisabled}
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => {
+                                        setStandaloneSelections(prev => {
+                                          const next = { ...prev }
+                                          const nextQty = qty - 1
+                                          if (nextQty <= 0) {
+                                            if (
+                                              group.selectionMode === 'single' &&
+                                              group.required
+                                            ) {
+                                              next[opt.addOnId] = 1
+                                            } else {
+                                              delete next[opt.addOnId]
+                                            }
+                                          } else {
+                                            next[opt.addOnId] = nextQty
+                                          }
+                                          return next
+                                        })
+                                      }}
+                                    >
+                                      -
+                                    </Button>
+                                    <span className="text-ink-primary min-w-5 text-center text-xs font-semibold tabular-nums">
+                                      {qty}
+                                    </span>
+                                    <Button
+                                      aria-label={`Tambah jumlah ${opt.label}`}
+                                      className="min-h-7 min-w-7 border-0 px-1.5 py-0.5 text-xs"
+                                      disabled={qty >= opt.maxQuantity}
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => {
+                                        setStandaloneSelections(prev => ({
+                                          ...prev,
+                                          [opt.addOnId]: Math.min(opt.maxQuantity, qty + 1),
+                                        }))
+                                      }}
+                                    >
+                                      +
+                                    </Button>
+                                  </div>
+                                ) : null}
                               </div>
                             )
                           })}
@@ -670,7 +739,10 @@ export function RequestFormClientPreview({ preview }: RequestFormClientPreviewPr
                   key={line.addOnId}
                   className="text-ink-secondary flex items-center justify-between gap-2"
                 >
-                  <span className="min-w-0 truncate">{line.label}</span>
+                  <span className="min-w-0 truncate">
+                    {line.label}
+                    {line.quantity > 1 ? ` x${line.quantity}` : ''}
+                  </span>
                   <span className="text-ink-primary shrink-0 font-medium tabular-nums">
                     +{formatUiMoney({ amount: line.lineAmount, currency })}
                     {line.additionalWorkingDays > 0 ? `, +${line.additionalWorkingDays} hari` : ''}
@@ -678,22 +750,29 @@ export function RequestFormClientPreview({ preview }: RequestFormClientPreviewPr
                 </div>
               ))}
 
-              <div className="border-border-subtle flex items-baseline justify-between gap-2 border-t pt-2.5">
-                <div>
-                  <p className="text-ink-primary font-semibold">Total estimasi</p>
-                  <p className="text-ink-muted tabular-nums">
-                    {estimate.valid
-                      ? `${estimate.totalWorkingDays} hari kerja`
-                      : `${preview.baseEstimatedTurnaroundWorkingDays} hari kerja (dasar)`}
+              {estimate.valid ? (
+                <div className="border-border-subtle flex items-baseline justify-between gap-2 border-t pt-2.5">
+                  <div>
+                    <p className="text-ink-primary font-semibold">Total estimasi</p>
+                    <p className="text-ink-muted tabular-nums">
+                      {estimate.totalWorkingDays} hari kerja
+                    </p>
+                  </div>
+                  <span className="font-display text-brand-primary text-lg font-bold tabular-nums">
+                    {formatUiMoney({
+                      amount: estimate.totalAmount,
+                      currency,
+                    })}
+                  </span>
+                </div>
+              ) : (
+                <div className="border-border-subtle space-y-1 border-t pt-2.5">
+                  <p className="text-ink-primary font-semibold">Estimasi belum lengkap</p>
+                  <p className="text-ink-muted text-pretty">
+                    Lengkapi semua pilihan wajib untuk melihat total estimasi.
                   </p>
                 </div>
-                <span className="font-display text-brand-primary text-lg font-bold tabular-nums">
-                  {formatUiMoney({
-                    amount: estimate.valid ? estimate.totalAmount : preview.basePrice.amount,
-                    currency,
-                  })}
-                </span>
-              </div>
+              )}
             </div>
 
             <div className="border-border-subtle bg-surface-work space-y-1 rounded-xl border p-3 text-xs">

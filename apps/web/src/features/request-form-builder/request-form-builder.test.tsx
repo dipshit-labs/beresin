@@ -773,4 +773,360 @@ describe('RequestFormBuilder integration in ServiceAuthoringWorkspace', () => {
       expect(value).not.toMatch(/[\u00B7\u2022\u2014\u2013]/)
     }
   })
+
+  it('restores deleted field with its raw invalid inputs without clobbering later edits and invalidates undo on service switch or save', async () => {
+    const wsDefault = buildWorkspaceDefault()
+    const serviceA = buildServiceRecord(wsDefault, { name: 'Layanan A', serviceId: SERVICE_A_ID })
+    const serviceB = buildServiceRecord(wsDefault, {
+      name: 'Layanan B',
+      serviceId: SERVICE_B_ID,
+      slug: 'layanan-b',
+    })
+    const api = createFakeApi([serviceA, serviceB])
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api)
+    expect(await screen.findByText(/Daftar pertanyaan \(5\)/i)).toBeInTheDocument()
+
+    // Enter raw invalid number bound on field 03, then delete field 03
+    await user.click(screen.getByRole('button', { name: /^03 Jumlah varian poster/i }))
+    const minInput = screen.getByLabelText(/Nilai minimal/i)
+    await user.clear(minInput)
+    await user.type(minInput, '1e500')
+    expect(minInput).toHaveValue('1e500')
+
+    await user.click(screen.getByRole('button', { name: /Hapus Jumlah varian poster/i }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: /Hapus pertanyaan/i }))
+    expect(screen.getByText(/Daftar pertanyaan \(4\)/i)).toBeInTheDocument()
+
+    // Edit an unrelated field (Judul proyek) AFTER deletion
+    const labelInput = screen.getByLabelText(/Label pertanyaan/i)
+    await user.clear(labelInput)
+    await user.type(labelInput, 'Judul proyek tetap terjaga')
+
+    // Click Urungkan -> restores deleted field AND its raw '1e500', while preserving the unrelated edit!
+    await user.click(screen.getByRole('button', { name: /Urungkan/i }))
+    expect(screen.getByText(/Daftar pertanyaan \(5\)/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Nilai minimal/i)).toHaveValue('1e500')
+    expect(
+      screen.getByRole('button', { name: /^01 Judul proyek tetap terjaga/i }),
+    ).toBeInTheDocument()
+
+    // Save is still blocked because restored '1e500' raw input is active
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    expect(
+      await screen.findByText(/Perbaiki 1 bagian berikut sebelum menyimpan/i),
+    ).toBeInTheDocument()
+    expect(api.updateWorkspaceService).not.toHaveBeenCalled()
+
+    // Delete Tanggal acara, then switch to Service B -> undo banner must be invalidated
+    await user.click(screen.getByRole('button', { name: /Hapus Tanggal acara/i }))
+    const secondDialog = await screen.findByRole('alertdialog')
+    await user.click(within(secondDialog).getByRole('button', { name: /Hapus pertanyaan/i }))
+    expect(screen.getByRole('button', { name: /Urungkan/i })).toBeInTheDocument()
+
+    const serviceNav = screen.getByRole('navigation', { name: /Daftar layanan ruang kerja/i })
+    await user.click(within(serviceNav).getByRole('button', { name: /Layanan B/i }))
+    expect(await screen.findByText(/Daftar pertanyaan \(5\)/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Urungkan/i })).not.toBeInTheDocument()
+  })
+
+  it('supports standalone Add-on maxQuantity stepper and shows neutral incomplete estimate when required group is unselected', async () => {
+    const wsDefault = buildWorkspaceDefault()
+    const baseService = buildServiceRecord(wsDefault)
+    const serviceWithRequiredGroup: AuthorizedServiceAuthoringRecord = {
+      ...baseService,
+      pricingBasis: {
+        ...baseService.pricingBasis,
+        addOnGroups: [
+          ...baseService.pricingBasis.addOnGroups.map(group => ({
+            ...group,
+            options: group.options.map(opt =>
+              opt.addOnId === ADDON_PUBLIC_UNLINKED_ID
+                ? {
+                    ...opt,
+                    additionalTurnaround: { enabled: true, workingDaysPerUnit: 1 },
+                    maxQuantity: 3,
+                  }
+                : opt,
+            ),
+          })),
+          {
+            groupId: '01950f50-0000-7000-8000-000000000199',
+            label: 'Paket ukuran cetak wajib',
+            required: true,
+            selectionMode: 'single',
+            options: [
+              {
+                additionalTurnaround: { enabled: false },
+                addOnId: '01950f50-0000-7000-8000-000000000198',
+                defaultQuantity: 1,
+                label: 'Standar A3',
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 0, currency: 'IDR' } },
+                visibility: 'client_selectable',
+              },
+            ],
+          },
+        ],
+      },
+    }
+    const api = createFakeApi([serviceWithRequiredGroup])
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api, '?mode=form&tab=preview')
+    const previewPanel = await screen.findByRole('tabpanel')
+
+    // Select optional standalone Add-on (maxQuantity: 3, Rp100.000/unit, +1 day/unit) while required group is unselected
+    await user.click(
+      within(previewPanel).getByRole('checkbox', { name: 'Variasi ukuran banner cetak' }),
+    )
+    expect(within(previewPanel).getByText(/Estimasi belum lengkap/i)).toBeInTheDocument()
+    expect(within(previewPanel).queryByText(/^Total estimasi$/)).not.toBeInTheDocument()
+
+    // Select the required standalone option -> estimate becomes valid (Rp500k + Rp100k = Rp600k, 6 hari kerja)
+    await user.click(within(previewPanel).getByRole('checkbox', { name: 'Standar A3' }))
+    expect(within(previewPanel).getByText(/^Total estimasi$/)).toBeInTheDocument()
+    expect(within(previewPanel).getByText(/Rp600\.000/)).toBeInTheDocument()
+    expect(within(previewPanel).getByText(/6 hari kerja/)).toBeInTheDocument()
+
+    // Increase standalone Add-on quantity from 1 -> 2 -> 3 (capped at maxQuantity=3)
+    const incBtn = within(previewPanel).getByRole('button', {
+      name: /Tambah jumlah Variasi ukuran banner cetak/i,
+    })
+    await user.click(incBtn)
+    await user.click(incBtn)
+    expect(incBtn).toBeDisabled()
+    expect(within(previewPanel).getByText(/Rp800\.000/)).toBeInTheDocument()
+    expect(within(previewPanel).getByText(/8 hari kerja/)).toBeInTheDocument()
+    expect(within(previewPanel).getByText(/Variasi ukuran banner cetak x3/i)).toBeInTheDocument()
+  })
+
+  it('preserves custom slug touched state across service <-> form mode switches for a new unsaved service', async () => {
+    const api = createFakeApi()
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api, '?mode=service')
+    expect(await screen.findByLabelText(/Nama layanan/i)).toBeInTheDocument()
+
+    // Start new unsaved service
+    await user.click(screen.getByRole('button', { name: /Buat layanan baru/i }))
+
+    const nameInput = screen.getByLabelText(/Nama layanan/i)
+    const slugInput = screen.getByLabelText(/Slug tautan layanan/i)
+    await user.type(nameInput, 'Paket Logo')
+    await user.clear(slugInput)
+    await user.type(slugInput, 'slug-kustom-saya')
+    expect(slugInput).toHaveValue('slug-kustom-saya')
+
+    // Switch to Form brief and back to Harga dan aturan
+    const modeNav = screen.getByRole('navigation', { name: /Bagian pengaturan layanan/i })
+    await user.click(within(modeNav).getByRole('button', { name: /Form brief/i }))
+    expect(await screen.findByText(/Daftar pertanyaan \(0\)/i)).toBeInTheDocument()
+
+    await user.click(within(modeNav).getByRole('button', { name: /Harga dan aturan/i }))
+    const nameInputAfter = await screen.findByLabelText(/Nama layanan/i)
+    await user.type(nameInputAfter, ' Premium')
+    expect(screen.getByLabelText(/Slug tautan layanan/i)).toHaveValue('slug-kustom-saya')
+  })
+
+  it('resets Client preview answers and simulated file quota when switching active service', async () => {
+    const wsDefault = buildWorkspaceDefault()
+    const serviceA = buildServiceRecord(wsDefault, { name: 'Layanan A', serviceId: SERVICE_A_ID })
+    const serviceB = buildServiceRecord(wsDefault, {
+      name: 'Layanan B',
+      serviceId: SERVICE_B_ID,
+      slug: 'layanan-b',
+      requestForm: {
+        schemaVersion: 2,
+        serviceId: SERVICE_B_ID,
+        serviceRevision: 1,
+        fields: [
+          {
+            answerType: 'text',
+            fieldId: '01950f50-0000-7000-8000-000000000288',
+            label: 'Nama acara B',
+            presentation: { textStyle: 'short_text' },
+            required: false,
+          },
+        ],
+      },
+    })
+    const api = createFakeApi([serviceA, serviceB])
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api, '?mode=form&tab=preview')
+    const previewPanel = await screen.findByRole('tabpanel')
+
+    // Fill text answer and add 2 files under Service A
+    const fieldAInput = within(previewPanel).getByLabelText(/Judul proyek/i)
+    await user.type(fieldAInput, 'Jawaban khusus layanan A')
+    const addGeneralBtn = within(previewPanel).getByRole('button', {
+      name: /Tambah contoh lampiran umum/i,
+    })
+    await user.click(addGeneralBtn)
+    await user.click(addGeneralBtn)
+    expect(
+      within(previewPanel).getByText(/Kuota upload gabungan: 2 dari 5 file/i),
+    ).toBeInTheDocument()
+
+    // Switch to Service B while preview tab stays open
+    const serviceNav = screen.getByRole('navigation', { name: /Daftar layanan ruang kerja/i })
+    await user.click(within(serviceNav).getByRole('button', { name: /Layanan B/i }))
+
+    const fieldBInput = await within(previewPanel).findByLabelText(/Nama acara B/i)
+    expect(fieldBInput).toHaveValue('')
+    expect(
+      within(previewPanel).getByText(/Kuota upload gabungan: 0 dari 5 file/i),
+    ).toBeInTheDocument()
+  })
+
+  it('preserves raw-only invalid edits in 409 conflict reconciliation until designer explicitly applies server values', async () => {
+    const wsDefault = buildWorkspaceDefault()
+    const baseService = buildServiceRecord(wsDefault)
+    const serverUpdated: AuthorizedServiceAuthoringRecord = {
+      ...baseService,
+      serviceRevision: 2,
+      requestForm: {
+        ...baseService.requestForm,
+        serviceRevision: 2,
+        fields: baseService.requestForm.fields.map(field =>
+          field.fieldId === FIELD_TEXT_ID
+            ? { ...field, label: 'Judul proyek versi server' }
+            : field,
+        ),
+      },
+    }
+
+    const api = createFakeApi([baseService], {
+      getWorkspaceService: vi.fn(async () => serverUpdated),
+      updateWorkspaceService: vi.fn(async () => {
+        throw new ApiError({
+          code: 'service_revision_conflict',
+          detail: 'Stale expectedServiceRevision',
+          status: 409,
+          title: 'Conflict',
+        })
+      }),
+    })
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api, '?mode=service')
+    const nameInput = await screen.findByLabelText(/Nama layanan/i)
+
+    // Edit service name locally (leaving addOnGroupsAndForm untouched structurally) and trigger 409 conflict
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Poster Konser A3 Lokal')
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    expect(
+      await screen.findByRole('button', {
+        name: /Muat pembanding terbaru dan pertahankan draf kamu/i,
+      }),
+    ).toBeInTheDocument()
+
+    // Switch to Form brief and enter raw-only invalid bound '1e500' (structured requestFormConfig stays unchanged)
+    const modeNav = screen.getByRole('navigation', { name: /Bagian pengaturan layanan/i })
+    await user.click(within(modeNav).getByRole('button', { name: /Form brief/i }))
+    await user.click(screen.getByRole('button', { name: /^03 Jumlah varian poster/i }))
+    const minInput = screen.getByLabelText(/Nilai minimal/i)
+    await user.clear(minInput)
+    await user.type(minInput, '1e500')
+    expect(minInput).toHaveValue('1e500')
+
+    // Load comparison keeping draft -> raw-only edit must NOT be silently cleared
+    await user.click(
+      screen.getByRole('button', {
+        name: /Muat pembanding terbaru dan pertahankan draf kamu/i,
+      }),
+    )
+    expect(
+      await screen.findByRole('button', { name: /Pertahankan draf saya untuk bidang bentrok/i }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/Nilai minimal/i)).toHaveValue('1e500')
+
+    // Choosing Pertahankan draf saya keeps '1e500' intact
+    await user.click(
+      screen.getByRole('button', { name: /Pertahankan draf saya untuk bidang bentrok/i }),
+    )
+    expect(screen.getByLabelText(/Nilai minimal/i)).toHaveValue('1e500')
+  })
+
+  it('consumes pending validation focus once and does not replay it when re-selecting the field later', async () => {
+    const api = createFakeApi()
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api)
+    expect(await screen.findByText(/Daftar pertanyaan \(5\)/i)).toBeInTheDocument()
+
+    // Clear label on Question A, trigger validation error, click issue link to focus label input
+    const labelInput = screen.getByLabelText(/Label pertanyaan/i)
+    await user.clear(labelInput)
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+
+    const issueLink = await screen.findByRole('button', {
+      name: /Isi label pertanyaan ke-1/i,
+    })
+    await user.click(issueLink)
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText(/Label pertanyaan/i))
+    })
+
+    // Select Question B, then re-select Question A -> focus must stay on Question A's list button
+    await user.click(screen.getByRole('button', { name: /^02 Kebutuhan file akhir/i }))
+    const fieldAButton = screen.getByRole('button', { name: /^01 Pertanyaan tanpa label/i })
+    await user.click(fieldAButton)
+    expect(document.activeElement).toBe(fieldAButton)
+  })
+
+  it('clears multiple raw bounds atomically on ChoiceFieldEditor mode switch and clears validation error immediately on valid fix', async () => {
+    const api = createFakeApi()
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api)
+    expect(await screen.findByText(/Daftar pertanyaan \(5\)/i)).toBeInTheDocument()
+
+    // Add a multiple_choice field and put invalid raw values in BOTH minSelections and maxSelections
+    await user.click(screen.getByRole('button', { name: /^Pilihan ganda$/i }))
+    const minSelInput = screen.getByLabelText(/Minimal pilihan/i)
+    const maxSelInput = screen.getByLabelText(/Maksimal pilihan/i)
+    await user.type(minSelInput, 'abc')
+    await user.type(maxSelInput, 'xyz')
+
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    expect(
+      await screen.findByText(/Perbaiki 2 bagian berikut sebelum menyimpan/i),
+    ).toBeInTheDocument()
+
+    // Switch mode multiple -> single -> back to multiple: BOTH raw keys must be gone and validation cleared
+    const modeSelect = screen.getByLabelText(/Mode pilihan/i)
+    await user.selectOptions(modeSelect, 'single')
+    expect(
+      screen.queryByText(/Perbaiki \d+ bagian berikut sebelum menyimpan/i),
+    ).not.toBeInTheDocument()
+
+    await user.selectOptions(modeSelect, 'multiple')
+    expect(screen.getByLabelText(/Minimal pilihan/i)).toHaveValue('')
+    expect(screen.getByLabelText(/Maksimal pilihan/i)).toHaveValue('')
+
+    // Save now succeeds without stale minSelections blocking it
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    expect(await screen.findByText(/Revisi aktif sekarang 2/i)).toBeInTheDocument()
+
+    // Also verify valid correction of invalid raw number bound clears validation error immediately
+    await user.click(screen.getByRole('button', { name: /^03 Jumlah varian poster/i }))
+    const minNumInput = screen.getByLabelText(/Nilai minimal/i)
+    await user.clear(minNumInput)
+    await user.type(minNumInput, '1e500')
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    expect(
+      await screen.findByText(/Perbaiki 1 bagian berikut sebelum menyimpan/i),
+    ).toBeInTheDocument()
+
+    await user.clear(minNumInput)
+    await user.type(minNumInput, '2')
+    expect(
+      screen.queryByText(/Perbaiki 1 bagian berikut sebelum menyimpan/i),
+    ).not.toBeInTheDocument()
+  })
 })

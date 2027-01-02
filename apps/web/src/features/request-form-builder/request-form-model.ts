@@ -186,7 +186,8 @@ export function isValidCalendarDate(value: unknown): value is string {
   const month = Number(match[2])
   const day = Number(match[3])
   if (year === 0 || month < 1 || month > 12 || day < 1 || day > 31) return false
-  const probe = new Date(Date.UTC(year, month - 1, day))
+  const probe = new Date(0)
+  probe.setUTCFullYear(year, month - 1, day)
   return (
     probe.getUTCFullYear() === year &&
     probe.getUTCMonth() === month - 1 &&
@@ -1544,8 +1545,11 @@ export interface RevisionImpactItem {
   readonly kind:
     | 'field_reordered'
     | 'field_label_or_description_changed'
+    | 'field_presentation_changed'
+    | 'field_required_relaxed'
     | 'text_style_changed'
     | 'field_added_optional'
+    | 'choice_option_added'
     | 'choice_option_label_changed'
     | 'field_removed'
     | 'field_added_required'
@@ -1563,10 +1567,103 @@ export interface RevisionImpactSummary {
   readonly hasChanges: boolean
 }
 
+function deepStructuralEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+    return false
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((item, idx) => deepStructuralEqual(item, b[idx]))
+  }
+  const aRec = a as Record<string, unknown>
+  const bRec = b as Record<string, unknown>
+  const aKeys = Object.keys(aRec).filter(k => aRec[k] !== undefined)
+  const bKeys = Object.keys(bRec).filter(k => bRec[k] !== undefined)
+  if (aKeys.length !== bKeys.length) return false
+  return aKeys.every(key => Object.hasOwn(bRec, key) && deepStructuralEqual(aRec[key], bRec[key]))
+}
+
 function constraintsEqual(a: RequestFormField, b: RequestFormField): boolean {
-  const cA = 'constraints' in a ? a.constraints : undefined
-  const cB = 'constraints' in b ? b.constraints : undefined
-  return JSON.stringify(cA ?? null) === JSON.stringify(cB ?? null)
+  const cA = 'constraints' in a ? (a.constraints ?? null) : null
+  const cB = 'constraints' in b ? (b.constraints ?? null) : null
+  return deepStructuralEqual(cA, cB)
+}
+
+function getPresentationTextProps(field: RequestFormField): {
+  readonly helpText: string
+  readonly placeholder: string
+  readonly unitLabel: string
+} {
+  switch (field.answerType) {
+    case 'text': {
+      return {
+        helpText: '',
+        placeholder: field.presentation.placeholder ?? '',
+        unitLabel: '',
+      }
+    }
+    case 'number': {
+      return {
+        helpText: '',
+        placeholder: field.presentation?.placeholder ?? '',
+        unitLabel: field.presentation?.unitLabel ?? '',
+      }
+    }
+    case 'date': {
+      return {
+        helpText: '',
+        placeholder: field.presentation?.placeholder ?? '',
+        unitLabel: '',
+      }
+    }
+    case 'choice': {
+      return {
+        helpText: field.presentation?.helpText ?? '',
+        unitLabel: '',
+        placeholder:
+          field.selectionMode === 'single' ? (field.presentation?.placeholder ?? '') : '',
+      }
+    }
+    case 'files': {
+      return {
+        helpText: field.presentation?.helpText ?? '',
+        placeholder: '',
+        unitLabel: '',
+      }
+    }
+  }
+}
+
+function evaluateFieldPresentationImpact(
+  prev: RequestFormField,
+  curr: RequestFormField,
+  compatible: RevisionImpactItem[],
+): void {
+  const prevPres = getPresentationTextProps(prev)
+  const currPres = getPresentationTextProps(curr)
+  if (
+    prevPres.placeholder !== currPres.placeholder ||
+    prevPres.helpText !== currPres.helpText ||
+    prevPres.unitLabel !== currPres.unitLabel
+  ) {
+    compatible.push({
+      category: 'compatible',
+      kind: 'field_presentation_changed',
+      message: `Teks bantuan atau placeholder "${curr.label}" diperbarui tanpa memengaruhi jawaban klien lama.`,
+    })
+  }
+  if (
+    prev.answerType === 'text' &&
+    curr.answerType === 'text' &&
+    prev.presentation.textStyle !== curr.presentation.textStyle
+  ) {
+    compatible.push({
+      category: 'compatible',
+      kind: 'text_style_changed',
+      message: `Tampilan kolom teks "${curr.label}" diubah (${curr.presentation.textStyle === 'long_text' ? 'teks panjang' : 'teks singkat'}). Jawaban teks lama tetap kompatibel.`,
+    })
+  }
 }
 
 function evaluateChoiceOptionsImpact(
@@ -1608,11 +1705,18 @@ function evaluateChoiceOptionsImpact(
   }
 
   for (const currOpt of curr.options) {
-    if (!prevOptMap.has(currOpt.optionId) && currOpt.linkedAddOnId) {
+    if (prevOptMap.has(currOpt.optionId)) continue
+    if (currOpt.linkedAddOnId) {
       breaking.push({
         category: 'breaking',
         kind: 'linked_addon_changed',
         message: `Pilihan baru "${currOpt.label}" pada "${curr.label}" menautkan add-on publik.`,
+      })
+    } else {
+      compatible.push({
+        category: 'compatible',
+        kind: 'choice_option_added',
+        message: `Pilihan baru "${currOpt.label}" ditambahkan pada "${curr.label}" tanpa memengaruhi jawaban draf lama.`,
       })
     }
   }
@@ -1639,6 +1743,12 @@ function evaluateExistingFieldImpact(
       kind: 'field_required_tightened',
       message: `Pertanyaan "${curr.label}" diubah menjadi wajib diisi.`,
     })
+  } else if (prev.required && !curr.required) {
+    compatible.push({
+      category: 'compatible',
+      kind: 'field_required_relaxed',
+      message: `Pertanyaan "${curr.label}" diubah menjadi opsional. Jawaban klien lama tetap dipertahankan.`,
+    })
   }
 
   const prevMode = prev.answerType === 'choice' ? prev.selectionMode : ''
@@ -1659,17 +1769,7 @@ function evaluateExistingFieldImpact(
       message: `Label atau keterangan "${curr.label}" diperbarui. Jawaban klien lama tetap dipertahankan sesuai identitas stabil.`,
     })
   }
-  if (
-    prev.answerType === 'text' &&
-    curr.answerType === 'text' &&
-    prev.presentation.textStyle !== curr.presentation.textStyle
-  ) {
-    compatible.push({
-      category: 'compatible',
-      kind: 'text_style_changed',
-      message: `Tampilan kolom teks "${curr.label}" diubah (${curr.presentation.textStyle === 'long_text' ? 'teks panjang' : 'teks singkat'}). Jawaban teks lama tetap kompatibel.`,
-    })
-  }
+  evaluateFieldPresentationImpact(prev, curr, compatible)
   if (!constraintsEqual(prev, curr)) {
     breaking.push({
       category: 'breaking',

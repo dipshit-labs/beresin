@@ -39,11 +39,13 @@ export interface PricingAddOnsSectionProps {
   readonly onClearFixedAddOnRaw: (addOnIds: readonly string[]) => void
   readonly onFixedAddOnRawChange: (addOnId: string, raw: string | null) => void
   readonly onOpenFormBuilder?: () => void
+  readonly onTouchSlug?: () => void
   readonly onUpdateField: <K extends keyof ServiceAuthoringDraft>(
     field: K,
     value: ServiceAuthoringDraft[K],
   ) => void
   readonly serverFieldErrors: Readonly<Record<string, string>>
+  readonly slugTouched?: boolean
 }
 
 const SELECTION_MODE_OPTIONS = [
@@ -720,8 +722,10 @@ export function PricingAddOnsSection({
   onClearFixedAddOnRaw,
   onFixedAddOnRawChange,
   onOpenFormBuilder,
+  onTouchSlug,
   onUpdateField,
   serverFieldErrors,
+  slugTouched: controlledSlugTouched,
 }: PricingAddOnsSectionProps) {
   const [groupToDelete, setGroupToDelete] = useState<AuthorizedAddOnGroup | null>(null)
   const [linkedOptionToDelete, setLinkedOptionToDelete] = useState<{
@@ -729,7 +733,9 @@ export function PricingAddOnsSection({
     readonly optionIndex: number
     readonly optionLabel: string
   } | null>(null)
-  const [slugTouched, setSlugTouched] = useState(!isNewService)
+  const [localSlugTouched, setLocalSlugTouched] = useState(!isNewService)
+  const slugTouched = controlledSlugTouched ?? localSlugTouched
+  const handleTouchSlug = onTouchSlug ?? (() => setLocalSlugTouched(true))
 
   const linkedCount = draft.addOnGroups.reduce(
     (sum, group) => sum + group.options.filter(opt => Boolean(opt.linkedFormChoice)).length,
@@ -894,7 +900,7 @@ export function PricingAddOnsSection({
         serverFieldErrors={serverFieldErrors}
         slugTouched={slugTouched}
         onBasePriceRawChange={onBasePriceRawChange}
-        onTouchSlug={() => setSlugTouched(true)}
+        onTouchSlug={handleTouchSlug}
         onUpdateField={onUpdateField}
       />
 

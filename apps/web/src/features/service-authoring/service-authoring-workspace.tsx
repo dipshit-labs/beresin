@@ -1172,6 +1172,7 @@ interface WorkspaceStagePanelProps {
   readonly conflictCollidingFields: readonly ServiceConflictFieldKey[]
   readonly conflictComparisonLatest: AuthorizedServiceAuthoringRecord | null
   readonly draft: ServiceAuthoringDraft
+  readonly editSessionToken: number
   readonly errorSummaryRef: RefObject<HTMLDivElement | null>
   readonly fixedAddOnRawInputs: Readonly<Record<string, string>>
   readonly headingRef: RefObject<HTMLHeadingElement | null>
@@ -1198,11 +1199,13 @@ interface WorkspaceStagePanelProps {
   readonly onOpenWorkspaceDefaultDialog: () => void
   readonly onReloadConflict: (mode: 'compare_keep_draft' | 'replace_with_latest') => void
   readonly onRequestFormRawChange: (key: string, raw: string | null) => void
+  readonly onRestoreFieldRawInputs: (entries: Readonly<Record<string, string>>) => void
   readonly onRetryLoad: () => void
   readonly onRetrySave: () => void
   readonly onSelectFormField: (fieldId: string | null) => void
   readonly onStartBlank: () => void
   readonly onTabChange: (tab: 'editor' | 'preview') => void
+  readonly onTouchSlug: () => void
   readonly onUpdateField: <K extends keyof ServiceAuthoringDraft>(
     field: K,
     value: ServiceAuthoringDraft[K],
@@ -1224,6 +1227,7 @@ interface WorkspaceStagePanelProps {
   readonly setPreviewSelections: (
     updater: (prev: Record<string, number>) => Record<string, number>,
   ) => void
+  readonly slugTouched: boolean
   readonly uiState: EditorUiState
   readonly validationIssues: readonly ValidationIssue[]
   readonly workspaceDefault: WorkspaceDefaultPolicy | null
@@ -1363,6 +1367,7 @@ function WorkspaceStagePanel({
   conflictCollidingFields,
   conflictComparisonLatest,
   draft,
+  editSessionToken,
   errorSummaryRef,
   fixedAddOnRawInputs,
   headingRef,
@@ -1389,11 +1394,13 @@ function WorkspaceStagePanel({
   onOpenWorkspaceDefaultDialog,
   onReloadConflict,
   onRequestFormRawChange,
+  onRestoreFieldRawInputs,
   onRetryLoad,
   onRetrySave,
   onSelectFormField,
   onStartBlank,
   onTabChange,
+  onTouchSlug,
   onUpdateField,
   onUpdateFormAndAddOns,
   onUpdatePolicy,
@@ -1407,6 +1414,7 @@ function WorkspaceStagePanel({
   selectedFormFieldId,
   sessionExpiredActive,
   setPreviewSelections,
+  slugTouched,
   uiState,
   validationIssues,
   workspaceDefault,
@@ -1579,9 +1587,11 @@ function WorkspaceStagePanel({
               requestFormConfig={draft.requestFormConfig}
               selectedFieldId={selectedFormFieldId}
               serverFieldErrors={requestBanner?.fieldErrors ?? {}}
+              undoScopeKey={`${persistedService?.serviceId ?? 'new-service'}:${persistedService?.serviceRevision ?? 0}:${editSessionToken}`}
               onAnnounce={onAnnounce}
               onChangeRawInput={onRequestFormRawChange}
               onClearFieldRawInputs={onClearFieldRawInputs}
+              onRestoreFieldRawInputs={onRestoreFieldRawInputs}
               onSelectField={onSelectFormField}
               onUpdateFormAndAddOns={onUpdateFormAndAddOns}
             />
@@ -1608,6 +1618,7 @@ function WorkspaceStagePanel({
                 isNewService={!persistedService}
                 issues={validationIssues}
                 serverFieldErrors={requestBanner?.fieldErrors ?? {}}
+                slugTouched={slugTouched}
                 onBasePriceRawChange={onBasePriceRawChange}
                 onClearFixedAddOnRaw={onClearFixedAddOnRaw}
                 onFixedAddOnRawChange={onFixedAddOnRawChange}
@@ -1615,6 +1626,7 @@ function WorkspaceStagePanel({
                   onModeChange('form')
                   onTabChange('editor')
                 }}
+                onTouchSlug={onTouchSlug}
                 onUpdateField={onUpdateField}
               />
 
@@ -1635,7 +1647,10 @@ function WorkspaceStagePanel({
 
         <TabsContent value="preview">
           {workspaceMode === 'form' ? (
-            <RequestFormClientPreview preview={requestFormPreview} />
+            <RequestFormClientPreview
+              key={`${persistedService?.serviceId ?? 'new-service'}:${editSessionToken}`}
+              preview={requestFormPreview}
+            />
           ) : (
             <ClientPreviewPanel
               preview={publicPreview}
@@ -1724,28 +1739,47 @@ function ServiceAuthoringWorkspaceInner({
   )
   const [conflictAdoptedFields, setConflictAdoptedFields] = useState<ServiceConflictFieldKey[]>([])
   const [hasHydrated, setHasHydrated] = useState(false)
+  const [editSessionToken, setEditSessionToken] = useState(0)
+  const [newServiceSlugTouched, setNewServiceSlugTouched] = useState(false)
   const [basePriceRawInput, setBasePriceRawInput] = useState<string | null>(null)
   const [fixedAddOnRawInputs, setFixedAddOnRawInputs] = useState<Record<string, string>>({})
   const [requestFormRawInputs, setRequestFormRawInputs] = useState<Record<string, string>>({})
   const [selectedFormFieldId, setSelectedFormFieldId] = useState<string | null>(null)
 
   const [errorFocusTick, setErrorFocusTick] = useState(0)
-  const [pendingFieldFocus, setPendingFieldFocus] = useState<{
-    readonly fieldId: string
-    readonly tick: number
-  } | null>(null)
+  const [pendingFocusTick, setPendingFocusTick] = useState(0)
 
   const errorSummaryRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const hydratedRef = useRef(false)
   const editSessionIdRef = useRef(0)
+  const pendingFieldFocusRef = useRef<string | null>(null)
   const uiStateRef = useRef<EditorUiState>(uiState)
   const selectedServiceIdRef = useRef<string | null>(selectedServiceId)
   const editingBaseRecordRef = useRef<AuthorizedServiceAuthoringRecord | null>(editingBaseRecord)
+  const basePriceRawInputRef = useRef<string | null>(basePriceRawInput)
+  const fixedAddOnRawInputsRef = useRef<Record<string, string>>(fixedAddOnRawInputs)
+  const requestFormRawInputsRef = useRef<Record<string, string>>(requestFormRawInputs)
 
   uiStateRef.current = uiState
   selectedServiceIdRef.current = selectedServiceId
   editingBaseRecordRef.current = editingBaseRecord
+  basePriceRawInputRef.current = basePriceRawInput
+  fixedAddOnRawInputsRef.current = fixedAddOnRawInputs
+
+  function replaceRequestFormRawInputs(next: Record<string, string>) {
+    requestFormRawInputsRef.current = next
+    setRequestFormRawInputs(next)
+  }
+
+  function updateRequestFormRawInputs(
+    updater: (current: Record<string, string>) => Record<string, string>,
+  ): Record<string, string> {
+    const next = updater(requestFormRawInputsRef.current)
+    requestFormRawInputsRef.current = next
+    setRequestFormRawInputs(next)
+    return next
+  }
 
   const announce = useCallback((message: string) => {
     setLiveStatusMessage('')
@@ -1856,7 +1890,9 @@ function ServiceAuthoringWorkspaceInner({
       setConflictAdoptedFields([])
       setBasePriceRawInput(null)
       setFixedAddOnRawInputs({})
-      setRequestFormRawInputs({})
+      replaceRequestFormRawInputs({})
+      setEditSessionToken(token => token + 1)
+      pendingFieldFocusRef.current = null
       setSelectedFormFieldId(updated.requestForm.fields[0]?.fieldId ?? null)
       setUiState('saved')
       announce(`Perubahan tersimpan sebagai revisi ${updated.serviceRevision}.`)
@@ -1893,7 +1929,10 @@ function ServiceAuthoringWorkspaceInner({
       setConflictAdoptedFields([])
       setBasePriceRawInput(null)
       setFixedAddOnRawInputs({})
-      setRequestFormRawInputs({})
+      replaceRequestFormRawInputs({})
+      setEditSessionToken(token => token + 1)
+      setNewServiceSlugTouched(false)
+      pendingFieldFocusRef.current = null
       setSelectedFormFieldId(created.requestForm.fields[0]?.fieldId ?? null)
       setUiState('saved')
       announce(`Layanan ${created.name} berhasil dibuat pada revisi ${created.serviceRevision}.`)
@@ -1934,7 +1973,7 @@ function ServiceAuthoringWorkspaceInner({
         return
       }
 
-      const issues = validateServiceDraft(value, workspaceDefault, requestFormRawInputs)
+      const issues = validateServiceDraft(value, workspaceDefault, requestFormRawInputsRef.current)
       if (issues.length > 0) {
         setValidationIssues(issues)
         setRequestBanner(null)
@@ -1994,7 +2033,9 @@ function ServiceAuthoringWorkspaceInner({
         setConflictAdoptedFields([])
         setBasePriceRawInput(null)
         setFixedAddOnRawInputs({})
-        setRequestFormRawInputs({})
+        replaceRequestFormRawInputs({})
+        setEditSessionToken(token => token + 1)
+        pendingFieldFocusRef.current = null
         setSelectedFormFieldId(latest.requestForm.fields[0]?.fieldId ?? null)
         setRequestBanner(null)
         setUiState('pristine')
@@ -2005,6 +2046,12 @@ function ServiceAuthoringWorkspaceInner({
             originRecord,
             latest,
             form.state.values,
+            {
+              hasBasePriceRawEdit: basePriceRawInputRef.current !== null,
+              hasAddOnOrFormRawEdit:
+                Object.keys(requestFormRawInputsRef.current).length > 0 ||
+                Object.keys(fixedAddOnRawInputsRef.current).length > 0,
+            },
           )
           setFormBaseline(reconciled.mergedDraft)
           form.reset(reconciled.mergedDraft)
@@ -2015,7 +2062,8 @@ function ServiceAuthoringWorkspaceInner({
           }
           if (reconciled.adoptedServerFields.includes('addOnGroupsAndForm')) {
             setFixedAddOnRawInputs({})
-            setRequestFormRawInputs({})
+            replaceRequestFormRawInputs({})
+            setEditSessionToken(token => token + 1)
             setSelectedFormFieldId(
               reconciled.mergedDraft.requestFormConfig.fields[0]?.fieldId ?? null,
             )
@@ -2087,7 +2135,10 @@ function ServiceAuthoringWorkspaceInner({
     setConflictAdoptedFields([])
     setBasePriceRawInput(null)
     setFixedAddOnRawInputs({})
-    setRequestFormRawInputs({})
+    replaceRequestFormRawInputs({})
+    setEditSessionToken(token => token + 1)
+    setNewServiceSlugTouched(false)
+    pendingFieldFocusRef.current = null
     setSelectedFormFieldId(initial.draft.requestFormConfig.fields[0]?.fieldId ?? null)
     setHasHydrated(true)
   }, [defaultPolicyQuery.data, form, initialServiceId, servicesQuery.data])
@@ -2108,14 +2159,16 @@ function ServiceAuthoringWorkspaceInner({
 
   // Post-commit focus recovery when clicking a field link in validation summary
   useEffect(() => {
-    if (!pendingFieldFocus || activeTab !== 'editor') return
-    const el = document.getElementById(pendingFieldFocus.fieldId)
+    const targetFieldId = pendingFieldFocusRef.current
+    if (!targetFieldId || activeTab !== 'editor') return
+    const el = document.getElementById(targetFieldId)
     if (!el) return
+    pendingFieldFocusRef.current = null
     el.focus()
     if (typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'auto', block: 'center' })
     }
-  }, [activeTab, pendingFieldFocus, selectedFormFieldId, workspaceMode])
+  }, [activeTab, pendingFocusTick, selectedFormFieldId, workspaceMode])
 
   function focusFieldById(fieldId: string) {
     if (fieldId.startsWith('rf-')) {
@@ -2128,7 +2181,8 @@ function ServiceAuthoringWorkspaceInner({
       void setWorkspaceMode('service')
     }
     void setActiveTab('editor')
-    setPendingFieldFocus(prev => ({ fieldId, tick: (prev?.tick ?? 0) + 1 }))
+    pendingFieldFocusRef.current = fieldId
+    setPendingFocusTick(tick => tick + 1)
   }
 
   function retryInitialLoad() {
@@ -2160,7 +2214,10 @@ function ServiceAuthoringWorkspaceInner({
     setConflictAdoptedFields([])
     setBasePriceRawInput(null)
     setFixedAddOnRawInputs({})
-    setRequestFormRawInputs({})
+    replaceRequestFormRawInputs({})
+    setEditSessionToken(token => token + 1)
+    setNewServiceSlugTouched(false)
+    pendingFieldFocusRef.current = null
     setSelectedFormFieldId(service.requestForm.fields[0]?.fieldId ?? null)
     setSavedAtLabel(null)
     setSavedNoOp(false)
@@ -2186,7 +2243,10 @@ function ServiceAuthoringWorkspaceInner({
     setConflictAdoptedFields([])
     setBasePriceRawInput(null)
     setFixedAddOnRawInputs({})
-    setRequestFormRawInputs({})
+    replaceRequestFormRawInputs({})
+    setEditSessionToken(token => token + 1)
+    setNewServiceSlugTouched(false)
+    pendingFieldFocusRef.current = null
     setSelectedFormFieldId(null)
     setSavedAtLabel(null)
     setSavedNoOp(false)
@@ -2211,7 +2271,9 @@ function ServiceAuthoringWorkspaceInner({
     setRequestBanner(null)
     setBasePriceRawInput(null)
     setFixedAddOnRawInputs({})
-    setRequestFormRawInputs({})
+    replaceRequestFormRawInputs({})
+    setEditSessionToken(token => token + 1)
+    setNewServiceSlugTouched(false)
     setSelectedFormFieldId(starter.requestFormConfig.fields[0]?.fieldId ?? null)
     setUiState('edited')
     announce('Contoh paket layanan dimuat ke editor.')
@@ -2226,7 +2288,11 @@ function ServiceAuthoringWorkspaceInner({
     setSavedAtLabel(null)
     if (uiState === 'validation_error' && workspaceDefault) {
       const nextDraft = { ...form.state.values, [field]: value }
-      const nextIssues = validateServiceDraft(nextDraft, workspaceDefault, requestFormRawInputs)
+      const nextIssues = validateServiceDraft(
+        nextDraft,
+        workspaceDefault,
+        requestFormRawInputsRef.current,
+      )
       setValidationIssues(nextIssues)
       if (nextIssues.length === 0) setUiState('edited')
       return
@@ -2249,7 +2315,11 @@ function ServiceAuthoringWorkspaceInner({
         addOnGroups: next.addOnGroups,
         requestFormConfig: next.requestFormConfig,
       }
-      const nextIssues = validateServiceDraft(nextDraft, workspaceDefault, requestFormRawInputs)
+      const nextIssues = validateServiceDraft(
+        nextDraft,
+        workspaceDefault,
+        requestFormRawInputsRef.current,
+      )
       setValidationIssues(nextIssues)
       if (nextIssues.length === 0) setUiState('edited')
       return
@@ -2260,15 +2330,14 @@ function ServiceAuthoringWorkspaceInner({
   }
 
   function handleRequestFormRawChange(key: string, raw: string | null) {
-    const nextRaw = (() => {
+    const nextRaw = updateRequestFormRawInputs(current => {
       if (raw === null) {
-        if (!(key in requestFormRawInputs)) return requestFormRawInputs
-        const { [key]: _removed, ...rest } = requestFormRawInputs
+        if (!(key in current)) return current
+        const { [key]: _removed, ...rest } = current
         return rest
       }
-      return { ...requestFormRawInputs, [key]: raw }
-    })()
-    setRequestFormRawInputs(nextRaw)
+      return { ...current, [key]: raw }
+    })
     setSavedAtLabel(null)
     if (uiState === 'validation_error' && workspaceDefault) {
       const nextIssues = validateServiceDraft(form.state.values, workspaceDefault, nextRaw)
@@ -2283,7 +2352,7 @@ function ServiceAuthoringWorkspaceInner({
 
   function handleClearFieldRawInputs(fieldId: string) {
     const prefix = `${fieldId}:`
-    setRequestFormRawInputs(prev => {
+    updateRequestFormRawInputs(prev => {
       let changed = false
       const next: Record<string, string> = {}
       for (const [key, val] of Object.entries(prev)) {
@@ -2292,6 +2361,14 @@ function ServiceAuthoringWorkspaceInner({
       }
       return changed ? next : prev
     })
+  }
+
+  function handleRestoreFieldRawInputs(entries: Readonly<Record<string, string>>) {
+    if (Object.keys(entries).length === 0) return
+    updateRequestFormRawInputs(prev => ({
+      ...prev,
+      ...entries,
+    }))
   }
 
   function handlePolicyPatch(patch: Partial<ServiceAuthoringDraft['policyConfiguration']>) {
@@ -2430,7 +2507,8 @@ function ServiceAuthoringWorkspaceInner({
     }
     if (conflictCollidingFields.includes('addOnGroupsAndForm')) {
       setFixedAddOnRawInputs({})
-      setRequestFormRawInputs({})
+      replaceRequestFormRawInputs({})
+      setEditSessionToken(token => token + 1)
       setSelectedFormFieldId(nextDraft.requestFormConfig.fields[0]?.fieldId ?? null)
     }
     setConflictCollidingFields([])
@@ -2499,6 +2577,7 @@ function ServiceAuthoringWorkspaceInner({
                 conflictCollidingFields={conflictCollidingFields}
                 conflictComparisonLatest={conflictComparisonLatest}
                 draft={draft}
+                editSessionToken={editSessionToken}
                 errorSummaryRef={errorSummaryRef}
                 fixedAddOnRawInputs={fixedAddOnRawInputs}
                 headingRef={headingRef}
@@ -2518,6 +2597,7 @@ function ServiceAuthoringWorkspaceInner({
                 selectedFormFieldId={selectedFormFieldId}
                 sessionExpiredActive={Boolean(lastExpiryEvent)}
                 setPreviewSelections={setPreviewSelections}
+                slugTouched={Boolean(persistedService) || newServiceSlugTouched}
                 uiState={uiState}
                 validationIssues={validationIssues}
                 workspaceDefault={workspaceDefault}
@@ -2542,11 +2622,13 @@ function ServiceAuthoringWorkspaceInner({
                 onOpenWorkspaceDefaultDialog={() => setWorkspaceDefaultDialogOpen(true)}
                 onReloadConflict={handleReloadConflict}
                 onRequestFormRawChange={handleRequestFormRawChange}
+                onRestoreFieldRawInputs={handleRestoreFieldRawInputs}
                 onRetryLoad={retryInitialLoad}
                 onRetrySave={() => void form.handleSubmit()}
                 onSelectFormField={setSelectedFormFieldId}
                 onStartBlank={handleStartBlank}
                 onTabChange={tab => void setActiveTab(tab)}
+                onTouchSlug={() => setNewServiceSlugTouched(true)}
                 onUpdateField={handleFieldUpdate}
                 onUpdateFormAndAddOns={handleUpdateFormAndAddOns}
                 onUpdatePolicy={handlePolicyPatch}

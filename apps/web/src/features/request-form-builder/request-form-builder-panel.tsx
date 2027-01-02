@@ -87,6 +87,7 @@ export interface RequestFormBuilderPanelProps {
   readonly onAnnounce: (message: string) => void
   readonly onChangeRawInput: (key: string, raw: string | null) => void
   readonly onClearFieldRawInputs: (fieldId: string) => void
+  readonly onRestoreFieldRawInputs: (entries: Readonly<Record<string, string>>) => void
   readonly onSelectField: (fieldId: string | null) => void
   readonly onUpdateFormAndAddOns: (next: {
     readonly addOnGroups: readonly AuthorizedAddOnGroup[]
@@ -97,13 +98,125 @@ export interface RequestFormBuilderPanelProps {
   readonly requestFormConfig: ServiceRequestFormAuthoringConfig
   readonly selectedFieldId: string | null
   readonly serverFieldErrors: Readonly<Record<string, string>>
+  readonly undoScopeKey?: string
+}
+
+interface RestorableAddOnLink {
+  readonly addOnId: string
+  readonly groupId: string
+  readonly linkedFormChoice: {
+    readonly fieldId: string
+    readonly optionId: string
+  }
 }
 
 interface DeletedFieldUndoSnapshot {
+  readonly deletedField: RequestFormField
+  readonly deletedIndex: number
+  readonly deletedRawInputs: Readonly<Record<string, string>>
+  readonly restoredLinks: readonly RestorableAddOnLink[]
+  readonly scopeKey: string
+}
+
+function captureFieldRawInputs(
+  rawInputs: RequestFormRawInputs,
+  fieldId: string,
+): Record<string, string> {
+  const prefix = `${fieldId}:`
+  const captured: Record<string, string> = {}
+  for (const [key, value] of Object.entries(rawInputs)) {
+    if (key.startsWith(prefix)) captured[key] = value
+  }
+  return captured
+}
+
+function captureFieldAddOnLinks(
+  addOnGroups: readonly AuthorizedAddOnGroup[],
+  fieldId: string,
+): readonly RestorableAddOnLink[] {
+  const links: RestorableAddOnLink[] = []
+  for (const group of addOnGroups) {
+    for (const option of group.options) {
+      if (option.linkedFormChoice?.fieldId === fieldId) {
+        links.push({
+          addOnId: option.addOnId,
+          groupId: group.groupId,
+          linkedFormChoice: { ...option.linkedFormChoice },
+        })
+      }
+    }
+  }
+  return links
+}
+
+function restoreDeletedFieldIntoDraft(
+  currentAddOnGroups: readonly AuthorizedAddOnGroup[],
+  currentConfig: ServiceRequestFormAuthoringConfig,
+  snapshot: DeletedFieldUndoSnapshot,
+): {
   readonly addOnGroups: readonly AuthorizedAddOnGroup[]
-  readonly fieldLabel: string
   readonly requestFormConfig: ServiceRequestFormAuthoringConfig
-  readonly selectedFieldId: string
+} {
+  if (currentConfig.fields.some(f => f.fieldId === snapshot.deletedField.fieldId)) {
+    return { addOnGroups: currentAddOnGroups, requestFormConfig: currentConfig }
+  }
+
+  // Only re-attach links whose target Add-on still exists, stays public, and is not claimed by another field
+  const restorableByAddOn = new Map<string, RestorableAddOnLink>()
+  for (const link of snapshot.restoredLinks) {
+    const group = currentAddOnGroups.find(g => g.groupId === link.groupId)
+    const option = group?.options.find(o => o.addOnId === link.addOnId)
+    if (option && option.visibility === 'client_selectable' && !option.linkedFormChoice) {
+      restorableByAddOn.set(link.addOnId, link)
+    }
+  }
+
+  const clonedField = structuredClone(snapshot.deletedField)
+  const restoredField: RequestFormField =
+    clonedField.answerType === 'choice'
+      ? {
+          ...clonedField,
+          options: clonedField.options.map(opt => {
+            if (!opt.linkedAddOnId) return opt
+            const matched = restorableByAddOn.get(opt.linkedAddOnId)
+            if (matched && matched.linkedFormChoice.optionId === opt.optionId) {
+              return opt
+            }
+            const { linkedAddOnId: _stale, ...rest } = opt
+            return rest
+          }),
+        }
+      : clonedField
+
+  const insertAt = Math.min(Math.max(0, snapshot.deletedIndex), currentConfig.fields.length)
+  const nextFields = [
+    ...currentConfig.fields.slice(0, insertAt),
+    restoredField,
+    ...currentConfig.fields.slice(insertAt),
+  ]
+
+  const nextAddOnGroups =
+    restorableByAddOn.size === 0
+      ? currentAddOnGroups
+      : currentAddOnGroups.map(group => ({
+          ...group,
+          options: group.options.map(option => {
+            const link = restorableByAddOn.get(option.addOnId)
+            if (!link || link.groupId !== group.groupId) return option
+            return {
+              ...option,
+              linkedFormChoice: { ...link.linkedFormChoice },
+            }
+          }),
+        }))
+
+  return {
+    addOnGroups: nextAddOnGroups,
+    requestFormConfig: {
+      fields: nextFields,
+      schemaVersion: 2,
+    },
+  }
 }
 
 function findValidationMessage(
@@ -1768,6 +1881,7 @@ export function RequestFormBuilderPanel({
   onAnnounce,
   onChangeRawInput,
   onClearFieldRawInputs,
+  onRestoreFieldRawInputs,
   onSelectField,
   onUpdateFormAndAddOns,
   persistedRevision,
@@ -1775,11 +1889,14 @@ export function RequestFormBuilderPanel({
   requestFormConfig,
   selectedFieldId,
   serverFieldErrors,
+  undoScopeKey = '',
 }: RequestFormBuilderPanelProps) {
   const [rightPaneView, setRightPaneView] = useState<'inspector' | 'changes'>('inspector')
   const [fieldToDelete, setFieldToDelete] = useState<RequestFormField | null>(null)
   const [undoSnapshot, setUndoSnapshot] = useState<DeletedFieldUndoSnapshot | null>(null)
   const pendingFocusRef = useRef<string | null>(null)
+  const activeUndoSnapshot =
+    undoSnapshot && undoSnapshot.scopeKey === undoScopeKey ? undoSnapshot : null
 
   const fields = requestFormConfig.fields
   const activeField =
@@ -1824,7 +1941,6 @@ export function RequestFormBuilderPanel({
     })
     onSelectField(created.fieldId)
     setRightPaneView('inspector')
-    setUndoSnapshot(null)
     onAnnounce(`Pertanyaan ${FIELD_TYPE_LABELS[variant]} ditambahkan.`)
   }
 
@@ -1856,11 +1972,13 @@ export function RequestFormBuilderPanel({
   function handleConfirmDeleteField() {
     if (!fieldToDelete) return
     const deleted = fieldToDelete
+    const deletedIndex = fields.findIndex(f => f.fieldId === deleted.fieldId)
     setUndoSnapshot({
-      addOnGroups: structuredClone(addOnGroups),
-      fieldLabel: deleted.label,
-      requestFormConfig: structuredClone(requestFormConfig),
-      selectedFieldId: deleted.fieldId,
+      deletedField: structuredClone(deleted),
+      deletedIndex: deletedIndex >= 0 ? deletedIndex : fields.length,
+      deletedRawInputs: captureFieldRawInputs(rawInputs, deleted.fieldId),
+      restoredLinks: captureFieldAddOnLinks(addOnGroups, deleted.fieldId),
+      scopeKey: undoScopeKey,
     })
     const next = removeFieldWithLinkCleanup(addOnGroups, requestFormConfig, deleted.fieldId)
     onClearFieldRawInputs(deleted.fieldId)
@@ -1872,14 +1990,15 @@ export function RequestFormBuilderPanel({
   }
 
   function handleUndoDelete() {
-    if (!undoSnapshot) return
-    onUpdateFormAndAddOns({
-      addOnGroups: undoSnapshot.addOnGroups,
-      requestFormConfig: undoSnapshot.requestFormConfig,
-    })
-    onSelectField(undoSnapshot.selectedFieldId)
+    if (!activeUndoSnapshot) return
+    if (Object.keys(activeUndoSnapshot.deletedRawInputs).length > 0) {
+      onRestoreFieldRawInputs(activeUndoSnapshot.deletedRawInputs)
+    }
+    const next = restoreDeletedFieldIntoDraft(addOnGroups, requestFormConfig, activeUndoSnapshot)
+    onUpdateFormAndAddOns(next)
+    onSelectField(activeUndoSnapshot.deletedField.fieldId)
     setUndoSnapshot(null)
-    onAnnounce(`Pertanyaan "${undoSnapshot.fieldLabel}" dikembalikan.`)
+    onAnnounce(`Pertanyaan "${activeUndoSnapshot.deletedField.label}" dikembalikan.`)
   }
 
   function handleLinkChoiceAddOn(
@@ -1917,9 +2036,9 @@ export function RequestFormBuilderPanel({
 
   return (
     <div className="space-y-4">
-      {undoSnapshot ? (
+      {activeUndoSnapshot ? (
         <Alert
-          description={`Pertanyaan "${undoSnapshot.fieldLabel}" dihapus dari draf form.`}
+          description={`Pertanyaan "${activeUndoSnapshot.deletedField.label}" dihapus dari draf form.`}
           variant="info"
           action={
             <Button

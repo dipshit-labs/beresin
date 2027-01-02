@@ -414,4 +414,105 @@ describe('Request Form v2 contract fixtures & validator parity', () => {
       }
     }
   })
+
+  it('accepts calendar years 0001 through 0099 matching Go DateOnly while rejecting invalid leap dates', () => {
+    expect(isValidCalendarDate('0001-01-01')).toBe(true)
+    expect(isValidCalendarDate('0099-12-31')).toBe(true)
+    expect(isValidCalendarDate('0100-01-01')).toBe(true)
+    expect(isValidCalendarDate('0000-01-01')).toBe(false)
+    expect(isValidCalendarDate('0099-02-29')).toBe(false)
+    expect(isValidCalendarDate('2027-02-29')).toBe(false)
+  })
+
+  it('compares constraints structurally independent of property order without false breaking warnings', () => {
+    const baseField: RequestFormField = {
+      answerType: 'number',
+      constraints: { max: 10, min: 1 },
+      fieldId: '30000000-0000-4000-8000-000000000005',
+      label: 'Jumlah varian',
+      required: false,
+    }
+    const reorderedKeysField: RequestFormField = {
+      answerType: 'number',
+      constraints: Object.assign({ min: 1 }, { max: 10 }),
+      fieldId: '30000000-0000-4000-8000-000000000005',
+      label: 'Jumlah varian',
+      required: false,
+    }
+
+    const impact = evaluateRequestFormRevisionImpact([baseField], [reorderedKeysField])
+    expect(impact.hasChanges).toBe(false)
+    expect(impact.breaking).toEqual([])
+    expect(impact.compatible).toEqual([])
+  })
+
+  it('records placeholder edits, required-to-optional relaxations, and unlinked choice additions as compatible changes', () => {
+    const baseFields: readonly RequestFormField[] = [
+      {
+        answerType: 'text',
+        fieldId: '30000000-0000-4000-8000-000000000011',
+        label: 'Judul proyek',
+        presentation: { placeholder: 'Contoh lama', textStyle: 'short_text' },
+        required: true,
+      },
+      {
+        answerType: 'choice',
+        fieldId: '30000000-0000-4000-8000-000000000012',
+        label: 'Format poster',
+        required: false,
+        selectionMode: 'single',
+        options: [
+          { label: 'Potret', optionId: '40000000-0000-4000-8000-000000000011' },
+          { label: 'Lanskap', optionId: '40000000-0000-4000-8000-000000000012' },
+        ],
+      },
+    ]
+
+    expect(evaluateRequestFormRevisionImpact(baseFields, structuredClone(baseFields))).toEqual({
+      breaking: [],
+      compatible: [],
+      hasChanges: false,
+    })
+
+    // Placeholder edit only
+    const placeholderEdited = structuredClone(baseFields) as RequestFormField[]
+    const firstText = placeholderEdited[0]!
+    if (firstText.answerType === 'text') {
+      placeholderEdited[0] = {
+        ...firstText,
+        presentation: { ...firstText.presentation, placeholder: 'Contoh baru' },
+      }
+    }
+    const placeholderImpact = evaluateRequestFormRevisionImpact(baseFields, placeholderEdited)
+    expect(placeholderImpact.hasChanges).toBe(true)
+    expect(placeholderImpact.breaking).toEqual([])
+    expect(
+      placeholderImpact.compatible.some(item => item.kind === 'field_presentation_changed'),
+    ).toBe(true)
+
+    // Required -> optional relaxation only
+    const relaxed = structuredClone(baseFields) as RequestFormField[]
+    relaxed[0] = { ...relaxed[0]!, required: false }
+    const relaxedImpact = evaluateRequestFormRevisionImpact(baseFields, relaxed)
+    expect(relaxedImpact.hasChanges).toBe(true)
+    expect(relaxedImpact.breaking).toEqual([])
+    expect(relaxedImpact.compatible.some(item => item.kind === 'field_required_relaxed')).toBe(true)
+
+    // Unlinked choice option addition only
+    const optionAdded = structuredClone(baseFields) as RequestFormField[]
+    const secondChoice = optionAdded[1]!
+    if (secondChoice.answerType === 'choice') {
+      optionAdded[1] = {
+        ...secondChoice,
+        options: [
+          ...secondChoice.options,
+          { label: 'Persegi', optionId: '40000000-0000-4000-8000-000000000013' },
+        ],
+      }
+    }
+    const optionImpact = evaluateRequestFormRevisionImpact(baseFields, optionAdded)
+    expect(optionImpact.hasChanges).toBe(true)
+    expect(optionImpact.breaking).toEqual([])
+    expect(optionImpact.compatible.some(item => item.kind === 'choice_option_added')).toBe(true)
+  })
 })

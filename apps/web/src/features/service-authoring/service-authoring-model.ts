@@ -1057,13 +1057,14 @@ function reconcileAtomicField<T>(
   latestVal: T,
   currentVal: T,
   isEqual: (a: T, b: T) => boolean,
+  forceLocalChanged = false,
 ): { readonly kind: 'adopted' | 'colliding' | 'kept'; readonly value: T } {
-  const localChanged = !isEqual(currentVal, originVal)
+  const localChanged = forceLocalChanged || !isEqual(currentVal, originVal)
   const serverChanged = !isEqual(latestVal, originVal)
   if (!localChanged && serverChanged) {
     return { kind: 'adopted', value: latestVal }
   }
-  if (localChanged && serverChanged && !isEqual(currentVal, latestVal)) {
+  if (localChanged && serverChanged && (forceLocalChanged || !isEqual(currentVal, latestVal))) {
     return { kind: 'colliding', value: currentVal }
   }
   return { kind: 'kept', value: currentVal }
@@ -1087,16 +1088,22 @@ function jsonEqual(a: unknown, b: unknown): boolean {
   return false
 }
 
+export interface ReconcileRawEditFlags {
+  readonly hasAddOnOrFormRawEdit?: boolean
+  readonly hasBasePriceRawEdit?: boolean
+}
+
 /**
  * Performs 3-way field-level reconciliation when the Designer chooses "keep draft" after a 409
  * `service_revision_conflict`. Untouched fields adopt concurrent server updates so retrying Save
- * never silently clobbers another tab's edits; overlapping edits on the same field are reported as
- * explicit collisions.
+ * never silently clobbers another tab's edits; overlapping edits on the same field (including
+ * unsaved raw-only input edits) are reported as explicit collisions.
  */
 export function reconcileServiceDraftWithLatest(
   origin: AuthorizedServiceAuthoringRecord,
   latest: AuthorizedServiceAuthoringRecord,
   currentDraft: ServiceAuthoringDraft,
+  rawEditFlags?: ReconcileRawEditFlags,
 ): ServiceConflictReconciliationResult {
   const adoptedServerFields: ServiceConflictFieldKey[] = []
   const collidingFields: ServiceConflictFieldKey[] = []
@@ -1145,6 +1152,7 @@ export function reconcileServiceDraftWithLatest(
     latestDraft.basePrice,
     currentDraft.basePrice,
     (a, b) => a.amount === b.amount && a.currency === b.currency,
+    Boolean(rawEditFlags?.hasBasePriceRawEdit),
   )
   recordOutcome('basePrice', basePriceRes.kind)
 
@@ -1161,6 +1169,7 @@ export function reconcileServiceDraftWithLatest(
     { addOnGroups: latestDraft.addOnGroups, requestFormConfig: latestDraft.requestFormConfig },
     { addOnGroups: currentDraft.addOnGroups, requestFormConfig: currentDraft.requestFormConfig },
     jsonEqual,
+    Boolean(rawEditFlags?.hasAddOnOrFormRawEdit),
   )
   recordOutcome('addOnGroupsAndForm', addOnUnitRes.kind)
 

@@ -58,18 +58,40 @@ test.describe('M05.6 Designer Request Form Builder and Client preview (Go #153 +
     await main.getByRole('button', { name: /^Upload file$/i }).click()
     await main.getByLabel(/Label pertanyaan/i).fill('Referensi warna utama')
 
-    // Reorder the file field up via keyboard-accessible button
+    // Reorder the file field up via keyboard-accessible button and capture expected persisted order
     await main.getByRole('button', { name: /Naikkan urutan Referensi warna utama/i }).click()
+    const readOrderedFieldLabels = () =>
+      main
+        .getByRole('button', { name: /^\d{2}\s+/ })
+        .evaluateAll(buttons =>
+          buttons.map(btn => btn.firstElementChild?.textContent?.replace(/\s+/g, ' ').trim() ?? ''),
+        )
+
+    const expectedOrderAfterMove = await readOrderedFieldLabels()
+    const expectedRefIdx = expectedOrderAfterMove.findIndex(label =>
+      label.includes('Referensi warna utama'),
+    )
+    const expectedTitleIdx = expectedOrderAfterMove.findIndex(label =>
+      label.includes('Judul tema poster konser'),
+    )
+    expect(expectedRefIdx).toBeGreaterThanOrEqual(0)
+    expect(expectedTitleIdx).toBeGreaterThan(expectedRefIdx)
 
     await page.getByRole('button', { name: /Simpan perubahan|Simpan layanan/i }).click()
     await expect(main.getByRole('status').filter({ hasText: /Tersimpan \(/i })).toBeVisible()
 
-    // 3. Reload from PostgreSQL and confirm order and labels persisted
+    // 3. Reload from PostgreSQL and confirm exact persisted order and labels
     await page.reload()
     await expect(main.getByRole('button', { name: /^\d{2} Referensi warna utama/i })).toBeVisible()
-    await expect(
-      main.getByRole('button', { name: /^\d{2} Judul tema poster konser/i }),
-    ).toBeVisible()
+    const reloadedOrder = await readOrderedFieldLabels()
+    expect(reloadedOrder).toEqual(expectedOrderAfterMove)
+    const reloadedRefIdx = reloadedOrder.findIndex(label => label.includes('Referensi warna utama'))
+    const reloadedTitleIdx = reloadedOrder.findIndex(label =>
+      label.includes('Judul tema poster konser'),
+    )
+    expect(reloadedRefIdx).toBe(expectedRefIdx)
+    expect(reloadedTitleIdx).toBe(expectedTitleIdx)
+    expect(reloadedRefIdx).toBeLessThan(reloadedTitleIdx)
 
     // 4. Switch to Client preview and verify non-mutating UI + zero private/UUID leaks
     await main.getByRole('tab', { name: /Pratinjau klien/i }).click()
