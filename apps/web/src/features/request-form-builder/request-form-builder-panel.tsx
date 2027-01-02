@@ -88,6 +88,7 @@ export interface RequestFormBuilderPanelProps {
   readonly onChangeRawInput: (key: string, raw: string | null) => void
   readonly onClearFieldRawInputs: (fieldId: string) => void
   readonly onRestoreFieldRawInputs: (entries: Readonly<Record<string, string>>) => void
+  readonly onRightPaneViewChange?: (view: 'inspector' | 'changes') => void
   readonly onSelectField: (fieldId: string | null) => void
   readonly onUpdateFormAndAddOns: (next: {
     readonly addOnGroups: readonly AuthorizedAddOnGroup[]
@@ -96,6 +97,7 @@ export interface RequestFormBuilderPanelProps {
   readonly persistedRevision: number | null
   readonly rawInputs: RequestFormRawInputs
   readonly requestFormConfig: ServiceRequestFormAuthoringConfig
+  readonly rightPaneView?: 'inspector' | 'changes'
   readonly selectedFieldId: string | null
   readonly serverFieldErrors: Readonly<Record<string, string>>
   readonly undoScopeKey?: string
@@ -1882,16 +1884,20 @@ export function RequestFormBuilderPanel({
   onChangeRawInput,
   onClearFieldRawInputs,
   onRestoreFieldRawInputs,
+  onRightPaneViewChange,
   onSelectField,
   onUpdateFormAndAddOns,
   persistedRevision,
   rawInputs,
   requestFormConfig,
+  rightPaneView: controlledRightPaneView,
   selectedFieldId,
   serverFieldErrors,
   undoScopeKey = '',
 }: RequestFormBuilderPanelProps) {
-  const [rightPaneView, setRightPaneView] = useState<'inspector' | 'changes'>('inspector')
+  const [localRightPaneView, setLocalRightPaneView] = useState<'inspector' | 'changes'>('inspector')
+  const rightPaneView = controlledRightPaneView ?? localRightPaneView
+  const setRightPaneView = onRightPaneViewChange ?? setLocalRightPaneView
   const [fieldToDelete, setFieldToDelete] = useState<RequestFormField | null>(null)
   const [undoSnapshot, setUndoSnapshot] = useState<DeletedFieldUndoSnapshot | null>(null)
   const pendingFocusRef = useRef<string | null>(null)

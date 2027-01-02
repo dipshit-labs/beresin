@@ -1,7 +1,10 @@
 'use client'
 
 import type { PreviewPublicField, RequestFormClientPreviewProjection } from './request-form-model'
-import type { RequestFormAttachmentContentType } from '@/lib/api/service-authoring-v2'
+import type {
+  PublicAddOnGroup,
+  RequestFormAttachmentContentType,
+} from '@/lib/api/service-authoring-v2'
 
 import { cn } from 'cn'
 import { Link2, RotateCcw, Upload } from 'lucide-react'
@@ -375,6 +378,72 @@ function PreviewFieldCard({
   )
 }
 
+function buildSingleGroupMemberMap(
+  addOnGroups: readonly PublicAddOnGroup[],
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const map = new Map<string, ReadonlySet<string>>()
+  for (const group of addOnGroups) {
+    if (group.selectionMode !== 'single') continue
+    const memberIds = new Set(group.options.map(opt => opt.addOnId))
+    for (const opt of group.options) {
+      map.set(opt.addOnId, memberIds)
+    }
+  }
+  return map
+}
+
+function findLinkedAddOnId(
+  fields: readonly PreviewPublicField[],
+  fieldKey: string,
+  optionKey: string,
+): string | null {
+  const field = fields.find(item => item.fieldKey === fieldKey)
+  if (!field || field.answerType !== 'choice' || !field.options) return null
+  const option = field.options.find(opt => opt.optionKey === optionKey)
+  return option?.linkedAddOn?.addOnId ?? null
+}
+
+function clearConflictingLinkedChoices(
+  prev: Readonly<Record<string, readonly string[]>>,
+  fields: readonly PreviewPublicField[],
+  conflictingAddOnIds: ReadonlySet<string>,
+  keep?: { readonly fieldKey: string; readonly optionKey: string },
+): Record<string, readonly string[]> {
+  let changed = false
+  const next: Record<string, readonly string[]> = { ...prev }
+  for (const field of fields) {
+    if (field.answerType !== 'choice' || !field.options) continue
+    const selectedKeys = prev[field.fieldKey]
+    if (!selectedKeys || selectedKeys.length === 0) continue
+    const filtered = selectedKeys.filter(optKey => {
+      if (keep && keep.fieldKey === field.fieldKey && keep.optionKey === optKey) return true
+      const opt = field.options?.find(item => item.optionKey === optKey)
+      return !(opt?.linkedAddOn && conflictingAddOnIds.has(opt.linkedAddOn.addOnId))
+    })
+    if (filtered.length !== selectedKeys.length) {
+      changed = true
+      next[field.fieldKey] = filtered
+    }
+  }
+  return changed ? next : { ...prev }
+}
+
+function clearConflictingStandaloneAddOns(
+  prev: Readonly<Record<string, number>>,
+  conflictingAddOnIds: ReadonlySet<string>,
+  keepAddOnId?: string,
+): Record<string, number> {
+  let changed = false
+  const next = { ...prev }
+  for (const memberId of conflictingAddOnIds) {
+    if (memberId !== keepAddOnId && memberId in next) {
+      delete next[memberId]
+      changed = true
+    }
+  }
+  return changed ? next : prev
+}
+
 /**
  * Dedicated strictly-public, non-mutating Client preview for the Request Form Builder (`#172`).
  *
@@ -430,21 +499,99 @@ export function RequestFormClientPreview({ preview }: RequestFormClientPreviewPr
     [combinedSelections, preview.pricingBasis],
   )
 
+  const singleGroupMembersByAddOnId = useMemo(
+    () => buildSingleGroupMemberMap(preview.pricingBasis.addOnGroups),
+    [preview.pricingBasis.addOnGroups],
+  )
+
   function handleSelectSingleChoice(fieldKey: string, optionKey: string) {
-    setChoiceAnswers(prev => ({
-      ...prev,
-      [fieldKey]: [optionKey],
-    }))
+    const linkedAddOnId = findLinkedAddOnId(preview.fields, fieldKey, optionKey)
+    const conflictingMembers = linkedAddOnId
+      ? singleGroupMembersByAddOnId.get(linkedAddOnId)
+      : undefined
+    if (conflictingMembers) {
+      setStandaloneSelections(prev => clearConflictingStandaloneAddOns(prev, conflictingMembers))
+    }
+    setChoiceAnswers(prev => {
+      const cleaned = conflictingMembers
+        ? clearConflictingLinkedChoices(prev, preview.fields, conflictingMembers, {
+            fieldKey,
+            optionKey,
+          })
+        : prev
+      return {
+        ...cleaned,
+        [fieldKey]: [optionKey],
+      }
+    })
   }
 
   function handleToggleMultipleChoice(fieldKey: string, optionKey: string) {
+    const isCurrentlySelected = (choiceAnswers[fieldKey] ?? []).includes(optionKey)
+    const linkedAddOnId = !isCurrentlySelected
+      ? findLinkedAddOnId(preview.fields, fieldKey, optionKey)
+      : null
+    const conflictingMembers = linkedAddOnId
+      ? singleGroupMembersByAddOnId.get(linkedAddOnId)
+      : undefined
+    if (conflictingMembers) {
+      setStandaloneSelections(prev => clearConflictingStandaloneAddOns(prev, conflictingMembers))
+    }
     setChoiceAnswers(prev => {
       const current = prev[fieldKey] ?? []
       const exists = current.includes(optionKey)
-      return {
-        ...prev,
-        [fieldKey]: exists ? current.filter(k => k !== optionKey) : [...current, optionKey],
+      if (exists) {
+        return {
+          ...prev,
+          [fieldKey]: current.filter(k => k !== optionKey),
+        }
       }
+      const cleaned = conflictingMembers
+        ? clearConflictingLinkedChoices(prev, preview.fields, conflictingMembers, {
+            fieldKey,
+            optionKey,
+          })
+        : prev
+      const baseList = cleaned[fieldKey] ?? []
+      return {
+        ...cleaned,
+        [fieldKey]: baseList.includes(optionKey) ? baseList : [...baseList, optionKey],
+      }
+    })
+  }
+
+  function handleToggleStandaloneOption(
+    group: PublicAddOnGroup,
+    opt: PublicAddOnGroup['options'][number],
+    checked: boolean,
+  ) {
+    const conflictingMembers =
+      checked && group.selectionMode === 'single'
+        ? singleGroupMembersByAddOnId.get(opt.addOnId)
+        : undefined
+    if (conflictingMembers) {
+      setChoiceAnswers(prev =>
+        clearConflictingLinkedChoices(prev, preview.fields, conflictingMembers),
+      )
+    }
+    setStandaloneSelections(prev => {
+      const next = { ...prev }
+      if (group.selectionMode === 'single') {
+        for (const sibling of group.options) {
+          delete next[sibling.addOnId]
+        }
+        if (conflictingMembers) {
+          for (const memberId of conflictingMembers) {
+            delete next[memberId]
+          }
+        }
+      }
+      if (checked) {
+        next[opt.addOnId] = Math.min(Math.max(1, opt.defaultQuantity || 1), opt.maxQuantity)
+      } else {
+        delete next[opt.addOnId]
+      }
+      return next
     })
   }
 
@@ -620,25 +767,9 @@ export function RequestFormClientPreview({ preview }: RequestFormClientPreviewPr
                                     checked={isSelected}
                                     id={`rfp-sa-input-${gIdx}-${oIdx}`}
                                     label={opt.label}
-                                    onCheckedChange={checked => {
-                                      setStandaloneSelections(prev => {
-                                        const next = { ...prev }
-                                        if (group.selectionMode === 'single') {
-                                          for (const sibling of group.options) {
-                                            delete next[sibling.addOnId]
-                                          }
-                                        }
-                                        if (checked) {
-                                          next[opt.addOnId] = Math.min(
-                                            Math.max(1, opt.defaultQuantity || 1),
-                                            opt.maxQuantity,
-                                          )
-                                        } else {
-                                          delete next[opt.addOnId]
-                                        }
-                                        return next
-                                      })
-                                    }}
+                                    onCheckedChange={checked =>
+                                      handleToggleStandaloneOption(group, opt, checked)
+                                    }
                                   />
                                   <span className="text-ink-secondary block ps-7 font-medium tabular-nums">
                                     {priceText}

@@ -5,7 +5,7 @@ import type {
   WorkspaceDefaultPolicy,
 } from '@/lib/api/service-authoring-v2'
 
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing'
 import { describe, expect, it, vi } from 'vitest'
@@ -1025,13 +1025,13 @@ describe('RequestFormBuilder integration in ServiceAuthoringWorkspace', () => {
       }),
     ).toBeInTheDocument()
 
-    // Switch to Form brief and enter raw-only invalid bound '1e500' (structured requestFormConfig stays unchanged)
+    // Switch to Form brief and enter raw-only invalid bound '1e500' via a single change event
+    // so structured requestFormConfig stays identical to originRecord
     const modeNav = screen.getByRole('navigation', { name: /Bagian pengaturan layanan/i })
     await user.click(within(modeNav).getByRole('button', { name: /Form brief/i }))
     await user.click(screen.getByRole('button', { name: /^03 Jumlah varian poster/i }))
     const minInput = screen.getByLabelText(/Nilai minimal/i)
-    await user.clear(minInput)
-    await user.type(minInput, '1e500')
+    fireEvent.change(minInput, { target: { value: '1e500' } })
     expect(minInput).toHaveValue('1e500')
 
     // Load comparison keeping draft -> raw-only edit must NOT be silently cleared
@@ -1128,5 +1128,114 @@ describe('RequestFormBuilder integration in ServiceAuthoringWorkspace', () => {
     expect(
       screen.queryByText(/Perbaiki 1 bagian berikut sebelum menyimpan/i),
     ).not.toBeInTheDocument()
+  })
+
+  it('enforces single-selection group exclusivity across linked form choice and standalone Add-on in both orders', async () => {
+    const wsDefault = buildWorkspaceDefault()
+    const baseService = buildServiceRecord(wsDefault)
+    const serviceWithMixedSingleGroup: AuthorizedServiceAuthoringRecord = {
+      ...baseService,
+      pricingBasis: {
+        ...baseService.pricingBasis,
+        addOnGroups: [
+          {
+            groupId: '01950f50-0000-7000-8000-000000000401',
+            label: 'Paket file keluaran',
+            required: false,
+            selectionMode: 'single',
+            options: [
+              {
+                additionalTurnaround: { enabled: true, workingDaysPerUnit: 2 },
+                addOnId: ADDON_PUBLIC_LINKED_ID,
+                defaultQuantity: 1,
+                label: 'File sumber layer PSD/AI',
+                linkedFormChoice: { fieldId: FIELD_CHOICE_ID, optionId: OPT_COMMERCIAL_ID },
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 150_000, currency: 'IDR' } },
+                visibility: 'client_selectable',
+              },
+              {
+                additionalTurnaround: { enabled: true, workingDaysPerUnit: 1 },
+                addOnId: ADDON_PUBLIC_UNLINKED_ID,
+                defaultQuantity: 1,
+                label: 'Paket cetak resolusi tinggi',
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 100_000, currency: 'IDR' } },
+                visibility: 'client_selectable',
+              },
+            ],
+          },
+        ],
+      },
+    }
+
+    const api = createFakeApi([serviceWithMixedSingleGroup])
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api, '?mode=form&tab=preview')
+    const previewPanel = await screen.findByRole('tabpanel')
+
+    const linkedRadio = within(previewPanel).getByLabelText(/Sertakan file layer terbuka/i)
+    const standaloneCheckbox = within(previewPanel).getByRole('checkbox', {
+      name: 'Paket cetak resolusi tinggi',
+    })
+
+    // Order 1: select linked option A (+Rp150k, +2 days) -> then select standalone option B (+Rp100k, +1 day)
+    await user.click(linkedRadio)
+    expect(linkedRadio).toBeChecked()
+    expect(within(previewPanel).getByText(/Rp650\.000/)).toBeInTheDocument()
+    expect(within(previewPanel).queryByText(/Estimasi belum lengkap/i)).not.toBeInTheDocument()
+
+    await user.click(standaloneCheckbox)
+    expect(standaloneCheckbox).toBeChecked()
+    expect(linkedRadio).not.toBeChecked()
+    expect(within(previewPanel).getByText(/^Total estimasi$/)).toBeInTheDocument()
+    expect(within(previewPanel).getByText(/Rp600\.000/)).toBeInTheDocument()
+    expect(within(previewPanel).getByText(/6 hari kerja/)).toBeInTheDocument()
+    expect(within(previewPanel).queryByText(/Estimasi belum lengkap/i)).not.toBeInTheDocument()
+
+    // Order 2: with standalone option B selected -> select linked option A again -> B clears, estimate stays valid
+    await user.click(linkedRadio)
+    expect(linkedRadio).toBeChecked()
+    expect(standaloneCheckbox).not.toBeChecked()
+    expect(within(previewPanel).getByText(/^Total estimasi$/)).toBeInTheDocument()
+    expect(within(previewPanel).getByText(/Rp650\.000/)).toBeInTheDocument()
+    expect(within(previewPanel).getByText(/7 hari kerja/)).toBeInTheDocument()
+    expect(within(previewPanel).queryByText(/Estimasi belum lengkap/i)).not.toBeInTheDocument()
+  })
+
+  it('reopens field inspector and focuses the invalid control when clicking a validation link while revision impact panel is open', async () => {
+    const api = createFakeApi()
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api)
+    expect(await screen.findByText(/Daftar pertanyaan \(5\)/i)).toBeInTheDocument()
+
+    // Clear label on the already-selected Question A, then switch right pane to Cek perubahan revisi
+    const labelInput = screen.getByLabelText(/Label pertanyaan/i)
+    await user.clear(labelInput)
+    await user.click(screen.getByRole('button', { name: /Cek perubahan revisi/i }))
+    expect(screen.queryByLabelText(/Label pertanyaan/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/Cek dampak perubahan revisi/i)).toBeInTheDocument()
+
+    // Attempt save -> click validation issue link for already-selected Question A
+    await user.click(screen.getByRole('button', { name: /Simpan perubahan/i }))
+    const issueLink = await screen.findByRole('button', {
+      name: /Isi label pertanyaan ke-1/i,
+    })
+    await user.click(issueLink)
+
+    // Inspector reopens, revision panel closes, and label input receives focus
+    const reopenedLabelInput = await screen.findByLabelText(/Label pertanyaan/i)
+    expect(screen.queryByText(/Cek dampak perubahan revisi/i)).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(reopenedLabelInput)
+    })
+
+    // Confirm one-shot focus consumption still holds when switching away and back
+    await user.click(screen.getByRole('button', { name: /^02 Kebutuhan file akhir/i }))
+    const fieldAButton = screen.getByRole('button', { name: /^01 Pertanyaan tanpa label/i })
+    await user.click(fieldAButton)
+    expect(document.activeElement).toBe(fieldAButton)
   })
 })

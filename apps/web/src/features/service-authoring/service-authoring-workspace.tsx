@@ -1175,6 +1175,7 @@ interface WorkspaceStagePanelProps {
   readonly editSessionToken: number
   readonly errorSummaryRef: RefObject<HTMLDivElement | null>
   readonly fixedAddOnRawInputs: Readonly<Record<string, string>>
+  readonly formBuilderPane: 'inspector' | 'changes'
   readonly headingRef: RefObject<HTMLHeadingElement | null>
   readonly historicalSnapshot: AuthorizedServiceRevisionSnapshot | null
   readonly isArchived: boolean
@@ -1193,6 +1194,7 @@ interface WorkspaceStagePanelProps {
   readonly onFillStarter: () => void
   readonly onFixedAddOnRawChange: (addOnId: string, raw: string | null) => void
   readonly onFocusField: (fieldId: string) => void
+  readonly onFormBuilderPaneChange: (view: 'inspector' | 'changes') => void
   readonly onInspectPreviousRevision: () => void
   readonly onKeepDraftForColliding: () => void
   readonly onModeChange: (mode: WorkspaceMode) => void
@@ -1370,6 +1372,7 @@ function WorkspaceStagePanel({
   editSessionToken,
   errorSummaryRef,
   fixedAddOnRawInputs,
+  formBuilderPane,
   headingRef,
   historicalSnapshot,
   isArchived,
@@ -1388,6 +1391,7 @@ function WorkspaceStagePanel({
   onFillStarter,
   onFixedAddOnRawChange,
   onFocusField,
+  onFormBuilderPaneChange,
   onInspectPreviousRevision,
   onKeepDraftForColliding,
   onModeChange,
@@ -1585,6 +1589,7 @@ function WorkspaceStagePanel({
               persistedRevision={persistedService?.serviceRevision ?? null}
               rawInputs={requestFormRawInputs}
               requestFormConfig={draft.requestFormConfig}
+              rightPaneView={formBuilderPane}
               selectedFieldId={selectedFormFieldId}
               serverFieldErrors={requestBanner?.fieldErrors ?? {}}
               undoScopeKey={`${persistedService?.serviceId ?? 'new-service'}:${persistedService?.serviceRevision ?? 0}:${editSessionToken}`}
@@ -1592,6 +1597,7 @@ function WorkspaceStagePanel({
               onChangeRawInput={onRequestFormRawChange}
               onClearFieldRawInputs={onClearFieldRawInputs}
               onRestoreFieldRawInputs={onRestoreFieldRawInputs}
+              onRightPaneViewChange={onFormBuilderPaneChange}
               onSelectField={onSelectFormField}
               onUpdateFormAndAddOns={onUpdateFormAndAddOns}
             />
@@ -1745,6 +1751,7 @@ function ServiceAuthoringWorkspaceInner({
   const [fixedAddOnRawInputs, setFixedAddOnRawInputs] = useState<Record<string, string>>({})
   const [requestFormRawInputs, setRequestFormRawInputs] = useState<Record<string, string>>({})
   const [selectedFormFieldId, setSelectedFormFieldId] = useState<string | null>(null)
+  const [formBuilderPane, setFormBuilderPane] = useState<'inspector' | 'changes'>('inspector')
 
   const [errorFocusTick, setErrorFocusTick] = useState(0)
   const [pendingFocusTick, setPendingFocusTick] = useState(0)
@@ -2036,6 +2043,7 @@ function ServiceAuthoringWorkspaceInner({
         replaceRequestFormRawInputs({})
         setEditSessionToken(token => token + 1)
         pendingFieldFocusRef.current = null
+        setFormBuilderPane('inspector')
         setSelectedFormFieldId(latest.requestForm.fields[0]?.fieldId ?? null)
         setRequestBanner(null)
         setUiState('pristine')
@@ -2139,6 +2147,7 @@ function ServiceAuthoringWorkspaceInner({
     setEditSessionToken(token => token + 1)
     setNewServiceSlugTouched(false)
     pendingFieldFocusRef.current = null
+    setFormBuilderPane('inspector')
     setSelectedFormFieldId(initial.draft.requestFormConfig.fields[0]?.fieldId ?? null)
     setHasHydrated(true)
   }, [defaultPolicyQuery.data, form, initialServiceId, servicesQuery.data])
@@ -2168,7 +2177,7 @@ function ServiceAuthoringWorkspaceInner({
     if (typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'auto', block: 'center' })
     }
-  }, [activeTab, pendingFocusTick, selectedFormFieldId, workspaceMode])
+  }, [activeTab, formBuilderPane, pendingFocusTick, selectedFormFieldId, workspaceMode])
 
   function focusFieldById(fieldId: string) {
     if (fieldId.startsWith('rf-')) {
@@ -2176,6 +2185,7 @@ function ServiceAuthoringWorkspaceInner({
         fieldId.includes(f.fieldId),
       )
       if (matchedField) setSelectedFormFieldId(matchedField.fieldId)
+      setFormBuilderPane('inspector')
       void setWorkspaceMode('form')
     } else {
       void setWorkspaceMode('service')
@@ -2218,6 +2228,7 @@ function ServiceAuthoringWorkspaceInner({
     setEditSessionToken(token => token + 1)
     setNewServiceSlugTouched(false)
     pendingFieldFocusRef.current = null
+    setFormBuilderPane('inspector')
     setSelectedFormFieldId(service.requestForm.fields[0]?.fieldId ?? null)
     setSavedAtLabel(null)
     setSavedNoOp(false)
@@ -2247,6 +2258,7 @@ function ServiceAuthoringWorkspaceInner({
     setEditSessionToken(token => token + 1)
     setNewServiceSlugTouched(false)
     pendingFieldFocusRef.current = null
+    setFormBuilderPane('inspector')
     setSelectedFormFieldId(null)
     setSavedAtLabel(null)
     setSavedNoOp(false)
@@ -2580,6 +2592,7 @@ function ServiceAuthoringWorkspaceInner({
                 editSessionToken={editSessionToken}
                 errorSummaryRef={errorSummaryRef}
                 fixedAddOnRawInputs={fixedAddOnRawInputs}
+                formBuilderPane={formBuilderPane}
                 headingRef={headingRef}
                 historicalSnapshot={historicalSnapshot}
                 isArchived={isArchived}
@@ -2616,6 +2629,7 @@ function ServiceAuthoringWorkspaceInner({
                 onFillStarter={fillStarterTemplate}
                 onFixedAddOnRawChange={handleFixedAddOnRawChange}
                 onFocusField={focusFieldById}
+                onFormBuilderPaneChange={setFormBuilderPane}
                 onInspectPreviousRevision={handleInspectPreviousRevision}
                 onKeepDraftForColliding={handleKeepDraftForColliding}
                 onModeChange={mode => void setWorkspaceMode(mode)}
