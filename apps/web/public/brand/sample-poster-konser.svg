@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">
+  <title>Poster Konser A3 300 DPI, Panggung Sela Bandung</title>
+  <defs>
+    <pattern id="riso-dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#122e27" fill-opacity="0.14" />
+    </pattern>
+  </defs>
+  <!-- Warm print paper stock -->
+  <rect width="640" height="480" fill="#f1ede2" />
+  <!-- Subtle crop marks -->
+  <g stroke="#122e27" stroke-opacity="0.32" stroke-width="1">
+    <path d="M24 36h10M36 24v10M606 36h10M604 24v10M24 444h10M36 446v10M606 444h10M604 446v10" />
+  </g>
+  <!-- Inner A3 print sheet -->
+  <rect x="44" y="36" width="552" height="408" fill="#fcfbf7" stroke="#122e27" stroke-opacity="0.12" stroke-width="1" />
+  <!-- Left editorial Swiss grid block -->
+  <rect x="44" y="36" width="248" height="408" fill="#122e27" />
+  <!-- Risograph acoustic wave geometry on right -->
+  <rect x="292" y="36" width="304" height="256" fill="#e1efe6" />
+  <rect x="292" y="36" width="304" height="256" fill="url(#riso-dots)" />
+  <circle cx="444" cy="164" r="96" fill="#ee926c" />
+  <circle cx="478" cy="184" r="68" fill="#ffe895" fill-opacity="0.92" />
+  <path d="M348 260c44-56 120-92 212-92" fill="none" stroke="#14604b" stroke-width="18" />
+  <path d="M368 292c40-44 106-72 192-72" fill="none" stroke="#122e27" stroke-width="5" />
+  <!-- Editorial grid hairlines -->
+  <line x1="292" y1="292" x2="596" y2="292" stroke="#122e27" stroke-opacity="0.18" stroke-width="1" />
+  <line x1="444" y1="292" x2="444" y2="444" stroke="#122e27" stroke-opacity="0.14" stroke-width="1" />
+  <!-- Left dark masthead typography -->
+  <text x="72" y="84" fill="#ffe895" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="11" letter-spacing="2.2">KOLEKTIF MUSIK BANDUNG</text>
+  <text x="72" y="156" fill="#fcfbf7" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="44" letter-spacing="-1.6">Panggung</text>
+  <text x="72" y="204" fill="#fcfbf7" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="44" letter-spacing="-1.6">Sela.</text>
+  <line x1="72" y1="232" x2="258" y2="232" stroke="#fcfbf7" stroke-opacity="0.22" stroke-width="1" />
+  <text x="72" y="264" fill="#c2eed2" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="13" letter-spacing="0.4">KONSER AKUSTIK HALAMAN</text>
+  <text x="72" y="294" fill="#fcfbf7" fill-opacity="0.82" font-family="Figtree, system-ui, sans-serif" font-weight="400" font-size="12">01  Senandung Utara</text>
+  <text x="72" y="316" fill="#fcfbf7" fill-opacity="0.82" font-family="Figtree, system-ui, sans-serif" font-weight="400" font-size="12">02  Kamar Teduh</text>
+  <text x="72" y="338" fill="#fcfbf7" fill-opacity="0.82" font-family="Figtree, system-ui, sans-serif" font-weight="400" font-size="12">03  Sore di Dago</text>
+  <text x="72" y="360" fill="#fcfbf7" fill-opacity="0.82" font-family="Figtree, system-ui, sans-serif" font-weight="400" font-size="12">04  Trio Lantai Dua</text>
+  <text x="72" y="416" fill="#fcfbf7" fill-opacity="0.55" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="10" letter-spacing="1.4">A3, 297 x 420 MM, 300 DPI CMYK</text>
+  <!-- Bottom right Swiss colophon -->
+  <text x="316" y="332" fill="#14604b" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="10" letter-spacing="1.6">TANGGAL</text>
+  <text x="316" y="364" fill="#122e27" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="26" letter-spacing="-0.8">24 MEI</text>
+  <text x="316" y="388" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="12">19.00 sampai 22.30 WIB</text>
+  <text x="316" y="420" fill="#4a635b" font-family="Figtree, system-ui, sans-serif" font-weight="500" font-size="11">Edisi Cetak 01</text>
+  <text x="466" y="332" fill="#14604b" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="10" letter-spacing="1.6">LOKASI</text>
+  <text x="466" y="358" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="13">Taman Baca</text>
+  <text x="466" y="378" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="13">Ciumbuleuit</text>
+  <text x="466" y="420" fill="#122e27" font-family="Figtree, system-ui, sans-serif" font-weight="600" font-size="11">Bandung</text>
+</svg>
