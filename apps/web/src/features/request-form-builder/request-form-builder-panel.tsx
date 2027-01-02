@@ -1951,6 +1951,16 @@ export function RequestFormBuilderPanel({
   }
 
   function handleReorder(fromIndex: number, toIndex: number, direction: 'up' | 'down') {
+    if (
+      fields.length <= 1 ||
+      fromIndex < 0 ||
+      fromIndex >= fields.length ||
+      toIndex < 0 ||
+      toIndex >= fields.length ||
+      fromIndex === toIndex
+    ) {
+      return
+    }
     const movedField = fields[fromIndex]
     if (!movedField) return
     const nextFields = reorderRequestFormFields(fields, fromIndex, toIndex)
@@ -1961,7 +1971,8 @@ export function RequestFormBuilderPanel({
         schemaVersion: 2,
       },
     })
-    pendingFocusRef.current = `rf-move-${direction}-${movedField.fieldId}`
+    const focusDirection = toIndex === 0 ? 'down' : toIndex === fields.length - 1 ? 'up' : direction
+    pendingFocusRef.current = `rf-move-${focusDirection}-${movedField.fieldId}`
     onAnnounce(`Urutan pertanyaan "${movedField.label}" dipindahkan ke posisi ${toIndex + 1}.`)
   }
 

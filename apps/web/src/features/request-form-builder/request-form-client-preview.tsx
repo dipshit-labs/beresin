@@ -59,6 +59,17 @@ function formatLinkedAddOnBadge(
   return `${linked.label} (${priceText}${daysText})`
 }
 
+function getMultipleChoiceMaxSelections(field: PreviewPublicField): number | null {
+  if (field.answerType !== 'choice' || field.selectionMode !== 'multiple') return null
+  const maxSelections =
+    field.constraints && 'maxSelections' in field.constraints
+      ? field.constraints.maxSelections
+      : undefined
+  return typeof maxSelections === 'number' && Number.isInteger(maxSelections) && maxSelections > 0
+    ? maxSelections
+    : null
+}
+
 function PreviewChoiceCard({
   basePriceAmount,
   currency,
@@ -78,6 +89,8 @@ function PreviewChoiceCard({
   readonly onSelectSingle: (fieldKey: string, optionKey: string) => void
   readonly onToggleMultiple: (fieldKey: string, optionKey: string) => void
 }) {
+  const maxSelections = getMultipleChoiceMaxSelections(field)
+
   return (
     <Card className="space-y-2.5" padding="md">
       <fieldset className="space-y-2.5">
@@ -92,6 +105,9 @@ function PreviewChoiceCard({
         ) : null}
         {field.helpText ? (
           <p className="text-ink-secondary text-xs text-pretty">{field.helpText}</p>
+        ) : null}
+        {maxSelections !== null ? (
+          <p className="text-ink-muted text-xs tabular-nums">Maksimal {maxSelections} pilihan.</p>
         ) : null}
 
         <div className="space-y-2">
@@ -527,36 +543,42 @@ export function RequestFormClientPreview({ preview }: RequestFormClientPreviewPr
   }
 
   function handleToggleMultipleChoice(fieldKey: string, optionKey: string) {
-    const isCurrentlySelected = (choiceAnswers[fieldKey] ?? []).includes(optionKey)
-    const linkedAddOnId = !isCurrentlySelected
-      ? findLinkedAddOnId(preview.fields, fieldKey, optionKey)
-      : null
+    const current = choiceAnswers[fieldKey] ?? []
+    if (current.includes(optionKey)) {
+      setChoiceAnswers(prev => {
+        const prevList = prev[fieldKey] ?? []
+        return {
+          ...prev,
+          [fieldKey]: prevList.filter(k => k !== optionKey),
+        }
+      })
+      return
+    }
+
+    const field = preview.fields.find(item => item.fieldKey === fieldKey)
+    const maxSelections = field ? getMultipleChoiceMaxSelections(field) : null
+    const linkedAddOnId = findLinkedAddOnId(preview.fields, fieldKey, optionKey)
     const conflictingMembers = linkedAddOnId
       ? singleGroupMembersByAddOnId.get(linkedAddOnId)
       : undefined
+
+    const cleanedChoiceAnswers = conflictingMembers
+      ? clearConflictingLinkedChoices(choiceAnswers, preview.fields, conflictingMembers, {
+          fieldKey,
+          optionKey,
+        })
+      : choiceAnswers
+    const cleanedFieldSelections = cleanedChoiceAnswers[fieldKey] ?? []
+    if (maxSelections !== null && cleanedFieldSelections.length >= maxSelections) {
+      return
+    }
+
     if (conflictingMembers) {
       setStandaloneSelections(prev => clearConflictingStandaloneAddOns(prev, conflictingMembers))
     }
-    setChoiceAnswers(prev => {
-      const current = prev[fieldKey] ?? []
-      const exists = current.includes(optionKey)
-      if (exists) {
-        return {
-          ...prev,
-          [fieldKey]: current.filter(k => k !== optionKey),
-        }
-      }
-      const cleaned = conflictingMembers
-        ? clearConflictingLinkedChoices(prev, preview.fields, conflictingMembers, {
-            fieldKey,
-            optionKey,
-          })
-        : prev
-      const baseList = cleaned[fieldKey] ?? []
-      return {
-        ...cleaned,
-        [fieldKey]: baseList.includes(optionKey) ? baseList : [...baseList, optionKey],
-      }
+    setChoiceAnswers({
+      ...cleanedChoiceAnswers,
+      [fieldKey]: [...cleanedFieldSelections, optionKey],
     })
   }
 

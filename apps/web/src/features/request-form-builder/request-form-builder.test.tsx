@@ -1238,4 +1238,177 @@ describe('RequestFormBuilder integration in ServiceAuthoringWorkspace', () => {
     await user.click(fieldAButton)
     expect(document.activeElement).toBe(fieldAButton)
   })
+
+  it('moves keyboard reorder focus to an enabled button at first and last indices while preserving direction in the middle', async () => {
+    const api = createFakeApi()
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api)
+    expect(await screen.findByText(/Daftar pertanyaan \(5\)/i)).toBeInTheDocument()
+
+    // Move index 1 (Kebutuhan file akhir) UP to index 0 -> move-up becomes disabled, focus moves to enabled move-down
+    const moveUpSecond = screen.getByRole('button', {
+      name: /Naikkan urutan Kebutuhan file akhir/i,
+    })
+    moveUpSecond.focus()
+    await user.keyboard('{Enter}')
+    const moveDownNowFirst = screen.getByRole('button', {
+      name: /Turunkan urutan Kebutuhan file akhir/i,
+    })
+    expect(moveDownNowFirst).toBeEnabled()
+    expect(document.activeElement).toBe(moveDownNowFirst)
+
+    // Move index 0 DOWN to index 1 (middle) -> direction stays 'down'
+    await user.keyboard('{Enter}')
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: /Turunkan urutan Kebutuhan file akhir/i }),
+    )
+
+    // Move index 3 (Tanggal acara) DOWN to last index 4 -> move-down becomes disabled, focus moves to enabled move-up
+    const moveDownFourth = screen.getByRole('button', { name: /Turunkan urutan Tanggal acara/i })
+    moveDownFourth.focus()
+    await user.keyboard('{Enter}')
+    const moveUpNowLast = screen.getByRole('button', { name: /Naikkan urutan Tanggal acara/i })
+    expect(moveUpNowLast).toBeEnabled()
+    expect(document.activeElement).toBe(moveUpNowLast)
+  })
+
+  it('enforces maxSelections on multiple_choice preview and does not clear unrelated standalone single-group selection when an addition is rejected', async () => {
+    const wsDefault = buildWorkspaceDefault()
+    const baseService = buildServiceRecord(wsDefault)
+    const multiFieldId = '01950f50-0000-7000-8000-000000000250'
+    const optAId = '01950f50-0000-7000-8000-000000000351'
+    const optBId = '01950f50-0000-7000-8000-000000000352'
+    const optCId = '01950f50-0000-7000-8000-000000000353'
+    const addOnAId = '01950f50-0000-7000-8000-000000000451'
+    const addOnBId = '01950f50-0000-7000-8000-000000000452'
+    const addOnCId = '01950f50-0000-7000-8000-000000000453'
+    const standaloneSingleId = '01950f50-0000-7000-8000-000000000454'
+
+    const serviceWithMaxSelections: AuthorizedServiceAuthoringRecord = {
+      ...baseService,
+      pricingBasis: {
+        ...baseService.pricingBasis,
+        addOnGroups: [
+          {
+            groupId: '01950f50-0000-7000-8000-000000000450',
+            label: 'Ekstra format ganda',
+            required: false,
+            selectionMode: 'multiple',
+            options: [
+              {
+                additionalTurnaround: { enabled: false },
+                addOnId: addOnAId,
+                defaultQuantity: 1,
+                label: 'Ekstra format A',
+                linkedFormChoice: { fieldId: multiFieldId, optionId: optAId },
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 100_000, currency: 'IDR' } },
+                visibility: 'client_selectable',
+              },
+              {
+                additionalTurnaround: { enabled: false },
+                addOnId: addOnBId,
+                defaultQuantity: 1,
+                label: 'Ekstra format B',
+                linkedFormChoice: { fieldId: multiFieldId, optionId: optBId },
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 150_000, currency: 'IDR' } },
+                visibility: 'client_selectable',
+              },
+            ],
+          },
+          {
+            groupId: '01950f50-0000-7000-8000-000000000460',
+            label: 'Lisensi tunggal',
+            required: false,
+            selectionMode: 'single',
+            options: [
+              {
+                additionalTurnaround: { enabled: false },
+                addOnId: addOnCId,
+                defaultQuantity: 1,
+                label: 'Lisensi komersial tertaut',
+                linkedFormChoice: { fieldId: multiFieldId, optionId: optCId },
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 200_000, currency: 'IDR' } },
+                visibility: 'client_selectable',
+              },
+              {
+                additionalTurnaround: { enabled: false },
+                addOnId: standaloneSingleId,
+                defaultQuantity: 1,
+                label: 'Lisensi cetak mandiri',
+                maxQuantity: 1,
+                unitRule: { kind: 'fixed', unitAmount: { amount: 75_000, currency: 'IDR' } },
+                visibility: 'client_selectable',
+              },
+            ],
+          },
+        ],
+      },
+      requestForm: {
+        schemaVersion: 2,
+        serviceId: SERVICE_A_ID,
+        serviceRevision: 1,
+        fields: [
+          {
+            answerType: 'choice',
+            constraints: { maxSelections: 1 },
+            fieldId: multiFieldId,
+            label: 'Pilih satu kebutuhan tambahan',
+            required: false,
+            selectionMode: 'multiple',
+            options: [
+              { label: 'Opsi A', linkedAddOnId: addOnAId, optionId: optAId },
+              { label: 'Opsi B', linkedAddOnId: addOnBId, optionId: optBId },
+              { label: 'Opsi C', linkedAddOnId: addOnCId, optionId: optCId },
+            ],
+          },
+        ],
+      },
+    }
+
+    const api = createFakeApi([serviceWithMaxSelections])
+    const user = userEvent.setup()
+
+    renderFormWorkspace(api, '?mode=form&tab=preview')
+    const previewPanel = await screen.findByRole('tabpanel')
+
+    const checkboxA = within(previewPanel).getByRole('checkbox', { name: 'Opsi A' })
+    const checkboxB = within(previewPanel).getByRole('checkbox', { name: 'Opsi B' })
+    const checkboxC = within(previewPanel).getByRole('checkbox', { name: 'Opsi C' })
+    const standaloneLicense = within(previewPanel).getByRole('checkbox', {
+      name: 'Lisensi cetak mandiri',
+    })
+
+    // 1. Select Opsi A (+Rp100k -> Rp600k), then try selecting Opsi B -> rejected by maxSelections: 1
+    await user.click(checkboxA)
+    expect(checkboxA).toBeChecked()
+    expect(within(previewPanel).getByText(/Rp600\.000/)).toBeInTheDocument()
+
+    await user.click(checkboxB)
+    expect(checkboxA).toBeChecked()
+    expect(checkboxB).not.toBeChecked()
+    expect(within(previewPanel).getByText(/Rp600\.000/)).toBeInTheDocument()
+
+    // 2. Boundary case: select standalone single-group option (+Rp75k -> Rp675k), then click Opsi C (linked to same single group)
+    // Because maxSelections: 1 is already full with unrelated Opsi A, Opsi C is rejected AND standaloneLicense must stay checked!
+    await user.click(standaloneLicense)
+    expect(standaloneLicense).toBeChecked()
+    expect(within(previewPanel).getByText(/Rp675\.000/)).toBeInTheDocument()
+
+    await user.click(checkboxC)
+    expect(checkboxC).not.toBeChecked()
+    expect(checkboxA).toBeChecked()
+    expect(standaloneLicense).toBeChecked()
+    expect(within(previewPanel).getByText(/Rp675\.000/)).toBeInTheDocument()
+
+    // 3. Uncheck Opsi A, then select Opsi B -> succeeds (+Rp150k + Rp75k = Rp725k)
+    await user.click(checkboxA)
+    expect(checkboxA).not.toBeChecked()
+    await user.click(checkboxB)
+    expect(checkboxB).toBeChecked()
+    expect(within(previewPanel).getByText(/Rp725\.000/)).toBeInTheDocument()
+  })
 })
