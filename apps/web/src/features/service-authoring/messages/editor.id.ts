@@ -15,6 +15,7 @@ export const serviceEditorMessages = {
       retryLoad: 'Coba muat ulang',
       retrySave: 'Coba simpan lagi',
       returnToEditor: 'Kembali ke Editor layanan',
+      returnToFormBuilder: 'Kembali ke Builder form',
       saveChanges: 'Simpan perubahan',
       saveMobile: 'Simpan',
       saveNew: 'Simpan layanan',
@@ -59,6 +60,7 @@ export const serviceEditorMessages = {
       includedRevisionsLabel: 'Revisi termasuk',
       keepDraftChoice: 'Pertahankan draf saya untuk bidang bentrok',
       latestNameLabel: 'Nama terbaru',
+      requestFormFieldsLabel: 'Pertanyaan form brief',
       slugLabel: 'Slug',
       summaryLabel: 'Ringkasan',
       title: 'Pembanding terbaru dari server (Revisi {revision})',
@@ -100,6 +102,11 @@ export const serviceEditorMessages = {
     loading: {
       message: 'Memuat konfigurasi layanan dan aturan bawaan ruang kerja...',
     },
+    modes: {
+      ariaLabel: 'Bagian pengaturan layanan',
+      form: 'Form brief',
+      service: 'Harga dan aturan',
+    },
     sidebar: {
       currencyLabel: 'Mata uang ruang kerja {currency}',
       emptyList: 'Belum ada layanan tersimpan.',
@@ -122,6 +129,7 @@ export const serviceEditorMessages = {
     tabs: {
       ariaLabel: 'Mode tampilan layanan',
       editor: 'Editor layanan',
+      formBuilder: 'Builder form',
       preview: 'Pratinjau klien',
     },
     workspaceSync: {

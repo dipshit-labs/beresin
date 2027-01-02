@@ -1,12 +1,11 @@
+import type { RequestFormRawInputs } from '@/features/request-form-builder/request-form-model'
 import type {
   AuthorizedAddOnGroup,
   AuthorizedAddOnOption,
   AuthorizedServiceAuthoringRecord,
   CreateWorkspaceServiceRequest,
   LexicalTermsDocument,
-  LinkedFormChoiceRef,
   Money,
-  MultipleChoiceRequestFormField,
   PolicyFieldSource,
   PublicAddOnGroup,
   PublicAddOnOption,
@@ -16,11 +15,12 @@ import type {
   ResolvedLexicalTermsDocument,
   ServicePolicyConfiguration,
   ServiceRequestFormAuthoringConfig,
-  SingleChoiceRequestFormField,
   UpdateWorkspaceServiceRequest,
   WorkspaceDefaultPolicy,
   WorkspaceDefaultPolicyPatch,
 } from '@/lib/api/service-authoring-v2'
+
+import { validateRequestFormDraft } from '@/features/request-form-builder/request-form-model'
 
 import { isSupportedIsoCurrency } from './iso-4217'
 import {
@@ -634,172 +634,6 @@ export function getDefaultPublicPreviewSelections(
   return selections
 }
 
-function collectAddOnLinkMaps(
-  addOnGroups: readonly AuthorizedAddOnGroup[],
-  issues: ValidationIssue[],
-): {
-  readonly allAddOns: Map<string, AuthorizedAddOnOption>
-  readonly selectableAddOns: Map<string, AuthorizedAddOnOption>
-} {
-  const allAddOns = new Map<string, AuthorizedAddOnOption>()
-  const selectableAddOns = new Map<string, AuthorizedAddOnOption>()
-  const seenChoices = new Set<string>()
-
-  addOnGroups.forEach((group, gIdx) => {
-    group.options.forEach((opt, oIdx) => {
-      allAddOns.set(opt.addOnId, opt)
-      if (opt.visibility === 'client_selectable') selectableAddOns.set(opt.addOnId, opt)
-      if (!opt.linkedFormChoice) return
-      if (opt.visibility === 'quote_only') {
-        issues.push({
-          code: 'invalid_linked_form_choice',
-          fieldId: `opt-vis-${opt.addOnId}`,
-          message: `Opsi "${opt.label || 'tanpa nama'}" terhubung ke form brief sehingga tidak boleh diubah menjadi khusus Quote.`,
-          pointer: `/addOnGroups/${gIdx}/options/${oIdx}/linkedFormChoice`,
-        })
-      }
-      const key = `${opt.linkedFormChoice.fieldId}:${opt.linkedFormChoice.optionId}`
-      if (seenChoices.has(key)) {
-        issues.push({
-          code: 'invalid_linked_form_choice',
-          fieldId: `opt-label-${opt.addOnId}`,
-          message: 'Pilihan form brief sudah ditautkan ke add-on lain.',
-          pointer: `/addOnGroups/${gIdx}/options/${oIdx}/linkedFormChoice`,
-        })
-      }
-      seenChoices.add(key)
-    })
-  })
-
-  return { allAddOns, selectableAddOns }
-}
-
-function validateChoiceFieldOptions(
-  field: SingleChoiceRequestFormField | MultipleChoiceRequestFormField,
-  fIdx: number,
-  selectableAddOns: ReadonlyMap<string, AuthorizedAddOnOption>,
-  formLinkedAddOns: Map<string, LinkedFormChoiceRef>,
-  issues: ValidationIssue[],
-): void {
-  const seenOptIds = new Set<string>()
-  field.options.forEach((choiceOpt, oIdx) => {
-    if (seenOptIds.has(choiceOpt.optionId)) {
-      issues.push({
-        code: 'invalid_linked_form_choice',
-        fieldId: 'sec-addons',
-        message: 'Terdapat pilihan form brief yang duplikat pada layanan ini.',
-        pointer: `/requestFormConfig/fields/${fIdx}/options/${oIdx}/optionId`,
-      })
-    }
-    seenOptIds.add(choiceOpt.optionId)
-
-    if (!choiceOpt.linkedAddOnId) return
-    if (formLinkedAddOns.has(choiceOpt.linkedAddOnId)) {
-      issues.push({
-        code: 'invalid_linked_form_choice',
-        fieldId: `opt-label-${choiceOpt.linkedAddOnId}`,
-        message: 'Satu add-on hanya boleh ditautkan ke satu pilihan form brief.',
-        pointer: `/requestFormConfig/fields/${fIdx}/options/${oIdx}/linkedAddOnId`,
-      })
-    }
-    formLinkedAddOns.set(choiceOpt.linkedAddOnId, {
-      fieldId: field.fieldId,
-      optionId: choiceOpt.optionId,
-    })
-
-    const matched = selectableAddOns.get(choiceOpt.linkedAddOnId)
-    const linkMatches =
-      matched?.linkedFormChoice?.fieldId === field.fieldId &&
-      matched.linkedFormChoice.optionId === choiceOpt.optionId
-    if (!linkMatches) {
-      issues.push({
-        code: 'invalid_linked_form_choice',
-        fieldId: `opt-label-${choiceOpt.linkedAddOnId}`,
-        message: `Tautan form brief untuk pilihan "${choiceOpt.label}" harus tetap terhubung ke add-on yang bisa dipilih klien.`,
-        pointer: `/requestFormConfig/fields/${fIdx}/options/${oIdx}/linkedAddOnId`,
-      })
-    }
-  })
-}
-
-function validateMultipleChoiceBounds(
-  field: MultipleChoiceRequestFormField,
-  fIdx: number,
-  issues: ValidationIssue[],
-): void {
-  if (!field.constraints) return
-  const { maxSelections, minSelections } = field.constraints
-  if (minSelections !== undefined && minSelections > field.options.length) {
-    issues.push({
-      code: 'invalid_linked_form_choice',
-      fieldId: 'sec-addons',
-      message: 'Minimum pilihan form brief melebihi jumlah opsi tersedia.',
-      pointer: `/requestFormConfig/fields/${fIdx}/constraints/minSelections`,
-    })
-  }
-  if (maxSelections !== undefined && maxSelections > field.options.length) {
-    issues.push({
-      code: 'invalid_linked_form_choice',
-      fieldId: 'sec-addons',
-      message: 'Maksimum pilihan form brief melebihi jumlah opsi tersedia.',
-      pointer: `/requestFormConfig/fields/${fIdx}/constraints/maxSelections`,
-    })
-  }
-  if (minSelections !== undefined && maxSelections !== undefined && minSelections > maxSelections) {
-    issues.push({
-      code: 'invalid_linked_form_choice',
-      fieldId: 'sec-addons',
-      message: 'Minimum pilihan form brief melebihi batas maksimum.',
-      pointer: `/requestFormConfig/fields/${fIdx}/constraints/minSelections`,
-    })
-  }
-}
-
-function validateRequestFormAndLinks(
-  addOnGroups: readonly AuthorizedAddOnGroup[],
-  requestFormConfig: ServiceRequestFormAuthoringConfig,
-  issues: ValidationIssue[],
-): void {
-  const { allAddOns, selectableAddOns } = collectAddOnLinkMaps(addOnGroups, issues)
-  const seenFieldIds = new Set<string>()
-  const formLinkedAddOns = new Map<string, LinkedFormChoiceRef>()
-
-  requestFormConfig.fields.forEach((field, fIdx) => {
-    if (seenFieldIds.has(field.fieldId)) {
-      issues.push({
-        code: 'invalid_linked_form_choice',
-        fieldId: 'sec-addons',
-        message: 'Terdapat pertanyaan form brief yang duplikat pada layanan ini.',
-        pointer: `/requestFormConfig/fields/${fIdx}/fieldId`,
-      })
-    }
-    seenFieldIds.add(field.fieldId)
-
-    if (field.answerType === 'choice') {
-      validateChoiceFieldOptions(field, fIdx, selectableAddOns, formLinkedAddOns, issues)
-      if (field.selectionMode === 'multiple') {
-        validateMultipleChoiceBounds(field, fIdx, issues)
-      }
-    }
-  })
-
-  for (const [addOnId, opt] of allAddOns.entries()) {
-    if (!opt.linkedFormChoice) continue
-    const paired = formLinkedAddOns.get(addOnId)
-    if (
-      paired?.fieldId !== opt.linkedFormChoice.fieldId ||
-      paired.optionId !== opt.linkedFormChoice.optionId
-    ) {
-      issues.push({
-        code: 'invalid_linked_form_choice',
-        fieldId: `opt-label-${addOnId}`,
-        message: `Add-on "${opt.label || 'tanpa nama'}" merujuk pilihan form brief yang tidak ditemukan.`,
-        pointer: '/addOnGroups',
-      })
-    }
-  }
-}
-
 function validateOptionUnitRule(
   basePriceAmount: number,
   workspaceCurrency: string,
@@ -1030,6 +864,7 @@ function validateBasicServiceFields(
 export function validateServiceDraft(
   draft: ServiceAuthoringDraft,
   workspaceDefault: WorkspaceDefaultPolicy,
+  requestFormRawInputs: RequestFormRawInputs = {},
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   validateBasicServiceFields(draft, workspaceDefault.currency, issues)
@@ -1068,7 +903,7 @@ export function validateServiceDraft(
   })
 
   validatePolicyDraftFields(draft, workspaceDefault, issues)
-  validateRequestFormAndLinks(draft.addOnGroups, draft.requestFormConfig, issues)
+  validateRequestFormDraft(draft.addOnGroups, draft.requestFormConfig, issues, requestFormRawInputs)
   return issues
 }
 
@@ -1222,13 +1057,14 @@ function reconcileAtomicField<T>(
   latestVal: T,
   currentVal: T,
   isEqual: (a: T, b: T) => boolean,
+  forceLocalChanged = false,
 ): { readonly kind: 'adopted' | 'colliding' | 'kept'; readonly value: T } {
-  const localChanged = !isEqual(currentVal, originVal)
+  const localChanged = forceLocalChanged || !isEqual(currentVal, originVal)
   const serverChanged = !isEqual(latestVal, originVal)
   if (!localChanged && serverChanged) {
     return { kind: 'adopted', value: latestVal }
   }
-  if (localChanged && serverChanged && !isEqual(currentVal, latestVal)) {
+  if (localChanged && serverChanged && (forceLocalChanged || !isEqual(currentVal, latestVal))) {
     return { kind: 'colliding', value: currentVal }
   }
   return { kind: 'kept', value: currentVal }
@@ -1252,16 +1088,22 @@ function jsonEqual(a: unknown, b: unknown): boolean {
   return false
 }
 
+export interface ReconcileRawEditFlags {
+  readonly hasAddOnOrFormRawEdit?: boolean
+  readonly hasBasePriceRawEdit?: boolean
+}
+
 /**
  * Performs 3-way field-level reconciliation when the Designer chooses "keep draft" after a 409
  * `service_revision_conflict`. Untouched fields adopt concurrent server updates so retrying Save
- * never silently clobbers another tab's edits; overlapping edits on the same field are reported as
- * explicit collisions.
+ * never silently clobbers another tab's edits; overlapping edits on the same field (including
+ * unsaved raw-only input edits) are reported as explicit collisions.
  */
 export function reconcileServiceDraftWithLatest(
   origin: AuthorizedServiceAuthoringRecord,
   latest: AuthorizedServiceAuthoringRecord,
   currentDraft: ServiceAuthoringDraft,
+  rawEditFlags?: ReconcileRawEditFlags,
 ): ServiceConflictReconciliationResult {
   const adoptedServerFields: ServiceConflictFieldKey[] = []
   const collidingFields: ServiceConflictFieldKey[] = []
@@ -1310,6 +1152,7 @@ export function reconcileServiceDraftWithLatest(
     latestDraft.basePrice,
     currentDraft.basePrice,
     (a, b) => a.amount === b.amount && a.currency === b.currency,
+    Boolean(rawEditFlags?.hasBasePriceRawEdit),
   )
   recordOutcome('basePrice', basePriceRes.kind)
 
@@ -1326,6 +1169,7 @@ export function reconcileServiceDraftWithLatest(
     { addOnGroups: latestDraft.addOnGroups, requestFormConfig: latestDraft.requestFormConfig },
     { addOnGroups: currentDraft.addOnGroups, requestFormConfig: currentDraft.requestFormConfig },
     jsonEqual,
+    Boolean(rawEditFlags?.hasAddOnOrFormRawEdit),
   )
   recordOutcome('addOnGroupsAndForm', addOnUnitRes.kind)
 
