@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
 	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
@@ -789,4 +790,110 @@ func TestPublicServiceDetailV2UnavailableSetsNoStore(t *testing.T) {
 	require.NoError(t, json.Unmarshal(body, &problem))
 	assert.Equal(t, http.StatusServiceUnavailable, problem.Status)
 	assert.Equal(t, "service_unavailable", problem.Code)
+}
+
+func TestPublicServiceDetailV2MediaURLHTTPSContract(t *testing.T) {
+	t.Parallel()
+
+	env := testutil.NewTestEnv(t)
+	fx := loadAuthoringFixtures(t, env)
+	overlaySchema := compilePublicServiceDetailOverlaySchema(t, env)
+	ws := seedFixtureWorkspace(t, env, fx, "media-https-studio")
+
+	createReq, ok := expandFixtureTerms(t, fx.Services["serviceA"].Request, fx.TermsDocuments).(map[string]any)
+	require.True(t, ok)
+	createReq["slug"] = "https-media-service"
+	createResp := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v2/workspace/services", createReq, ws.cookie)
+	defer func() { _ = createResp.Body.Close() }()
+	require.Equal(t, http.StatusCreated, createResp.StatusCode)
+	var created serviceauthoring.AuthorizedServiceAuthoringRecord
+	require.NoError(t, json.NewDecoder(createResp.Body).Decode(&created))
+
+	sampleID := uuid.New()
+	avatarID := uuid.New()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{
+			sql:  `UPDATE public.services SET published = TRUE WHERE id = $1`,
+			args: []any{created.ServiceID},
+		},
+		{
+			sql: `INSERT INTO public.file_uploads (id, workspace_id, scope, service_id, is_public, file_name, content_type, size_bytes, storage_key, status)
+			      VALUES ($1, $2, 'service_sample', $3, TRUE, 'sample.png', 'image/png', 102400, $4, 'Claimed')`,
+			args: []any{sampleID, ws.workspaceID, created.ServiceID, "public/workspaces/" + ws.workspaceID.String() + "/samples/" + sampleID.String() + ".png"},
+		},
+		{
+			sql:  `INSERT INTO public.service_samples (service_id, file_id, position, alt_text) VALUES ($1, $2, 0, 'Contoh karya')`,
+			args: []any{created.ServiceID, sampleID},
+		},
+		{
+			sql: `INSERT INTO public.profile_media (id, workspace_id, purpose, file_name, content_type, size_bytes, storage_key, is_public, status, alt_text, attached_at)
+			      VALUES ($1, $2, 'avatar', 'avatar.webp', 'image/webp', 51200, $3, TRUE, 'Claimed', 'Avatar studio', now())`,
+			args: []any{avatarID, ws.workspaceID, "public/workspaces/" + ws.workspaceID.String() + "/media/" + avatarID.String() + ".webp"},
+		},
+		{
+			sql:  `UPDATE public.workspaces SET profile_published = TRUE, avatar_media_id = $2 WHERE id = $1`,
+			args: []any{ws.workspaceID, avatarID},
+		},
+	} {
+		_, err := env.Pool.Exec(t.Context(), q.sql, q.args...)
+		require.NoError(t, err)
+	}
+
+	contractsFS := os.DirFS(filepath.Join(env.MigrationsDir, "..", "..", "contracts"))
+	path := fmt.Sprintf("/api/v2/public/designers/%s/services/%s", ws.slug, created.Slug)
+
+	t.Run("non-HTTPS public storage origin omits sample and avatar media to preserve PublicHttpsUrl contract", func(t *testing.T) {
+		httpServer := httptest.NewServer(httpapi.NewRouter(httpapi.Dependencies{
+			DB:        env.Pool,
+			Contracts: contractsFS,
+			Storage:   boundaries.NewStubObjectStorage("http://files.local"),
+		}))
+		defer httpServer.Close()
+
+		resp, rawBody := doAnonymousPublicServiceGet(t, httpServer.Client(), httpServer.URL+path)
+		require.Equal(t, http.StatusOK, resp.StatusCode, "body: %s", string(rawBody))
+		assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
+		assert.NotContains(t, string(rawBody), "http://files.local")
+
+		var tree any
+		require.NoError(t, json.Unmarshal(rawBody, &tree))
+		require.NoError(t, overlaySchema.Validate(tree))
+
+		var detail serviceauthoring.PublicServiceDetail
+		require.NoError(t, json.Unmarshal(rawBody, &detail))
+		assert.Empty(t, detail.Samples)
+		assert.True(t, detail.DesignerProfile.ProfilePublished)
+		require.NotNil(t, detail.DesignerProfile.ProfilePath)
+		assert.Equal(t, "/designers/"+ws.slug, *detail.DesignerProfile.ProfilePath)
+		assert.Nil(t, detail.DesignerProfile.Avatar)
+	})
+
+	t.Run("HTTPS public storage origin serves sample and avatar media matching PublicHttpsUrl contract", func(t *testing.T) {
+		httpsServer := httptest.NewServer(httpapi.NewRouter(httpapi.Dependencies{
+			DB:        env.Pool,
+			Contracts: contractsFS,
+			Storage:   boundaries.NewStubObjectStorage("https://files.beresin.example"),
+		}))
+		defer httpsServer.Close()
+
+		resp, rawBody := doAnonymousPublicServiceGet(t, httpsServer.Client(), httpsServer.URL+path)
+		require.Equal(t, http.StatusOK, resp.StatusCode, "body: %s", string(rawBody))
+		assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
+
+		var tree any
+		require.NoError(t, json.Unmarshal(rawBody, &tree))
+		require.NoError(t, overlaySchema.Validate(tree))
+
+		var detail serviceauthoring.PublicServiceDetail
+		require.NoError(t, json.Unmarshal(rawBody, &detail))
+		require.Len(t, detail.Samples, 1)
+		assert.Equal(t, sampleID, detail.Samples[0].SampleID)
+		assert.True(t, strings.HasPrefix(detail.Samples[0].URL, "https://files.beresin.example/public/"))
+		require.NotNil(t, detail.DesignerProfile.Avatar)
+		assert.Equal(t, avatarID, detail.DesignerProfile.Avatar.MediaID)
+		assert.True(t, strings.HasPrefix(detail.DesignerProfile.Avatar.URL, "https://files.beresin.example/public/"))
+	})
 }

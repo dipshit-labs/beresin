@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 
 const (
 	maxSlugLen                  = 80
+	maxPublicHTTPSURLCodePoints = 512
 	maxServiceNameCodePoints    = 120
 	maxServiceSummaryCodePoints = 500
 	maxGuidanceCodePoints       = 4000
@@ -45,6 +47,7 @@ const (
 
 var (
 	slugPattern             = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	publicHTTPSURLPattern   = regexp.MustCompile(`^https://(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:[/?#][^\s]*)?$`)
 	currencyPattern         = regexp.MustCompile(`^[A-Z]{3}$`)
 	calendarDatePattern     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	allowedAttachmentMIMEs  = keySet("image/png", "image/jpeg", "image/webp", "application/pdf")
@@ -1767,6 +1770,14 @@ func BuildPublicServiceDesignerSummary(
 
 func isValidSlug(raw string) bool {
 	return len(raw) > 0 && len(raw) <= maxSlugLen && slugPattern.MatchString(raw)
+}
+
+func isValidPublicHTTPSURL(raw string) bool {
+	if raw == "" || utf8.RuneCountInString(raw) > maxPublicHTTPSURLCodePoints || !publicHTTPSURLPattern.MatchString(raw) {
+		return false
+	}
+	parsed, err := url.Parse(raw)
+	return err == nil && parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.User == nil
 }
 
 type publicServiceStorefrontInput struct {

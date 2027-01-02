@@ -893,7 +893,7 @@ func (m nullableProfileMedia) toPublicMediaAsset(storage boundaries.ObjectStorag
 		return nil
 	}
 	publicURL := storage.PublicURL(*m.storageKey)
-	if publicURL == "" {
+	if !isValidPublicHTTPSURL(publicURL) {
 		return nil
 	}
 	return &PublicMediaAsset{
@@ -1083,7 +1083,7 @@ func (s *Store) loadPublicServiceSamples(ctx context.Context, tx pgx.Tx, workspa
 			return nil, fmt.Errorf("scanning public service sample: %w", err)
 		}
 		publicURL := s.storage.PublicURL(storageKey)
-		if publicURL == "" {
+		if !isValidPublicHTTPSURL(publicURL) {
 			continue
 		}
 		sample.URL = publicURL
