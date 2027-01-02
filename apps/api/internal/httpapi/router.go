@@ -46,6 +46,7 @@ type Dependencies struct {
 	SignInRateLimit         int
 	AllowedOrigins          []string
 	TrustedProxies          []netip.Prefix
+	Clock                   func() time.Time
 	// EnablePasswordRegistrationForTests is only set by isolated test routers.
 	EnablePasswordRegistrationForTests bool
 }
@@ -70,6 +71,9 @@ func NewRouter(deps Dependencies) http.Handler {
 		authSvc = auth.NewService(deps.DB)
 		catalogStore = catalog.NewStore(deps.DB, deps.Storage)
 		commissionStore = commission.NewStore(deps.DB, deps.PrivateStorage)
+		if deps.Clock != nil {
+			commissionStore = commissionStore.WithClock(deps.Clock)
+		}
 		contractsFS := deps.Contracts
 		if contractsFS == nil {
 			if migDir, err := db.DefaultMigrationsDir(); err == nil {
@@ -143,6 +147,13 @@ func NewRouter(deps Dependencies) http.Handler {
 		store:  serviceAuthoringStore,
 		logger: logger,
 	}
+	briefUploadsV2H := &briefUploadsV2Handlers{
+		store:          commissionStore,
+		logger:         logger,
+		trustedProxies: deps.TrustedProxies,
+		uploadLimit:    newRateLimiter(60, time.Minute),
+		clock:          deps.Clock,
+	}
 	r.Route("/api/v2", func(api chi.Router) {
 		if len(allowedOrigins) > 0 {
 			api.Use(corsMiddleware(allowedOrigins))
@@ -159,6 +170,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			authAPI.Post("/auth/email-verification/confirm", accountEntryH.confirmVerification)
 			authAPI.Post("/auth/password-reset/request", accountEntryH.requestPasswordReset)
 			authAPI.Post("/auth/password-reset/confirm", accountEntryH.confirmPasswordReset)
+			authAPI.Post("/public/designers/{designerSlug}/services/{serviceSlug}/brief-uploads", briefUploadsV2H.createBriefUpload)
 		})
 		api.Route("/workspace", func(ws chi.Router) {
 			ws.Use(workspaceCrossOrigin.Handler)

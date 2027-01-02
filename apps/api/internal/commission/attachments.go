@@ -47,10 +47,28 @@ type Upload struct {
 	Headers   map[string]string `json:"headers"`
 }
 
+// LogValue redacts the signed storage URL if Upload is ever passed to slog.
+func (u Upload) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("file_id", u.FileID.String()),
+		slog.String("url", "[redacted]"),
+		slog.Time("expires_at", u.ExpiresAt),
+	)
+}
+
 type UploadReservation struct {
 	Upload         Upload    `json:"upload"`
 	ClaimToken     string    `json:"claimToken"`
 	ClaimExpiresAt time.Time `json:"claimExpiresAt"`
+}
+
+// LogValue redacts the signed URL and claim token if UploadReservation is ever passed to slog.
+func (r UploadReservation) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.Any("upload", r.Upload),
+		slog.String("claim_token", "[redacted]"),
+		slog.Time("claim_expires_at", r.ClaimExpiresAt),
+	)
 }
 
 type AttachmentClaim struct {

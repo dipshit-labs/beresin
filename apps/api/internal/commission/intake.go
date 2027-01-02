@@ -46,12 +46,25 @@ func NewStore(pool *pgxpool.Pool, storage boundaries.ObjectStorage) *Store {
 	return &Store{pool: pool, storage: storage}
 }
 
-// WithScheduleClock returns a shallow copy of Store that evaluates
-// CalculateRunSchedule against clock instead of PostgreSQL clock_timestamp().
-func (s *Store) WithScheduleClock(clock func() time.Time) *Store {
+// WithClock returns a shallow copy of Store that evaluates time-sensitive
+// operations against clock instead of system/database wall-clock time.
+func (s *Store) WithClock(clock func() time.Time) *Store {
 	cp := *s
 	cp.clock = clock
 	return &cp
+}
+
+// WithScheduleClock returns a shallow copy of Store that evaluates
+// CalculateRunSchedule against clock instead of PostgreSQL clock_timestamp().
+func (s *Store) WithScheduleClock(clock func() time.Time) *Store {
+	return s.WithClock(clock)
+}
+
+func (s *Store) now() time.Time {
+	if s.clock != nil {
+		return s.clock().UTC().Truncate(time.Microsecond)
+	}
+	return time.Now().UTC().Truncate(time.Microsecond)
 }
 
 type ServiceSlugs struct {

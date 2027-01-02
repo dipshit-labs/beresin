@@ -960,6 +960,46 @@ func TestPublicServiceStorefrontMigrationAndRollbackGuard(t *testing.T) {
 	testutil.MigrateUpTo(t, iso, 20)
 }
 
+func TestBriefUploadClaimsMigrationAndRollbackGuard(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 22)
+	g := seedMinimalCommission(t, ctx, iso.Pool, "brief-upload-mig")
+	_, err := iso.Pool.Exec(ctx, "UPDATE services SET published = TRUE WHERE id = $1", g.serviceID)
+	require.NoError(t, err)
+
+	// Rolling back claim bindings preserves the independent storefront state.
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 20))
+	var published bool
+	require.NoError(t, iso.Pool.QueryRow(ctx, "SELECT published FROM services WHERE id = $1", g.serviceID).Scan(&published))
+	require.True(t, published)
+	testutil.MigrateUpTo(t, iso, 22)
+
+	// field_id is only allowed on brief_attachment uploads.
+	fieldID := uuid.New()
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO file_uploads (id, workspace_id, scope, service_id, field_id, file_name, content_type, size_bytes, storage_key)
+		VALUES ($1, $2, 'service_sample', $3, $4, 'sample.png', 'image/png', 100, 'staging/sample-bad-field.png')
+	`, uuid.New(), g.workspaceID, g.serviceID, fieldID)
+	requirePgErrorCode(t, err, "23514")
+
+	fileID := uuid.New()
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO file_uploads (id, workspace_id, scope, service_id, field_id, file_name, content_type, size_bytes, storage_key)
+		VALUES ($1, $2, 'brief_attachment', $3, $4, 'brief-ref.png', 'image/png', 100, 'staging/brief-field.png')
+	`, fileID, g.workspaceID, g.serviceID, fieldID)
+	require.NoError(t, err)
+
+	// Rollback must be blocked while field_id bindings exist.
+	requirePgErrorCode(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 20), "23514")
+
+	var preserved int
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT count(*) FROM file_uploads WHERE id = $1 AND field_id = $2`, fileID, fieldID).Scan(&preserved))
+	require.Equal(t, 1, preserved)
+}
+
 func migrateDownTo(ctx context.Context, databaseURL, migrationsDir string, version int64) error {
 	sqlDB, err := sql.Open("pgx", databaseURL)
 	if err != nil {

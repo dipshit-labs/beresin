@@ -63,6 +63,11 @@ func statusTitle(status int) string {
 }
 
 func newProblemError(status int, code string, violations ...ProblemViolation) *ProblemError {
+	return NewProblemError(status, code, violations...)
+}
+
+// NewProblemError constructs an RFC 9457 Brief validation rejection matching HTTP v2 Problem.
+func NewProblemError(status int, code string, violations ...ProblemViolation) *ProblemError {
 	var errs []ProblemViolation
 	if len(violations) > 0 {
 		errs = append([]ProblemViolation(nil), violations...)

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -96,6 +97,7 @@ func (s *S3ObjectStorage) PresignUpload(ctx context.Context, req UploadPresignRe
 
 	headers := flattenSignedHeaders(signed.SignedHeader)
 	headers["Content-Type"] = req.ContentType
+	headers["Content-Length"] = strconv.FormatInt(req.SizeBytes, 10)
 
 	return PresignedURL{
 		URL:       signed.URL,
