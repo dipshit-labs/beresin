@@ -1,4 +1,4 @@
-import type { ApiTransport, RequestSignalOptions } from './transport'
+import type { ApiTransport, RequestSignalOptions, SubmitBriefOptions } from './transport'
 import type {
   AcceptFinalDelivery,
   AgentRun,
@@ -63,6 +63,7 @@ interface RequestOptions {
   readonly authenticated: boolean
   readonly body?: unknown
   readonly cache?: RequestCache
+  readonly headers?: Readonly<Record<string, string>>
   readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   readonly path: string
   readonly signal?: AbortSignal
@@ -128,6 +129,7 @@ export function createHttpApiTransport(options: HttpApiTransportOptions = {}): A
   async function requestJson<T>(req: RequestOptions): Promise<T> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      ...req.headers,
     }
     if (req.body !== undefined) {
       headers['Content-Type'] = 'application/json'
@@ -306,11 +308,15 @@ export function createHttpApiTransport(options: HttpApiTransportOptions = {}): A
       designerSlug: string,
       serviceSlug: string,
       payload: BriefSubmission,
+      options?: SubmitBriefOptions,
     ): Promise<BriefReceipt> {
       return requestJson<BriefReceipt>({
         authenticated: false,
         body: payload,
         cache: 'no-store',
+        ...(options?.idempotencyKey
+          ? { headers: { 'Idempotency-Key': options.idempotencyKey } }
+          : {}),
         method: 'POST',
         path: `/public/designers/${encodeURIComponent(designerSlug)}/services/${encodeURIComponent(serviceSlug)}/briefs`,
       })
