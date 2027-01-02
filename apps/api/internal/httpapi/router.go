@@ -31,6 +31,7 @@ const healthCheckTimeout = 2 * time.Second
 
 // Dependencies holds the runtime boundaries wired into the HTTP router.
 type Dependencies struct {
+	AnalysisDeployment      string
 	DB                      *pgxpool.Pool
 	Contracts               fs.FS
 	Email                   boundaries.EmailSender
@@ -64,6 +65,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	}
 
 	var authSvc *auth.Service
+	var intake *commission.VerifiedIntake
 	var catalogStore *catalog.Store
 	var commissionStore *commission.Store
 	var serviceAuthoringStore *serviceauthoring.Store
@@ -84,6 +86,15 @@ func NewRouter(deps Dependencies) http.Handler {
 			if v, err := brief.NewValidator(contractsFS); err != nil {
 				logger.Error("initializing Request Form validator; v2 service authoring disabled", "error", err)
 			} else {
+				if deps.AnalysisDeployment != "" {
+					schemas, err := fs.Sub(contractsFS, "messaging/v2/schemas")
+					if err == nil {
+						intake, err = commission.NewVerifiedIntake(commissionStore, v, schemas, deps.AnalysisDeployment)
+					}
+					if err != nil {
+						logger.Error("initializing verified Intake", "error", err)
+					}
+				}
 				serviceAuthoringStore = serviceauthoring.NewStore(deps.DB, v, serviceauthoring.WithStorage(deps.Storage))
 			}
 		}
@@ -170,6 +181,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			authAPI.Post("/auth/email-verification/confirm", accountEntryH.confirmVerification)
 			authAPI.Post("/auth/password-reset/request", accountEntryH.requestPasswordReset)
 			authAPI.Post("/auth/password-reset/confirm", accountEntryH.confirmPasswordReset)
+			authAPI.Post("/public/designers/{designerSlug}/services/{serviceSlug}/briefs", briefUploadsV2H.submitBrief(authSvc, intake))
 			authAPI.Post("/public/designers/{designerSlug}/services/{serviceSlug}/brief-uploads", briefUploadsV2H.createBriefUpload)
 		})
 		api.Route("/workspace", func(ws chi.Router) {

@@ -40,6 +40,10 @@ SELECT to_regclass('public.service_authoring_revisions') IS NOT NULL AS has_serv
 \if :has_service_authoring_revisions
 REVOKE UPDATE, DELETE ON public.service_authoring_revisions FROM beresin_api;
 \endif
+SELECT to_regclass('public.brief_receipts') IS NOT NULL AS has_brief_receipts \gset
+\if :has_brief_receipts
+REVOKE UPDATE, DELETE ON public.brief_receipts FROM beresin_api;
+\endif
 SELECT to_regclass('public.commission_service_bases') IS NOT NULL AS has_commission_service_bases \gset
 \if :has_commission_service_bases
 REVOKE DELETE ON public.commission_service_bases FROM beresin_api;

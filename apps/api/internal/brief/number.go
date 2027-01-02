@@ -358,3 +358,26 @@ func ValidNumberBounds(minRaw, maxRaw string, hasMin, hasMax, integerOnly bool) 
 	}
 	return true
 }
+
+// CanonicalAnswerNumber preserves decimal equality without converting through float64.
+func CanonicalAnswerNumber(raw json.Number) (json.Number, bool) {
+	n, ok := canonicalizeNumber(raw.String())
+	if !ok {
+		return "", false
+	}
+	if n.isZero() {
+		return "0", true
+	}
+	digits := n.digits
+	if n.neg {
+		digits = "-" + digits
+	}
+	if n.lsdExp.digits != "" {
+		digits += "e"
+		if n.lsdExp.neg {
+			digits += "-"
+		}
+		digits += n.lsdExp.digits
+	}
+	return json.Number(digits), true
+}

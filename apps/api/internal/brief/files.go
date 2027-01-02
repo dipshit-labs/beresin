@@ -181,3 +181,12 @@ func validateFiles(decisions []AttachmentDecision, answers []pricing.BriefAnswer
 	}
 	return nil
 }
+
+// ValidateFileReferences binds already verified, distinct uploads to their answers.
+func ValidateFileReferences(d Draft) error {
+	decisions := make([]AttachmentDecision, len(d.Attachments))
+	for i, c := range d.Attachments {
+		decisions[i] = AttachmentDecision{FileID: c.FileID, FieldID: c.FieldID, Reason: "valid"}
+	}
+	return validateFiles(decisions, d.Answers)
+}

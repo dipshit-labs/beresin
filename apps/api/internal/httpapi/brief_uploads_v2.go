@@ -134,6 +134,8 @@ func (h *briefUploadsV2Handlers) writeError(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		writeProblem(w, h.logger, 503, "service_unavailable", "Service Unavailable", "Retry the request.")
 	case errors.Is(err, commission.ErrNotFound):
 		writeProblem(w, h.logger, http.StatusNotFound, "not_found", "Not Found", "The requested Service was not found.")
 	case errors.Is(err, commission.ErrIntakeClosed):
@@ -143,7 +145,7 @@ func (h *briefUploadsV2Handlers) writeError(w http.ResponseWriter, r *http.Reque
 	case errors.Is(err, commission.ErrStorageUnavailable):
 		writeProblem(w, h.logger, http.StatusServiceUnavailable, "service_unavailable", "Service Unavailable", "Private file storage is unavailable.")
 	default:
-		h.logger.ErrorContext(r.Context(), "v2 Brief upload reservation failed", "error", err)
+		h.logger.ErrorContext(r.Context(), "v2 Brief request failed", "error", err)
 		writeProblem(w, h.logger, http.StatusInternalServerError, "internal_error", "Internal Server Error", "An unexpected error occurred.")
 	}
 }
