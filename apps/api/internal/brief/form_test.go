@@ -2,8 +2,10 @@ package brief_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +13,9 @@ import (
 	"github.com/dipshit-labs/beresin/apps/api/internal/brief"
 	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 	"github.com/google/uuid"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 )
 
 type fixtures struct {
@@ -36,8 +40,68 @@ type fixtures struct {
 			ExpectedRemovedOptionIDs []uuid.UUID
 		}
 	}
-	Forms                       struct{ Rev2 json.RawMessage }
-	PricingBases                struct{ AuthorizedRev2 pricing.ServiceBasis }
+	SubmissionCases struct {
+		MixedExpiredAndInvalid struct {
+			ExpiredAttachmentIndex int                      `json:"expiredAttachmentIndex"`
+			InvalidAttachmentIndex int                      `json:"invalidAttachmentIndex"`
+			ExpiredClaimExpiresAt  time.Time                `json:"expiredClaimExpiresAt"`
+			InvalidClaimToken      brief.ClaimProof         `json:"invalidClaimToken"`
+			ExpectedStatus         int                      `json:"expectedStatus"`
+			ExpectedCode           string                   `json:"expectedCode"`
+			ExpectedErrors         []brief.ProblemViolation `json:"expectedErrors"`
+		} `json:"mixedExpiredAndInvalid"`
+		FieldValidationCases struct {
+			Accepted []struct {
+				ID                    string                     `json:"id"`
+				Mutation              string                     `json:"mutation"`
+				FormKey               string                     `json:"formKey"`
+				PricingBasisKey       string                     `json:"pricingBasisKey"`
+				OmitFieldIDs          []uuid.UUID                `json:"omitFieldIds"`
+				OmitAttachmentFileIDs []uuid.UUID                `json:"omitAttachmentFileIds"`
+				ValuesByIndex         map[string]json.RawMessage `json:"valuesByIndex"`
+				ExpectedStatus        int                        `json:"expectedStatus"`
+			} `json:"accepted"`
+			MissingRequired []struct {
+				ID                    string      `json:"id"`
+				OmitFieldIDs          []uuid.UUID `json:"omitFieldIds"`
+				OmitAttachmentFileIDs []uuid.UUID `json:"omitAttachmentFileIds"`
+				ExpectedStatus        int         `json:"expectedStatus"`
+				ExpectedCode          string      `json:"expectedCode"`
+			} `json:"missingRequired"`
+			InvalidAnswers []struct {
+				ID              string                    `json:"id"`
+				Mutation        string                    `json:"mutation"`
+				Index           int                       `json:"index"`
+				Answer          *pricing.BriefAnswerInput `json:"answer"`
+				Value           json.RawMessage           `json:"value"`
+				Char            string                    `json:"char"`
+				Repeat          int                       `json:"repeat"`
+				MinSelections   int                       `json:"minSelections"`
+				MaxFiles        int                       `json:"maxFiles"`
+				ExpectedStatus  int                       `json:"expectedStatus"`
+				ExpectedCode    string                    `json:"expectedCode"`
+				ExpectedPointer string                    `json:"expectedPointer"`
+				ExpectedValue   json.RawMessage           `json:"expectedValue"`
+			} `json:"invalidAnswers"`
+			WireMalformed []struct {
+				ID             string          `json:"id"`
+				Mutation       string          `json:"mutation"`
+				Index          int             `json:"index"`
+				Value          json.RawMessage `json:"value"`
+				ExpectedStatus int             `json:"expectedStatus"`
+				ExpectedCode   string          `json:"expectedCode"`
+			} `json:"wireMalformed"`
+		} `json:"fieldValidationCases"`
+	} `json:"submissionCases"`
+	Forms struct {
+		EmptyRev1 json.RawMessage `json:"emptyRev1"`
+		Rev2      json.RawMessage `json:"rev2"`
+	}
+	PricingBases struct {
+		EmptyPublicRev1 pricing.ServiceBasis `json:"emptyPublicRev1"`
+		PublicRev2      pricing.ServiceBasis `json:"publicRev2"`
+		AuthorizedRev2  pricing.ServiceBasis `json:"authorizedRev2"`
+	}
 	InvalidRequestFormMutations []struct {
 		ID, Target, Key    string
 		Index, OptionIndex int
@@ -257,6 +321,11 @@ func TestAttachmentLimitsAndScope(t *testing.T) {
 		require.Equal(t, reason, report.Attachments[i].Reason)
 	}
 	require.Contains(t, report.MissingRequiredFieldIDs, in.Answers[6].FieldID)
+	_, err = r.Validate(in)
+	prob := requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+	require.Equal(t, "/attachments/4/claimToken", prob.Errors[0].Pointer)
+
+	in.Attachments[4].ClaimToken = "wrong-token"
 	_, err = r.Validate(in)
 	require.EqualError(t, err, "invalid_attachment_claim")
 }
@@ -565,24 +634,28 @@ func TestExactNumericBoundsAndIntegerOnly(t *testing.T) {
 	in = f.input()
 	in.ServiceRevision = 3
 	for _, tc := range []struct {
-		value string
-		valid bool
+		value  string
+		status int
+		code   string
 	}{
-		{"1.0000000000000001", false},
-		{"10.0000000000000001", false},
-		{"1e1000000", false},
-		{`"1"`, false},
-		{"null", false},
-		{"1.0", true},
-		{"1e1", true},
-		{"100e-1", true},
+		{"1.0000000000000001", http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer},
+		{"10.0000000000000001", http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer},
+		{"1e1000000", http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer},
+		{`"1"`, http.StatusBadRequest, brief.CodeInvalidRequest},
+		{"null", http.StatusBadRequest, brief.CodeInvalidRequest},
+		{"1.0", 0, ""},
+		{"1e1", 0, ""},
+		{"100e-1", 0, ""},
 	} {
 		in.Answers[4].Value = json.RawMessage(tc.value)
 		_, err = intOnly.Validate(in)
-		if tc.valid {
+		if tc.code == "" {
 			require.NoError(t, err, "expected %s to be accepted", tc.value)
 		} else {
-			require.EqualError(t, err, "invalid_field_answer", "expected %s to be rejected", tc.value)
+			prob := requireBriefProblem(t, err, tc.status, tc.code)
+			require.Len(t, prob.Errors, 1)
+			require.Equal(t, "/answers/4/value", prob.Errors[0].Pointer)
+			require.NotEmpty(t, prob.Errors[0].Message)
 		}
 	}
 
@@ -629,4 +702,559 @@ func TestExactNumericBoundsAndIntegerOnly(t *testing.T) {
 	in.Answers[4].Value = json.RawMessage("0")
 	_, err = hugeBounds.Validate(in)
 	require.EqualError(t, err, "invalid_field_answer")
+}
+
+func requireBriefProblem(t *testing.T, err error, wantStatus int, wantCode string) *brief.ProblemError {
+	t.Helper()
+	var prob *brief.ProblemError
+	require.ErrorAs(t, err, &prob)
+	require.Equal(t, "about:blank", prob.Type)
+	require.Equal(t, wantStatus, prob.Status)
+	require.Equal(t, wantCode, prob.Code)
+	if wantStatus == http.StatusUnprocessableEntity {
+		require.Equal(t, "Unprocessable Content", prob.Title)
+	} else {
+		require.Equal(t, http.StatusText(wantStatus), prob.Title)
+	}
+	return prob
+}
+
+func resolveSubmissionPointer(t *testing.T, in brief.Input, pointer string) (any, bool) {
+	t.Helper()
+	if !strings.HasPrefix(pointer, "/") {
+		return nil, false
+	}
+	raw, err := json.Marshal(map[string]any{
+		"answers":     in.Answers,
+		"attachments": in.Attachments,
+		"selections":  in.Selections,
+	})
+	require.NoError(t, err)
+	var current any
+	require.NoError(t, json.Unmarshal(raw, &current))
+	for _, token := range strings.Split(pointer[1:], "/") {
+		switch node := current.(type) {
+		case []any:
+			index, err := strconv.Atoi(token)
+			if err != nil || index < 0 || index >= len(node) || strconv.Itoa(index) != token {
+				return nil, false
+			}
+			current = node[index]
+		case map[string]any:
+			next, ok := node[token]
+			if !ok {
+				return nil, false
+			}
+			current = next
+		default:
+			return nil, false
+		}
+	}
+	return current, true
+}
+
+func requireReservationsUnconsumed(t *testing.T, before, after []brief.Reservation) {
+	t.Helper()
+	require.Equal(t, before, after)
+	for i, res := range after {
+		require.False(t, res.Consumed, "reservation %d must not be consumed on validation failure", i)
+	}
+}
+
+func filterOmittedSubmission(in *brief.Input, omitFieldIDs, omitFileIDs []uuid.UUID) {
+	in.Answers = slices.DeleteFunc(in.Answers, func(a pricing.BriefAnswerInput) bool {
+		return slices.Contains(omitFieldIDs, a.FieldID)
+	})
+	in.Attachments = slices.DeleteFunc(in.Attachments, func(c brief.Claim) bool {
+		return slices.Contains(omitFileIDs, c.FileID)
+	})
+}
+
+func compileHTTPv2ProblemValidators(t *testing.T) func(t *testing.T, schemaName string, value any) {
+	t.Helper()
+	compiler := jsonschema.NewCompiler()
+	compiler.AssertFormat()
+	openapiRaw, err := os.ReadFile("../../../../contracts/http/v2/openapi.yaml")
+	require.NoError(t, err)
+	var openapiDoc any
+	require.NoError(t, yaml.Unmarshal(openapiRaw, &openapiDoc))
+	openapiJSON, err := json.Marshal(openapiDoc)
+	require.NoError(t, err)
+	openapiDecoded, err := jsonschema.UnmarshalJSON(strings.NewReader(string(openapiJSON)))
+	require.NoError(t, err)
+	const openapiURL = "https://beresin.local/contracts/http/v2/openapi.yaml"
+	require.NoError(t, compiler.AddResource(openapiURL, openapiDecoded))
+
+	compiled := make(map[string]*jsonschema.Schema)
+	return func(t *testing.T, schemaName string, value any) {
+		t.Helper()
+		sch, ok := compiled[schemaName]
+		if !ok {
+			var compErr error
+			sch, compErr = compiler.Compile(openapiURL + "#/components/schemas/" + schemaName)
+			require.NoError(t, compErr, "compile schema %s", schemaName)
+			compiled[schemaName] = sch
+		}
+		raw, marErr := json.Marshal(value)
+		require.NoError(t, marErr)
+		decoded, decErr := jsonschema.UnmarshalJSON(strings.NewReader(string(raw)))
+		require.NoError(t, decErr)
+		require.NoError(t, sch.Validate(decoded), "validate %s against HTTP v2 OpenAPI schema", schemaName)
+	}
+}
+
+func withFieldConstraint(t *testing.T, v *brief.Validator, rawForm json.RawMessage, basis pricing.ServiceBasis, index int, key string, value any) *brief.Revision {
+	t.Helper()
+	var form map[string]any
+	require.NoError(t, json.Unmarshal(rawForm, &form))
+	fields := form["fields"].([]any)
+	fields[index].(map[string]any)["constraints"].(map[string]any)[key] = value
+	raw, err := json.Marshal(form)
+	require.NoError(t, err)
+	rev, err := v.Revision(raw, basis)
+	require.NoError(t, err)
+	return rev
+}
+
+func TestFieldValidationConformance(t *testing.T) {
+	v, f := setup(t)
+	validateHTTPv2Schema := compileHTTPv2ProblemValidators(t)
+	rev2, err := v.Revision(f.Forms.Rev2, f.PricingBases.AuthorizedRev2)
+	require.NoError(t, err)
+	emptyRev1, err := v.Revision(f.Forms.EmptyRev1, f.PricingBases.EmptyPublicRev1)
+	require.NoError(t, err)
+
+	revisionsByKey := map[string]*brief.Revision{
+		"emptyRev1": emptyRev1,
+		"rev2":      rev2,
+	}
+
+	cases := f.SubmissionCases.FieldValidationCases
+	require.NotEmpty(t, cases.Accepted)
+	require.NotEmpty(t, cases.MissingRequired)
+	require.NotEmpty(t, cases.InvalidAnswers)
+	require.NotEmpty(t, cases.WireMalformed)
+
+	t.Run("accepted", func(t *testing.T) {
+		for _, tc := range cases.Accepted {
+			t.Run(tc.ID, func(t *testing.T) {
+				require.Equal(t, http.StatusCreated, tc.ExpectedStatus)
+				var (
+					rev *brief.Revision
+					in  brief.Input
+				)
+				switch tc.Mutation {
+				case "none":
+					rev = rev2
+					in = f.input()
+				case "empty_form":
+					require.Equal(t, "emptyPublicRev1", tc.PricingBasisKey)
+					rev = revisionsByKey[tc.FormKey]
+					require.NotNil(t, rev, "unknown formKey %q", tc.FormKey)
+					in = brief.Input{
+						Draft: brief.Draft{
+							ServiceRevision: 1,
+							Answers:         []pricing.BriefAnswerInput{},
+							Selections:      []pricing.BriefAddOnSelection{},
+							Attachments:     []brief.Claim{},
+						},
+						WorkspaceID:   f.IDs.WorkspaceID,
+						Now:           f.Clock.NowAfterPutBeforeClaim,
+						WorkspaceOpen: true,
+						ServiceOpen:   true,
+					}
+				case "omit_optional_answers":
+					rev = rev2
+					in = f.input()
+					filterOmittedSubmission(&in, tc.OmitFieldIDs, tc.OmitAttachmentFileIDs)
+				case "set_answer_values":
+					rev = rev2
+					in = f.input()
+					for idxStr, val := range tc.ValuesByIndex {
+						idx, err := strconv.Atoi(idxStr)
+						require.NoError(t, err)
+						in.Answers[idx].Value = val
+					}
+				default:
+					t.Fatalf("unknown accepted mutation %q", tc.Mutation)
+				}
+
+				res, err := rev.Validate(in)
+				require.NoError(t, err)
+				if tc.Mutation == "empty_form" {
+					require.Empty(t, res.AddOnLines)
+					require.Equal(t, int64(500000), res.TotalAmount.Amount)
+					require.Equal(t, int64(5), res.EstimatedTurnaroundWorkingDays)
+				} else {
+					require.Len(t, res.AddOnLines, 3)
+					require.Equal(t, f.IDs.AddOnCommercial, res.AddOnLines[0].AddOnID)
+					require.Equal(t, f.IDs.AddOnSource, res.AddOnLines[1].AddOnID)
+					require.Equal(t, f.IDs.AddOnRush, res.AddOnLines[2].AddOnID)
+					require.Equal(t, int64(875000), res.TotalAmount.Amount)
+					require.Equal(t, int64(7), res.EstimatedTurnaroundWorkingDays)
+				}
+			})
+		}
+	})
+
+	t.Run("missing_required", func(t *testing.T) {
+		for _, tc := range cases.MissingRequired {
+			t.Run(tc.ID, func(t *testing.T) {
+				in := f.input()
+				filterOmittedSubmission(&in, tc.OmitFieldIDs, tc.OmitAttachmentFileIDs)
+				beforeReservations := slices.Clone(in.Reservations)
+
+				_, validateErr := rev2.Validate(in)
+				prob := requireBriefProblem(t, validateErr, tc.ExpectedStatus, tc.ExpectedCode)
+				require.Empty(t, prob.Errors)
+				validateHTTPv2Schema(t, "BriefMissingRequiredFieldProblem", prob)
+				validateHTTPv2Schema(t, "BriefSubmissionUnprocessableProblem", prob)
+				validateHTTPv2Schema(t, "Problem", prob)
+
+				encoded, marshalErr := json.Marshal(prob)
+				require.NoError(t, marshalErr)
+				var raw map[string]any
+				require.NoError(t, json.Unmarshal(encoded, &raw))
+				require.NotContains(t, raw, "errors")
+
+				var attErr *brief.AttachmentError
+				require.NotErrorAs(t, validateErr, &attErr)
+				var pricingErr *pricing.ProblemError
+				require.NotErrorAs(t, validateErr, &pricingErr)
+				requireReservationsUnconsumed(t, beforeReservations, in.Reservations)
+			})
+		}
+	})
+
+	t.Run("invalid_answers", func(t *testing.T) {
+		for _, tc := range cases.InvalidAnswers {
+			t.Run(tc.ID, func(t *testing.T) {
+				rev := rev2
+				in := f.input()
+				switch tc.Mutation {
+				case "append_answer":
+					require.NotNil(t, tc.Answer)
+					in.Answers = append(in.Answers, *tc.Answer)
+				case "replace_answer":
+					require.NotNil(t, tc.Answer)
+					in.Answers[tc.Index] = *tc.Answer
+				case "set_value":
+					in.Answers[tc.Index].Value = tc.Value
+				case "set_repeated_char":
+					encoded, err := json.Marshal(strings.Repeat(tc.Char, tc.Repeat))
+					require.NoError(t, err)
+					in.Answers[tc.Index].Value = encoded
+				case "raise_min_selections":
+					rev = withFieldConstraint(t, v, f.Forms.Rev2, f.PricingBases.AuthorizedRev2, tc.Index, "minSelections", tc.MinSelections)
+					in.Answers[tc.Index].Value = tc.Value
+				case "set_integer_only_decimal":
+					rev = withFieldConstraint(t, v, f.Forms.Rev2, f.PricingBases.AuthorizedRev2, tc.Index, "integerOnly", true)
+					in.Answers[tc.Index].Value = tc.Value
+				case "lower_files_max_files":
+					rev = withFieldConstraint(t, v, f.Forms.Rev2, f.PricingBases.AuthorizedRev2, tc.Index, "maxFiles", tc.MaxFiles)
+				default:
+					t.Fatalf("unknown invalid answer mutation %q", tc.Mutation)
+				}
+				beforeReservations := slices.Clone(in.Reservations)
+
+				_, err := rev.Validate(in)
+				prob := requireBriefProblem(t, err, tc.ExpectedStatus, tc.ExpectedCode)
+				require.NotEmpty(t, prob.Errors)
+				validateHTTPv2Schema(t, "BriefInvalidFieldAnswerProblem", prob)
+				validateHTTPv2Schema(t, "BriefSubmissionUnprocessableProblem", prob)
+				validateHTTPv2Schema(t, "Problem", prob)
+
+				var foundExpected bool
+				for _, item := range prob.Errors {
+					require.NotEmpty(t, item.Message)
+					_, ok := resolveSubmissionPointer(t, in, item.Pointer)
+					require.True(t, ok, "pointer %s must resolve to submitted data", item.Pointer)
+					if item.Pointer == tc.ExpectedPointer {
+						foundExpected = true
+					}
+				}
+				require.True(t, foundExpected, "expected pointer %s in %+v", tc.ExpectedPointer, prob.Errors)
+
+				if len(tc.ExpectedValue) > 0 {
+					resolved, ok := resolveSubmissionPointer(t, in, tc.ExpectedPointer)
+					require.True(t, ok)
+					var want any
+					require.NoError(t, json.Unmarshal(tc.ExpectedValue, &want))
+					require.Equal(t, want, resolved)
+				}
+
+				var attErr *brief.AttachmentError
+				require.NotErrorAs(t, err, &attErr)
+				var pricingErr *pricing.ProblemError
+				require.NotErrorAs(t, err, &pricingErr)
+				requireReservationsUnconsumed(t, beforeReservations, in.Reservations)
+			})
+		}
+	})
+
+	t.Run("wire_malformed", func(t *testing.T) {
+		for _, tc := range cases.WireMalformed {
+			t.Run(tc.ID, func(t *testing.T) {
+				in := f.input()
+				switch tc.Mutation {
+				case "duplicate_answer_index":
+					in.Answers = append(in.Answers, in.Answers[tc.Index])
+				case "set_value":
+					in.Answers[tc.Index].Value = tc.Value
+				default:
+					t.Fatalf("unknown wireMalformed mutation %q", tc.Mutation)
+				}
+				beforeReservations := slices.Clone(in.Reservations)
+
+				_, err := rev2.Validate(in)
+				prob := requireBriefProblem(t, err, tc.ExpectedStatus, tc.ExpectedCode)
+				require.NotEmpty(t, prob.Errors)
+				validateHTTPv2Schema(t, "Problem", prob)
+				requireReservationsUnconsumed(t, beforeReservations, in.Reservations)
+			})
+		}
+	})
+}
+
+func TestBriefValidationEdgeCasesAndPreservedAttachmentErrors(t *testing.T) {
+	v, f := setup(t)
+	validateHTTPv2Schema := compileHTTPv2ProblemValidators(t)
+	r, err := v.Revision(f.Forms.Rev2, f.PricingBases.AuthorizedRev2)
+	require.NoError(t, err)
+
+	t.Run("multiple unavailable choice options emit exact item pointers", func(t *testing.T) {
+		in := f.input()
+		in.Answers[3].Value = json.RawMessage(`["40000000-0000-4000-8000-000000000098","40000000-0000-4000-8000-000000000011","40000000-0000-4000-8000-000000000099"]`)
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer)
+		validateHTTPv2Schema(t, "BriefInvalidFieldAnswerProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/3/value/0", Message: "Selected option is not available for this Service revision."},
+			{Pointer: "/answers/3/value/2", Message: "Selected option is not available for this Service revision."},
+		}, prob.Errors)
+	})
+
+	t.Run("non-adjacent exact duplicate answer is 400 invalid_request", func(t *testing.T) {
+		in := f.input()
+		distinct := in.Answers[0]
+		distinct.Value = json.RawMessage(`"Different title"`)
+		in.Answers = append(in.Answers, distinct, in.Answers[0])
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/9", Message: "Duplicate answer entry."},
+		}, prob.Errors)
+	})
+
+	t.Run("equivalent numeric duplicate answer is 400 invalid_request", func(t *testing.T) {
+		in := f.input()
+		dupNum := in.Answers[4]
+		dupNum.Value = json.RawMessage(`2.0`)
+		in.Answers = append(in.Answers, dupNum)
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/8", Message: "Duplicate answer entry."},
+		}, prob.Errors)
+	})
+
+	t.Run("exact duplicate standalone selection is 400 invalid_request", func(t *testing.T) {
+		in := f.input()
+		in.Selections = append(in.Selections, in.Selections[0])
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/selections/1", Message: "Duplicate selection entry."},
+		}, prob.Errors)
+	})
+
+	t.Run("malformed selection, attachment claim, serviceRevision, and nil arrays return 400 invalid_request before 409 or 422", func(t *testing.T) {
+		in := f.input()
+		in.ServiceOpen = false
+		in.Answers = nil
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/answers", prob.Errors[0].Pointer)
+
+		in = f.input()
+		in.ServiceOpen = false
+		in.ServiceRevision = 0
+		_, err = r.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/serviceRevision", prob.Errors[0].Pointer)
+
+		in = f.input()
+		in.ServiceOpen = false
+		in.Attachments[0].FileID = uuid.Nil
+		_, err = r.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/attachments/0/fileId", prob.Errors[0].Pointer)
+
+		in = f.input()
+		in.ServiceOpen = false
+		in.Attachments[0].ClaimToken = ""
+		_, err = r.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/attachments/0/claimToken", prob.Errors[0].Pointer)
+
+		in = f.input()
+		in.Answers[0].Value = json.RawMessage(`"x"`)
+		in.Selections = []pricing.BriefAddOnSelection{{AddOnID: f.IDs.AddOnRush, Quantity: 0}}
+		_, err = r.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/selections/0/quantity", prob.Errors[0].Pointer)
+	})
+
+	t.Run("duplicate choice answers differing only in UUID string case return 422 invalid_field_answer", func(t *testing.T) {
+		hexOptionID := uuid.MustParse("40000000-0000-4000-8000-0000000000ab")
+		var form map[string]any
+		require.NoError(t, json.Unmarshal(f.Forms.Rev2, &form))
+		fields := form["fields"].([]any)
+		fields[2].(map[string]any)["options"].([]any)[1].(map[string]any)["optionId"] = hexOptionID
+		raw, err := json.Marshal(form)
+		require.NoError(t, err)
+		basis := f.PricingBases.AuthorizedRev2
+		basis.AddOnGroups = slices.Clone(basis.AddOnGroups)
+		basis.AddOnGroups[0].Options = slices.Clone(basis.AddOnGroups[0].Options)
+		basis.AddOnGroups[0].Options[1].LinkedFormChoice = &pricing.LinkedFormChoiceRef{
+			FieldID:  f.ValidFiveFileSubmission.Answers[2].FieldID,
+			OptionID: hexOptionID,
+		}
+		hexRev, err := v.Revision(raw, basis)
+		require.NoError(t, err)
+
+		in := f.input()
+		in.Answers[2].Value = json.RawMessage(`["40000000-0000-4000-8000-0000000000ab"]`)
+		in.Answers = append(in.Answers, pricing.BriefAnswerInput{
+			FieldID: in.Answers[2].FieldID,
+			Type:    "choice",
+			Value:   json.RawMessage(`["40000000-0000-4000-8000-0000000000AB"]`),
+		})
+		_, err = hexRev.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer)
+		validateHTTPv2Schema(t, "BriefInvalidFieldAnswerProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/8/fieldId", Message: "Field was answered more than once."},
+		}, prob.Errors)
+
+		// Exact same string case still triggers 400 invalid_request.
+		in.Answers[8].Value = json.RawMessage(`["40000000-0000-4000-8000-0000000000ab"]`)
+		_, err = hexRev.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/8", Message: "Duplicate answer entry."},
+		}, prob.Errors)
+	})
+
+	t.Run("case-variant UUIDs within a single choice or files answer return 422 invalid_field_answer", func(t *testing.T) {
+		hexOptionID := uuid.MustParse("40000000-0000-4000-8000-0000000000ab")
+		var form map[string]any
+		require.NoError(t, json.Unmarshal(f.Forms.Rev2, &form))
+		fields := form["fields"].([]any)
+		fields[3].(map[string]any)["options"].([]any)[0].(map[string]any)["optionId"] = hexOptionID
+		raw, err := json.Marshal(form)
+		require.NoError(t, err)
+		hexRev, err := v.Revision(raw, f.PricingBases.AuthorizedRev2)
+		require.NoError(t, err)
+
+		in := f.input()
+		in.Answers[3].Value = json.RawMessage(`["40000000-0000-4000-8000-0000000000ab","40000000-0000-4000-8000-0000000000AB"]`)
+		_, err = hexRev.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer)
+		validateHTTPv2Schema(t, "BriefInvalidFieldAnswerProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/3/value", Message: "Answer violates field constraints."},
+		}, prob.Errors)
+
+		// Exact same string duplicate within a single choice answer stays 400 invalid_request.
+		in.Answers[3].Value = json.RawMessage(`["40000000-0000-4000-8000-0000000000ab","40000000-0000-4000-8000-0000000000ab"]`)
+		_, err = hexRev.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/answers/3/value", prob.Errors[0].Pointer)
+
+		// Case-variant duplicate UUID within a single files answer returns 422 invalid_field_answer.
+		hexFileID := uuid.MustParse("50000000-0000-4000-8000-0000000000ab")
+		in = f.input()
+		in.Reservations[0].FileID = hexFileID
+		in.Attachments[0].FileID = hexFileID
+		in.Answers[6].Value = json.RawMessage(`["50000000-0000-4000-8000-0000000000ab","50000000-0000-4000-8000-0000000000AB"]`)
+		_, err = r.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidFieldAnswer)
+		validateHTTPv2Schema(t, "BriefInvalidFieldAnswerProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/6/value", Message: "File answer must not repeat the same file ID."},
+		}, prob.Errors)
+
+		// Exact same string duplicate within a single files answer stays 400 invalid_request.
+		in.Answers[6].Value = json.RawMessage(`["50000000-0000-4000-8000-0000000000ab","50000000-0000-4000-8000-0000000000ab"]`)
+		_, err = r.Validate(in)
+		prob = requireBriefProblem(t, err, http.StatusBadRequest, brief.CodeInvalidRequest)
+		require.Equal(t, "/answers/6/value", prob.Errors[0].Pointer)
+	})
+
+	t.Run("mixed expired and invalid attachment fixture matches contract pointers and messages", func(t *testing.T) {
+		mc := f.SubmissionCases.MixedExpiredAndInvalid
+		in := f.input()
+		in.Reservations[mc.ExpiredAttachmentIndex].ClaimExpiresAt = mc.ExpiredClaimExpiresAt
+		in.Attachments[mc.InvalidAttachmentIndex].ClaimToken = mc.InvalidClaimToken
+		beforeReservations := slices.Clone(in.Reservations)
+
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, mc.ExpectedStatus, mc.ExpectedCode)
+		validateHTTPv2Schema(t, "BriefSubmissionUnprocessableProblem", prob)
+		require.Equal(t, mc.ExpectedErrors, prob.Errors)
+
+		var attErr *brief.AttachmentError
+		require.ErrorAs(t, err, &attErr)
+		require.Equal(t, mc.ExpectedCode, attErr.Code)
+		require.Equal(t, []string{"/attachments/2", "/attachments/3/claimToken"}, attErr.Pointers)
+		requireReservationsUnconsumed(t, beforeReservations, in.Reservations)
+	})
+
+	t.Run("expired claim only returns 422 attachment_claim_expired at claimToken pointer", func(t *testing.T) {
+		in := f.input()
+		in.Reservations[3].ClaimExpiresAt = in.Now
+		beforeReservations := slices.Clone(in.Reservations)
+
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeAttachmentClaimExpired)
+		validateHTTPv2Schema(t, "BriefSubmissionUnprocessableProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/attachments/3/claimToken", Message: "Upload this attachment again."},
+		}, prob.Errors)
+		requireReservationsUnconsumed(t, beforeReservations, in.Reservations)
+	})
+
+	t.Run("missing claim for files answer points to submitted answer entry", func(t *testing.T) {
+		in := f.input()
+		in.Answers[6].Value = json.RawMessage(`["50000000-0000-4000-8000-000000000099"]`)
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidAttachmentClaim)
+		validateHTTPv2Schema(t, "BriefSubmissionUnprocessableProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/answers/6", Message: "Attachment claim is missing."},
+		}, prob.Errors)
+	})
+
+	t.Run("general claim in contextual file answer points to attachment entry", func(t *testing.T) {
+		in := f.input()
+		in.Answers[7].Value = json.RawMessage(`["50000000-0000-4000-8000-000000000004"]`)
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidAttachmentClaim)
+		validateHTTPv2Schema(t, "BriefSubmissionUnprocessableProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/attachments/3", Message: "Attachment claim is not bound to this field."},
+		}, prob.Errors)
+	})
+
+	t.Run("orphan field-bound claim on omitted optional file field points to attachment entry", func(t *testing.T) {
+		in := f.input()
+		in.Answers = in.Answers[:7]
+		_, err := r.Validate(in)
+		prob := requireBriefProblem(t, err, http.StatusUnprocessableEntity, brief.CodeInvalidAttachmentClaim)
+		validateHTTPv2Schema(t, "BriefSubmissionUnprocessableProblem", prob)
+		require.Equal(t, []brief.ProblemViolation{
+			{Pointer: "/attachments/2", Message: "Field-bound claim must appear in its file answer."},
+		}, prob.Errors)
+	})
 }

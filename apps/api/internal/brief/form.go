@@ -100,6 +100,9 @@ func (c constraints) equal(other constraints) bool {
 }
 
 func validDate(s string) bool {
+	if len(s) != len(time.DateOnly) {
+		return false
+	}
 	_, err := time.Parse(time.DateOnly, s)
 	return err == nil && s[:4] != "0000"
 }

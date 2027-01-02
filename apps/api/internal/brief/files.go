@@ -2,11 +2,12 @@ package brief
 
 import (
 	"crypto/subtle"
-	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 	"github.com/google/uuid"
 )
 
@@ -119,52 +120,63 @@ type AttachmentError struct {
 
 func (e *AttachmentError) Error() string { return e.Code }
 
-func invalidBinding(path string, index int) error {
-	return &AttachmentError{Code: "invalid_attachment_claim", Pointers: []string{fmt.Sprintf("/%s/%d", path, index)}}
-}
-
-func validateFiles(decisions []AttachmentDecision, answers []AnswerDecision) error {
-	failure := AttachmentError{Code: "attachment_claim_expired"}
-	positions := make(map[uuid.UUID]int)
+func validateFiles(decisions []AttachmentDecision, answers []pricing.BriefAnswerInput) error {
+	code := CodeAttachmentClaimExpired
+	var violations []ProblemViolation
+	positions := make(map[uuid.UUID]int, len(decisions))
 	for index, d := range decisions {
 		if d.Reason == "valid" {
 			positions[d.FileID] = index
 			continue
 		}
-		pointer := fmt.Sprintf("/attachments/%d", index)
 		if d.Reason == "claim_expired" {
-			pointer += "/claimToken"
-		} else {
-			failure.Code = "invalid_attachment_claim"
-		}
-		failure.Pointers = append(failure.Pointers, pointer)
-	}
-	if len(failure.Pointers) > 0 {
-		return &failure
-	}
-
-	referenced := map[uuid.UUID]bool{}
-	for i, a := range answers {
-		if a.AnswerType != "files" {
+			violations = append(violations, ProblemViolation{
+				Pointer: fmt.Sprintf("/attachments/%d/claimToken", index),
+				Message: "Upload this attachment again.",
+			})
 			continue
 		}
-		if a.Reason == "constraint_incompatible" {
-			return errors.New("invalid_field_answer")
+		code = CodeInvalidAttachmentClaim
+		violations = append(violations, ProblemViolation{
+			Pointer: fmt.Sprintf("/attachments/%d", index),
+			Message: "Attachment claim is invalid.",
+		})
+	}
+	if len(violations) > 0 {
+		return newProblemError(http.StatusUnprocessableEntity, code, violations...)
+	}
+
+	referenced := make(map[uuid.UUID]struct{}, len(decisions))
+	for i, a := range answers {
+		if a.Type != "files" {
+			continue
 		}
-		for _, id := range a.DroppedFileIDs {
-			if index, found := positions[id]; found {
-				return invalidBinding("attachments", index)
-			}
-			return invalidBinding("answers", i)
-		}
-		ids, _ := uniqueIDs(a.RetainedValue)
+		ids, _ := uniqueIDs(a.Value)
 		for _, id := range ids {
-			referenced[id] = true
+			index, found := positions[id]
+			if !found {
+				return newProblemError(http.StatusUnprocessableEntity, CodeInvalidAttachmentClaim, ProblemViolation{
+					Pointer: fmt.Sprintf("/answers/%d", i),
+					Message: "Attachment claim is missing.",
+				})
+			}
+			if decisions[index].FieldID != a.FieldID {
+				return newProblemError(http.StatusUnprocessableEntity, CodeInvalidAttachmentClaim, ProblemViolation{
+					Pointer: fmt.Sprintf("/attachments/%d", index),
+					Message: "Attachment claim is not bound to this field.",
+				})
+			}
+			referenced[id] = struct{}{}
 		}
 	}
 	for index, d := range decisions {
-		if d.FieldID != uuid.Nil && !referenced[d.FileID] {
-			return invalidBinding("attachments", index)
+		if d.FieldID != uuid.Nil {
+			if _, ok := referenced[d.FileID]; !ok {
+				return newProblemError(http.StatusUnprocessableEntity, CodeInvalidAttachmentClaim, ProblemViolation{
+					Pointer: fmt.Sprintf("/attachments/%d", index),
+					Message: "Field-bound claim must appear in its file answer.",
+				})
+			}
 		}
 	}
 	return nil
