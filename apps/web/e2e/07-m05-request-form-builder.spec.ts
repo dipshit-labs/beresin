@@ -49,7 +49,11 @@ test.describe('M05.6 Designer Request Form Builder and Client preview (Go #153 +
     await main.getByRole('button', { name: /^Teks singkat$/i }).click()
     const labelInput = main.getByLabel(/Label pertanyaan/i)
     await labelInput.fill('Judul tema poster konser')
-    await main.getByLabel(/Wajib diisi klien sebelum mengirim brief/i).check()
+    const requiredCheckbox = main.getByRole('checkbox', {
+      name: /Wajib diisi klien sebelum mengirim brief/i,
+    })
+    await requiredCheckbox.check()
+    await expect(requiredCheckbox).toBeChecked()
 
     await main.getByRole('button', { name: /^Upload file$/i }).click()
     await main.getByLabel(/Label pertanyaan/i).fill('Referensi warna utama')
