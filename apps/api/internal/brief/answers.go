@@ -264,6 +264,15 @@ func validateAnswerValueForField(a pricing.BriefAnswerInput, index int, f field)
 
 // Validate checks a new submission before any claim is consumed. Exact receipt replay is upstream.
 func (r *Revision) Validate(in Input) (pricing.PublicEstimateResult, error) {
+	return r.ValidateSubmission(in, func() error {
+		attachments, _ := r.attachments(in)
+		return validateFiles(attachments, in.Answers)
+	})
+}
+
+// ValidateSubmission checks answer semantics before consulting private storage.
+// The caller verifies claim scope and content before checking field references.
+func (r *Revision) ValidateSubmission(in Input, verifyFiles func() error) (pricing.PublicEstimateResult, error) {
 	if err := in.validateSubmissionShape(); err != nil {
 		return pricing.PublicEstimateResult{}, err
 	}
@@ -276,8 +285,7 @@ func (r *Revision) Validate(in Input) (pricing.PublicEstimateResult, error) {
 	if err := r.validateSubmissionAnswers(in.Answers); err != nil {
 		return pricing.PublicEstimateResult{}, err
 	}
-	attachments, _ := r.attachments(in)
-	if err := validateFiles(attachments, in.Answers); err != nil {
+	if err := verifyFiles(); err != nil {
 		return pricing.PublicEstimateResult{}, err
 	}
 	return pricing.CalculatePublicEstimate(r.basis, r.basis.ServiceRevision, pricing.PublicEstimateRequest{

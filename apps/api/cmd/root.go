@@ -130,6 +130,7 @@ func runServe(cfg config.Config, logger *slog.Logger) error {
 	var emailPending sync.WaitGroup
 	accountEmail, _ := email.(boundaries.AccountEmailSender)
 	router := httpapi.NewRouter(httpapi.Dependencies{
+		AnalysisDeployment:      cfg.InternalWorker.Deployment,
 		DB:                      pool,
 		Contracts:               os.DirFS(filepath.Join(cfg.MigrationsDir, "..", "..", "contracts")),
 		DisableDemoAutoReset:    !cfg.DemoAutoReset,

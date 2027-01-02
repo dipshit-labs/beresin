@@ -255,14 +255,15 @@ func newTestEnv(t *testing.T, enablePasswordRegistration bool) *TestEnv {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB:             iso.Pool,
-		Contracts:      os.DirFS(filepath.Join(iso.MigrationsDir, "..", "..", "contracts")),
-		Email:          emailStub,
-		AccountEmail:   emailStub,
-		Storage:        storageStub,
-		PrivateStorage: privateStub,
-		WebBaseURL:     "https://web.test.local",
-		Logger:         logger,
+		AnalysisDeployment: "test",
+		DB:                 iso.Pool,
+		Contracts:          os.DirFS(filepath.Join(iso.MigrationsDir, "..", "..", "contracts")),
+		Email:              emailStub,
+		AccountEmail:       emailStub,
+		Storage:            storageStub,
+		PrivateStorage:     privateStub,
+		WebBaseURL:         "https://web.test.local",
+		Logger:             logger,
 
 		EnablePasswordRegistrationForTests: enablePasswordRegistration,
 	})
