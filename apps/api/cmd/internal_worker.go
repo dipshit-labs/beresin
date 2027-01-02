@@ -11,11 +11,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/boundaries"
 	"github.com/dipshit-labs/beresin/apps/api/internal/config"
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
 )
 
-func newInternalWorkerServer(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*http.Server, error) {
+func newInternalWorkerServer(cfg config.Config, pool *pgxpool.Pool, privateStorage boundaries.ObjectStorage, logger *slog.Logger) (*http.Server, error) {
 	worker := cfg.InternalWorker
 	if worker == (config.InternalWorker{}) {
 		return nil, nil
@@ -31,7 +32,7 @@ func newInternalWorkerServer(cfg config.Config, pool *pgxpool.Pool, logger *slog
 		return nil, errors.New("private worker API requires a dedicated worker credential")
 	}
 	contractsDir := filepath.Join(cfg.MigrationsDir, "..", "..", "contracts")
-	router, err := httpapi.NewInternalRouter(pool, os.DirFS(contractsDir), worker.Credential, worker.Deployment, logger)
+	router, err := httpapi.NewInternalRouterWithStorage(pool, privateStorage, os.DirFS(contractsDir), worker.Credential, worker.Deployment, logger)
 	if err != nil {
 		return nil, err
 	}
