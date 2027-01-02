@@ -1447,6 +1447,22 @@ func TestPrivateVisionObservationsImmutabilityAndUntrustedBoundary(t *testing.T)
 	}
 }
 
+func TestPrivateVisionMultiRevisionFileBlocksRollback(t *testing.T) {
+	t.Parallel()
+	env := newVisionEnv(t)
+	fileID := env.Primary.Files[0].ID
+	ctx := t.Context()
+	execEvidenceFixture(t, env.DB, `UPDATE public.file_uploads SET revision = 2 WHERE id = $1`, fileID)
+	_, err := env.DB.Pool.Exec(ctx, `UPDATE public.file_uploads SET revision = 1 WHERE id = $1`, fileID)
+	var revRegErr *pgconn.PgError
+	require.ErrorAs(t, err, &revRegErr)
+	require.Equal(t, "23514", revRegErr.Code)
+
+	var revDownErr *pgconn.PgError
+	require.ErrorAs(t, db.MigrateDown(ctx, env.DB.DatabaseURL, env.DB.MigrationsDir), &revDownErr)
+	require.Equal(t, "23514", revDownErr.Code)
+}
+
 func TestPrivateVisionMigrationRolesAndRollback(t *testing.T) {
 	t.Parallel()
 	database := testutil.NewIsolatedDB(t)
@@ -1491,24 +1507,6 @@ func TestPrivateVisionMigrationRolesAndRollback(t *testing.T) {
 	storage := boundaries.NewStubObjectStorage("https://private-storage.test.local")
 	execEvidenceFixture(t, database, `INSERT INTO analysis_queue_generations (deployment, fixture_generation) VALUES ('role-test', 1)`)
 	run := seedVisionRunFixture(t, database, storage, "role-test", 1, "role-vision-studio", []struct {
-		contentType string
-		data        []byte
-	}{{"image/png", samplePNGBytes}})
-
-	// File revision trigger prevents revision regression (2 -> 1), and down migration refuses rollback while revision > 1.
-	execEvidenceFixture(t, database, `UPDATE public.file_uploads SET revision = 2 WHERE id = $1`, run.Files[0].ID)
-	_, err = database.Pool.Exec(ctx, `UPDATE public.file_uploads SET revision = 1 WHERE id = $1`, run.Files[0].ID)
-	var revRegErr *pgconn.PgError
-	require.ErrorAs(t, err, &revRegErr)
-	require.Equal(t, "23514", revRegErr.Code)
-
-	err = db.MigrateDown(ctx, database.DatabaseURL, database.MigrationsDir)
-	var revDownErr *pgconn.PgError
-	require.ErrorAs(t, err, &revDownErr)
-	require.Equal(t, "23514", revDownErr.Code)
-
-	// Seed a fresh run with rev=1 file to exercise restricted beresin_api role workflow.
-	run = seedVisionRunFixture(t, database, storage, "role-test", 1, "role-vision-studio-2", []struct {
 		contentType string
 		data        []byte
 	}{{"image/png", samplePNGBytes}})
@@ -1564,6 +1562,9 @@ func TestPrivateVisionMigrationRolesAndRollback(t *testing.T) {
 	}
 
 	// Down migration 00020 refuses rollback while Vision records exist.
+	var hasRevisionHistory bool
+	require.NoError(t, database.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.file_uploads WHERE revision > 1)`).Scan(&hasRevisionHistory))
+	require.False(t, hasRevisionHistory, "rollback must be blocked by Vision records alone")
 	err = db.MigrateDown(ctx, database.DatabaseURL, database.MigrationsDir)
 	var downErr *pgconn.PgError
 	require.ErrorAs(t, err, &downErr)
