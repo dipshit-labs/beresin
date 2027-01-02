@@ -96,7 +96,8 @@ func createSlugWorkspace(t *testing.T, pool *pgxpool.Pool, slug string) uuid.UUI
 }
 
 func TestDesignerSlugRenameAndReclaim(t *testing.T) {
-	iso := testutil.NewMigratedDB(t)
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 19)
 	ctx := t.Context()
 	owner := createSlugWorkspace(t, iso.Pool, posterDesignerSlug)
 	store := catalog.NewStore(iso.Pool, nil)

@@ -80,7 +80,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			if v, err := brief.NewValidator(contractsFS); err != nil {
 				logger.Error("initializing Request Form validator; v2 service authoring disabled", "error", err)
 			} else {
-				serviceAuthoringStore = serviceauthoring.NewStore(deps.DB, v)
+				serviceAuthoringStore = serviceauthoring.NewStore(deps.DB, v, serviceauthoring.WithStorage(deps.Storage))
 			}
 		}
 	}
@@ -147,6 +147,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		if len(allowedOrigins) > 0 {
 			api.Use(corsMiddleware(allowedOrigins))
 		}
+		api.Get("/public/designers/{designerSlug}/services/{serviceSlug}", serviceAuthoringH.getPublicServiceDetail)
 		api.Group(func(authAPI chi.Router) {
 			authAPI.Use(crossOrigin.Handler)
 			authAPI.Get("/session", handleAccountSession(authSvc, logger))

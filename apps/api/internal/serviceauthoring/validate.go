@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/brief"
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 )
 
@@ -351,7 +352,7 @@ func parseServiceMutableFields(obj map[string]any, allowExpectedRev bool) (Servi
 
 	if v, ok := obj["slug"]; ok {
 		s, valid := v.(string)
-		if !valid || len(s) == 0 || len(s) > maxSlugLen || !slugPattern.MatchString(s) {
+		if !valid || !isValidSlug(s) {
 			return ServicePatchInput{}, newProblem(http.StatusBadRequest, CodeInvalidRequest, "Invalid Service slug.")
 		}
 		out.Slug = &s
@@ -1721,6 +1722,62 @@ func CrossVerifyWithPricingAndBrief(
 	return nil
 }
 
+// ComputePublicIntakeStatus derives the canonical PublicIntakeStatus branch from live Intake flags.
+func ComputePublicIntakeStatus(workspaceIntakeOpen, serviceIntakeOpen bool) PublicIntakeStatus {
+	status := PublicIntakeStatus{
+		WorkspaceIntakeOpen: workspaceIntakeOpen,
+		ServiceIntakeOpen:   serviceIntakeOpen,
+		SubmissionAvailable: workspaceIntakeOpen && serviceIntakeOpen,
+	}
+	var reason string
+	switch {
+	case !workspaceIntakeOpen && !serviceIntakeOpen:
+		reason = IntakeUnavailableReasonBothClosed
+	case !workspaceIntakeOpen:
+		reason = IntakeUnavailableReasonWorkspaceClosed
+	case !serviceIntakeOpen:
+		reason = IntakeUnavailableReasonServiceClosed
+	default:
+		return status
+	}
+	status.UnavailableReason = &reason
+	return status
+}
+
+// BuildPublicServiceDesignerSummary constructs the public Designer Profile summary for PublicServiceDetail.
+// When profilePublished is false, profilePath and avatar are always omitted as JSON null.
+func BuildPublicServiceDesignerSummary(
+	profilePublished bool,
+	publicDisplayName string,
+	canonicalDesignerSlug string,
+	avatar *PublicMediaAsset,
+) PublicServiceDesignerSummary {
+	summary := PublicServiceDesignerSummary{
+		ProfilePublished:  profilePublished,
+		PublicDisplayName: publicDisplayName,
+		DesignerSlug:      canonicalDesignerSlug,
+	}
+	if profilePublished {
+		profilePath := "/designers/" + canonicalDesignerSlug
+		summary.ProfilePath = &profilePath
+		summary.Avatar = avatar
+	}
+	return summary
+}
+
+func isValidSlug(raw string) bool {
+	return len(raw) > 0 && len(raw) <= maxSlugLen && slugPattern.MatchString(raw)
+}
+
+type publicServiceStorefrontInput struct {
+	requestedDesignerSlug string
+	canonicalDesignerSlug string
+	profilePublished      bool
+	profileDisplayName    string
+	avatar                *PublicMediaAsset
+	samples               []PublicServiceSample
+}
+
 // ProjectPublicServiceDetail builds the Client-safe PublicServiceDetail projection from an
 // immutable revision snapshot, using pricing.ProjectPublicBasis to omit quote_only options,
 // quote_only-only groups, agentGuidance, and effectivePolicyRef, and omitting all private fields.
@@ -1730,6 +1787,20 @@ func ProjectPublicServiceDetail(
 	designerSlug string,
 	workspaceIntakeOpen bool,
 ) (PublicServiceDetail, error) {
+	return projectPublicServiceDetailWithStorefront(snap, publicDesignerName, workspaceIntakeOpen, publicServiceStorefrontInput{
+		requestedDesignerSlug: designerSlug,
+		canonicalDesignerSlug: designerSlug,
+		profileDisplayName:    publicDesignerName,
+		samples:               []PublicServiceSample{},
+	})
+}
+
+func projectPublicServiceDetailWithStorefront(
+	snap AuthorizedServiceRevisionSnapshot,
+	publicDesignerName string,
+	workspaceIntakeOpen bool,
+	sf publicServiceStorefrontInput,
+) (PublicServiceDetail, error) {
 	publicBasis, err := pricing.ProjectPublicBasis(snap.PricingBasis)
 	if err != nil {
 		return PublicServiceDetail{}, err
@@ -1738,10 +1809,15 @@ func ProjectPublicServiceDetail(
 	if fields == nil {
 		fields = []json.RawMessage{}
 	}
+	samples := sf.samples
+	if samples == nil {
+		samples = []PublicServiceSample{}
+	}
+	resolution := catalog.DirectServiceSlugResolution(sf.requestedDesignerSlug, sf.canonicalDesignerSlug, snap.Slug)
 	return PublicServiceDetail{
 		ServiceID:           snap.ServiceID,
 		ServiceRevision:     snap.ServiceRevision,
-		DesignerSlug:        designerSlug,
+		DesignerSlug:        sf.canonicalDesignerSlug,
 		ServiceSlug:         snap.Slug,
 		PublicDesignerName:  publicDesignerName,
 		Name:                snap.Name,
@@ -1760,6 +1836,10 @@ func ProjectPublicServiceDetail(
 			ServiceRevision: snap.RequestForm.ServiceRevision,
 			Fields:          fields,
 		},
+		Samples:         samples,
+		SlugResolution:  &resolution,
+		IntakeStatus:    ComputePublicIntakeStatus(workspaceIntakeOpen, snap.ServiceIntakeOpen),
+		DesignerProfile: BuildPublicServiceDesignerSummary(sf.profilePublished, sf.profileDisplayName, sf.canonicalDesignerSlug, sf.avatar),
 	}, nil
 }
 

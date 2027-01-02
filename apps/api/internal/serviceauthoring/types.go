@@ -232,7 +232,8 @@ type WorkspaceServiceListResponse struct {
 
 // PublicServiceDetail matches OpenAPI v2 PublicServiceDetail.
 // It structurally omits workspaceId, quote_only options, private guidance, raw termsDocument,
-// effectivePolicyRef, sourcePolicyRef, workspaceDefaultPolicyRef, serviceOverridePolicyRevision, and fieldSources.
+// effectivePolicyRef, sourcePolicyRef, workspaceDefaultPolicyRef, serviceOverridePolicyRevision,
+// fieldSources, retiredSlugs, profileRevision, published, storageKey, and private Account fields.
 type PublicServiceDetail struct {
 	ServiceID           uuid.UUID                      `json:"serviceId"`
 	ServiceRevision     int64                          `json:"serviceRevision"`
@@ -246,7 +247,54 @@ type PublicServiceDetail struct {
 	PricingBasis        pricing.PublicServiceBasis     `json:"pricingBasis"`
 	EffectivePolicy     PublicEffectivePolicy          `json:"effectivePolicy"`
 	RequestForm         PublicRequestFormConfiguration `json:"requestForm"`
-	SlugResolution      *catalog.SlugResolution        `json:"slugResolution,omitempty"`
+	Samples             []PublicServiceSample          `json:"samples"`
+	SlugResolution      *catalog.SlugResolution        `json:"slugResolution"`
+	IntakeStatus        PublicIntakeStatus             `json:"intakeStatus"`
+	DesignerProfile     PublicServiceDesignerSummary   `json:"designerProfile"`
+}
+
+// PublicMediaAsset matches public-storefront.schema.json#/$defs/PublicMediaAsset.
+type PublicMediaAsset struct {
+	MediaID     uuid.UUID `json:"mediaId"`
+	FileName    string    `json:"fileName"`
+	ContentType string    `json:"contentType"`
+	SizeBytes   int64     `json:"sizeBytes"`
+	URL         string    `json:"url"`
+	AltText     *string   `json:"altText"`
+}
+
+// PublicServiceSample matches public-storefront.schema.json#/$defs/PublicServiceSample.
+type PublicServiceSample struct {
+	SampleID    uuid.UUID `json:"sampleId"`
+	FileName    string    `json:"fileName"`
+	ContentType string    `json:"contentType"`
+	SizeBytes   int64     `json:"sizeBytes"`
+	URL         string    `json:"url"`
+	AltText     *string   `json:"altText"`
+}
+
+// Canonical PublicIntakeStatus unavailable reasons from public-storefront.schema.json#/$defs/PublicIntakeStatus.
+const (
+	IntakeUnavailableReasonWorkspaceClosed = "workspace_intake_closed"
+	IntakeUnavailableReasonServiceClosed   = "service_intake_closed"
+	IntakeUnavailableReasonBothClosed      = "both_intakes_closed"
+)
+
+// PublicIntakeStatus matches public-storefront.schema.json#/$defs/PublicIntakeStatus.
+type PublicIntakeStatus struct {
+	WorkspaceIntakeOpen bool    `json:"workspaceIntakeOpen"`
+	ServiceIntakeOpen   bool    `json:"serviceIntakeOpen"`
+	SubmissionAvailable bool    `json:"submissionAvailable"`
+	UnavailableReason   *string `json:"unavailableReason"`
+}
+
+// PublicServiceDesignerSummary matches public-storefront.schema.json#/$defs/PublicServiceDesignerSummary.
+type PublicServiceDesignerSummary struct {
+	ProfilePublished  bool              `json:"profilePublished"`
+	ProfilePath       *string           `json:"profilePath"`
+	PublicDisplayName string            `json:"publicDisplayName"`
+	DesignerSlug      string            `json:"designerSlug"`
+	Avatar            *PublicMediaAsset `json:"avatar"`
 }
 
 // ServiceRevisionRef matches service-authoring.schema.json#/$defs/ServiceRevisionRef.

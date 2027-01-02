@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -859,6 +860,104 @@ func TestRunScheduleMigrationAndRollbackGuard(t *testing.T) {
 	// Draining both tables allows rollback to 17 and re-apply to 18.
 	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 17))
 	testutil.MigrateUpTo(t, iso, 18)
+}
+
+func TestPublicServiceStorefrontMigrationAndRollbackGuard(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	iso := testutil.NewIsolatedDB(t)
+	testutil.MigrateUpTo(t, iso, 20)
+
+	// Empty storefront state rolls back cleanly from 20 to 19 and re-applies cleanly.
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 19))
+	testutil.MigrateUpTo(t, iso, 20)
+
+	g := seedMinimalCommission(t, ctx, iso.Pool, "pub-svc-storefront")
+	other := seedMinimalCommission(t, ctx, iso.Pool, "pub-svc-other")
+
+	// Services start unpublished, and toggling published preserves service_revision.
+	var published bool
+	var rev int64
+	require.NoError(t, iso.Pool.QueryRow(ctx, `SELECT published, revision FROM public.services WHERE id = $1`, g.serviceID).Scan(&published, &rev))
+	require.False(t, published)
+	require.Equal(t, int64(1), rev)
+
+	require.NoError(t, iso.Pool.QueryRow(ctx, `UPDATE public.services SET published = TRUE WHERE id = $1 RETURNING published, revision`, g.serviceID).Scan(&published, &rev))
+	require.True(t, published)
+	require.Equal(t, int64(1), rev, "publishing a Service must not increment service_revision")
+
+	// Rollback is blocked while any Service is published.
+	requirePgErrorCode(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 19), "23514")
+
+	// Archiving an active published Service automatically unpublishes it without bumping revision.
+	require.NoError(t, iso.Pool.QueryRow(ctx, `UPDATE public.services SET archived_at = now(), updated_at = now() WHERE id = $1 RETURNING published, revision`, g.serviceID).Scan(&published, &rev))
+	require.False(t, published)
+	require.Equal(t, int64(1), rev, "archiving a published Service must clear published without bumping revision")
+
+	// Publishing an archived Service is rejected by CHECK constraint.
+	_, err := iso.Pool.Exec(ctx, `UPDATE public.services SET published = TRUE WHERE id = $1`, g.serviceID)
+	requirePgErrorCode(t, err, "23514")
+
+	// service_samples.alt_text rejects blank strings and strings > 200 code points.
+	sampleFileID := uuid.New()
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO public.file_uploads (
+			id, workspace_id, scope, service_id, is_public,
+			file_name, content_type, size_bytes, storage_key, status
+		) VALUES ($1, $2, 'service_sample', $3, TRUE, 'sample.png', 'image/png', 1024, 'public/sample.png', 'Claimed')
+	`, sampleFileID, other.workspaceID, other.serviceID)
+	require.NoError(t, err)
+	for _, badAlt := range []string{"   ", strings.Repeat("a", 201)} {
+		_, err = iso.Pool.Exec(ctx, `
+			INSERT INTO public.service_samples (service_id, file_id, position, alt_text)
+			VALUES ($1, $2, 0, $3)
+		`, other.serviceID, sampleFileID, badAlt)
+		requirePgErrorCode(t, err, "23514")
+	}
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO public.service_samples (service_id, file_id, position, alt_text)
+		VALUES ($1, $2, 0, 'Sample artwork description')
+	`, other.serviceID, sampleFileID)
+	require.NoError(t, err)
+	requirePgErrorCode(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 19), "23514")
+	_, err = iso.Pool.Exec(ctx, `UPDATE public.service_samples SET alt_text = NULL WHERE service_id = $1 AND file_id = $2`, other.serviceID, sampleFileID)
+	require.NoError(t, err)
+
+	// profile_media validates filenames and workspaces.avatar_media_id enforces same-Workspace ownership.
+	for _, badName := range []string{"..", " . ", "dir/avatar.png", "bad\\name.png", "ctrl\x07.png", "c1\u0085.png"} {
+		_, err = iso.Pool.Exec(ctx, `
+			INSERT INTO public.profile_media (
+				id, workspace_id, purpose, file_name, content_type, size_bytes, storage_key, is_public, status
+			) VALUES ($1, $2, 'avatar', $3, 'image/png', 1024, $4, TRUE, 'Claimed')
+		`, uuid.New(), g.workspaceID, badName, "public/bad-"+uuid.NewString()+".png")
+		requirePgErrorCode(t, err, "23514")
+	}
+
+	avatarID := uuid.New()
+	_, err = iso.Pool.Exec(ctx, `
+		INSERT INTO public.profile_media (
+			id, workspace_id, purpose, file_name, content_type, size_bytes, storage_key, is_public, status, alt_text
+		) VALUES ($1, $2, 'avatar', 'studio-avatar.webp', 'image/webp', 2048, 'public/workspaces/avatar.webp', TRUE, 'Claimed', 'Studio avatar')
+	`, avatarID, g.workspaceID)
+	require.NoError(t, err)
+
+	// Cross-Workspace avatar reference is rejected by composite FK.
+	_, err = iso.Pool.Exec(ctx, `UPDATE public.workspaces SET avatar_media_id = $2 WHERE id = $1`, other.workspaceID, avatarID)
+	requirePgErrorCode(t, err, "23503")
+
+	// Same-Workspace avatar reference succeeds and blocks rollback.
+	_, err = iso.Pool.Exec(ctx, `UPDATE public.workspaces SET avatar_media_id = $2 WHERE id = $1`, g.workspaceID, avatarID)
+	require.NoError(t, err)
+	requirePgErrorCode(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 19), "23514")
+
+	// Clearing storefront data allows rollback to 19 and re-apply to 20.
+	_, err = iso.Pool.Exec(ctx, `UPDATE public.workspaces SET avatar_media_id = NULL WHERE id = $1`, g.workspaceID)
+	require.NoError(t, err)
+	_, err = iso.Pool.Exec(ctx, `DELETE FROM public.profile_media WHERE id = $1`, avatarID)
+	require.NoError(t, err)
+	require.NoError(t, migrateDownTo(ctx, iso.DatabaseURL, iso.MigrationsDir, 19))
+	testutil.MigrateUpTo(t, iso, 20)
 }
 
 func migrateDownTo(ctx context.Context, databaseURL, migrationsDir string, version int64) error {
