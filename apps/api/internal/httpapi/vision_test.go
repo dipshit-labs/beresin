@@ -570,6 +570,15 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 			},
 		},
 		{
+			name: "inspection region exponent exceeds validation bound",
+			path: visionAuthorizePath,
+			mutate: func() []byte {
+				r := cloneEvidenceRequest(t, validReq)
+				r["region"] = map[string]any{"kind": "FileRegion", "left": json.Number("1e-401"), "top": 0, "right": 0.5, "bottom": 0.5}
+				return evidenceJSON(t, r)
+			},
+		},
+		{
 			name: "extra signedUrl property",
 			path: visionAuthorizePath,
 			mutate: func() []byte {
@@ -591,6 +600,17 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 			mutate: func() []byte {
 				r := makeVisionObsReq(env.Primary, env.Primary.Files[0], uuid.New(), "Check frame.", false, "Gold frame visible.")
 				r["evidence"].(map[string]any)["businessAuthority"] = "Deliverable"
+				return evidenceJSON(t, r)
+			},
+		},
+		{
+			name: "nested observation region exponent exceeds validation bound",
+			path: visionObservationsPath,
+			mutate: func() []byte {
+				r := makeVisionObsReq(env.Primary, env.Primary.Files[0], uuid.New(), "Check frame.", false, "Gold frame visible.")
+				evidence := r["evidence"].(map[string]any)
+				observation := evidence["observations"].([]any)[0].(map[string]any)
+				observation["region"].(map[string]any)["left"] = json.Number("1E-401")
 				return evidenceJSON(t, r)
 			},
 		},
@@ -627,7 +647,7 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 	require.NoError(t, env.DB.Pool.QueryRow(t.Context(), `SELECT COUNT(*) FROM public.vision_inspections`).Scan(&slotCount))
 	require.Equal(t, 0, slotCount)
 
-	validReq["region"] = map[string]any{"kind": "FileRegion", "left": json.Number("0e-325"), "top": json.Number("5e-324"), "right": 0.5, "bottom": 0.5}
+	validReq["region"] = map[string]any{"kind": "FileRegion", "left": json.Number("0e-401"), "top": json.Number("5e-324"), "right": 0.5, "bottom": 0.5}
 	resp, _ := visionPost(t, env.Server, visionAuthorizePath, workerBearer, evidenceJSON(t, validReq))
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 }

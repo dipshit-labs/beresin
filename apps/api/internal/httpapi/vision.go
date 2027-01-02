@@ -20,6 +20,9 @@ const (
 	visionContentPath      = "/internal/v2/analysis-runs/vision-inspections/content"
 	visionObservationsPath = "/internal/v2/analysis-runs/vision-inspections/observations"
 	workerContentTimeout   = 8 * time.Second
+	maxVisionNumberLength  = 64
+	// A token this short cannot represent a nonzero float64 beyond this exponent.
+	maxVisionNumberExponent = 400
 )
 
 func (h internalWorkerHandler) authorizeVisionInspection(schema *jsonschema.Schema) http.HandlerFunc {
@@ -185,24 +188,29 @@ func boundedVisionNumbers(value any) bool {
 		}
 	case json.Number:
 		s := string(value)
-		if len(s) > 64 {
+		if len(s) > maxVisionNumberLength {
 			return false
 		}
-		f, err := strconv.ParseFloat(s, 64)
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return false
-		}
-		if f == 0 {
-			// ParseFloat rounds underflow to zero. Only a true zero can safely
-			// bypass the nonzero float64 range check before rational validation.
-			if exponentStart := strings.IndexAny(s, "eE"); exponentStart >= 0 {
-				if _, err := strconv.ParseInt(s[exponentStart+1:], 10, 64); err != nil {
-					return false
-				}
-				s = s[:exponentStart]
+		mantissa := s
+		var exponent int64
+		if exponentStart := strings.IndexAny(s, "eE"); exponentStart >= 0 {
+			mantissa = s[:exponentStart]
+			var err error
+			exponent, err = strconv.ParseInt(s[exponentStart+1:], 10, 64)
+			if err != nil {
+				return false
 			}
-			return !strings.ContainsAny(s, "123456789")
 		}
+		if !strings.ContainsAny(mantissa, "123456789") {
+			// The rational parser handles exact zero without exponentiation.
+			return true
+		}
+		if exponent < -maxVisionNumberExponent || exponent > maxVisionNumberExponent {
+			return false
+		}
+		// ParseFloat rounds underflow to zero without reporting an error.
+		f, err := strconv.ParseFloat(s, 64)
+		return err == nil && f != 0 && !math.IsNaN(f) && !math.IsInf(f, 0)
 	}
 	return true
 }
