@@ -525,6 +525,15 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 			},
 		},
 		{
+			name: "purpose containing NUL",
+			path: visionAuthorizePath,
+			mutate: func() []byte {
+				r := cloneEvidenceRequest(t, validReq)
+				r["purpose"] = "Check\x00 frame."
+				return evidenceJSON(t, r)
+			},
+		},
+		{
 			name: "region with page field",
 			path: visionAuthorizePath,
 			mutate: func() []byte {
@@ -548,6 +557,15 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 			mutate: func() []byte {
 				r := cloneEvidenceRequest(t, validReq)
 				r["region"] = map[string]any{"kind": "FileRegion", "left": 0.1, "top": 0.1, "right": 1.2, "bottom": 0.5}
+				return evidenceJSON(t, r)
+			},
+		},
+		{
+			name: "region coordinate below float64 precision",
+			path: visionAuthorizePath,
+			mutate: func() []byte {
+				r := cloneEvidenceRequest(t, validReq)
+				r["region"] = map[string]any{"kind": "FileRegion", "left": json.Number("1e-325"), "top": 0, "right": 0.5, "bottom": 0.5}
 				return evidenceJSON(t, r)
 			},
 		},
@@ -608,6 +626,10 @@ func TestPrivateVisionAuthAndWireValidation(t *testing.T) {
 	var slotCount int
 	require.NoError(t, env.DB.Pool.QueryRow(t.Context(), `SELECT COUNT(*) FROM public.vision_inspections`).Scan(&slotCount))
 	require.Equal(t, 0, slotCount)
+
+	validReq["region"] = map[string]any{"kind": "FileRegion", "left": json.Number("0e-325"), "top": json.Number("5e-324"), "right": 0.5, "bottom": 0.5}
+	resp, _ := visionPost(t, env.Server, visionAuthorizePath, workerBearer, evidenceJSON(t, validReq))
+	require.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
 func TestPrivateVisionScopeStalenessAndUnprocessableDenials(t *testing.T) {
@@ -1292,6 +1314,28 @@ func TestPrivateVisionObservationsImmutabilityAndUntrustedBoundary(t *testing.T)
 	resp, _ := visionPost(t, env.Server, visionAuthorizePath, workerBearer,
 		evidenceJSON(t, makeVisionAuthReq(env.Primary, env.Primary.Files[0], inspID, purpose)))
 	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	for _, tc := range []struct {
+		name    string
+		text    string
+		unknown string
+		pointer string
+	}{
+		{"observation text", "Gold\x00 frame visible.", "Unreadable watermark.", "/evidence/observations/0/text"},
+		{"unknown entry", "Gold frame visible.", "Unreadable\x00 watermark.", "/evidence/unknowns/0"},
+	} {
+		t.Run("NUL in "+tc.name, func(t *testing.T) {
+			request := makeVisionObsReq(env.Primary, env.Primary.Files[0], inspID, purpose, false, tc.text)
+			request["evidence"].(map[string]any)["unknowns"] = []string{tc.unknown}
+			resp, body := visionPost(t, env.Server, visionObservationsPath, workerBearer, evidenceJSON(t, request))
+			require.Equal(t, http.StatusUnprocessableEntity, resp.StatusCode)
+			var problem httpapi.Problem
+			require.NoError(t, json.Unmarshal(body, &problem))
+			require.Equal(t, "invalid_observation", problem.Code)
+			require.Len(t, problem.Errors, 1)
+			require.Equal(t, tc.pointer, problem.Errors[0].Pointer)
+		})
+	}
 
 	// Inverted nested observation region fails with 422 invalid_image_region and persists nothing.
 	badObs := makeVisionObsReq(env.Primary, env.Primary.Files[0], inspID, purpose, false, "Bad region.")

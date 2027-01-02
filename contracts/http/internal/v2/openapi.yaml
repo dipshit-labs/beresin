@@ -1052,9 +1052,9 @@ components:
       type: string
       minLength: 1
       maxLength: 500
-      pattern: '\S'
+      pattern: '^[^\x00]*[^\s\x00][^\x00]*$'
       description: >-
-        Explicit non-blank visual question or inspection purpose bound to this inspection.
+        Explicit non-blank visual question or inspection purpose bound to this inspection. NUL characters are rejected.
         A changed purpose or changed file revision requires a fresh inspection.
     FileSourceRef:
       description: >-

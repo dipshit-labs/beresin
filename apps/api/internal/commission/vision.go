@@ -971,11 +971,11 @@ func validateVisionObservationEvidence(e VisionObservationEvidence) error {
 				Message: "Observation entries must use evidenceClass Observation.",
 			}
 		}
-		if strings.TrimSpace(obs.Text) == "" {
+		if strings.TrimSpace(obs.Text) == "" || strings.ContainsRune(obs.Text, 0) {
 			return &VisionProblemError{
 				Code:    VisionCodeInvalidObservation,
 				Pointer: fmt.Sprintf("/evidence/observations/%d/text", i),
-				Message: "Observation text must not be blank.",
+				Message: "Observation text must be non-blank and contain no NUL characters.",
 			}
 		}
 		if !isValidVisionImageRegion(obs.Region) {
@@ -983,11 +983,11 @@ func validateVisionObservationEvidence(e VisionObservationEvidence) error {
 		}
 	}
 	for i, unknown := range e.Unknowns {
-		if strings.TrimSpace(unknown) == "" {
+		if strings.TrimSpace(unknown) == "" || strings.ContainsRune(unknown, 0) {
 			return &VisionProblemError{
 				Code:    VisionCodeInvalidObservation,
 				Pointer: fmt.Sprintf("/evidence/unknowns/%d", i),
-				Message: "Unknown entry must not be blank.",
+				Message: "Unknown entry must be non-blank and contain no NUL characters.",
 			}
 		}
 	}

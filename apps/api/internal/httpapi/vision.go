@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -190,6 +191,17 @@ func boundedVisionNumbers(value any) bool {
 		f, err := strconv.ParseFloat(s, 64)
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return false
+		}
+		if f == 0 {
+			// ParseFloat rounds underflow to zero. Only a true zero can safely
+			// bypass the nonzero float64 range check before rational validation.
+			if exponentStart := strings.IndexAny(s, "eE"); exponentStart >= 0 {
+				if _, err := strconv.ParseInt(s[exponentStart+1:], 10, 64); err != nil {
+					return false
+				}
+				s = s[:exponentStart]
+			}
+			return !strings.ContainsAny(s, "123456789")
 		}
 	}
 	return true
