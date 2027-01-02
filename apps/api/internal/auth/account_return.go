@@ -75,7 +75,7 @@ func publicAccountReturn(ctx context.Context, db accountQueryer, segments []stri
 	}
 	var exists bool
 	if len(segments) == 2 {
-		err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workspaces WHERE designer_slug = $1)`, segments[1]).Scan(&exists)
+		err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workspace_slug_aliases WHERE slug = $1)`, segments[1]).Scan(&exists)
 		return exists, err
 	}
 	if (len(segments) != 4 && (len(segments) != 5 || segments[4] != "brief")) ||
@@ -84,8 +84,8 @@ func publicAccountReturn(ctx context.Context, db accountQueryer, segments []stri
 	}
 	err := db.QueryRow(ctx, `
 		SELECT EXISTS (
-			SELECT 1 FROM workspaces w JOIN services s ON s.workspace_id = w.id
-			WHERE w.designer_slug = $1 AND s.slug = $2 AND s.archived_at IS NULL
+			SELECT 1 FROM workspace_slug_aliases alias JOIN services s ON s.workspace_id = alias.workspace_id
+			WHERE alias.slug = $1 AND s.slug = $2 AND s.archived_at IS NULL
 		)
 	`, segments[1], segments[3]).Scan(&exists)
 	return exists, err

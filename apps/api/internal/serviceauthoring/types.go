@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 )
 
@@ -245,6 +246,7 @@ type PublicServiceDetail struct {
 	PricingBasis        pricing.PublicServiceBasis     `json:"pricingBasis"`
 	EffectivePolicy     PublicEffectivePolicy          `json:"effectivePolicy"`
 	RequestForm         PublicRequestFormConfiguration `json:"requestForm"`
+	SlugResolution      *catalog.SlugResolution        `json:"slugResolution,omitempty"`
 }
 
 // ServiceRevisionRef matches service-authoring.schema.json#/$defs/ServiceRevisionRef.

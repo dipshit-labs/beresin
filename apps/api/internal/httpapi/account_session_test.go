@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/httpapi"
 	"github.com/dipshit-labs/beresin/apps/api/internal/seed"
 	"github.com/dipshit-labs/beresin/apps/api/internal/testutil"
@@ -487,6 +488,8 @@ func TestAccountReturnDestinationResolvesAuthorizedAndFallbackPaths(t *testing.T
 		`).Scan(&c.commissions, &c.briefs, &c.requests, &c.agentRuns, &c.agentCommands, &c.projects))
 		return c
 	}
+	_, err = catalog.NewStore(env.Pool, nil).RenameDesignerSlug(t.Context(), workspaceA, "nusa-karya", nil)
+	require.NoError(t, err)
 	countsBefore := readCounts(t)
 
 	allowedCases := []struct {
@@ -495,8 +498,9 @@ func TestAccountReturnDestinationResolvesAuthorizedAndFallbackPaths(t *testing.T
 		path   string
 	}{
 		{name: "dashboard", cookie: cookieA, path: "/dashboard"},
-		{name: "public designer profile", cookie: cookieA, path: "/designers/studio-nusa"},
-		{name: "public service", cookie: cookieA, path: "/designers/studio-nusa/services/poster"},
+		{name: "public designer profile alias", cookie: cookieA, path: "/designers/studio-nusa"},
+		{name: "current public designer profile", cookie: cookieA, path: "/designers/nusa-karya"},
+		{name: "public service alias", cookie: cookieA, path: "/designers/studio-nusa/services/poster"},
 		{name: "public brief as designer", cookie: cookieA, path: "/designers/studio-nusa/services/poster/brief"},
 		{name: "public brief as client without workspace", cookie: cookieB, path: "/designers/studio-nusa/services/poster/brief"},
 		{name: "owned commission as designer", cookie: cookieA, path: "/commissions/" + designerCommissionA.String()},

@@ -20,6 +20,7 @@ import (
 
 	"github.com/dipshit-labs/beresin/apps/api/internal/auth"
 	"github.com/dipshit-labs/beresin/apps/api/internal/brief"
+	"github.com/dipshit-labs/beresin/apps/api/internal/catalog"
 	"github.com/dipshit-labs/beresin/apps/api/internal/pricing"
 	"github.com/dipshit-labs/beresin/apps/api/internal/serviceauthoring"
 	"github.com/dipshit-labs/beresin/apps/api/internal/testutil"
@@ -1077,6 +1078,66 @@ func TestServiceAuthoringRejectionsForeignIsolationAndConcurrentConflicts(t *tes
 		assert.Equal(t, int64(3), finalSvc.ServiceRevision)
 		assert.Equal(t, winningCount, finalSvc.EffectivePolicy.IncludedRevisionCount)
 	})
+}
+
+func TestDesignerSlugPosterResolvesOriginalV2Service(t *testing.T) {
+	t.Parallel()
+
+	const (
+		posterDesigner = "demo-studio"
+		posterService  = "ilustrasi-avatar"
+	)
+	ctx := t.Context()
+	env := testutil.NewTestEnv(t)
+	fx := loadAuthoringFixtures(t, env)
+	ws := seedFixtureWorkspace(t, env, fx, posterDesigner)
+
+	request, ok := expandFixtureTerms(t, fx.Services["serviceA"].Request, fx.TermsDocuments).(map[string]any)
+	require.True(t, ok)
+	request["slug"] = posterService
+	resp := doJSONRequest(t, env.Client, http.MethodPost, env.Server.URL+"/api/v2/workspace/services", request, ws.cookie)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, http.StatusCreated, resp.StatusCode)
+	var created serviceauthoring.AuthorizedServiceAuthoringRecord
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&created))
+
+	// The existing v2 Go projection can resolve a public Service while its Profile is unpublished.
+	catalogStore := catalog.NewStore(env.Pool, nil)
+	serviceStore := serviceauthoring.NewStore(env.Pool, nil)
+	for _, step := range []struct {
+		canonical string
+		path      string
+		requested []string
+	}{
+		{posterDesigner, "/designers/demo-studio/services/ilustrasi-avatar", []string{posterDesigner}},
+		{"studio-nadia", "/designers/studio-nadia/services/ilustrasi-avatar", []string{posterDesigner, "studio-nadia"}},
+		{"nadia-karya", "/designers/nadia-karya/services/ilustrasi-avatar", []string{posterDesigner, "studio-nadia", "nadia-karya"}},
+		{posterDesigner, "/designers/demo-studio/services/ilustrasi-avatar", []string{posterDesigner, "studio-nadia", "nadia-karya"}},
+	} {
+		state, err := catalogStore.RenameDesignerSlug(ctx, ws.workspaceID, step.canonical, nil)
+		require.NoError(t, err)
+		require.Equal(t, ws.workspaceID, state.WorkspaceID)
+		for _, requested := range step.requested {
+			detail, err := serviceStore.GetPublicServiceDetailProjection(ctx, requested, posterService)
+			require.NoError(t, err)
+			require.Equal(t, created.ServiceID, detail.ServiceID)
+			require.Equal(t, created.ServiceRevision, detail.ServiceRevision)
+			require.Equal(t, posterService, detail.ServiceSlug)
+			require.Equal(t, step.canonical, detail.DesignerSlug)
+			require.Equal(t, &catalog.SlugResolution{
+				RequestedDesignerSlug: requested,
+				CanonicalDesignerSlug: step.canonical,
+				ResolvedViaAlias:      requested != step.canonical,
+				CanonicalPath:         step.path,
+				DestinationKind:       "direct_service",
+			}, detail.SlugResolution)
+		}
+	}
+
+	_, err := serviceStore.GetPublicServiceDetailProjection(ctx, posterDesigner, "other-service")
+	var problem *serviceauthoring.ProblemError
+	require.ErrorAs(t, err, &problem)
+	require.Equal(t, http.StatusNotFound, problem.Status)
 }
 
 func TestServiceAuthoringOwnerAndClientSafeProjections(t *testing.T) {
