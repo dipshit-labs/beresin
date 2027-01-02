@@ -68,7 +68,7 @@ export {
   parseProblemPayload,
   parseProblemResponse,
 } from './problem'
-export type { ApiTransport, RequestSignalOptions } from './transport'
+export type { ApiTransport, RequestSignalOptions, SubmitBriefOptions } from './transport'
 export {
   type AcceptFinalDelivery,
   type ActiveProposalVersion,

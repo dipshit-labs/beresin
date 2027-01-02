@@ -55,6 +55,10 @@ export interface RequestSignalOptions {
   readonly signal?: AbortSignal
 }
 
+export interface SubmitBriefOptions {
+  readonly idempotencyKey?: string
+}
+
 export interface ApiTransport {
   readonly acceptProjectFinalDelivery: (
     commissionId: string,
@@ -162,6 +166,7 @@ export interface ApiTransport {
     designerSlug: string,
     serviceSlug: string,
     payload: BriefSubmission,
+    options?: SubmitBriefOptions,
   ) => Promise<BriefReceipt>
   readonly submitProjectFinalDelivery: (
     projectId: string,

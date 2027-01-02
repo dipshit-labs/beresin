@@ -1,7 +1,7 @@
 import type { PendingBriefUpload } from './mock-guest-state'
 import type { ActiveProjectDateWindow, MockDesignerCommissionRecord } from './mock-inbox-state'
 import type { MockProjectRecord, PendingProjectUpload } from './mock-project-state'
-import type { ApiTransport, RequestSignalOptions } from './transport'
+import type { ApiTransport, RequestSignalOptions, SubmitBriefOptions } from './transport'
 import type {
   AcceptFinalDelivery,
   AgentRun,
@@ -822,6 +822,65 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
     options.initiallyVerifiedCommissionIds ??
       (initialGuestState ? [...initialGuestState.verifiedCommissions] : []),
   )
+  const briefIdempotencyReceipts = new Map<
+    string,
+    { readonly payloadKey: string; readonly receipt: BriefReceipt }
+  >()
+  const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+  function checkBriefIdempotency(
+    designerSlug: string,
+    serviceSlug: string,
+    payload: BriefSubmission,
+    idempotencyKey: string | undefined,
+  ): { readonly payloadKey?: string; readonly replayedReceipt?: BriefReceipt } {
+    if (idempotencyKey === undefined) {
+      return {}
+    }
+    if (!uuidV4Pattern.test(idempotencyKey)) {
+      throw new ApiError({
+        code: 'invalid_idempotency_key',
+        detail: 'Idempotency-Key must be a randomly generated UUIDv4.',
+        status: 400,
+        title: 'Bad Request',
+      })
+    }
+    const answers = (payload.answers ?? []).map(a => ({
+      questionKey: a.questionKey,
+      value: a.value,
+    }))
+    const attachments = (payload.attachments ?? []).map(claim => ({
+      claimToken: claim.claimToken,
+      fileId: claim.fileId,
+    }))
+    const budget = payload.budget
+      ? { amount: payload.budget.amount, currency: payload.budget.currency }
+      : null
+    const payloadKey = JSON.stringify({
+      answers,
+      attachments,
+      budget,
+      clientEmail: payload.clientEmail,
+      clientName: payload.clientName,
+      description: payload.description,
+      designerSlug,
+      preferredDeadline: payload.preferredDeadline ?? null,
+      serviceSlug,
+    })
+    const existing = briefIdempotencyReceipts.get(idempotencyKey)
+    if (!existing) {
+      return { payloadKey }
+    }
+    if (existing.payloadKey !== payloadKey) {
+      throw new ApiError({
+        code: 'idempotency_key_conflict',
+        detail: 'This Idempotency-Key was already used for a different Brief submission.',
+        status: 409,
+        title: 'Conflict',
+      })
+    }
+    return { payloadKey, replayedReceipt: structuredClone(existing.receipt) }
+  }
   let idCounter = initialGuestState?.idCounter ?? 1
   let tokenCounter = initialGuestState?.tokenCounter ?? 1
 
@@ -1295,7 +1354,19 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       designerSlug: string,
       serviceSlug: string,
       payload: BriefSubmission,
+      options?: SubmitBriefOptions,
     ): Promise<BriefReceipt> {
+      const idempotencyKey = options?.idempotencyKey
+      const { payloadKey, replayedReceipt } = checkBriefIdempotency(
+        designerSlug,
+        serviceSlug,
+        payload,
+        idempotencyKey,
+      )
+      if (replayedReceipt) {
+        return replayedReceipt
+      }
+
       const service = requireOpenPublicService(designerSlug, serviceSlug)
       const nowMs = getNowMs()
       const { answers, attachments, claimedUploads } = validateBriefSubmissionPayload(
@@ -1349,11 +1420,18 @@ export function createMockApiTransport(options: MockApiTransportOptions = {}): A
       const token = issueDemoToken(commissionId)
       persistGuestState()
 
-      return {
+      const receipt: BriefReceipt = {
         commissionId,
         commissionUrl: `/commissions/${commissionId}`,
         demoVerificationUrl: `/commissions/${commissionId}/verify?token=${encodeURIComponent(token)}`,
       }
+      if (idempotencyKey !== undefined && payloadKey !== undefined) {
+        briefIdempotencyReceipts.set(idempotencyKey, {
+          payloadKey,
+          receipt: structuredClone(receipt),
+        })
+      }
+      return receipt
     },
 
     async getDemoLauncher(): Promise<DemoLauncher> {
